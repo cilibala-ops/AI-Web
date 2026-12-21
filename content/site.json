@@ -1,0 +1,51 @@
+{
+  "brand": "AETHER",
+  "brandSub": "星穹观测站",
+  "ownerName": "Yellven",
+  "role": "全栈工程师 / 创意技术探索者 / 长期指数投资者",
+  "location": "Shanghai · UTC+8",
+  "status": "观测信号在线 · 2C2G 轻量化运行中",
+  "tagline": "PERSONAL DIGITAL OBSERVATORY",
+  "heroTitle": "把代码、资本信号与长期思考，装进同一座星穹驾驶舱。",
+  "heroDesc": "在这里实时追踪纳斯达克100与标普500场外 QDII 基金限购额度，沉淀可联结的知识星图，并陈列我亲手打磨的创意交互实验与工程作品。",
+  "bio": "热衷于构建兼具工程美感与真实效用的数字工具。相信复利的力量——无论是干净利落的 Go/React 系统架构、彼此联结的知识星图，还是跨周期的全球宽基指数长期配置。",
+  "skills": [
+    "Go",
+    "TypeScript",
+    "React",
+    "Three.js / WebGL",
+    "SQLite",
+    "Tailwind CSS",
+    "Docker & Linux",
+    "AI Engineering"
+  ],
+  "socials": [
+    { "label": "GitHub", "url": "https://github.com", "icon": "github" },
+    { "label": "X / Twitter", "url": "https://x.com", "icon": "twitter" },
+    { "label": "Email", "url": "mailto:hello@example.com", "icon": "mail" }
+  ],
+  "timeline": [
+    {
+      "period": "2025 — PRESENT",
+      "role": "独立开发者 & AI 应用架构探索",
+      "org": "Aether Observatory",
+      "description": "打造轻量化个人数字基建、QDII 限购监控雷达与可视化知识图谱工具，探索 WebGL 创意交互与低资源服务端架构。",
+      "tags": ["Go", "React", "Three.js", "SQLite"]
+    },
+    {
+      "period": "2023 — 2025",
+      "role": "高级全栈开发工程师",
+      "org": "Frontier Tech Lab",
+      "description": "主导高并发数据看板、AI 工作流平台与设计系统落地，在性能、交互质感与运维成本间寻找最优解。",
+      "tags": ["TypeScript", "System Design", "Data Viz"]
+    },
+    {
+      "period": "2021 — 2023",
+      "role": "前端与可视化工程师",
+      "org": "Interactive Studio",
+      "description": "深耕现代前端工程化、交互动画与 Web 图形渲染，构建多套高辨识度品牌站点与研发效能工具。",
+      "tags": ["WebGL", "Animation", "Engineering"]
+    }
+  ],
+  "footerNote": "React + Three.js + Go (Zero-CGO) + SQLite · Engineered for 2vCPU / 2GB"
+}

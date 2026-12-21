@@ -1,0 +1,301 @@
+export interface SocialLink {
+  label: string;
+  url: string;
+  icon: string;
+}
+
+export interface TimelineItem {
+  period: string;
+  role: string;
+  org: string;
+  description: string;
+  tags: string[];
+}
+
+export interface SiteConfig {
+  brand: string;
+  brandSub: string;
+  ownerName: string;
+  role: string;
+  location: string;
+  status: string;
+  tagline: string;
+  heroTitle: string;
+  heroDesc: string;
+  bio: string;
+  skills: string[];
+  socials: SocialLink[];
+  timeline: TimelineItem[];
+  footerNote: string;
+}
+
+export interface FundItem {
+  code: string;
+  indexType: 'nasdaq100' | 'sp500' | 'other' | string;
+  shareClass: 'A' | 'C' | 'USD' | 'OTHER' | string;
+  note: string;
+  starred: boolean;
+  createdAt: string;
+  updatedAt: string;
+  name: string;
+  company: string;
+  manager: string;
+  status: 'open' | 'limited' | 'suspended';
+  rawStatus: string;
+  statusRemark: string;
+  effectiveDailyLimit: number | null;
+  minSubscribe: number | null;
+  feeRate: string;
+  nav: number | null;
+  navDate: string;
+  dailyChange: number | null;
+  return1m: number | null;
+  return1y: number | null;
+  returnYtd: number | null;
+  fundSize: number | null;
+  fetchedAt: string;
+  stale: boolean;
+}
+
+export interface LimitEvent {
+  id: number;
+  code: string;
+  fundName: string;
+  prevStatus: string;
+  newStatus: string;
+  prevLimit: number | null;
+  newLimit: number | null;
+  changeType: 'relaxed' | 'tightened' | 'suspended' | 'reopened' | 'changed' | string;
+  detectedAt: string;
+}
+
+export interface FundSummary {
+  totalFunds: number;
+  purchasableCount: number;
+  openCount: number;
+  limitedCount: number;
+  suspendedCount: number;
+  totalDailyQuota: number;
+  hasUnlimited: boolean;
+  nasdaqTotal: number;
+  nasdaqPurchasable: number;
+  sp500Total: number;
+  sp500Purchasable: number;
+  lastUpdated: string;
+  cacheTtlSeconds: number;
+}
+
+export interface FundsDashboard {
+  funds: FundItem[];
+  summary: FundSummary;
+  events: LimitEvent[];
+}
+
+export interface TOCItem {
+  id: string;
+  text: string;
+  level: number;
+}
+
+export interface NoteMeta {
+  slug: string;
+  title: string;
+  date: string;
+  category: string;
+  tags: string[];
+  summary: string;
+  related: string[];
+  readingTime: number;
+  featured: boolean;
+  views: number;
+  likes: number;
+}
+
+export interface NoteDetail extends NoteMeta {
+  content: string;
+  toc: TOCItem[];
+}
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  type: 'note' | 'tag';
+  category?: string;
+  slug?: string;
+  weight: number;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  kind: 'tag' | 'related';
+}
+
+export interface KnowledgeGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface ProjectMeta {
+  slug: string;
+  title: string;
+  subtitle: string;
+  date: string;
+  status: string;
+  accent: 'cyan' | 'amber' | 'violet' | string;
+  tags: string[];
+  summary: string;
+  highlights: string[];
+  demoUrl: string;
+  repoUrl: string;
+  featured: boolean;
+  views: number;
+  likes: number;
+}
+
+export interface ProjectDetail extends ProjectMeta {
+  content: string;
+  toc: TOCItem[];
+}
+
+const ADMIN_KEY_STORAGE = 'aether_admin_secret';
+
+export function getStoredAdminSecret(): string {
+  try {
+    return localStorage.getItem(ADMIN_KEY_STORAGE) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredAdminSecret(secret: string): void {
+  try {
+    if (secret) {
+      localStorage.setItem(ADMIN_KEY_STORAGE, secret);
+    } else {
+      localStorage.removeItem(ADMIN_KEY_STORAGE);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Content-Type') && init?.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const secret = getStoredAdminSecret();
+  if (secret) {
+    headers.set('X-Admin-Secret', secret);
+  }
+
+  const res = await fetch(path, { ...init, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `请求失败 (${res.status})`) as Error & {
+      status?: number;
+      needAuth?: boolean;
+    };
+    err.status = res.status;
+    err.needAuth = Boolean(data.needAuth);
+    throw err;
+  }
+  return data as T;
+}
+
+export const api = {
+  getSite: () => request<SiteConfig>('/api/site'),
+  getAuthStatus: () => request<{ protected: boolean }>('/api/auth/status'),
+  verifyAuth: (secret: string) =>
+    request<{ ok: boolean }>('/api/auth/verify', {
+      method: 'POST',
+      body: JSON.stringify({ secret }),
+    }),
+
+  getFunds: (refresh = false) =>
+    request<FundsDashboard>(`/api/funds${refresh ? '?refresh=1' : ''}`),
+  addFund: (payload: {
+    code: string;
+    indexType: string;
+    shareClass: string;
+    note: string;
+    starred: boolean;
+  }) =>
+    request<{ fund: FundItem }>('/api/funds', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateFund: (
+    code: string,
+    payload: {
+      indexType?: string;
+      shareClass?: string;
+      note?: string;
+      starred?: boolean;
+    }
+  ) =>
+    request<{ ok: boolean }>(`/api/funds/${code}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteFund: (code: string) =>
+    request<{ ok: boolean }>(`/api/funds/${code}`, {
+      method: 'DELETE',
+    }),
+
+  getNotes: () =>
+    request<{ notes: NoteMeta[]; graph: KnowledgeGraph }>('/api/notes'),
+  getNote: (slug: string) =>
+    request<{ note: NoteDetail; related: NoteMeta[] }>(`/api/notes/${slug}`),
+
+  getProjects: () => request<{ projects: ProjectMeta[] }>('/api/projects'),
+  getProject: (slug: string) =>
+    request<{ project: ProjectDetail }>(`/api/projects/${slug}`),
+
+  bumpView: (type: 'note' | 'project', slug: string) =>
+    request<{ views: number; likes: number }>(`/api/metrics/${type}/${slug}/view`, {
+      method: 'POST',
+    }),
+  bumpLike: (type: 'note' | 'project', slug: string) =>
+    request<{ views: number; likes: number }>(`/api/metrics/${type}/${slug}/like`, {
+      method: 'POST',
+    }),
+};
+
+export function formatCurrencyCompact(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '不限额';
+  if (value <= 0) return '¥0';
+  if (value >= 10000) {
+    const wan = value / 10000;
+    return `¥${Number.isInteger(wan) ? wan : wan.toFixed(1)}万`;
+  }
+  return `¥${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`;
+}
+
+export function formatFundSize(value: number | null | undefined): string {
+  if (!value || value <= 0) return '--';
+  const yi = value / 1e8;
+  return `${yi.toFixed(2)} 亿`;
+}
+
+export function slugifyHeading(text: string): string {
+  const s = text.trim().toLowerCase();
+  let out = '';
+  let prevDash = false;
+  for (const ch of s) {
+    const code = ch.charCodeAt(0);
+    const isAlphaNum =
+      (code >= 97 && code <= 122) ||
+      (code >= 48 && code <= 57) ||
+      (code >= 0x4e00 && code <= 0x9fff);
+    if (isAlphaNum) {
+      out += ch;
+      prevDash = false;
+    } else if (!prevDash && out.length > 0) {
+      out += '-';
+      prevDash = true;
+    }
+  }
+  return out.replace(/^-+|-+$/g, '') || 'section';
+}

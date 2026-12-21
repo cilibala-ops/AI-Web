@@ -1,0 +1,30 @@
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    container_name: observatory-backend
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      DATA_DIR: /app/data
+      CONTENT_DIR: /app/content
+      POLL_INTERVAL_MINUTES: "30"
+      # Set ADMIN_SECRET before exposing publicly
+      ADMIN_SECRET: "${ADMIN_SECRET:-}"
+    volumes:
+      - ../data:/app/data
+      - ../content:/app/content:ro
+    mem_limit: 192m
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+    container_name: observatory-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    mem_limit: 64m

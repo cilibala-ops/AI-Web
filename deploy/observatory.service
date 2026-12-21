@@ -1,0 +1,24 @@
+[Unit]
+Description=Aether Observatory Go Backend (QDII Monitor & Knowledge Vault)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/observatory
+ExecStart=/opt/observatory/observatory-server
+Restart=always
+RestartSec=3
+
+# Runtime Configuration
+Environment=PORT=8080
+Environment=DATA_DIR=/opt/observatory/data
+Environment=CONTENT_DIR=/opt/observatory/content
+Environment=POLL_INTERVAL_MINUTES=30
+# Public server write protection (uncomment and set a strong secret)
+# Environment=ADMIN_SECRET=change-me-to-a-strong-secret
+
+# Strict memory ceiling for 2vCPU/2GB server safety
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

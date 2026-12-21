@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"observatory/internal/api"
+	"observatory/internal/config"
+	"observatory/internal/content"
+	"observatory/internal/db"
+	"observatory/internal/funds"
+)
+
+func main() {
+	port := envOrDefault("PORT", "8080")
+	dataDir := envOrDefault("DATA_DIR", "../data")
+	contentDir := envOrDefault("CONTENT_DIR", "../content")
+	adminSecret := os.Getenv("ADMIN_SECRET")
+
+	pollMinutes := 30
+	if raw := os.Getenv("POLL_INTERVAL_MINUTES"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 5 {
+			pollMinutes = n
+		}
+	}
+
+	dbPath := filepath.Join(dataDir, "observatory.db")
+	conn, err := db.Open(dbPath)
+	if err != nil {
+		log.Fatalf("failed to initialize sqlite at %s: %v", dbPath, err)
+	}
+	defer conn.Close()
+
+	emClient := funds.NewEastMoneyClient()
+	fundSvc := funds.NewService(conn, emClient)
+	contentLoader := content.NewLoader(contentDir)
+	siteLoader := config.NewSiteLoader(contentDir)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
+
+	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, adminSecret)
+	httpServer := &http.Server{
+		Addr:              ":" + port,
+		Handler:           srv.Router(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	go func() {
+		log.Printf("Aether Observatory Go backend listening on http://0.0.0.0:%s (db=%s, content=%s, poll=%dm)",
+			port, dbPath, contentDir, pollMinutes)
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("http server error: %v", err)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	<-stop
+
+	log.Printf("shutting down gracefully...")
+	cancel()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+	_ = httpServer.Shutdown(shutdownCtx)
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

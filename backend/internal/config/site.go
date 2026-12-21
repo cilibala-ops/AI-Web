@@ -1,0 +1,134 @@
+package config
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+type SocialLink struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+	Icon  string `json:"icon"`
+}
+
+type TimelineItem struct {
+	Period      string   `json:"period"`
+	Role        string   `json:"role"`
+	Org         string   `json:"org"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+}
+
+type SiteConfig struct {
+	Brand       string         `json:"brand"`
+	BrandSub    string         `json:"brandSub"`
+	OwnerName   string         `json:"ownerName"`
+	Role        string         `json:"role"`
+	Location    string         `json:"location"`
+	Status      string         `json:"status"`
+	Tagline     string         `json:"tagline"`
+	HeroTitle   string         `json:"heroTitle"`
+	HeroDesc    string         `json:"heroDesc"`
+	Bio         string         `json:"bio"`
+	Skills      []string       `json:"skills"`
+	Socials     []SocialLink   `json:"socials"`
+	Timeline    []TimelineItem `json:"timeline"`
+	FooterNote  string         `json:"footerNote"`
+}
+
+func DefaultSiteConfig() SiteConfig {
+	return SiteConfig{
+		Brand:     "AETHER",
+		BrandSub:  "星穹观测站",
+		OwnerName: "Yellven",
+		Role:      "全栈工程师 / 创意技术探索者 / 长期指数投资者",
+		Location:  "Shanghai · UTC+8",
+		Status:    "观测信号在线 · 持续构建中",
+		Tagline:   "PERSONAL DIGITAL OBSERVATORY",
+		HeroTitle: "把代码、资本信号与长期思考，装进同一座星穹驾驶舱。",
+		HeroDesc:  "在这里实时追踪纳斯达克100与标普500场外 QDII 基金限购额度，沉淀可联结的知识星图，并陈列我亲手打磨的创意交互实验与工程作品。",
+		Bio:       "热衷于构建兼具工程美感与真实效用的数字工具。相信复利的力量——无论是优质代码架构、结构化知识网络，还是跨周期的全球宽基指数定投。",
+		Skills: []string{
+			"Go", "TypeScript", "React", "Three.js / WebGL",
+			"SQLite", "Tailwind CSS", "Docker & Linux", "AI Engineering",
+		},
+		Socials: []SocialLink{
+			{Label: "GitHub", URL: "https://github.com", Icon: "github"},
+			{Label: "X / Twitter", URL: "https://x.com", Icon: "twitter"},
+			{Label: "Email", URL: "mailto:hello@example.com", Icon: "mail"},
+		},
+		Timeline: []TimelineItem{
+			{
+				Period:      "2025 — PRESENT",
+				Role:        "独立开发者 & AI 应用架构探索",
+				Org:         "Aether Observatory",
+				Description: "打造轻量化个人数字基建、QDII 限购监控雷达与可视化知识图谱工具，探索 WebGL 创意交互与低资源服务端架构。",
+				Tags:        []string{"Go", "React", "Three.js", "SQLite"},
+			},
+			{
+				Period:      "2023 — 2025",
+				Role:        "高级全栈开发工程师",
+				Org:         "Frontier Tech Lab",
+				Description: "主导高并发数据看板、AI 工作流平台与设计系统落地，在性能、交互质感与运维成本间寻找最优解。",
+				Tags:        []string{"TypeScript", "System Design", "Data Viz"},
+			},
+			{
+				Period:      "2021 — 2023",
+				Role:        "前端与可视化工程师",
+				Org:         "Interactive Studio",
+				Description: "深耕现代前端工程化、交互动画与 Web 图形渲染，构建多套高辨识度品牌站点与研发效能工具。",
+				Tags:        []string{"WebGL", "Animation", "Engineering"},
+			},
+		},
+		FooterNote: "Built with React, Three.js & Go + SQLite · Optimized for 2vCPU/2GB",
+	}
+}
+
+type SiteLoader struct {
+	contentDir string
+	mu         sync.RWMutex
+	cached     SiteConfig
+	modTime    time.Time
+	loaded     bool
+}
+
+func NewSiteLoader(contentDir string) *SiteLoader {
+	return &SiteLoader{contentDir: contentDir}
+}
+
+func (l *SiteLoader) Get() SiteConfig {
+	path := filepath.Join(l.contentDir, "site.json")
+	info, err := os.Stat(path)
+	if err != nil {
+		return DefaultSiteConfig()
+	}
+
+	l.mu.RLock()
+	if l.loaded && info.ModTime().Equal(l.modTime) {
+		cfg := l.cached
+		l.mu.RUnlock()
+		return cfg
+	}
+	l.mu.RUnlock()
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return DefaultSiteConfig()
+	}
+
+	cfg := DefaultSiteConfig()
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return DefaultSiteConfig()
+	}
+
+	l.mu.Lock()
+	l.cached = cfg
+	l.modTime = info.ModTime()
+	l.loaded = true
+	l.mu.Unlock()
+
+	return cfg
+}

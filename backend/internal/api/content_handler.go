@@ -1,0 +1,95 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"os"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func (s *Server) handleListNotes(w http.ResponseWriter, r *http.Request) {
+	notes, graph, err := s.content.ListNotes()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	metricsMap := s.loadMetricsMap("note")
+	for i := range notes {
+		if m, ok := metricsMap[notes[i].Slug]; ok {
+			notes[i].Views = m.views
+			notes[i].Likes = m.likes
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"notes": notes,
+		"graph": graph,
+	})
+}
+
+func (s *Server) handleGetNote(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	note, related, err := s.content.GetNote(slug)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "文章不存在"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	metricsMap := s.loadMetricsMap("note")
+	if m, ok := metricsMap[note.Slug]; ok {
+		note.Views = m.views
+		note.Likes = m.likes
+	}
+	for i := range related {
+		if m, ok := metricsMap[related[i].Slug]; ok {
+			related[i].Views = m.views
+			related[i].Likes = m.likes
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"note":    note,
+		"related": related,
+	})
+}
+
+func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
+	projects, err := s.content.ListProjects()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	metricsMap := s.loadMetricsMap("project")
+	for i := range projects {
+		if m, ok := metricsMap[projects[i].Slug]; ok {
+			projects[i].Views = m.views
+			projects[i].Likes = m.likes
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"projects": projects,
+	})
+}
+
+func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	proj, err := s.content.GetProject(slug)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "作品不存在"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	metricsMap := s.loadMetricsMap("project")
+	if m, ok := metricsMap[proj.Slug]; ok {
+		proj.Views = m.views
+		proj.Likes = m.likes
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"project": proj,
+	})
+}
