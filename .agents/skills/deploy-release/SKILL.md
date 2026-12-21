@@ -14,13 +14,15 @@ This project runs on a **2vCPU / 2GB Linux x86_64 server** (`ssh tekaopu`, domai
 - Private GitHub repo (`cilibala-ops/AI-Web`) pulled on the server via a read-only Deploy Key
 
 ## Hard Rules (Never Violate)
-1. **NEVER compile Go or Node/Vite on the 2vCPU/2GB server** — always cross-compile locally on macOS via `make build-linux`.
-2. **NEVER overwrite `/opt/observatory/data/`, `/opt/observatory/content/`, or `/opt/observatory/.env`** on the server during code deploys — online edits made in `/admin` and SQLite limit-change logs live there.
-3. **NEVER hardcode or echo SSH passwords, Google OAuth secrets, or `.env` contents** in commands, commits, or replies. Use the passwordless SSH alias `tekaopu` (`~/.ssh/tekaopu_ed25519`).
+1. **ALWAYS check and maintain `README.md` before committing/deploying** — inspect `git diff` / `git status` for any new features, UI/UX changes, API endpoints, environment variables, directory changes, or workflow updates, and update `README.md` first so documentation never drifts (keep all secrets, IPs, and personal emails out of `README.md`).
+2. **NEVER compile Go or Node/Vite on the 2vCPU/2GB server** — always cross-compile locally on macOS via `make build-linux`.
+3. **NEVER overwrite `/opt/observatory/data/`, `/opt/observatory/content/`, or `/opt/observatory/.env`** on the server during code deploys — online edits made in `/admin` and SQLite limit-change logs live there.
+4. **NEVER hardcode or echo SSH passwords, Google OAuth secrets, or `.env` contents** in commands, commits, or replies. Use the passwordless SSH alias `tekaopu` (`~/.ssh/tekaopu_ed25519`).
 
 ## Standard Release Procedure
 
-Run the single unified release pipeline from `/Users/yellven/AI-Web`:
+1. **Maintain `README.md` first**: Review pending changes (`git status` / `git diff --stat`) and update [README.md](file:///Users/yellven/AI-Web/README.md) whenever features, architecture, env vars, or commands changed.
+2. **Run the unified release pipeline** from `/Users/yellven/AI-Web`:
 
 ```bash
 make deploy MSG="<concise English or Chinese commit message>"

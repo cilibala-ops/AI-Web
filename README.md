@@ -171,7 +171,7 @@ make test
 # 本地编译 Linux x86_64 产物（生成 ./release/）
 make build-linux
 
-# 一键全流程发版：单测 -> 交叉编译 -> 推送 GitHub -> SSH 免密热更新 -> 公网 HTTPS 冒烟验收
+# 一键全流程发版：README 维护检查 -> 单测 -> 交叉编译 -> 推送 GitHub -> SSH 免密热更新 -> 公网 HTTPS 冒烟验收
 make deploy MSG="feat: your update summary"
 
 # 随时检查线上服务健康与核心接口状态

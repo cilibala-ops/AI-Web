@@ -12,6 +12,17 @@ SSH_HOST="${SSH_HOST:-tekaopu}"
 SITE_URL="${SITE_URL:-https://tekaopu.duckdns.org}"
 
 echo "========================================"
+echo "  0/5 Checking README.md maintenance"
+echo "========================================"
+CHANGED_FILES=$(git status --porcelain | awk '{print $2}' || true)
+if echo "${CHANGED_FILES}" | grep -qE '^(backend/|frontend/|deploy/|Makefile)' && ! echo "${CHANGED_FILES}" | grep -qx 'README.md'; then
+  echo "ℹ️  Reminder: code/deploy files changed without updating README.md (skipping if no doc impact)."
+else
+  echo "✓ README.md check OK"
+fi
+
+echo ""
+echo "========================================"
 echo "  1/5 Running Go & TypeScript checks"
 echo "========================================"
 make test
