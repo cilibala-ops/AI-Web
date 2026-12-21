@@ -35,6 +35,19 @@ interface DustMote {
   r: number;
   alpha: number;
   depth: number;
+  twinkleSpeed: number;
+  twinklePhase: number;
+  flare: boolean;
+}
+
+interface Meteor {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  len: number;
 }
 
 interface Ripple {
@@ -183,16 +196,29 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       dir: idx % 2 === 0 ? 1 : -1,
     }));
 
-    // Ambient silver dust motes for atmospheric spatial depth
-    const dust: DustMote[] = Array.from({ length: 56 }, (_, i) => ({
-      x: ((i * 73.13) % 100) / 100,
-      y: ((i * 41.77) % 100) / 100,
-      vx: (((i % 7) - 3) * 0.0045) / 60,
-      vy: (((i % 5) - 2) * 0.0038) / 60,
-      r: 0.7 + (i % 3) * 0.45,
-      alpha: 0.08 + (i % 4) * 0.045,
-      depth: 0.3 + (i % 4) * 0.25,
-    }));
+    // Multi-layered deep observatory starfield (far micro-stars + mid stars + rare 4-point flare stars)
+    const dust: DustMote[] = Array.from({ length: 175 }, (_, i) => {
+      const layer = i < 115 ? 0 : i < 163 ? 1 : 2;
+      const hash1 = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      const hash2 = Math.sin(i * 269.5 + 183.3) * 43758.5453;
+      const rx = hash1 - Math.floor(hash1);
+      const ry = hash2 - Math.floor(hash2);
+      return {
+        x: rx,
+        y: ry,
+        vx: (layer === 0 ? 0.0005 : layer === 1 ? 0.0014 : 0.0022) * (i % 2 === 0 ? 1 : -0.6) / 60,
+        vy: (layer === 0 ? 0.0003 : 0.0009) * (i % 3 === 0 ? -1 : 1) / 60,
+        r: layer === 0 ? 0.55 + (i % 3) * 0.14 : layer === 1 ? 0.95 + (i % 3) * 0.2 : 1.45 + (i % 2) * 0.35,
+        alpha: layer === 0 ? 0.18 + (i % 5) * 0.06 : layer === 1 ? 0.38 + (i % 4) * 0.1 : 0.72 + (i % 3) * 0.08,
+        depth: layer === 0 ? 0.18 : layer === 1 ? 0.52 : 0.95,
+        twinkleSpeed: 0.7 + (i % 9) * 0.28,
+        twinklePhase: i * 1.91,
+        flare: layer === 2,
+      };
+    });
+
+    let meteor: Meteor | null = null;
+    let nextMeteorAt = 4.5;
 
     const ripples: Ripple[] = [];
 
@@ -459,22 +485,44 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         tickPhysics(0.84);
       }
 
-      // 1. Subtle radial studio lighting backdrop (pure obsidian monochrome)
+      // 1. Deep observatory night-sky backdrop (#020203 outer void -> subtle cold starlight center)
       const bgGrad = ctx.createRadialGradient(
         width * 0.5,
-        height * 0.5,
-        20,
+        height * 0.48,
+        10,
         width * 0.5,
         height * 0.5,
-        Math.max(width, height) * 0.65
+        Math.max(width, height) * 0.72
       );
-      bgGrad.addColorStop(0, '#111111');
-      bgGrad.addColorStop(1, '#070707');
+      bgGrad.addColorStop(0, '#0B0C10');
+      bgGrad.addColorStop(0.55, '#050507');
+      bgGrad.addColorStop(1, '#020203');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
+      // 1b. Whisper-subtle diagonal monochrome Milky Way starlight mist
+      const mistSpots = [
+        { x: 0.24, y: 0.72, r: 0.34, a: 0.045 },
+        { x: 0.52, y: 0.48, r: 0.38, a: 0.055 },
+        { x: 0.78, y: 0.26, r: 0.32, a: 0.04 },
+      ];
+      for (const s of mistSpots) {
+        const mg = ctx.createRadialGradient(
+          width * s.x,
+          height * s.y,
+          4,
+          width * s.x,
+          height * s.y,
+          Math.max(width, height) * s.r
+        );
+        mg.addColorStop(0, `rgba(215, 222, 238, ${s.a})`);
+        mg.addColorStop(1, 'rgba(215, 222, 238, 0)');
+        ctx.fillStyle = mg;
+        ctx.fillRect(0, 0, width, height);
+      }
+
       // 2. Faint concentric observatory horizon rings
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.032)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
       ctx.lineWidth = 1;
       for (const ratio of [0.22, 0.38, 0.54]) {
         ctx.beginPath();
@@ -490,9 +538,9 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.stroke();
       }
 
-      // 3. Ambient silver dust field with cursor parallax
-      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 18 : 0;
-      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 14 : 0;
+      // 3. Multi-layered twinkling deep starfield with cursor parallax
+      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 26 : 0;
+      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 18 : 0;
       for (const m of dust) {
         if (!reducedMotion) {
           m.x = (m.x + m.vx + 1) % 1;
@@ -500,11 +548,67 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         }
         const mx = m.x * width - pxOffset * m.depth;
         const my = m.y * height - pyOffset * m.depth;
-        const twinkle = 0.7 + 0.3 * Math.sin(elapsedSec * 1.4 + m.x * 20);
-        ctx.fillStyle = `rgba(243, 243, 239, ${m.alpha * twinkle})`;
+        const twinkle = reducedMotion
+          ? 0.85
+          : 0.48 + 0.52 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
+        const a = m.alpha * twinkle;
+
+        ctx.fillStyle = `rgba(238, 242, 250, ${a})`;
         ctx.beginPath();
         ctx.arc(mx, my, m.r, 0, Math.PI * 2);
         ctx.fill();
+
+        // Delicate 4-point optical diffraction flare on bright stars
+        if (m.flare && a > 0.35) {
+          const arm = 4.5 + twinkle * 4.5;
+          ctx.strokeStyle = `rgba(243, 245, 250, ${a * 0.42})`;
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(mx - arm, my);
+          ctx.lineTo(mx + arm, my);
+          ctx.moveTo(mx, my - arm);
+          ctx.lineTo(mx, my + arm);
+          ctx.stroke();
+        }
+      }
+
+      // 3b. Occasional delicate shooting star across the deep sky
+      if (!reducedMotion) {
+        if (!meteor && elapsedSec >= nextMeteorAt) {
+          meteor = {
+            x: width * (0.18 + Math.random() * 0.65),
+            y: height * (0.06 + Math.random() * 0.25),
+            vx: -320 - Math.random() * 140,
+            vy: 135 + Math.random() * 75,
+            life: 0,
+            maxLife: 0.72,
+            len: 75 + Math.random() * 45,
+          };
+          nextMeteorAt = elapsedSec + 7 + Math.random() * 5;
+        }
+        if (meteor) {
+          meteor.life += dt;
+          meteor.x += meteor.vx * dt;
+          meteor.y += meteor.vy * dt;
+          const p = meteor.life / meteor.maxLife;
+          if (p >= 1) {
+            meteor = null;
+          } else {
+            const fade = Math.sin(p * Math.PI);
+            const speed = Math.hypot(meteor.vx, meteor.vy) || 1;
+            const tx = meteor.x - (meteor.vx / speed) * meteor.len;
+            const ty = meteor.y - (meteor.vy / speed) * meteor.len;
+            const mg = ctx.createLinearGradient(meteor.x, meteor.y, tx, ty);
+            mg.addColorStop(0, `rgba(255, 255, 255, ${0.85 * fade})`);
+            mg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.strokeStyle = mg;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(meteor.x, meteor.y);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+          }
+        }
       }
 
       const rendered = new Map<string, { x: number; y: number }>();
@@ -737,7 +841,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   }, [graphSignature]);
 
   return (
-    <div className="border border-[#232323] bg-[#070707]">
+    <div className="border border-[#232323] bg-[#020203]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-[11px] text-[#777772]">
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
