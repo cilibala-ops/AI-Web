@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"observatory/internal/auth"
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/funds"
@@ -21,17 +22,23 @@ type Server struct {
 	fundService *funds.Service
 	content     *content.Loader
 	site        *config.SiteLoader
-	adminSecret string
+	auth        *auth.Manager
 	startedAt   time.Time
 }
 
-func NewServer(conn *sql.DB, fundSvc *funds.Service, contentLoader *content.Loader, siteLoader *config.SiteLoader, adminSecret string) *Server {
+func NewServer(
+	conn *sql.DB,
+	fundSvc *funds.Service,
+	contentLoader *content.Loader,
+	siteLoader *config.SiteLoader,
+	authMgr *auth.Manager,
+) *Server {
 	return &Server{
 		db:          conn,
 		fundService: fundSvc,
 		content:     contentLoader,
 		site:        siteLoader,
-		adminSecret: strings.TrimSpace(adminSecret),
+		auth:        authMgr,
 		startedAt:   time.Now(),
 	}
 }
@@ -48,8 +55,14 @@ func (s *Server) Router() http.Handler {
 		r.Get("/health", s.handleHealth)
 		r.Get("/site", s.handleSite)
 		r.Get("/bootstrap", s.handleBootstrap)
+
+		// Auth & Google OAuth 2.0
 		r.Get("/auth/status", s.handleAuthStatus)
+		r.Get("/auth/me", s.handleAuthMe)
 		r.Post("/auth/verify", s.handleAuthVerify)
+		r.Post("/auth/logout", s.handleLogout)
+		r.Get("/auth/google/login", s.auth.HandleGoogleLogin)
+		r.Get("/auth/google/callback", s.auth.HandleGoogleCallback)
 
 		// QDII Funds Monitor
 		r.Get("/funds", s.handleGetFunds)
@@ -59,6 +72,20 @@ func (s *Server) Router() http.Handler {
 			r.Post("/funds", s.handleAddFund)
 			r.Patch("/funds/{code}", s.handleUpdateFund)
 			r.Delete("/funds/{code}", s.handleDeleteFund)
+		})
+
+		// Admin CMS APIs (protected by Google OAuth whitelist session or ADMIN_SECRET)
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(s.requireAdmin)
+			r.Post("/notes", s.handleAdminSaveNote)
+			r.Put("/notes/{slug}", s.handleAdminSaveNote)
+			r.Delete("/notes/{slug}", s.handleAdminDeleteNote)
+
+			r.Post("/projects", s.handleAdminSaveProject)
+			r.Put("/projects/{slug}", s.handleAdminSaveProject)
+			r.Delete("/projects/{slug}", s.handleAdminDeleteProject)
+
+			r.Put("/site", s.handleAdminSaveSite)
 		})
 
 		// Knowledge Vault & Projects
@@ -77,15 +104,11 @@ func (s *Server) Router() http.Handler {
 
 func (s *Server) requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.adminSecret == "" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		provided := strings.TrimSpace(r.Header.Get("X-Admin-Secret"))
-		if provided == "" || provided != s.adminSecret {
+		if !s.auth.IsAuthorized(r) {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
-				"error":    "需要管理员口令才能修改监控列表",
-				"needAuth": true,
+				"error":         "需要管理员登录（请使用授权的 Google 账号登录后台）",
+				"needAuth":      true,
+				"googleEnabled": s.auth.GoogleEnabled(),
 			})
 			return
 		}
@@ -108,12 +131,14 @@ func (s *Server) handleSite(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"protected": s.adminSecret != "",
+		"protected":     s.auth.IsProtected(),
+		"googleEnabled": s.auth.GoogleEnabled(),
+		"secretEnabled": s.auth.SecretEnabled(),
 	})
 }
 
 func (s *Server) handleAuthVerify(w http.ResponseWriter, r *http.Request) {
-	if s.adminSecret == "" {
+	if !s.auth.IsProtected() {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
@@ -124,7 +149,7 @@ func (s *Server) handleAuthVerify(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求格式无效"})
 		return
 	}
-	if strings.TrimSpace(body.Secret) != s.adminSecret {
+	if !s.auth.VerifyAdminSecret(strings.TrimSpace(body.Secret)) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "管理员口令不正确"})
 		return
 	}
@@ -136,11 +161,12 @@ func corsMiddleware(next http.Handler) http.Handler {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
 			w.Header().Set("Vary", "Origin")
 		} else {
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Admin-Secret")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

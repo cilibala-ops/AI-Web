@@ -132,3 +132,30 @@ func (l *SiteLoader) Get() SiteConfig {
 
 	return cfg
 }
+
+func (l *SiteLoader) Save(cfg SiteConfig) error {
+	if err := os.MkdirAll(l.contentDir, 0o755); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(l.contentDir, "site.json")
+	tmp := target + ".tmp"
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		return err
+	}
+	info, err := os.Stat(target)
+	l.mu.Lock()
+	l.cached = cfg
+	if err == nil {
+		l.modTime = info.ModTime()
+	}
+	l.loaded = true
+	l.mu.Unlock()
+	return nil
+}

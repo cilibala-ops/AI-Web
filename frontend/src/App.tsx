@@ -20,6 +20,9 @@ const ProjectsPage = lazy(() =>
 const ProjectDetailPage = lazy(() =>
   import('./pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage }))
 );
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
 
 function PageFallback() {
   return (
@@ -51,6 +54,7 @@ export default function App() {
               <Route path="/notes/:slug" element={<NoteDetailPage />} />
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:slug" element={<ProjectDetailPage />} />
+              <Route path="/admin" element={<AdminPage />} />
             </Routes>
           </Suspense>
         </main>

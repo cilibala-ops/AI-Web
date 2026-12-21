@@ -166,6 +166,50 @@ export interface BootstrapPayload {
   projects: ProjectMeta[];
 }
 
+export interface AuthUser {
+  email: string;
+  name: string;
+  picture: string;
+  exp: number;
+}
+
+export interface AuthMe {
+  authenticated: boolean;
+  protected: boolean;
+  googleEnabled: boolean;
+  secretEnabled: boolean;
+  user: AuthUser | null;
+  viaCookie: boolean;
+}
+
+export interface SaveNotePayload {
+  slug: string;
+  title: string;
+  date: string;
+  category: string;
+  tags: string[];
+  summary: string;
+  related: string[];
+  featured: boolean;
+  content: string;
+}
+
+export interface SaveProjectPayload {
+  slug: string;
+  title: string;
+  subtitle: string;
+  date: string;
+  status: string;
+  accent: string;
+  tags: string[];
+  summary: string;
+  highlights: string[];
+  demoUrl: string;
+  repoUrl: string;
+  featured: boolean;
+  content: string;
+}
+
 const ADMIN_KEY_STORAGE = 'aether_admin_secret';
 
 export function getStoredAdminSecret(): string {
@@ -198,7 +242,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set('X-Admin-Secret', secret);
   }
 
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(path, { ...init, headers, credentials: 'include' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `请求失败 (${res.status})`) as Error & {
@@ -215,6 +259,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 let bootstrapPromise: Promise<BootstrapPayload> | null = null;
 
 export const api = {
+  invalidateBootstrap: () => {
+    bootstrapPromise = null;
+  },
   getBootstrap: () => {
     if (!bootstrapPromise) {
       bootstrapPromise = request<BootstrapPayload>('/api/bootstrap').catch((err) => {
@@ -225,11 +272,43 @@ export const api = {
     return bootstrapPromise;
   },
   getSite: () => request<SiteConfig>('/api/site'),
-  getAuthStatus: () => request<{ protected: boolean }>('/api/auth/status'),
+  getAuthMe: () => request<AuthMe>('/api/auth/me'),
+  getAuthStatus: () => request<{ protected: boolean; googleEnabled: boolean; secretEnabled: boolean }>('/api/auth/status'),
   verifyAuth: (secret: string) =>
     request<{ ok: boolean }>('/api/auth/verify', {
       method: 'POST',
       body: JSON.stringify({ secret }),
+    }),
+  logout: () =>
+    request<{ ok: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    }),
+
+  adminSaveNote: (payload: SaveNotePayload) =>
+    request<{ note: NoteDetail }>(`/api/admin/notes/${encodeURIComponent(payload.slug)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteNote: (slug: string) =>
+    request<{ ok: boolean }>(`/api/admin/notes/${encodeURIComponent(slug)}`, {
+      method: 'DELETE',
+    }),
+  adminSaveProject: (payload: SaveProjectPayload) =>
+    request<{ project: ProjectDetail }>(
+      `/api/admin/projects/${encodeURIComponent(payload.slug)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ),
+  adminDeleteProject: (slug: string) =>
+    request<{ ok: boolean }>(`/api/admin/projects/${encodeURIComponent(slug)}`, {
+      method: 'DELETE',
+    }),
+  adminSaveSite: (payload: SiteConfig) =>
+    request<{ site: SiteConfig }>('/api/admin/site', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
 
   getFunds: (refresh = false) =>

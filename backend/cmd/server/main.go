@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"observatory/internal/api"
+	"observatory/internal/auth"
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/db"
@@ -22,7 +23,6 @@ func main() {
 	port := envOrDefault("PORT", "8080")
 	dataDir := envOrDefault("DATA_DIR", "../data")
 	contentDir := envOrDefault("CONTENT_DIR", "../content")
-	adminSecret := os.Getenv("ADMIN_SECRET")
 
 	pollMinutes := 30
 	if raw := os.Getenv("POLL_INTERVAL_MINUTES"); raw != "" {
@@ -43,12 +43,21 @@ func main() {
 	contentLoader := content.NewLoader(contentDir)
 	siteLoader := config.NewSiteLoader(contentDir)
 
+	authMgr := auth.NewManager(auth.Config{
+		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
+		PublicBaseURL:      os.Getenv("PUBLIC_BASE_URL"),
+		AllowedEmails:      auth.ParseCSVEmails(os.Getenv("ALLOWED_GOOGLE_EMAILS")),
+		SessionSecret:      os.Getenv("SESSION_SECRET"),
+		AdminSecret:        os.Getenv("ADMIN_SECRET"),
+	})
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, adminSecret)
+	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, authMgr)
 	httpServer := &http.Server{
 		Addr:              ":" + port,
 		Handler:           srv.Router(),
@@ -59,8 +68,8 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Aether Observatory Go backend listening on http://0.0.0.0:%s (db=%s, content=%s, poll=%dm)",
-			port, dbPath, contentDir, pollMinutes)
+		log.Printf("Observatory Go backend listening on :%s (db=%s, content=%s, poll=%dm, googleAuth=%v)",
+			port, dbPath, contentDir, pollMinutes, authMgr.GoogleEnabled())
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("http server error: %v", err)
 		}
