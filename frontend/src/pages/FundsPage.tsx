@@ -110,7 +110,7 @@ function statusPill(status: string) {
   if (status === 'limited') {
     return (
       <span className="pill-status-limited inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium">
-        <span className="h-1.5 w-1.5 rounded-full bg-status-limited" />
+        <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
         限大额申购
       </span>
     );
