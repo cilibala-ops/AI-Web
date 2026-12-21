@@ -136,6 +136,7 @@ type Snapshot struct {
 	RawStatus           string   `json:"rawStatus"`
 	StatusRemark        string   `json:"statusRemark"`
 	EffectiveDailyLimit *float64 `json:"effectiveDailyLimit"` // nil = unlimited, 0 = suspended, >0 = exact cap in CNY
+	DirectDailyLimit    *float64 `json:"directDailyLimit"`    // direct channel daily cap in CNY (nil = unknown)
 	MinSubscribe        *float64 `json:"minSubscribe"`
 	FeeRate             string   `json:"feeRate"`
 	Nav                 *float64 `json:"nav"`
@@ -909,6 +910,24 @@ func detectShareClass(name string, upper string) string {
 	}
 
 	return "OTHER"
+}
+
+// ReconcileDirectLimit attaches the announcement-verified direct channel limit to a snapshot.
+// If EastMoney reports "限大额" with no disclosed agency limit (typically non-Tiantian share classes
+// like D shares) AND the official announcement reports direct limit = 0 (suspended), normalize the
+// snapshot to StatusSuspended so it does not appear as falsely purchasable or drop out of the pool.
+func ReconcileDirectLimit(snap *Snapshot, direct *float64) {
+	if snap == nil || direct == nil {
+		return
+	}
+	v := *direct
+	snap.DirectDailyLimit = &v
+	if snap.Status == StatusLimited && snap.EffectiveDailyLimit == nil && v == 0 {
+		zero := 0.0
+		snap.Status = StatusSuspended
+		snap.EffectiveDailyLimit = &zero
+		snap.StatusRemark = "代销未开放（公告口径暂停申购）"
+	}
 }
 
 // ClassifyLimitChange compares previous and current purchase limits to emit change events.

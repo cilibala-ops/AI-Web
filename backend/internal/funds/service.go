@@ -370,8 +370,23 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 		defer cancel()
 
 		snaps, errs := s.client.FetchBatch(fetchCtx, codes, defaultBatchConcurrency)
+
+		// Fetch announcement-verified direct-channel limits BEFORE saving snapshots so
+		// undisclosed non-Tiantian shares (e.g. D class) reconcile atomically without event jitter.
+		directCtx, directCancel := context.WithTimeout(ctx, 15*time.Second)
+		directLimits, dErr := s.client.FetchDirectLimits(directCtx)
+		directCancel()
+		if dErr != nil {
+			log.Printf("[funds] direct limits sync warning (keeping cached values): %v", dErr)
+		} else if len(directLimits) > 0 {
+			log.Printf("[funds] synced %d direct-channel limits from anxinletech", len(directLimits))
+		}
+
 		updated := 0
 		for _, snap := range snaps {
+			if dLim, ok := directLimits[snap.Code]; ok {
+				ReconcileDirectLimit(snap, dLim)
+			}
 			if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
 				log.Printf("[funds] save snapshot %s error: %v", snap.Code, err)
 				continue
@@ -391,20 +406,6 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 			s.mu.Lock()
 			s.lastRefresh = time.Now()
 			s.mu.Unlock()
-		}
-
-		// Sync announcement-verified direct-channel limits (1 lightweight GET, non-fatal if unavailable).
-		directCtx, directCancel := context.WithTimeout(ctx, 15*time.Second)
-		directLimits, dErr := s.client.FetchDirectLimits(directCtx)
-		directCancel()
-		if dErr != nil {
-			log.Printf("[funds] direct limits sync warning (keeping cached values): %v", dErr)
-		} else if len(directLimits) > 0 {
-			if err := s.saveDirectLimits(directLimits); err != nil {
-				log.Printf("[funds] save direct limits error: %v", err)
-			} else {
-				log.Printf("[funds] synced %d direct-channel limits from anxinletech", len(directLimits))
-			}
 		}
 
 		if len(errs) > 0 && updated == 0 {
@@ -729,10 +730,10 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 	_, err = s.db.Exec(`
 		INSERT INTO fund_snapshots (
 			code, name, company, manager, status, raw_status, status_remark,
-			effective_daily_limit, min_subscribe, fee_rate, nav, nav_date,
+			effective_daily_limit, direct_daily_limit, min_subscribe, fee_rate, nav, nav_date,
 			daily_change, return_1m, return_6m, return_1y, return_3y, return_ytd, return_since,
 			inception_date, fund_size, fund_size_date, fetched_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(code) DO UPDATE SET
 			name = excluded.name,
 			company = excluded.company,
@@ -741,6 +742,7 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 			raw_status = excluded.raw_status,
 			status_remark = excluded.status_remark,
 			effective_daily_limit = excluded.effective_daily_limit,
+			direct_daily_limit = COALESCE(excluded.direct_daily_limit, fund_snapshots.direct_daily_limit),
 			min_subscribe = excluded.min_subscribe,
 			fee_rate = excluded.fee_rate,
 			nav = excluded.nav,
@@ -758,34 +760,13 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 			fetched_at = excluded.fetched_at
 	`,
 		snap.Code, snap.Name, snap.Company, snap.Manager, snap.Status, snap.RawStatus, snap.StatusRemark,
-		nullFloat(snap.EffectiveDailyLimit), nullFloat(snap.MinSubscribe), snap.FeeRate,
+		nullFloat(snap.EffectiveDailyLimit), nullFloat(snap.DirectDailyLimit), nullFloat(snap.MinSubscribe), snap.FeeRate,
 		nullFloat(snap.Nav), snap.NavDate, nullFloat(snap.DailyChange),
 		nullFloat(snap.Return1M), nullFloat(snap.Return6M), nullFloat(snap.Return1Y),
 		nullFloat(snap.Return3Y), nullFloat(snap.ReturnYTD), nullFloat(snap.ReturnSince),
 		snap.InceptionDate, nullFloat(snap.FundSize), snap.FundSizeDate, snap.FetchedAt,
 	)
 	return err
-}
-
-func (s *Service) saveDirectLimits(limits map[string]*float64) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	stmt, err := tx.Prepare(`UPDATE fund_snapshots SET direct_daily_limit = ? WHERE code = ?`)
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-
-	for code, lim := range limits {
-		if _, err := stmt.Exec(nullFloat(lim), code); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
 }
 
 func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {

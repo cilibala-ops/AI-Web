@@ -300,3 +300,19 @@ func TestParseAnxinDirectLimitsHTML(t *testing.T) {
 		}
 	}
 }
+
+func TestReconcileDirectLimit(t *testing.T) {
+	// Undisclosed non-Tiantian D-share with announcement direct=0 becomes suspended.
+	snap := &Snapshot{Code: "022525", Status: StatusLimited, EffectiveDailyLimit: nil}
+	ReconcileDirectLimit(snap, floatPtr(0))
+	if snap.Status != StatusSuspended || snap.EffectiveDailyLimit == nil || *snap.EffectiveDailyLimit != 0 {
+		t.Fatalf("expected suspended with 0 limit, got status=%s limit=%v", snap.Status, snap.EffectiveDailyLimit)
+	}
+
+	// Direct-only share (e.g. 021000 I-share) with direct=200 stays limited.
+	snapDirect := &Snapshot{Code: "021000", Status: StatusLimited, EffectiveDailyLimit: nil}
+	ReconcileDirectLimit(snapDirect, floatPtr(200))
+	if snapDirect.Status != StatusLimited || snapDirect.DirectDailyLimit == nil || *snapDirect.DirectDailyLimit != 200 {
+		t.Fatalf("expected limited with direct=200, got status=%s direct=%v", snapDirect.Status, snapDirect.DirectDailyLimit)
+	}
+}
