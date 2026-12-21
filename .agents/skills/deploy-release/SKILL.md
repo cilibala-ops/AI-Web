@@ -1,0 +1,40 @@
+---
+name: deploy-release
+description: >-
+  Standard test, local Linux cross-compile, GitHub push, zero-compile server hot-update,
+  and live HTTPS smoke verification workflow for this personal website (tekaopu.duckdns.org).
+  Use whenever the user asks to release, deploy, publish, or ship changes to production.
+---
+
+# Production Release & Zero-Compile Deploy Workflow
+
+This project runs on a **2vCPU / 2GB Linux x86_64 server** (`ssh tekaopu`, domain `https://tekaopu.duckdns.org`) using:
+- Static React + Vite frontend hosted by Nginx (HTTP/2 + Let's Encrypt HTTPS)
+- Zero-CGO Go + pure-Go SQLite standalone binary (`observatory-server`) managed by `systemd`
+- Private GitHub repo (`cilibala-ops/AI-Web`) pulled on the server via a read-only Deploy Key
+
+## Hard Rules (Never Violate)
+1. **NEVER compile Go or Node/Vite on the 2vCPU/2GB server** — always cross-compile locally on macOS via `make build-linux`.
+2. **NEVER overwrite `/opt/observatory/data/`, `/opt/observatory/content/`, or `/opt/observatory/.env`** on the server during code deploys — online edits made in `/admin` and SQLite limit-change logs live there.
+3. **NEVER hardcode or echo SSH passwords, Google OAuth secrets, or `.env` contents** in commands, commits, or replies. Use the passwordless SSH alias `tekaopu` (`~/.ssh/tekaopu_ed25519`).
+
+## Standard Release Procedure
+
+Run the single unified release pipeline from `/Users/yellven/AI-Web`:
+
+```bash
+make deploy MSG="<concise English or Chinese commit message>"
+```
+
+`make deploy` executes [deploy/release.sh](file:///Users/yellven/AI-Web/deploy/release.sh), which performs 5 strict stages:
+1. **Verify**: `cd backend && go vet ./... && go test -v ./...` and `cd frontend && npx tsc --noEmit`
+2. **Cross-Compile Locally**: builds `frontend/dist` and `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w"` into `release/`
+3. **Sync GitHub**: commits source + prebuilt `release/` bundle and pushes to `origin/main`
+4. **Zero-Compile Server Update**: runs `ssh tekaopu "/opt/AI-Web/update.sh"` (pulls `origin/main`, swaps `observatory-server` & `frontend/`, restarts `observatory`, preserves `data/`, `content/`, `.env`)
+5. **Live HTTPS Smoke Check**: verifies HTTP 200 on `https://tekaopu.duckdns.org/`, `/api/health`, and `/api/bootstrap`
+
+## Quick Diagnostics (When Needed)
+- Public smoke check only: `make verify-prod`
+- Server backend logs: `ssh tekaopu "journalctl -u observatory -n 50 --no-pager"`
+- Server memory check: `ssh tekaopu "free -m && ps -o pid,rss,comm -C observatory-server -C nginx"`
+- Backup SQLite DB: `ssh tekaopu "cp /opt/observatory/data/observatory.db /opt/observatory/data/backup-\$(date +%F).db"`
