@@ -965,6 +965,26 @@ func ClassifyLimitChange(prevStatus string, prevLimit *float64, newStatus string
 	return "changed", true
 }
 
+// ClassifyDirectLimitChange ignores missing announcements and an initial zero quota.
+func ClassifyDirectLimitChange(prevDirect, newDirect *float64) (string, bool) {
+	if newDirect == nil {
+		return "", false
+	}
+	if prevDirect == nil {
+		if *newDirect > 0 {
+			return "direct_relaxed", true
+		}
+		return "", false
+	}
+	if *newDirect == *prevDirect {
+		return "", false
+	}
+	if *newDirect > *prevDirect {
+		return "direct_relaxed", true
+	}
+	return "direct_tightened", true
+}
+
 func equalFloatPtr(a, b *float64) bool {
 	if a == nil && b == nil {
 		return true

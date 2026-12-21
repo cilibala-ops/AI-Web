@@ -3,6 +3,7 @@ package funds
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -70,6 +71,123 @@ func TestHideAcrossCatalogAndRestore(t *testing.T) {
 	}
 	if list, err := s.listWatchlist(); err != nil || len(list) != 1 || list[0].Code != code {
 		t.Fatalf("restore: %+v, %v", list, err)
+	}
+}
+
+func TestRefreshAllRecordsOnlyNewRMBFundsAfterBootstrap(t *testing.T) {
+	s := testService(t)
+	if _, err := s.db.Exec("DELETE FROM watchlist_funds"); err != nil {
+		t.Fatal(err)
+	}
+	catalog := `["100001","","标普500A人民币","指数型"],["100002","","标普500C人民币","指数型"]`
+	s.client.catalogClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body := `<tr><td>标普500D人民币（100003）</td><td>限额申购</td><td>代销暂停 直销 200元</td></tr>`
+		if r.URL.String() == s.client.catalogURL {
+			body = "var r = [" + catalog + "];"
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	s.client.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		code := r.URL.Query().Get("FCODE")
+		status := "限大额申购"
+		if code == "100005" {
+			status = "封闭期"
+		}
+		body := fmt.Sprintf(`{"Datas":{"FCODE":%q,"SHORTNAME":"标普500","SGZT":%q}}`, code, status)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+
+	refresh := func(want int) []LimitEvent {
+		t.Helper()
+		if n, err := s.SyncCatalog(t.Context()); err != nil || n != want {
+			t.Fatalf("sync: got %d, want %d, err=%v", n, want, err)
+		}
+		if n, err := s.RefreshAll(t.Context(), false); err != nil || n != want {
+			t.Fatalf("refresh: got %d, want %d, err=%v", n, want, err)
+		}
+		events, err := s.ListEvents(10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return events
+	}
+	if events := refresh(2); len(events) != 0 {
+		t.Fatalf("bootstrap events: %+v", events)
+	}
+	catalog += `,["100003","","标普500D人民币","指数型"],["100004","","标普500A美元","指数型"],["100005","","标普500I人民币","指数型"]`
+	events := refresh(5)
+	if len(events) != 1 || events[0].Code != "100003" || events[0].ChangeType != "added" {
+		t.Fatalf("expected only the new RMB fund: %+v", events)
+	}
+	ev := events[0]
+	if ev.PrevStatus != "" || ev.PrevLimit != nil || ev.NewStatus != StatusLimited || !equalFloatPtr(ev.NewLimit, floatPtr(200)) {
+		t.Fatalf("expected initial direct quota: %+v", ev)
+	}
+}
+
+func TestDirectLimitEvents(t *testing.T) {
+	s := testService(t)
+	snap := &Snapshot{Code: "096001", Status: StatusLimited, EffectiveDailyLimit: floatPtr(50)}
+	save := func(direct *float64) {
+		t.Helper()
+		snap.DirectDailyLimit = direct
+		if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(floatPtr(100))
+	save(floatPtr(200))
+	save(nil) // A fetch miss must preserve the previous quota for the next comparison.
+	save(floatPtr(150))
+	snap.Status, snap.EffectiveDailyLimit = StatusSuspended, floatPtr(0)
+	save(floatPtr(0))
+
+	events := s.loadHistoryByCode(10)[snap.Code]
+	want := []struct {
+		changeType, newStatus string
+		prev, next            float64
+	}{
+		{"suspended", StatusSuspended, 50, 0},
+		{"direct_tightened", StatusLimited, 200, 150},
+		{"direct_relaxed", StatusLimited, 100, 200},
+	}
+	if len(events) != len(want) {
+		t.Fatalf("unexpected events: %+v", events)
+	}
+	for i, w := range want {
+		ev := events[i]
+		if ev.ChangeType != w.changeType || ev.PrevStatus != StatusLimited || ev.NewStatus != w.newStatus ||
+			!equalFloatPtr(ev.PrevLimit, &w.prev) || !equalFloatPtr(ev.NewLimit, &w.next) {
+			t.Fatalf("event %d: got %+v, want %+v", i, ev, w)
+		}
+	}
+}
+
+func TestAddFundRecordsNewFundOnce(t *testing.T) {
+	s := testService(t)
+	s.backoffUntil = time.Now().Add(time.Hour) // Keep asynchronous metadata backfill idle.
+	const code = "096001"
+	if _, err := s.db.Exec("DELETE FROM watchlist_funds WHERE code = ?", code); err != nil {
+		t.Fatal(err)
+	}
+	fund, err := s.AddFund(t.Context(), AddFundInput{Code: code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteFund(code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddFund(t.Context(), AddFundInput{Code: code}); err != nil {
+		t.Fatal(err)
+	}
+	events, err := s.ListEvents(10)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("expected one addition across add and restore: %+v, %v", events, err)
+	}
+	ev := events[0]
+	if ev.ChangeType != "added" || ev.Code != code || ev.FundName != fund.Name || ev.DetectedAt != fund.FetchedAt ||
+		ev.PrevStatus != "" || ev.PrevLimit != nil || ev.NewStatus != fund.Status || !equalFloatPtr(ev.NewLimit, fund.EffectiveDailyLimit) {
+		t.Fatalf("unexpected addition: %+v", ev)
 	}
 }
 

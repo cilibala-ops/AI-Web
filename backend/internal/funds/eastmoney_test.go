@@ -185,6 +185,33 @@ func TestClassifyLimitChange(t *testing.T) {
 	}
 }
 
+func TestClassifyDirectLimitChange(t *testing.T) {
+	tests := []struct {
+		name       string
+		prev, next *float64
+		want       string
+	}{
+		{"both missing", nil, nil, ""},
+		{"fetch miss", floatPtr(50), nil, ""},
+		{"initial zero", nil, floatPtr(0), ""},
+		{"initial negative", nil, floatPtr(-1), ""},
+		{"first quota", nil, floatPtr(50), "direct_relaxed"},
+		{"unchanged", floatPtr(50), floatPtr(50), ""},
+		{"increase", floatPtr(50), floatPtr(100), "direct_relaxed"},
+		{"decrease", floatPtr(100), floatPtr(50), "direct_tightened"},
+		{"suspend", floatPtr(50), floatPtr(0), "direct_tightened"},
+		{"reopen", floatPtr(0), floatPtr(50), "direct_relaxed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, changed := ClassifyDirectLimitChange(tc.prev, tc.next)
+			if got != tc.want || changed != (tc.want != "") {
+				t.Fatalf("got (%q, %v), want (%q, %v)", got, changed, tc.want, tc.want != "")
+			}
+		})
+	}
+}
+
 func TestComputeSummary(t *testing.T) {
 	items := []FundItem{
 		{WatchlistEntry: WatchlistEntry{Code: "270042", IndexType: "nasdaq100", ShareClass: "A"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(5), DirectDailyLimit: floatPtr(5)},

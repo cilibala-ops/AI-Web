@@ -210,6 +210,12 @@ function directNumericRank(f: FundItem): number {
 
 function eventLabel(ev: LimitEvent) {
   switch (ev.changeType) {
+    case 'added':
+      return { text: '新增跟踪', cls: 'pill-accent-soft' };
+    case 'direct_relaxed':
+      return { text: '直销放宽', cls: 'pill-status-open' };
+    case 'direct_tightened':
+      return { text: '直销收紧', cls: 'pill-status-warn' };
     case 'relaxed':
       return { text: '额度放宽', cls: 'pill-status-open' };
     case 'reopened':
@@ -221,6 +227,26 @@ function eventLabel(ev: LimitEvent) {
     default:
       return { text: '状态变更', cls: 'text-ink-2 border-line-strong bg-bg' };
   }
+}
+
+function isDirectEvent(ev: LimitEvent): boolean {
+  return ev.changeType === 'direct_relaxed' || ev.changeType === 'direct_tightened';
+}
+
+function formatDirectEventAmount(limit: number | null): string {
+  if (limit === null) return '未披露';
+  if (limit <= 0) return '暂停申购';
+  return formatDailyAmount(limit);
+}
+
+function formatEventDetail(ev: LimitEvent): string {
+  if (ev.changeType === 'added') {
+    return `初始状态：${formatLimitByStatus(ev.newStatus, ev.newLimit)}`;
+  }
+  if (isDirectEvent(ev)) {
+    return `直销 ${formatDirectEventAmount(ev.prevLimit)} → ${formatDirectEventAmount(ev.newLimit)}`;
+  }
+  return `${formatLimitByStatus(ev.prevStatus, ev.prevLimit)} → ${formatLimitByStatus(ev.newStatus, ev.newLimit)}`;
 }
 
 function formatDateOnly(iso: string | undefined) {
@@ -1152,6 +1178,7 @@ export function FundsPage() {
                               {/* Historical Change Nodes */}
                               {historyList.map((ev) => {
                                 const badge = eventLabel(ev);
+                                const direct = isDirectEvent(ev);
                                 return (
                                   <tr key={ev.id} className="text-ink-muted">
                                     <td className="py-2.5 pr-4 font-mono tabular-nums">
@@ -1162,9 +1189,11 @@ export function FundsPage() {
                                       {statusPlainLabel(ev.newStatus)}
                                     </td>
                                     <td className="py-2.5 pr-4 font-mono tabular-nums">
-                                      {formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
+                                      {direct ? '—' : formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
                                     </td>
-                                    <td className="py-2.5 pr-4 font-mono tabular-nums">—</td>
+                                    <td className="py-2.5 pr-4 font-mono tabular-nums">
+                                      {direct ? formatDirectLimitCell(ev.newStatus, ev.newLimit) : '—'}
+                                    </td>
                                     <td className="py-2.5">
                                       <span
                                         className={`mr-2 inline-block rounded-full border px-2 py-0.5 font-mono text-[10px] ${badge.cls}`}
@@ -1172,8 +1201,7 @@ export function FundsPage() {
                                         {badge.text}
                                       </span>
                                       <span className="font-mono text-[11px] text-ink-dim">
-                                        {formatLimitByStatus(ev.prevStatus, ev.prevLimit)} →{' '}
-                                        {formatLimitByStatus(ev.newStatus, ev.newLimit)}
+                                        {formatEventDetail(ev)}
                                       </span>
                                     </td>
                                   </tr>
@@ -1219,7 +1247,7 @@ export function FundsPage() {
 
         {(data?.events || []).length === 0 ? (
           <div className="rounded-xl border border-line-subtle bg-surface px-5 py-4 text-xs text-ink-dim">
-            暂无限购状态变更记录。后续后台定时巡检检测到单日限额放宽、收紧、恢复或暂停时，会自动记入此处。
+            暂无异动记录。新增跟踪的基金、代销或直销额度变动、申购暂停与恢复都会自动记录在这里。
           </div>
         ) : (
           <div className="divide-y divide-line-subtle overflow-hidden rounded-xl border border-line">
@@ -1237,8 +1265,7 @@ export function FundsPage() {
                     <span className="font-mono text-ink-muted">{ev.code}</span>
                     <span className="font-medium text-ink">{ev.fundName}</span>
                     <span className="font-mono text-ink-body">
-                      {formatLimitByStatus(ev.prevStatus, ev.prevLimit)} →{' '}
-                      {formatLimitByStatus(ev.newStatus, ev.newLimit)}
+                      {formatEventDetail(ev)}
                     </span>
                   </div>
                   <span className="font-mono text-[11px] tabular-nums text-ink-faint">

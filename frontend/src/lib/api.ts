@@ -76,7 +76,16 @@ export interface LimitEvent {
   newStatus: string;
   prevLimit: number | null;
   newLimit: number | null;
-  changeType: 'relaxed' | 'tightened' | 'suspended' | 'reopened' | 'changed' | string;
+  changeType:
+    | 'added'
+    | 'direct_relaxed'
+    | 'direct_tightened'
+    | 'relaxed'
+    | 'tightened'
+    | 'suspended'
+    | 'reopened'
+    | 'changed'
+    | string;
   detectedAt: string;
 }
 

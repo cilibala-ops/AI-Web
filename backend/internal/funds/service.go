@@ -390,12 +390,18 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 			log.Printf("[funds] synced %d direct-channel limits from anxinletech", len(directLimits))
 		}
 
+		// Decide once for the whole batch so bootstrap stays quiet after the first insert.
+		var count int
+		if err := s.db.QueryRow("SELECT COUNT(*) FROM fund_snapshots").Scan(&count); err != nil {
+			return 0, fmt.Errorf("count fund snapshots: %w", err)
+		}
+		hadExistingSnapshots := count > 0
 		updated := 0
 		for _, snap := range snaps {
 			if dLim, ok := directLimits[snap.Code]; ok {
 				ReconcileDirectLimit(snap, dLim)
 			}
-			if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
+			if err := s.saveSnapshotAndDetectEventWithOptions(snap, hadExistingSnapshots); err != nil {
 				return updated, fmt.Errorf("save snapshot %s: %w", snap.Code, err)
 			}
 			updated++
@@ -545,7 +551,7 @@ func (s *Service) AddFund(ctx context.Context, in AddFundInput) (*FundItem, erro
 		return nil, err
 	}
 
-	if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
+	if err := s.saveSnapshotAndDetectEventWithOptions(snap, true); err != nil {
 		return nil, err
 	}
 	go func() {
@@ -726,6 +732,10 @@ func (s *Service) listWatchlist() ([]WatchlistEntry, error) {
 }
 
 func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
+	return s.saveSnapshotAndDetectEventWithOptions(snap, false)
+}
+
+func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAdded bool) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -733,29 +743,44 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 	defer tx.Rollback()
 
 	var prevStatus string
-	var prevLimitNull sql.NullFloat64
+	var prevLimit, prevDirect *float64
 	err = tx.QueryRow(`
-		SELECT status, effective_daily_limit FROM fund_snapshots WHERE code = ?
-	`, snap.Code).Scan(&prevStatus, &prevLimitNull)
+		SELECT status, effective_daily_limit, direct_daily_limit FROM fund_snapshots WHERE code = ?
+	`, snap.Code).Scan(&prevStatus, &prevLimit, &prevDirect)
 
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var changeType string
+	var changed bool
+	newLimit := snap.EffectiveDailyLimit
+	switch {
+	case err == nil:
+		// Record at most one event per snapshot, prioritizing agency changes.
+		changeType, changed = ClassifyLimitChange(prevStatus, prevLimit, snap.Status, newLimit)
+		if !changed {
+			prevLimit, newLimit = prevDirect, snap.DirectDailyLimit
+			changeType, changed = ClassifyDirectLimitChange(prevLimit, newLimit)
+		}
+	case !errors.Is(err, sql.ErrNoRows):
 		return err
-	}
-	var prevLimit *float64
-	if err == nil && prevLimitNull.Valid {
-		v := prevLimitNull.Float64
-		prevLimit = &v
+	case recordAdded:
+		var shareClass string
+		if err := tx.QueryRow("SELECT share_class FROM watchlist_funds WHERE code = ?", snap.Code).Scan(&shareClass); err != nil {
+			return err
+		}
+		if shareClass != "USD" && !strings.Contains(snap.RawStatus, "封闭") {
+			changeType, changed = "added", true
+			if newLimit == nil && snap.DirectDailyLimit != nil && *snap.DirectDailyLimit > 0 {
+				newLimit = snap.DirectDailyLimit
+			}
+		}
 	}
 
-	if err == nil {
-		if changeType, changed := ClassifyLimitChange(prevStatus, prevLimit, snap.Status, snap.EffectiveDailyLimit); changed {
-			_, err = tx.Exec(`
-				INSERT INTO fund_limit_events (code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			`, snap.Code, snap.Name, prevStatus, snap.Status, nullFloat(prevLimit), nullFloat(snap.EffectiveDailyLimit), changeType, snap.FetchedAt)
-			if err != nil {
-				return err
-			}
+	if changed {
+		_, err = tx.Exec(`
+			INSERT INTO fund_limit_events (code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`, snap.Code, snap.Name, prevStatus, snap.Status, nullFloat(prevLimit), nullFloat(newLimit), changeType, snap.FetchedAt)
+		if err != nil {
+			return err
 		}
 	}
 
