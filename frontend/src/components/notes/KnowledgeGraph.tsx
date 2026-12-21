@@ -16,6 +16,33 @@ interface SimNode {
   phaseY: number;
   freqX: number;
   freqY: number;
+  orbitAngle: number;
+  orbitSpeed: number;
+}
+
+interface Pulse {
+  edgeIdx: number;
+  t: number;
+  speed: number;
+  dir: 1 | -1;
+}
+
+interface DustMote {
+  x: number; // 0..1 normalized
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  alpha: number;
+  depth: number;
+}
+
+interface Ripple {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  alpha: number;
 }
 
 interface Props {
@@ -28,13 +55,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hoveredLabel, setHoveredLabel] = useState<string>('');
 
-  // Keep latest callbacks in refs so re-renders never reset the physics simulation
   const onSelectNoteRef = useRef(onSelectNote);
   const onSelectTagRef = useRef(onSelectTag);
   onSelectNoteRef.current = onSelectNote;
   onSelectTagRef.current = onSelectTag;
 
-  // Stable structural signature — prevents SWR revalidation with identical data from re-initializing
   const graphSignature = useMemo(() => {
     const nSig = graph.nodes.map((n) => `${n.id}:${n.label}:${n.weight}`).join('|');
     const eSig = graph.edges.map((e) => `${e.source}->${e.target}:${e.kind}`).join('|');
@@ -53,12 +78,12 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let width = canvas.clientWidth || 800;
-    let height = canvas.clientHeight || 440;
+    let width = canvas.clientWidth || 960;
+    let height = canvas.clientHeight || 480;
 
     const resize = () => {
-      width = canvas.clientWidth || 800;
-      height = canvas.clientHeight || 440;
+      width = canvas.clientWidth || 960;
+      height = canvas.clientHeight || 480;
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -67,26 +92,54 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     const cx = width / 2;
     const cy = height / 2;
+    const spreadX = Math.min(width * 0.34, 340);
+    const spreadY = Math.min(height * 0.31, 165);
 
-    const simNodes: SimNode[] = currentGraph.nodes.map((n, idx) => {
-      const angle = (idx / Math.max(currentGraph.nodes.length, 1)) * Math.PI * 2;
-      const dist = n.type === 'note' ? 90 + (idx % 3) * 28 : 155 + (idx % 4) * 22;
-      return {
+    const noteNodesRaw = currentGraph.nodes.filter((n) => n.type === 'note');
+    const tagNodesRaw = currentGraph.nodes.filter((n) => n.type === 'tag');
+
+    // Place notes generously across the wide canvas ellipse first, then tags around outer orbit
+    const simNodes: SimNode[] = [];
+    noteNodesRaw.forEach((n, idx) => {
+      const angle = (idx / Math.max(noteNodesRaw.length, 1)) * Math.PI * 2 - Math.PI / 4;
+      simNodes.push({
         id: n.id,
         label: n.label,
-        type: n.type,
+        type: 'note',
         slug: n.slug,
         category: n.category,
-        radius: n.type === 'note' ? 7 + Math.min(n.weight, 4) * 0.7 : 4,
-        x: cx + Math.cos(angle) * dist,
-        y: cy + Math.sin(angle) * dist,
+        radius: 8 + Math.min(n.weight, 5) * 0.75,
+        x: cx + Math.cos(angle) * spreadX * 0.62,
+        y: cy + Math.sin(angle) * spreadY * 0.68,
         vx: 0,
         vy: 0,
-        phaseX: idx * 1.37,
-        phaseY: idx * 2.11 + 0.8,
-        freqX: 0.45 + (idx % 5) * 0.08,
-        freqY: 0.38 + (idx % 4) * 0.09,
-      };
+        phaseX: idx * 1.7 + 0.3,
+        phaseY: idx * 2.3 + 1.1,
+        freqX: 0.52 + (idx % 4) * 0.08,
+        freqY: 0.44 + (idx % 3) * 0.09,
+        orbitAngle: idx * 1.1,
+        orbitSpeed: (idx % 2 === 0 ? 1 : -1) * (0.28 + (idx % 3) * 0.08),
+      });
+    });
+
+    tagNodesRaw.forEach((n, idx) => {
+      const angle = (idx / Math.max(tagNodesRaw.length, 1)) * Math.PI * 2 + 0.2;
+      simNodes.push({
+        id: n.id,
+        label: n.label,
+        type: 'tag',
+        radius: 3.6 + Math.min(n.weight, 3) * 0.45,
+        x: cx + Math.cos(angle) * spreadX * 1.05,
+        y: cy + Math.sin(angle) * spreadY * 1.05,
+        vx: 0,
+        vy: 0,
+        phaseX: idx * 1.29 + 2.1,
+        phaseY: idx * 1.93 + 0.4,
+        freqX: 0.62 + (idx % 5) * 0.07,
+        freqY: 0.55 + (idx % 4) * 0.08,
+        orbitAngle: 0,
+        orbitSpeed: 0,
+      });
     });
 
     const nodeMap = new Map<string, SimNode>();
@@ -94,7 +147,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     const adjacency = new Map<string, Set<string>>();
     const simEdges = currentGraph.edges
-      .map((e) => {
+      .map((e, i) => {
         const s = nodeMap.get(e.source);
         const t = nodeMap.get(e.target);
         if (!s || !t) return null;
@@ -102,27 +155,74 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         if (!adjacency.has(t.id)) adjacency.set(t.id, new Set());
         adjacency.get(s.id)!.add(t.id);
         adjacency.get(t.id)!.add(s.id);
-        return { source: s, target: t, kind: e.kind };
+        return {
+          source: s,
+          target: t,
+          kind: e.kind,
+          curveSign: i % 2 === 0 ? 1 : -1,
+          curveAmp: e.kind === 'related' ? 22 : 12,
+        };
       })
-      .filter((x): x is { source: SimNode; target: SimNode; kind: 'tag' | 'related' } => Boolean(x));
+      .filter(
+        (
+          x
+        ): x is {
+          source: SimNode;
+          target: SimNode;
+          kind: 'tag' | 'related';
+          curveSign: number;
+          curveAmp: number;
+        } => Boolean(x)
+      );
+
+    // Living traveling signal pulses along every edge
+    const pulses: Pulse[] = simEdges.map((e, idx) => ({
+      edgeIdx: idx,
+      t: (idx * 0.37) % 1,
+      speed: e.kind === 'related' ? 0.24 + (idx % 3) * 0.05 : 0.16 + (idx % 4) * 0.04,
+      dir: idx % 2 === 0 ? 1 : -1,
+    }));
+
+    // Ambient silver dust motes for atmospheric spatial depth
+    const dust: DustMote[] = Array.from({ length: 56 }, (_, i) => ({
+      x: ((i * 73.13) % 100) / 100,
+      y: ((i * 41.77) % 100) / 100,
+      vx: (((i % 7) - 3) * 0.0045) / 60,
+      vy: (((i % 5) - 2) * 0.0038) / 60,
+      r: 0.7 + (i % 3) * 0.45,
+      alpha: 0.08 + (i % 4) * 0.045,
+      depth: 0.3 + (i % 4) * 0.25,
+    }));
+
+    const ripples: Ripple[] = [];
 
     let hovered: SimNode | null = null;
     let dragging: SimNode | null = null;
     let dragMoved = false;
     let pointerDownPos = { x: 0, y: 0 };
     let pointerPos: { x: number; y: number } | null = null;
+    let lastPointerPos: { x: number; y: number } | null = null;
     let kineticEnergy = 0;
 
     const tickPhysics = (damping: number) => {
+      const aspectRatio = width / Math.max(height, 1);
+
       for (let i = 0; i < simNodes.length; i++) {
         const a = simNodes[i];
         for (let j = i + 1; j < simNodes.length; j++) {
           const b = simNodes[j];
           const dx = b.x - a.x;
           const dy = b.y - a.y;
-          const distSq = dx * dx + dy * dy + 16;
+          const distSq = dx * dx + dy * dy + 25;
           const dist = Math.sqrt(distSq);
-          const repulse = Math.min(2800 / distSq, 8);
+          // Strong repulsion between note hubs so titles never collide
+          const baseForce =
+            a.type === 'note' && b.type === 'note'
+              ? 14000
+              : a.type === 'note' || b.type === 'note'
+                ? 5200
+                : 3200;
+          const repulse = Math.min(baseForce / distSq, 10);
           const fx = (dx / dist) * repulse;
           const fy = (dy / dist) * repulse;
           a.vx -= fx;
@@ -136,8 +236,8 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const dx = e.target.x - e.source.x;
         const dy = e.target.y - e.source.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const ideal = e.kind === 'related' ? 155 : 105;
-        const spring = (dist - ideal) * 0.02;
+        const ideal = e.kind === 'related' ? Math.min(width * 0.26, 250) : 122;
+        const spring = (dist - ideal) * 0.022;
         const fx = (dx / dist) * spring;
         const fy = (dy / dist) * spring;
         e.source.vx += fx;
@@ -149,61 +249,49 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       let energy = 0;
       for (const n of simNodes) {
         if (n === dragging) continue;
-        n.vx += (width / 2 - n.x) * 0.005;
-        n.vy += (height / 2 - n.y) * 0.005;
+        // Elliptical center gravity matching wide canvas aspect
+        n.vx += ((width / 2 - n.x) / Math.max(aspectRatio * 0.85, 1)) * 0.0065;
+        n.vy += (height / 2 - n.y) * 0.0085;
         n.vx *= damping;
         n.vy *= damping;
-        // Clamp velocity to prevent sudden violent collisions
+
         const speed = Math.hypot(n.vx, n.vy);
-        if (speed > 12) {
-          n.vx = (n.vx / speed) * 12;
-          n.vy = (n.vy / speed) * 12;
+        if (speed > 10) {
+          n.vx = (n.vx / speed) * 10;
+          n.vy = (n.vy / speed) * 10;
         }
-        n.x = Math.max(48, Math.min(width - 48, n.x + n.vx));
-        n.y = Math.max(40, Math.min(height - 40, n.y + n.vy));
+        n.x = Math.max(76, Math.min(width - 76, n.x + n.vx));
+        n.y = Math.max(52, Math.min(height - 54, n.y + n.vy));
         energy += n.vx * n.vx + n.vy * n.vy;
       }
       kineticEnergy = energy;
     };
 
-    // Pre-warm layout synchronously (<1ms) to find calm equilibrium
-    for (let k = 0; k < 160; k++) {
-      tickPhysics(0.8);
+    // Pre-settle to spacious balanced geometry (<1ms)
+    for (let k = 0; k < 220; k++) {
+      tickPhysics(0.78);
     }
     for (const n of simNodes) {
       n.vx = 0;
       n.vy = 0;
     }
     kineticEnergy = 0;
+
     const mountStart = performance.now();
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const getRenderPos = (n: SimNode, elapsedSec: number) => {
-      // Smooth one-shot bloom from 0.86x -> 1.0x on initial mount (no chaotic collisions)
-      const bloomT = reducedMotion ? 1 : Math.min(1, elapsedSec / 0.65);
+      const bloomT = reducedMotion ? 1 : Math.min(1, elapsedSec / 0.78);
       const easeOut = 1 - Math.pow(1 - bloomT, 3);
-      const scale = 0.86 + 0.14 * easeOut;
+      const scale = 0.82 + 0.18 * easeOut;
 
       let rx = width / 2 + (n.x - width / 2) * scale;
       let ry = height / 2 + (n.y - height / 2) * scale;
 
-      // Subtle living zero-gravity ambient float (skipped while dragging this node)
       if (!reducedMotion && n !== dragging) {
-        const amp = n.type === 'note' ? 3.2 : 4.2;
+        const amp = n.type === 'note' ? 4.5 : 5.8;
         rx += Math.sin(elapsedSec * n.freqX + n.phaseX) * amp;
         ry += Math.cos(elapsedSec * n.freqY + n.phaseY) * amp;
-      }
-
-      // Gentle cursor proximity breathing nudge
-      if (!reducedMotion && pointerPos && n !== dragging && n !== hovered) {
-        const dx = rx - pointerPos.x;
-        const dy = ry - pointerPos.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 1 && d < 120) {
-          const push = ((120 - d) / 120) * 5;
-          rx += (dx / d) * push;
-          ry += (dy / d) * push;
-        }
       }
 
       return { x: rx, y: ry };
@@ -220,10 +308,14 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const pos = getRenderPos(n, elapsedSec);
         const dx = x - pos.x;
         const dy = y - pos.y;
-        const hitR = n.radius + 11;
+        const hitR = n.radius + 14;
         if (dx * dx + dy * dy <= hitR * hitR) return n;
       }
       return null;
+    };
+
+    const spawnRipple = (x: number, y: number, maxR = 68) => {
+      ripples.push({ x, y, r: 8, maxR, alpha: 0.55 });
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -231,32 +323,63 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       pointerDownPos = p;
       pointerPos = p;
       dragMoved = false;
-      const hit = hitTest(p.x, p.y, (performance.now() - mountStart) / 1000);
+      const elapsedSec = (performance.now() - mountStart) / 1000;
+      const hit = hitTest(p.x, p.y, elapsedSec);
       if (hit) {
         dragging = hit;
-        kineticEnergy = 5;
+        kineticEnergy = 6;
+        const rpos = getRenderPos(hit, elapsedSec);
+        spawnRipple(rpos.x, rpos.y, 76);
         canvas.setPointerCapture(e.pointerId);
+      } else {
+        spawnRipple(p.x, p.y, 54);
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
       const p = getCanvasPos(e);
+      const elapsedSec = (performance.now() - mountStart) / 1000;
+
+      // Subtle wake impulse when swiping mouse across the constellation
+      if (!dragging && lastPointerPos && !reducedMotion) {
+        const swipeVx = (p.x - lastPointerPos.x) * 0.045;
+        const swipeVy = (p.y - lastPointerPos.y) * 0.045;
+        const swipeMag = Math.hypot(swipeVx, swipeVy);
+        if (swipeMag > 0.15) {
+          for (const n of simNodes) {
+            const d = Math.hypot(n.x - p.x, n.y - p.y);
+            if (d < 130) {
+              const influence = (1 - d / 130) * 0.45;
+              n.vx += swipeVx * influence;
+              n.vy += swipeVy * influence;
+              kineticEnergy = Math.max(kineticEnergy, 1.2);
+            }
+          }
+        }
+      }
+      lastPointerPos = p;
       pointerPos = p;
+
       if (dragging) {
         if (Math.hypot(p.x - pointerDownPos.x, p.y - pointerDownPos.y) > 4) {
           dragMoved = true;
         }
-        dragging.x = Math.max(28, Math.min(width - 28, p.x));
-        dragging.y = Math.max(28, Math.min(height - 28, p.y));
+        dragging.x = Math.max(40, Math.min(width - 40, p.x));
+        dragging.y = Math.max(36, Math.min(height - 36, p.y));
         dragging.vx = 0;
         dragging.vy = 0;
-        kineticEnergy = 5;
+        kineticEnergy = 6;
         canvas.style.cursor = 'grabbing';
         return;
       }
-      const hit = hitTest(p.x, p.y, (performance.now() - mountStart) / 1000);
+
+      const hit = hitTest(p.x, p.y, elapsedSec);
       if (hit !== hovered) {
         hovered = hit;
+        if (hit) {
+          const rpos = getRenderPos(hit, elapsedSec);
+          spawnRipple(rpos.x, rpos.y, hit.type === 'note' ? 66 : 40);
+        }
         setHoveredLabel(
           hit
             ? hit.type === 'note'
@@ -270,6 +393,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     const onPointerLeave = () => {
       pointerPos = null;
+      lastPointerPos = null;
       if (hovered) {
         hovered = null;
         setHoveredLabel('');
@@ -306,22 +430,81 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     canvas.addEventListener('pointerup', onPointerUp);
     window.addEventListener('resize', onResize);
 
-    const drawFrame = (elapsedSec: number) => {
-      ctx.fillStyle = '#0A0A0A';
+    // Quadratic bezier point helper for flowing signal pulses
+    const quadPoint = (
+      x0: number,
+      y0: number,
+      cxp: number,
+      cyp: number,
+      x1: number,
+      y1: number,
+      t: number
+    ) => {
+      const mt = 1 - t;
+      return {
+        x: mt * mt * x0 + 2 * mt * t * cxp + t * t * x1,
+        y: mt * mt * y0 + 2 * mt * t * cyp + t * t * y1,
+      };
+    };
+
+    let lastFrameTime = performance.now();
+    let rafId = 0;
+
+    const drawFrame = (now: number) => {
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = now;
+      const elapsedSec = (now - mountStart) / 1000;
+
+      if (dragging || kineticEnergy > 0.015) {
+        tickPhysics(0.84);
+      }
+
+      // 1. Subtle radial studio lighting backdrop (pure obsidian monochrome)
+      const bgGrad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.5,
+        20,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.65
+      );
+      bgGrad.addColorStop(0, '#111111');
+      bgGrad.addColorStop(1, '#070707');
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Architectural drafting crosshairs
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      // 2. Faint concentric observatory horizon rings
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.032)';
       ctx.lineWidth = 1;
-      for (let gx = 48; gx < width; gx += 64) {
-        for (let gy = 48; gy < height; gy += 64) {
-          ctx.beginPath();
-          ctx.moveTo(gx - 3, gy);
-          ctx.lineTo(gx + 3, gy);
-          ctx.moveTo(gx, gy - 3);
-          ctx.lineTo(gx, gy + 3);
-          ctx.stroke();
+      for (const ratio of [0.22, 0.38, 0.54]) {
+        ctx.beginPath();
+        ctx.ellipse(
+          width / 2,
+          height / 2,
+          width * ratio * 0.78,
+          height * ratio * 0.85,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+      }
+
+      // 3. Ambient silver dust field with cursor parallax
+      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 18 : 0;
+      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 14 : 0;
+      for (const m of dust) {
+        if (!reducedMotion) {
+          m.x = (m.x + m.vx + 1) % 1;
+          m.y = (m.y + m.vy + 1) % 1;
         }
+        const mx = m.x * width - pxOffset * m.depth;
+        const my = m.y * height - pyOffset * m.depth;
+        const twinkle = 0.7 + 0.3 * Math.sin(elapsedSec * 1.4 + m.x * 20);
+        ctx.fillStyle = `rgba(243, 243, 239, ${m.alpha * twinkle})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       const rendered = new Map<string, { x: number; y: number }>();
@@ -329,87 +512,219 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         rendered.set(n.id, getRenderPos(n, elapsedSec));
       }
 
+      // 4. Delicate magnetic cursor filaments to nearest stars
+      if (pointerPos && !dragging) {
+        for (const n of simNodes) {
+          const pos = rendered.get(n.id)!;
+          const d = Math.hypot(pos.x - pointerPos.x, pos.y - pointerPos.y);
+          if (d < 150) {
+            const strength = (1 - d / 150) * 0.22;
+            ctx.beginPath();
+            ctx.moveTo(pointerPos.x, pointerPos.y);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.strokeStyle = `rgba(243, 243, 239, ${strength})`;
+            ctx.lineWidth = 0.7;
+            ctx.stroke();
+          }
+        }
+      }
+
       const activeNeighbors = hovered ? adjacency.get(hovered.id) : null;
+
+      // 5. Organic curved Bezier filaments + traveling signal pulses
+      const edgeControls: { x0: number; y0: number; cxp: number; cyp: number; x1: number; y1: number; focused: boolean }[] = [];
 
       for (const e of simEdges) {
         const ps = rendered.get(e.source.id)!;
         const pt = rendered.get(e.target.id)!;
-        const isConnected =
+        const focused =
           !hovered || e.source.id === hovered.id || e.target.id === hovered.id;
+
+        const mx = (ps.x + pt.x) / 2;
+        const my = (ps.y + pt.y) / 2;
+        const dx = pt.x - ps.x;
+        const dy = pt.y - ps.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / len) * e.curveSign;
+        const ny = (dx / len) * e.curveSign;
+        const breathe = reducedMotion ? 1 : 1 + Math.sin(elapsedSec * 0.7 + e.curveAmp) * 0.2;
+        const cxp = mx + nx * e.curveAmp * breathe;
+        const cyp = my + ny * e.curveAmp * breathe;
+
+        edgeControls.push({ x0: ps.x, y0: ps.y, cxp, cyp, x1: pt.x, y1: pt.y, focused });
+
         ctx.beginPath();
         ctx.moveTo(ps.x, ps.y);
-        ctx.lineTo(pt.x, pt.y);
+        ctx.quadraticCurveTo(cxp, cyp, pt.x, pt.y);
         if (e.kind === 'related') {
-          ctx.setLineDash([4, 4]);
-          ctx.strokeStyle = isConnected ? 'rgba(243, 243, 239, 0.65)' : 'rgba(255, 255, 255, 0.07)';
-          ctx.lineWidth = isConnected ? 1.2 : 0.8;
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = focused
+            ? 'rgba(243, 243, 239, 0.45)'
+            : 'rgba(255, 255, 255, 0.05)';
+          ctx.lineWidth = focused ? 1.15 : 0.7;
         } else {
           ctx.setLineDash([]);
-          ctx.strokeStyle = isConnected ? 'rgba(243, 243, 239, 0.28)' : 'rgba(255, 255, 255, 0.05)';
-          ctx.lineWidth = isConnected ? 1 : 0.7;
+          ctx.strokeStyle = focused
+            ? 'rgba(243, 243, 239, 0.20)'
+            : 'rgba(255, 255, 255, 0.04)';
+          ctx.lineWidth = focused ? 0.95 : 0.6;
         }
         ctx.stroke();
       }
       ctx.setLineDash([]);
 
-      for (const n of simNodes) {
+      // Draw flowing light packets along edges
+      if (!reducedMotion) {
+        for (const p of pulses) {
+          const ec = edgeControls[p.edgeIdx];
+          if (!ec) continue;
+          const speedBoost = hovered && ec.focused ? 2.1 : 1;
+          p.t += p.speed * speedBoost * dt * p.dir;
+          if (p.t > 1) p.t -= 1;
+          if (p.t < 0) p.t += 1;
+
+          if (!ec.focused && hovered) continue;
+          const pt = quadPoint(ec.x0, ec.y0, ec.cxp, ec.cyp, ec.x1, ec.y1, p.t);
+          const edgeFade = Math.sin(p.t * Math.PI); // softly fade in/out near terminals
+          const alpha = (hovered ? 0.9 : 0.55) * edgeFade;
+
+          const glow = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, 6);
+          glow.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha * 1.4)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 6. Expanding sonar ripple waves
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 4.2) + dt * 16;
+        rp.alpha -= dt * 0.85;
+        if (rp.alpha <= 0.01) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(243, 243, 239, ${rp.alpha})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // 7. Render layered star nodes (tags first, note hubs on top)
+      const orderedNodes = [...simNodes].sort((a, b) =>
+        a.type === b.type ? 0 : a.type === 'tag' ? -1 : 1
+      );
+
+      for (const n of orderedNodes) {
         const pos = rendered.get(n.id)!;
         const focused =
           !hovered ||
           n.id === hovered.id ||
           (activeNeighbors ? activeNeighbors.has(n.id) : false);
-        const alpha = focused ? 1 : 0.18;
+        const alpha = focused ? 1 : 0.16;
 
-        ctx.beginPath();
         if (n.type === 'note') {
+          const heartbeat = reducedMotion ? 0 : Math.sin(elapsedSec * 1.6 + n.phaseX) * 1.6;
+
+          // Subtle monochrome radial aura
+          const auraR = n.radius * 3.6 + heartbeat;
+          const aura = ctx.createRadialGradient(pos.x, pos.y, 1, pos.x, pos.y, auraR);
+          aura.addColorStop(
+            0,
+            n === hovered
+              ? 'rgba(255, 255, 255, 0.34)'
+              : `rgba(243, 243, 239, ${0.18 * alpha})`
+          );
+          aura.addColorStop(1, 'rgba(243, 243, 239, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, auraR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rotating dashed orbital ring
+          if (!reducedMotion) {
+            n.orbitAngle += n.orbitSpeed * dt;
+          }
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+          ctx.rotate(n.orbitAngle);
+          ctx.beginPath();
+          ctx.setLineDash([3, 4]);
+          ctx.arc(0, 0, n.radius + 7 + (n === hovered ? 3 : heartbeat * 0.4), 0, Math.PI * 2);
+          ctx.strokeStyle =
+            n === hovered
+              ? 'rgba(255, 255, 255, 0.72)'
+              : `rgba(243, 243, 239, ${0.26 * alpha})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          // Crisp ivory core + bright pinpoint
+          ctx.beginPath();
           ctx.arc(pos.x, pos.y, n.radius, 0, Math.PI * 2);
           ctx.fillStyle = n === hovered ? '#FFFFFF' : `rgba(243, 243, 239, ${0.95 * alpha})`;
           ctx.fill();
-          if (n === hovered) {
-            ctx.beginPath();
-            ctx.arc(pos.x, pos.y, n.radius + 5, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(243, 243, 239, 0.55)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-          }
+
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, n.radius * 0.36, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(12, 12, 12, ${0.55 * alpha})`;
+          ctx.fill();
         } else {
-          const s = n.radius * 1.7;
-          ctx.fillStyle = n === hovered ? '#F3F3EF' : `rgba(110, 110, 106, ${0.9 * alpha})`;
-          ctx.fillRect(pos.x - s / 2, pos.y - s / 2, s, s);
+          // Diamond-rotated tag star
+          const s = n === hovered ? n.radius * 1.45 : n.radius * 1.15;
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle =
+            n === hovered
+              ? '#FFFFFF'
+              : focused && hovered
+                ? 'rgba(243, 243, 239, 0.85)'
+                : `rgba(138, 138, 133, ${0.82 * alpha})`;
+          ctx.fillRect(-s, -s, s * 2, s * 2);
+          ctx.restore();
         }
 
+        // Crisp labels with subtle matte pill backdrop
         const shortLabel = n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label;
         ctx.font =
           n.type === 'note'
-            ? '500 11.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
+            ? '500 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
             : '400 10.5px ui-monospace, "SF Mono", Menlo, monospace';
         ctx.textAlign = 'center';
 
-        const labelY = pos.y + n.radius + 16;
+        const labelY = pos.y + n.radius + (n.type === 'note' ? 22 : 16);
         if (n.type === 'note' && focused) {
           const tw = ctx.measureText(shortLabel).width;
-          ctx.fillStyle = 'rgba(10, 10, 10, 0.78)';
-          ctx.fillRect(pos.x - tw / 2 - 4, labelY - 10.5, tw + 8, 14);
+          ctx.fillStyle = 'rgba(8, 8, 8, 0.82)';
+          ctx.fillRect(pos.x - tw / 2 - 6, labelY - 11, tw + 12, 16);
+          ctx.strokeStyle =
+            n === hovered ? 'rgba(243, 243, 239, 0.45)' : 'rgba(255, 255, 255, 0.08)';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(pos.x - tw / 2 - 6, labelY - 11, tw + 12, 16);
         }
 
         ctx.fillStyle =
           n.type === 'note'
-            ? `rgba(243, 243, 239, ${0.92 * alpha})`
-            : `rgba(138, 138, 133, ${0.9 * alpha})`;
+            ? `rgba(243, 243, 239, ${0.95 * alpha})`
+            : `rgba(154, 154, 148, ${0.88 * alpha})`;
         ctx.fillText(shortLabel, pos.x, labelY);
       }
+
+      rafId = requestAnimationFrame(drawFrame);
     };
 
-    let rafId = 0;
-    const loop = (now: number) => {
-      if (dragging || kineticEnergy > 0.02) {
-        tickPhysics(0.82);
-      }
-      drawFrame((now - mountStart) / 1000);
-      rafId = requestAnimationFrame(loop);
-    };
-
-    rafId = requestAnimationFrame(loop);
+    rafId = requestAnimationFrame(drawFrame);
 
     return () => {
       cancelAnimationFrame(rafId);
@@ -422,27 +737,27 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   }, [graphSignature]);
 
   return (
-    <div className="border border-[#232323] bg-[#0A0A0A]">
+    <div className="border border-[#232323] bg-[#070707]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-[11px] text-[#777772]">
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#F3F3EF]" />
-            NOTE
+            NOTE HUB
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 bg-[#6E6E6A]" />
+            <span className="h-2 w-2 rotate-45 bg-[#8A8A85]" />
             TAG
           </span>
           <span className="hidden items-center gap-1.5 sm:inline-flex">
             <span className="h-0 w-4 border-t border-dashed border-[#8A8A85]" />
-            LINK
+            NEURAL LINK
           </span>
         </div>
         <div className="text-[#F3F3EF]">
-          {hoveredLabel || 'DRAG NODES · CLICK TO OPEN'}
+          {hoveredLabel || 'SWIPE · DRAG · CLICK TO EXPLORE'}
         </div>
       </div>
-      <canvas ref={canvasRef} className="h-[400px] w-full sm:h-[440px]" />
+      <canvas ref={canvasRef} className="h-[440px] w-full sm:h-[500px]" />
     </div>
   );
 }
