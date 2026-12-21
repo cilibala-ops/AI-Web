@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeGraph as GraphData } from '../../lib/api';
-import { useTheme, type ThemeGraphPalette } from '../../lib/theme';
 import milkyWaySky from '../../assets/milky-way-sky.jpg';
 
 interface SimNode {
@@ -40,7 +39,7 @@ interface DustMote {
   twinkleSpeed: number;
   twinklePhase: number;
   flare: boolean;
-  spectrumIdx: number;
+  rgb: string;
 }
 
 interface Meteor {
@@ -68,10 +67,6 @@ interface Props {
 }
 
 export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
-  const { theme } = useTheme();
-  const graphPaletteRef = useRef<ThemeGraphPalette>(theme.graph);
-  graphPaletteRef.current = theme.graph;
-
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgLayerRef = useRef<HTMLDivElement>(null);
   const [hoveredLabel, setHoveredLabel] = useState<string>('');
@@ -205,6 +200,15 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       dir: idx % 2 === 0 ? 1 : -1,
     }));
 
+    // Realistic astronomical spectral star colors (blue-white, diamond white, pale gold, soft sapphire)
+    const starSpectrum = [
+      '207, 228, 255',
+      '248, 250, 255',
+      '255, 232, 188',
+      '168, 202, 255',
+      '235, 242, 255',
+    ];
+
     // Multi-layered deep observatory starfield (far micro-stars + mid stars + rare 4-point flare stars)
     const dust: DustMote[] = Array.from({ length: 190 }, (_, i) => {
       const layer = i < 125 ? 0 : i < 176 ? 1 : 2;
@@ -223,7 +227,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         twinkleSpeed: 0.75 + (i % 9) * 0.28,
         twinklePhase: i * 1.91,
         flare: layer === 2,
-        spectrumIdx: i % 5,
+        rgb: starSpectrum[i % starSpectrum.length],
       };
     });
 
@@ -251,6 +255,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           const dy = b.y - a.y;
           const distSq = dx * dx + dy * dy + 25;
           const dist = Math.sqrt(distSq);
+          // Strong repulsion between note hubs so titles never collide
           const baseForce =
             a.type === 'note' && b.type === 'note'
               ? 14000
@@ -284,6 +289,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       let energy = 0;
       for (const n of simNodes) {
         if (n === dragging) continue;
+        // Elliptical center gravity matching wide canvas aspect
         n.vx += ((width / 2 - n.x) / Math.max(aspectRatio * 0.85, 1)) * 0.0065;
         n.vy += (height / 2 - n.y) * 0.0085;
         n.vx *= damping;
@@ -301,6 +307,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       kineticEnergy = energy;
     };
 
+    // Pre-settle to spacious balanced geometry (<1ms)
     for (let k = 0; k < 220; k++) {
       tickPhysics(0.78);
     }
@@ -373,6 +380,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       const p = getCanvasPos(e);
       const elapsedSec = (performance.now() - mountStart) / 1000;
 
+      // Subtle wake impulse when swiping mouse across the constellation
       if (!dragging && lastPointerPos && !reducedMotion) {
         const swipeVx = (p.x - lastPointerPos.x) * 0.045;
         const swipeVy = (p.y - lastPointerPos.y) * 0.045;
@@ -466,6 +474,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     canvas.addEventListener('pointerup', onPointerUp);
     window.addEventListener('resize', onResize);
 
+    // Quadratic bezier point helper for flowing signal pulses
     const quadPoint = (
       x0: number,
       y0: number,
@@ -487,11 +496,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     const smoothPar = { x: 0, y: 0 };
 
     const drawFrame = (now: number) => {
-      const gp = graphPaletteRef.current;
       const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
       lastFrameTime = now;
       const elapsedSec = (now - mountStart) / 1000;
 
+      // Smooth GPU parallax on real Milky Way astrophotography layer
       if (bgLayerRef.current && !reducedMotion) {
         const targetX = (0.5 - mouseNormRef.current.x) * 22 + Math.sin(elapsedSec * 0.14) * 5;
         const targetY = (mouseNormRef.current.y - 0.5) * 16 + Math.cos(elapsedSec * 0.11) * 4;
@@ -504,10 +513,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         tickPhysics(0.84);
       }
 
+      // Clear transparent foreground layer so WebGL Milky Way astrophotography shines through
       ctx.clearRect(0, 0, width, height);
 
-      // Celestial astrolabe coordinate rings
-      ctx.strokeStyle = gp.ringColor;
+      // Faint celestial astrolabe coordinate rings
+      ctx.strokeStyle = 'rgba(215, 232, 255, 0.055)';
       ctx.lineWidth = 1;
       for (const ratio of [0.22, 0.38, 0.54]) {
         ctx.beginPath();
@@ -523,10 +533,9 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.stroke();
       }
 
-      // Multi-depth drifting foreground stardust motes
+      // Multi-depth drifting foreground stardust motes + optical flares for true 3D depth over the Milky Way
       const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 32 : 0;
       const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 22 : 0;
-      const dustAlphaScale = gp.isLight ? 0.52 : 0.85;
       for (let i = 95; i < dust.length; i++) {
         const m = dust[i];
         if (!reducedMotion) {
@@ -539,24 +548,23 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           ? 0.85
           : 0.35 + 0.65 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
         const a = m.alpha * twinkle;
-        const rgb = gp.starSpectrum[m.spectrumIdx % gp.starSpectrum.length];
 
-        ctx.fillStyle = `rgba(${rgb}, ${a * dustAlphaScale})`;
+        ctx.fillStyle = `rgba(${m.rgb}, ${a * 0.85})`;
         ctx.beginPath();
         ctx.arc(mx, my, m.r, 0, Math.PI * 2);
         ctx.fill();
 
         if (m.flare && a > 0.36) {
           const halo = ctx.createRadialGradient(mx, my, 0.5, mx, my, 7);
-          halo.addColorStop(0, `rgba(${rgb}, ${a * (gp.isLight ? 0.25 : 0.45)})`);
-          halo.addColorStop(1, `rgba(${rgb}, 0)`);
+          halo.addColorStop(0, `rgba(${m.rgb}, ${a * 0.45})`);
+          halo.addColorStop(1, `rgba(${m.rgb}, 0)`);
           ctx.fillStyle = halo;
           ctx.beginPath();
           ctx.arc(mx, my, 7, 0, Math.PI * 2);
           ctx.fill();
 
           const arm = 4.5 + twinkle * 5.5;
-          ctx.strokeStyle = `rgba(${rgb}, ${a * (gp.isLight ? 0.32 : 0.52)})`;
+          ctx.strokeStyle = `rgba(${m.rgb}, ${a * 0.52})`;
           ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.moveTo(mx - arm, my);
@@ -567,7 +575,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         }
       }
 
-      // Occasional shooting star / drafting comet
+      // 3b. Occasional shooting star with ice-blue starlight tail
       if (!reducedMotion) {
         if (!meteor && elapsedSec >= nextMeteorAt) {
           meteor = {
@@ -594,9 +602,9 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
             const tx = meteor.x - (meteor.vx / speed) * meteor.len;
             const ty = meteor.y - (meteor.vy / speed) * meteor.len;
             const mg = ctx.createLinearGradient(meteor.x, meteor.y, tx, ty);
-            mg.addColorStop(0, `rgba(${gp.meteorHead}, ${0.9 * fade})`);
-            mg.addColorStop(0.35, `rgba(${gp.meteorMid}, ${0.5 * fade})`);
-            mg.addColorStop(1, `rgba(${gp.meteorTail}, 0)`);
+            mg.addColorStop(0, `rgba(255, 255, 255, ${0.95 * fade})`);
+            mg.addColorStop(0.35, `rgba(186, 222, 255, ${0.55 * fade})`);
+            mg.addColorStop(1, 'rgba(120, 170, 255, 0)');
             ctx.strokeStyle = mg;
             ctx.lineWidth = 1.4;
             ctx.beginPath();
@@ -612,17 +620,17 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         rendered.set(n.id, getRenderPos(n, elapsedSec));
       }
 
-      // Delicate magnetic cursor filaments to nearest stars
+      // 4. Delicate magnetic cursor filaments to nearest stars
       if (pointerPos && !dragging) {
         for (const n of simNodes) {
           const pos = rendered.get(n.id)!;
           const d = Math.hypot(pos.x - pointerPos.x, pos.y - pointerPos.y);
           if (d < 150) {
-            const strength = (1 - d / 150) * 0.24;
+            const strength = (1 - d / 150) * 0.22;
             ctx.beginPath();
             ctx.moveTo(pointerPos.x, pointerPos.y);
             ctx.lineTo(pos.x, pos.y);
-            ctx.strokeStyle = `rgba(${gp.cursorLineRgb}, ${strength})`;
+            ctx.strokeStyle = `rgba(243, 243, 239, ${strength})`;
             ctx.lineWidth = 0.7;
             ctx.stroke();
           }
@@ -631,7 +639,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
       const activeNeighbors = hovered ? adjacency.get(hovered.id) : null;
 
-      // Organic curved Bezier filaments + traveling signal pulses
+      // 5. Organic curved Bezier filaments + traveling signal pulses
       const edgeControls: { x0: number; y0: number; cxp: number; cyp: number; x1: number; y1: number; focused: boolean }[] = [];
 
       for (const e of simEdges) {
@@ -658,11 +666,15 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.quadraticCurveTo(cxp, cyp, pt.x, pt.y);
         if (e.kind === 'related') {
           ctx.setLineDash([5, 5]);
-          ctx.strokeStyle = focused ? gp.edgeRelatedFocus : gp.edgeRelatedDim;
+          ctx.strokeStyle = focused
+            ? 'rgba(243, 243, 239, 0.45)'
+            : 'rgba(255, 255, 255, 0.05)';
           ctx.lineWidth = focused ? 1.15 : 0.7;
         } else {
           ctx.setLineDash([]);
-          ctx.strokeStyle = focused ? gp.edgeTagFocus : gp.edgeTagDim;
+          ctx.strokeStyle = focused
+            ? 'rgba(243, 243, 239, 0.20)'
+            : 'rgba(255, 255, 255, 0.04)';
           ctx.lineWidth = focused ? 0.95 : 0.6;
         }
         ctx.stroke();
@@ -681,25 +693,25 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
           if (!ec.focused && hovered) continue;
           const pt = quadPoint(ec.x0, ec.y0, ec.cxp, ec.cyp, ec.x1, ec.y1, p.t);
-          const edgeFade = Math.sin(p.t * Math.PI);
+          const edgeFade = Math.sin(p.t * Math.PI); // softly fade in/out near terminals
           const alpha = (hovered ? 0.9 : 0.55) * edgeFade;
 
           const glow = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, 6);
-          glow.addColorStop(0, `rgba(${gp.pulseRgb}, ${alpha})`);
-          glow.addColorStop(1, `rgba(${gp.pulseRgb}, 0)`);
+          glow.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
           ctx.fillStyle = glow;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = `rgba(${gp.pulseRgb}, ${Math.min(1, alpha * 1.4)})`;
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha * 1.4)})`;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // Expanding sonar ripple waves
+      // 6. Expanding sonar ripple waves
       for (let i = ripples.length - 1; i >= 0; i--) {
         const rp = ripples[i];
         rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 4.2) + dt * 16;
@@ -710,12 +722,12 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         }
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(${gp.rippleRgb}, ${rp.alpha})`;
+        ctx.strokeStyle = `rgba(243, 243, 239, ${rp.alpha})`;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
 
-      // Render layered star nodes (tags first, note hubs on top)
+      // 7. Render layered star nodes (tags first, note hubs on top)
       const orderedNodes = [...simNodes].sort((a, b) =>
         a.type === b.type ? 0 : a.type === 'tag' ? -1 : 1
       );
@@ -731,20 +743,22 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         if (n.type === 'note') {
           const heartbeat = reducedMotion ? 0 : Math.sin(elapsedSec * 1.6 + n.phaseX) * 1.6;
 
+          // Subtle starlight blue-silver atmospheric corona
           const auraR = n.radius * 4.0 + heartbeat;
           const aura = ctx.createRadialGradient(pos.x, pos.y, 1, pos.x, pos.y, auraR);
           aura.addColorStop(
             0,
             n === hovered
-              ? gp.noteAuraHover
-              : `rgba(${gp.noteAuraRgb}, ${(gp.isLight ? 0.16 : 0.24) * alpha})`
+              ? 'rgba(218, 236, 255, 0.45)'
+              : `rgba(186, 214, 255, ${0.24 * alpha})`
           );
-          aura.addColorStop(1, `rgba(${gp.noteAuraRgb}, 0)`);
+          aura.addColorStop(1, 'rgba(130, 175, 255, 0)');
           ctx.fillStyle = aura;
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, auraR, 0, Math.PI * 2);
           ctx.fill();
 
+          // Rotating dashed orbital ring
           if (!reducedMotion) {
             n.orbitAngle += n.orbitSpeed * dt;
           }
@@ -756,37 +770,40 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           ctx.arc(0, 0, n.radius + 7 + (n === hovered ? 3 : heartbeat * 0.4), 0, Math.PI * 2);
           ctx.strokeStyle =
             n === hovered
-              ? gp.noteOrbitHover
-              : `rgba(${gp.noteOrbitRgb}, ${0.28 * alpha})`;
+              ? 'rgba(255, 255, 255, 0.72)'
+              : `rgba(243, 243, 239, ${0.26 * alpha})`;
           ctx.lineWidth = 1;
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.restore();
 
+          // Crisp ivory core + bright pinpoint
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, n.radius, 0, Math.PI * 2);
-          ctx.fillStyle = n === hovered ? gp.noteCoreHover : `rgba(${gp.noteCoreRgb}, ${0.95 * alpha})`;
+          ctx.fillStyle = n === hovered ? '#FFFFFF' : `rgba(243, 243, 239, ${0.95 * alpha})`;
           ctx.fill();
 
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, n.radius * 0.36, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${gp.noteCenterDotRgb}, ${0.62 * alpha})`;
+          ctx.fillStyle = `rgba(12, 12, 12, ${0.55 * alpha})`;
           ctx.fill();
         } else {
+          // Diamond-rotated tag star
           const s = n === hovered ? n.radius * 1.45 : n.radius * 1.15;
           ctx.save();
           ctx.translate(pos.x, pos.y);
           ctx.rotate(Math.PI / 4);
           ctx.fillStyle =
             n === hovered
-              ? gp.tagHover
+              ? '#FFFFFF'
               : focused && hovered
-                ? gp.tagFocus
-                : `rgba(${gp.tagIdleRgb}, ${0.82 * alpha})`;
+                ? 'rgba(243, 243, 239, 0.85)'
+                : `rgba(138, 138, 133, ${0.82 * alpha})`;
           ctx.fillRect(-s, -s, s * 2, s * 2);
           ctx.restore();
         }
 
+        // Crisp labels with subtle matte pill backdrop
         const shortLabel = n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label;
         ctx.font =
           n.type === 'note'
@@ -797,17 +814,18 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const labelY = pos.y + n.radius + (n.type === 'note' ? 22 : 16);
         if (n.type === 'note' && focused) {
           const tw = ctx.measureText(shortLabel).width;
-          ctx.fillStyle = gp.pillBg;
+          ctx.fillStyle = 'rgba(8, 8, 8, 0.82)';
           ctx.fillRect(pos.x - tw / 2 - 6, labelY - 11, tw + 12, 16);
-          ctx.strokeStyle = n === hovered ? gp.pillBorderHover : gp.pillBorderIdle;
+          ctx.strokeStyle =
+            n === hovered ? 'rgba(243, 243, 239, 0.45)' : 'rgba(255, 255, 255, 0.08)';
           ctx.lineWidth = 0.8;
           ctx.strokeRect(pos.x - tw / 2 - 6, labelY - 11, tw + 12, 16);
         }
 
         ctx.fillStyle =
           n.type === 'note'
-            ? `rgba(${gp.labelNoteRgb}, ${0.95 * alpha})`
-            : `rgba(${gp.labelTagRgb}, ${0.88 * alpha})`;
+            ? `rgba(243, 243, 239, ${0.95 * alpha})`
+            : `rgba(154, 154, 148, ${0.88 * alpha})`;
         ctx.fillText(shortLabel, pos.x, labelY);
       }
 
@@ -827,45 +845,43 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   }, [graphSignature]);
 
   return (
-    <div className="border border-line bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2.5 font-mono text-[11px] text-ink-dim">
+    <div className="border border-[#232323] bg-[#040814]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-[11px] text-[#777772]">
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-ink" />
+            <span className="h-2 w-2 rounded-full bg-[#F3F3EF]" />
             NOTE HUB
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rotate-45 bg-ink-muted" />
+            <span className="h-2 w-2 rotate-45 bg-[#8A8A85]" />
             TAG
           </span>
           <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="h-0 w-4 border-t border-dashed border-ink-muted" />
+            <span className="h-0 w-4 border-t border-dashed border-[#8A8A85]" />
             NEURAL LINK
           </span>
         </div>
-        <div className="text-ink">
+        <div className="text-[#F3F3EF]">
           {hoveredLabel || 'SWIPE · DRAG · CLICK TO EXPLORE'}
         </div>
       </div>
-      <div
-        className="relative h-[440px] w-full overflow-hidden transition-colors duration-300 sm:h-[520px]"
-        style={{ backgroundColor: theme.graph.canvasBg }}
-      >
+      <div className="relative h-[440px] w-full overflow-hidden bg-[#040814] sm:h-[520px]">
+        {/* Real long-exposure Milky Way astrophotography with smooth GPU parallax */}
         <div
           ref={bgLayerRef}
           aria-hidden="true"
           style={{
             backgroundImage: `url(${milkyWaySky})`,
             transform: 'translate3d(0, 0, 0) scale(1.07)',
-            opacity: theme.graph.skyOpacity,
-            filter: theme.graph.skyFilter,
           }}
-          className="pointer-events-none absolute inset-0 bg-cover bg-center transition-[opacity,filter] duration-500 will-change-transform"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center will-change-transform"
         />
+        {/* Subtle observatory vignette for crisp foreground contrast & seamless dark border blend */}
         <div
           aria-hidden="true"
           style={{
-            background: theme.graph.vignette,
+            background:
+              'radial-gradient(ellipse at center, rgba(4, 9, 20, 0.18) 25%, rgba(4, 7, 14, 0.68) 100%)',
           }}
           className="pointer-events-none absolute inset-0"
         />
