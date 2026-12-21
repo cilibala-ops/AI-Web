@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { api, readSWRCache, type BootstrapPayload } from './lib/api';
 import { ThemeProvider } from './lib/theme';
@@ -7,41 +16,137 @@ import { Footer } from './components/layout/Footer';
 import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
 import { HomePage } from './pages/HomePage';
 
-const FundsPage = lazy(() =>
+const CHUNK_RELOAD_KEY = 'yellven_chunk_reload_ts';
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('error loading dynamically imported module')
+  );
+}
+
+function triggerSafeReloadOnce(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+    if (Date.now() - last > 15_000) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+      window.location.reload();
+      return true;
+    }
+  } catch {
+    window.location.reload();
+    return true;
+  }
+  return false;
+}
+
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(() =>
+    factory().catch((err) => {
+      if (isChunkLoadError(err) && triggerSafeReloadOnce()) {
+        // Keep suspense pending while the browser reloads fresh index.html.
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw err;
+    })
+  );
+}
+
+class RouteErrorBoundary extends Component<
+  { children: ReactNode; resetKey: string },
+  { hasError: boolean; message: string }
+> {
+  state = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || '页面渲染异常' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    if (isChunkLoadError(error)) {
+      triggerSafeReloadOnce();
+      return;
+    }
+    console.error('RouteErrorBoundary caught:', error, info);
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center border-x border-line-subtle px-6 py-16">
+          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-8 text-center">
+            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-dim">
+              RESOURCE UPDATED
+            </div>
+            <h2 className="mt-2 text-lg font-semibold text-ink">
+              站点资源刚刚更新或加载中断
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+              点击下方按钮重新加载最新页面资源即可恢复正常。
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-6 inline-flex items-center justify-center rounded-full bg-accent px-5 py-2 text-xs font-semibold text-accent-ink transition-opacity hover:opacity-90"
+            >
+              重新加载页面
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const FundsPage = lazyWithRetry(() =>
   import('./pages/FundsPage').then((m) => ({ default: m.FundsPage }))
 );
-const NotesPage = lazy(() =>
+const NotesPage = lazyWithRetry(() =>
   import('./pages/NotesPage').then((m) => ({ default: m.NotesPage }))
 );
-const NoteDetailPage = lazy(() =>
+const NoteDetailPage = lazyWithRetry(() =>
   import('./pages/NoteDetailPage').then((m) => ({ default: m.NoteDetailPage }))
 );
-const ProjectsPage = lazy(() =>
+const ProjectsPage = lazyWithRetry(() =>
   import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
 );
-const ProjectDetailPage = lazy(() =>
+const ProjectDetailPage = lazyWithRetry(() =>
   import('./pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage }))
 );
-const AdminPage = lazy(() =>
+const AdminPage = lazyWithRetry(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
 
 function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { pathname } = useLocation();
   return (
-    <div key={pathname} className="animate-page-enter">
-      <Suspense fallback={<PageSkeleton />}>
-        <Routes>
-          <Route path="/" element={<HomePage bootstrap={bootstrap} />} />
-          <Route path="/funds" element={<FundsPage />} />
-          <Route path="/notes" element={<NotesPage />} />
-          <Route path="/notes/:slug" element={<NoteDetailPage />} />
-          <Route path="/projects" element={<ProjectsPage />} />
-          <Route path="/projects/:slug" element={<ProjectDetailPage />} />
-          <Route path="/admin" element={<AdminPage />} />
-        </Routes>
-      </Suspense>
-    </div>
+    <RouteErrorBoundary resetKey={pathname}>
+      <div key={pathname} className="animate-page-enter">
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            <Route path="/" element={<HomePage bootstrap={bootstrap} />} />
+            <Route path="/funds" element={<FundsPage />} />
+            <Route path="/notes" element={<NotesPage />} />
+            <Route path="/notes/:slug" element={<NoteDetailPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:slug" element={<ProjectDetailPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+          </Routes>
+        </Suspense>
+      </div>
+    </RouteErrorBoundary>
   );
 }
 
