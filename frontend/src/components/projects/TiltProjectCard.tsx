@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
-import type { ProjectMeta } from '../../lib/api';
+import { formatProjectStatus, type ProjectMeta } from '../../lib/api';
 
 export function TiltProjectCard({
   project,
@@ -20,7 +20,7 @@ export function TiltProjectCard({
         <div className="flex items-center justify-between border-b border-line-subtle pb-3 font-mono text-[11px] text-ink-dim">
           <span>{num}</span>
           <div className="flex items-center gap-3">
-            <span>{project.status || 'ACTIVE'}</span>
+            <span>{formatProjectStatus(project.status)}</span>
             <span>{project.date}</span>
           </div>
         </div>
@@ -64,7 +64,7 @@ export function TiltProjectCard({
           ))}
         </div>
         <span className="font-mono text-[10px] tabular-nums text-ink-faint">
-          {project.views} READS
+          {project.views} 次浏览
         </span>
       </div>
     </Link>

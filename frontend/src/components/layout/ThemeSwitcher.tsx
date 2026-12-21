@@ -97,7 +97,7 @@ export function ThemeSwitcher() {
         >
           <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
             <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
-              <span>THEME STUDIO</span>
+              <span>主题风格</span>
               <span>·</span>
               <span>{themes.length} 套皮肤</span>
             </div>
@@ -159,8 +159,8 @@ export function ThemeSwitcherMobile({ onSelected }: { onSelected?: () => void })
   return (
     <div className="border-t border-line bg-surface px-5 py-4">
       <div className="mb-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
-        <span>THEME / 皮肤切换</span>
-        <span>{themes.length} SKINS</span>
+        <span>皮肤切换</span>
+        <span>{themes.length} 套</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {themes.map((item) => {

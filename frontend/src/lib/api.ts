@@ -473,6 +473,27 @@ export function formatFundSize(value: number | null | undefined): string {
   return `${yi.toFixed(2)} 亿`;
 }
 
+export function formatProjectStatus(status: string | undefined): string {
+  const s = (status || '').trim();
+  if (!s) return '运行中';
+  switch (s.toUpperCase()) {
+    case 'ONLINE':
+      return '已上线';
+    case 'ACTIVE':
+      return '运行中';
+    case 'LIVE':
+      return '在线运行';
+    case 'PROTOTYPE':
+      return '原型实验';
+    case 'BETA':
+      return '内测中';
+    case 'ARCHIVED':
+      return '已归档';
+    default:
+      return s;
+  }
+}
+
 export function slugifyHeading(text: string): string {
   const s = text.trim().toLowerCase();
   let out = '';

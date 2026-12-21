@@ -45,7 +45,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         >
           <span>{site?.brand || 'YELLVEN'}</span>
           <span className="hidden font-mono text-[10px] font-normal tracking-widest text-ink-dim sm:inline">
-            {site?.brandSub || 'INDEX & ARCHIVE'}
+            {site?.brandSub || '个人主页与归档'}
           </span>
         </Link>
 
@@ -76,7 +76,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           <ThemeSwitcher />
 
           <div className="hidden items-center gap-4 border-l border-line-subtle pl-4 font-mono text-[11px] tabular-nums text-ink-dim lg:flex">
-            <span>{site?.location || 'SHANGHAI'}</span>
+            <span>{site?.location || '上海'}</span>
             <span className="text-ink">{clock}</span>
           </div>
 

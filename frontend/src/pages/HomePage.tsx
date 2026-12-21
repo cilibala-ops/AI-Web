@@ -63,8 +63,8 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         <div className="relative h-[300px] border-t border-line sm:h-[380px] lg:col-span-5 lg:h-auto lg:min-h-[460px] lg:border-t-0">
           <MonochromeField />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line-subtle bg-bg-header px-4 py-2 font-mono text-[10px] tracking-wider text-ink-dim">
-            <span>FIG.01 — INTERACTIVE CONTOUR</span>
-            <span>MOVE POINTER</span>
+            <span>交互等高线画布</span>
+            <span>移动鼠标体验</span>
           </div>
         </div>
       </section>
@@ -75,7 +75,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-6 py-3.5 sm:px-10">
             <div className="flex items-center gap-3">
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-                01 / QDII QUOTA MONITOR
+                01 / 美股场外限购雷达
               </span>
               <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
               <span className="font-mono text-[11px] text-ink-muted">
@@ -181,13 +181,13 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         <section className="border-b border-line">
           <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
             <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-              02 / SELECTED PROJECTS
+              02 / 精选作品
             </span>
             <Link
               to="/projects"
               className="font-mono text-[11px] text-ink-muted transition-colors hover:text-ink"
             >
-              ALL ({projects.length}) ↗
+              全部作品 ({projects.length}) ↗
             </Link>
           </div>
 
@@ -244,13 +244,13 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <div className="lg:col-span-7">
             <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-                03 / NOTES & WRITING
+                03 / 笔记与文章
               </span>
               <Link
                 to="/notes"
                 className="font-mono text-[11px] text-ink-muted transition-colors hover:text-ink"
               >
-                GRAPH & ARCHIVE ↗
+                图谱与归档 ↗
               </Link>
             </div>
 
@@ -276,7 +276,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                       <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-ink-dim">
                         <span>{note.category}</span>
                         <span>
-                          {note.date} · {note.readingTime}m
+                          {note.date} · 约 {note.readingTime} 分钟
                         </span>
                       </div>
                       <h3 className="mt-2 text-base font-medium text-ink transition-transform duration-200 group-hover:translate-x-1">
@@ -293,7 +293,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <div className="lg:col-span-5">
             <div className="border-b border-line-subtle px-6 py-4 sm:px-10">
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-                04 / PROFILE
+                04 / 个人简介
               </span>
             </div>
 

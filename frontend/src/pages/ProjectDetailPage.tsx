@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Heart } from 'lucide-react';
-import { api, type ProjectDetail } from '../lib/api';
+import { api, formatProjectStatus, type ProjectDetail } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 
@@ -77,7 +77,7 @@ export function ProjectDetailPage() {
           className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          BACK TO PROJECTS
+          返回作品集
         </Link>
       </div>
 
@@ -85,10 +85,10 @@ export function ProjectDetailPage() {
         <div className="max-w-[74ch]">
           <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-ink-dim">
             <span className="border border-line px-2 py-0.5 text-ink-2">
-              {project.status || 'ACTIVE'}
+              {formatProjectStatus(project.status)}
             </span>
             <span>{project.date}</span>
-            <span>{project.views} READS</span>
+            <span>{project.views} 次浏览</span>
           </div>
 
           <h1 className="mt-5 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
@@ -140,14 +140,14 @@ export function ProjectDetailPage() {
               }`}
             >
               <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} />
-              LIKE ({project.likes})
+              点赞 ({project.likes})
             </button>
           </div>
 
           {project.highlights.length > 0 && (
             <div className="mt-8 border border-line bg-surface p-5">
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-dim">
-                HIGHLIGHTS
+                核心亮点
               </div>
               <ul className="mt-3 space-y-2 text-xs text-ink-2">
                 {project.highlights.map((h) => (

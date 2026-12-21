@@ -425,8 +425,8 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         setHoveredLabel(
           hit
             ? hit.type === 'note'
-              ? `OPEN → ${hit.label}`
-              : `FILTER → ${hit.label}`
+              ? `打开文章 → ${hit.label}`
+              : `筛选标签 → ${hit.label}`
             : ''
         );
       }
@@ -850,19 +850,19 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#F3F3EF]" />
-            NOTE HUB
+            笔记节点
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rotate-45 bg-[#8A8A85]" />
-            TAG
+            标签节点
           </span>
           <span className="hidden items-center gap-1.5 sm:inline-flex">
             <span className="h-0 w-4 border-t border-dashed border-[#8A8A85]" />
-            NEURAL LINK
+            关联连线
           </span>
         </div>
         <div className="text-[#F3F3EF]">
-          {hoveredLabel || 'SWIPE · DRAG · CLICK TO EXPLORE'}
+          {hoveredLabel || '滑动 · 拖拽 · 点击节点探索'}
         </div>
       </div>
       <div className="relative h-[440px] w-full overflow-hidden bg-[#040814] sm:h-[520px]">

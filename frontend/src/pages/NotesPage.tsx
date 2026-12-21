@@ -68,7 +68,7 @@ export function NotesPage() {
       <div className="flex flex-col justify-between gap-6 border-b border-line px-6 py-10 sm:flex-row sm:items-end sm:px-10">
         <div>
           <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-            WRITING & KNOWLEDGE GRAPH
+            写作与知识星图
           </div>
           <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
             笔记与知识沉淀
@@ -154,7 +154,7 @@ export function NotesPage() {
 
             <div className="flex flex-wrap items-center gap-1.5 border-t border-line-subtle pt-3">
               <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-ink-faint">
-                TAGS:
+                标签：
               </span>
               {allTags.map(([tag, count]) => (
                 <button
@@ -225,8 +225,8 @@ export function NotesPage() {
                       </div>
                     </div>
                     <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-ink-dim md:col-span-3 md:justify-end md:gap-4">
-                      <span>{note.readingTime} min</span>
-                      <span>{note.views} reads</span>
+                      <span>约 {note.readingTime} 分钟</span>
+                      <span>{note.views} 次阅读</span>
                       <ArrowUpRight className="h-4 w-4 text-ink-faint transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
                     </div>
                   </Link>

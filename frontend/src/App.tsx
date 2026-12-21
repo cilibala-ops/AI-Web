@@ -87,7 +87,7 @@ class RouteErrorBoundary extends Component<
         <div className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center border-x border-line-subtle px-6 py-16">
           <div className="w-full max-w-md rounded-xl border border-line bg-surface p-8 text-center">
             <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-dim">
-              RESOURCE UPDATED
+              页面资源已更新
             </div>
             <h2 className="mt-2 text-lg font-semibold text-ink">
               站点资源刚刚更新或加载中断

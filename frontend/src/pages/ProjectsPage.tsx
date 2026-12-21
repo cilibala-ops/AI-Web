@@ -35,7 +35,7 @@ export function ProjectsPage() {
     <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
       <div className="border-b border-line px-6 py-10 sm:px-10">
         <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-          PROJECTS & EXPERIMENTS
+          项目与交互实验
         </div>
         <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
           作品集

@@ -445,7 +445,7 @@ export function FundsPage() {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted">
               <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
-              QDII RADAR · NASDAQ-100 &amp; S&amp;P 500
+              场外 QDII 雷达 · 纳斯达克 100 &amp; 标普 500
             </div>
             <h1 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
               场外美股基金限购监控
@@ -457,7 +457,7 @@ export function FundsPage() {
 
           <div className="flex shrink-0 flex-col items-start gap-1.5 rounded-xl border border-line bg-surface/80 px-4 py-3 sm:items-end">
             <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
-              LAST SYNCED · AUTO POLL
+              最近同步 · 后台自动巡检
             </span>
             <span className="font-mono text-xs font-medium tabular-nums text-ink">
               {summary?.lastUpdated
@@ -964,7 +964,7 @@ export function FundsPage() {
                       {/* SECTION 1: OVERVIEW · 基金概况 */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-dim">
-                          OVERVIEW · 基金概况
+                          基金概况
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-ink-dim">
                           <span>最新净值 {fund.nav?.toFixed(4) ?? '--'}</span>
@@ -1112,7 +1112,7 @@ export function FundsPage() {
                       {/* SECTION 2: HISTORY · 变化节点 */}
                       <div className="mt-6 border-t border-line-subtle pt-5">
                         <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-dim">
-                          HISTORY · 变化节点
+                          历史变化节点
                         </div>
 
                         <div className="mt-3 overflow-x-auto rounded-xl border border-line-subtle bg-bg/50 px-4 py-2">
@@ -1202,7 +1202,7 @@ export function FundsPage() {
       <div className="px-6 py-8 sm:px-10">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
           <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
-            LIMIT CHANGE LOG / 全市场限购异动记录
+            全市场限购异动记录
           </h2>
           <span className="font-mono text-[11px] text-ink-faint">
             数据来源：天天基金（东方财富） · 直销额度参考{' '}

@@ -61,7 +61,7 @@ const emptyProject = (): SaveProjectPayload => ({
   title: '',
   subtitle: '',
   date: new Date().toISOString().slice(0, 10),
-  status: 'ACTIVE',
+  status: '运行中',
   accent: 'mono',
   tags: [],
   summary: '',
@@ -332,7 +332,7 @@ export function AdminPage() {
   if (loadingAuth) {
     return (
       <div className="mx-auto max-w-[1280px] border-x border-line-subtle px-6 py-24 text-center font-mono text-xs text-ink-dim">
-        VERIFYING SESSION...
+        正在验证登录状态...
       </div>
     );
   }
@@ -347,7 +347,7 @@ export function AdminPage() {
       <div className="mx-auto flex min-h-[75vh] max-w-[1280px] items-center justify-center border-x border-line-subtle px-4 py-16">
         <div className="w-full max-w-md border border-line-strong bg-surface p-8">
           <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-dim">
-            RESTRICTED ACCESS
+            受限访问
           </div>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">
             内容管理后台
@@ -395,7 +395,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 className="space-y-3 border-t border-line-subtle pt-4"
               >
                 <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
-                  BACKUP SECRET
+                  备用管理口令
                 </div>
                 <input
                   type="password"
@@ -426,7 +426,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-surface px-6 py-4 sm:px-8">
         <div className="flex items-center gap-3">
           <span className="font-mono text-xs font-semibold tracking-[0.16em] text-ink">
-            ADMIN CONSOLE
+            管理后台
           </span>
           {auth.user && (
             <div className="flex items-center gap-2 border-l border-line pl-3 text-xs text-ink-muted">
@@ -500,7 +500,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         <div className="grid min-h-[72vh] lg:grid-cols-12">
           <div className="border-b border-line lg:col-span-3 lg:border-r lg:border-b-0">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
-              <span className="font-mono text-[11px] text-ink-dim">MARKDOWN NOTES</span>
+              <span className="font-mono text-[11px] text-ink-dim">笔记列表</span>
               <button
                 type="button"
                 onClick={() => {
@@ -538,7 +538,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block font-mono text-[10px] text-ink-dim">
-                  SLUG（英文网址标识）*
+                  网址标识（如 my-note）*
                 </label>
                 <input
                   value={noteForm.slug}
@@ -672,7 +672,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         <div className="grid min-h-[72vh] lg:grid-cols-12">
           <div className="border-b border-line lg:col-span-3 lg:border-r lg:border-b-0">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
-              <span className="font-mono text-[11px] text-ink-dim">PROJECTS</span>
+              <span className="font-mono text-[11px] text-ink-dim">作品列表</span>
               <button
                 type="button"
                 onClick={() => {
@@ -709,7 +709,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           <div className="space-y-4 p-6 lg:col-span-9">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">SLUG *</label>
+                <label className="mb-1 block font-mono text-[10px] text-ink-dim">网址标识 *</label>
                 <input
                   value={projForm.slug}
                   onChange={(e) =>
@@ -740,12 +740,12 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 <input
                   value={projForm.status}
                   onChange={(e) => setProjForm({ ...projForm, status: e.target.value })}
-                  placeholder="ONLINE / ACTIVE"
+                  placeholder="运行中 / 已上线"
                   className={monoInputCls}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">演示 URL</label>
+                <label className="mb-1 block font-mono text-[10px] text-ink-dim">演示链接</label>
                 <input
                   value={projForm.demoUrl}
                   onChange={(e) => setProjForm({ ...projForm, demoUrl: e.target.value })}
@@ -754,7 +754,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">仓库 URL</label>
+                <label className="mb-1 block font-mono text-[10px] text-ink-dim">源码链接</label>
                 <input
                   value={projForm.repoUrl}
                   onChange={(e) => setProjForm({ ...projForm, repoUrl: e.target.value })}
@@ -798,7 +798,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <span className="font-mono text-[10px] text-ink-dim">项目详情 MARKDOWN</span>
+                <span className="font-mono text-[10px] text-ink-dim">项目详情正文</span>
                 <div className="flex gap-2">
                   {projForm.slug && (
                     <button

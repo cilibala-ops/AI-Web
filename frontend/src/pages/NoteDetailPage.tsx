@@ -101,7 +101,7 @@ export function NoteDetailPage() {
             className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted transition-colors hover:text-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            BACK TO NOTES
+            返回笔记列表
           </Link>
         </div>
 
@@ -113,8 +113,8 @@ export function NoteDetailPage() {
                   {note.category}
                 </span>
                 <span>{note.date}</span>
-                <span>{note.readingTime} MIN READ</span>
-                <span>{note.views} VIEWS</span>
+                <span>约 {note.readingTime} 分钟读完</span>
+                <span>{note.views} 次阅读</span>
               </div>
 
               <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
@@ -140,7 +140,7 @@ export function NoteDetailPage() {
               </div>
 
               <div className="mt-12 flex items-center justify-between border-t border-line pt-6">
-                <span className="font-mono text-xs text-ink-dim">END OF NOTE</span>
+                <span className="font-mono text-xs text-ink-dim">全文完</span>
                 <button
                   type="button"
                   onClick={handleLike}
@@ -151,7 +151,7 @@ export function NoteDetailPage() {
                   }`}
                 >
                   <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} />
-                  LIKE ({note.likes})
+                  点赞 ({note.likes})
                 </button>
               </div>
             </div>
@@ -160,7 +160,7 @@ export function NoteDetailPage() {
           <aside className="hidden lg:col-span-3 lg:block">
             <div className="sticky top-20 p-8">
               <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-dim">
-                CONTENTS
+                文章目录
               </div>
               <nav className="mt-4 space-y-2.5 border-l border-line pl-4 text-xs">
                 {note.toc.length === 0 ? (
@@ -186,7 +186,7 @@ export function NoteDetailPage() {
         {related.length > 0 && (
           <div className="border-t border-line">
             <div className="border-b border-line-subtle px-6 py-3.5 font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim sm:px-10">
-              RELATED NOTES
+              相关笔记推荐
             </div>
             <div className="grid divide-y divide-line-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
               {related.map((r) => (
