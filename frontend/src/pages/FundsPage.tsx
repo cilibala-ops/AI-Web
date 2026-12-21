@@ -14,6 +14,7 @@ import {
   formatFundSize,
   readSWRCache,
   writeSWRCache,
+  type AuthMe,
   type FundItem,
   type FundsDashboard,
   type LimitEvent,
@@ -114,7 +115,9 @@ export function FundsPage() {
   const [loading, setLoading] = useState(() => !readSWRCache<FundsDashboard>('funds', 1000 * 60 * 15));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [canEdit, setCanEdit] = useState(false);
+  const [canEdit, setCanEdit] = useState(
+    () => Boolean(readSWRCache<AuthMe>('auth_me', 1000 * 60 * 60)?.authenticated)
+  );
 
   const [indexFilter, setIndexFilter] = useState<IndexFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -463,7 +466,7 @@ export function FundsPage() {
       {/* High-Density Hairline Table */}
       <div className="border-b border-[#232323]">
         <div className="hidden grid-cols-12 gap-3 border-b border-[#232323] bg-[#0C0C0C] px-6 py-2.5 font-mono text-[10px] uppercase tracking-wider text-[#6E6E6A] sm:px-10 md:grid">
-          <div className="col-span-4">基金名称 / 代码</div>
+          <div className="col-span-4 pl-7">基金名称 / 代码</div>
           <div className="col-span-2">指数 / 份额</div>
           <div className="col-span-3">申购状态 / 单日限额</div>
           <div className="col-span-2 text-right">日涨跌 / 近1年 / 费率</div>
@@ -512,24 +515,31 @@ export function FundsPage() {
                 >
                   <div className="grid grid-cols-1 items-center gap-3 px-6 py-3.5 sm:px-10 md:grid-cols-12">
                     <div className="flex items-start gap-3 md:col-span-4">
-                      {canEdit ? (
-                        <button
-                          type="button"
-                          onClick={() => toggleStar(fund)}
-                          title={fund.starred ? '取消星标' : '设为星标'}
-                          className="mt-0.5 shrink-0 text-[#4F4F4A] transition-colors hover:text-[#F3F3EF]"
-                        >
+                      <div className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleStar(fund)}
+                            title={fund.starred ? '取消星标' : '设为星标'}
+                            className="text-[#4F4F4A] transition-all duration-200 hover:text-[#F3F3EF]"
+                          >
+                            <Star
+                              className={`h-3.5 w-3.5 ${
+                                fund.starred ? 'fill-[#F3F3EF] text-[#F3F3EF]' : ''
+                              }`}
+                            />
+                          </button>
+                        ) : (
                           <Star
-                            className={`h-3.5 w-3.5 ${
-                              fund.starred ? 'fill-[#F3F3EF] text-[#F3F3EF]' : ''
+                            className={`h-3.5 w-3.5 transition-opacity duration-200 ${
+                              fund.starred
+                                ? 'fill-[#8A8A85] text-[#8A8A85] opacity-100'
+                                : 'opacity-0'
                             }`}
+                            aria-hidden={!fund.starred}
                           />
-                        </button>
-                      ) : (
-                        fund.starred && (
-                          <Star className="mt-0.5 h-3.5 w-3.5 shrink-0 fill-[#8A8A85] text-[#8A8A85]" />
-                        )
-                      )}
+                        )}
+                      </div>
                       <div className="min-w-0">
                         <button
                           type="button"

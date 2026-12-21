@@ -336,7 +336,11 @@ export const api = {
     return bootstrapPromise;
   },
   getSite: () => request<SiteConfig>('/api/site'),
-  getAuthMe: () => request<AuthMe>('/api/auth/me'),
+  getAuthMe: () =>
+    request<AuthMe>('/api/auth/me').then((me) => {
+      writeSWRCache('auth_me', me);
+      return me;
+    }),
   getAuthStatus: () => request<{ protected: boolean; googleEnabled: boolean; secretEnabled: boolean }>('/api/auth/status'),
   verifyAuth: (secret: string) =>
     request<{ ok: boolean }>('/api/auth/verify', {
@@ -346,6 +350,9 @@ export const api = {
   logout: () =>
     request<{ ok: boolean }>('/api/auth/logout', {
       method: 'POST',
+    }).then((res) => {
+      clearSWRCache('auth_me');
+      return res;
     }),
 
   adminSaveNote: (payload: SaveNotePayload) =>
