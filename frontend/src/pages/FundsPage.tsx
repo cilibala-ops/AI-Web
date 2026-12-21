@@ -217,7 +217,7 @@ function eventLabel(ev: LimitEvent) {
     case 'suspended':
       return { text: '暂停申购', cls: 'text-danger border-danger-border bg-danger-bg' };
     case 'tightened':
-      return { text: '额度收紧', cls: 'pill-status-limited' };
+      return { text: '额度收紧', cls: 'pill-status-warn' };
     default:
       return { text: '状态变更', cls: 'text-ink-2 border-line-strong bg-bg' };
   }

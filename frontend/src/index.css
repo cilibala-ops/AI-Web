@@ -476,11 +476,17 @@ html.theme-switching * {
 /* Soft semantic pills that adapt cleanly across all 6 dark & light skins */
 .pill-status-open {
   color: var(--status-open);
-  background: color-mix(in srgb, var(--status-open) 11%, transparent);
-  border-color: color-mix(in srgb, var(--status-open) 30%, transparent);
+  background: color-mix(in srgb, var(--status-open) 16%, transparent);
+  border-color: color-mix(in srgb, var(--status-open) 42%, transparent);
 }
 
 .pill-status-limited {
+  color: var(--status-open);
+  background: color-mix(in srgb, var(--status-open) 9%, transparent);
+  border-color: color-mix(in srgb, var(--status-open) 26%, transparent);
+}
+
+.pill-status-warn {
   color: var(--status-limited);
   background: color-mix(in srgb, var(--status-limited) 11%, transparent);
   border-color: color-mix(in srgb, var(--status-limited) 30%, transparent);
