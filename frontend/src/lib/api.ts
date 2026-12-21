@@ -394,7 +394,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  getFunds: () => request<FundsDashboard>('/api/funds'),
+  getFunds: () => request<FundsDashboard>('/api/funds', { cache: 'no-store' }),
   refreshFunds: () =>
     request<{ dashboard: FundsDashboard; skipped: boolean }>('/api/funds/refresh', {
       method: 'POST',

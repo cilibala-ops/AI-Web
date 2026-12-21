@@ -997,8 +997,24 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   <button
                     type="button"
                     onClick={async () => {
-                      await api.updateFund(f.code, { starred: !f.starred });
-                      await loadAllData();
+                      const nextStarred = !f.starred;
+                      setFunds((prev) =>
+                        prev.map((item) =>
+                          item.code === f.code ? { ...item, starred: nextStarred } : item
+                        )
+                      );
+                      try {
+                        await api.updateFund(f.code, { starred: nextStarred });
+                        api.invalidateBootstrap();
+                        await loadAllData();
+                      } catch (err) {
+                        setFunds((prev) =>
+                          prev.map((item) =>
+                            item.code === f.code ? { ...item, starred: f.starred } : item
+                          )
+                        );
+                        showToast((err as Error).message || '更新星标失败');
+                      }
                     }}
                     className="text-ink-faint hover:text-accent"
                   >
