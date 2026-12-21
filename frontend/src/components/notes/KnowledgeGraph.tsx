@@ -533,24 +533,37 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.stroke();
       }
 
-      // Subtle foreground parallax sparkle stars (only the nearest bright layer for 3D depth over Milky Way)
-      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 28 : 0;
-      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 20 : 0;
-      for (let i = 160; i < dust.length; i++) {
+      // Multi-depth drifting foreground stardust motes + optical flares for true 3D depth over the Milky Way
+      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 32 : 0;
+      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 22 : 0;
+      for (let i = 95; i < dust.length; i++) {
         const m = dust[i];
         if (!reducedMotion) {
-          m.x = (m.x + m.vx + 1) % 1;
-          m.y = (m.y + m.vy + 1) % 1;
+          m.x = (m.x + m.vx * 2.4 + 1) % 1;
+          m.y = (m.y + m.vy * 2.4 + 1) % 1;
         }
         const mx = m.x * width - pxOffset * m.depth;
         const my = m.y * height - pyOffset * m.depth;
         const twinkle = reducedMotion
           ? 0.85
-          : 0.45 + 0.55 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
+          : 0.35 + 0.65 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
         const a = m.alpha * twinkle;
 
-        if (m.flare && a > 0.42) {
-          const arm = 5 + twinkle * 5.5;
+        ctx.fillStyle = `rgba(${m.rgb}, ${a * 0.85})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (m.flare && a > 0.36) {
+          const halo = ctx.createRadialGradient(mx, my, 0.5, mx, my, 7);
+          halo.addColorStop(0, `rgba(${m.rgb}, ${a * 0.45})`);
+          halo.addColorStop(1, `rgba(${m.rgb}, 0)`);
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(mx, my, 7, 0, Math.PI * 2);
+          ctx.fill();
+
+          const arm = 4.5 + twinkle * 5.5;
           ctx.strokeStyle = `rgba(${m.rgb}, ${a * 0.52})`;
           ctx.lineWidth = 0.8;
           ctx.beginPath();
