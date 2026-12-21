@@ -13,13 +13,25 @@ import (
 )
 
 func (s *Server) handleGetFunds(w http.ResponseWriter, r *http.Request) {
-	force := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
-	payload, err := s.fundService.GetDashboard(r.Context(), force)
+	payload, err := s.fundService.GetDashboard(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
 	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) handleRefreshFunds(w http.ResponseWriter, r *http.Request) {
+	payload, skipped, err := s.fundService.AdminRefresh(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"dashboard": payload,
+		"skipped":   skipped,
+	})
 }
 
 func (s *Server) handleGetFundEvents(w http.ResponseWriter, r *http.Request) {

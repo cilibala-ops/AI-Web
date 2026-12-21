@@ -45,7 +45,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 
 	var summary funds.SummaryStats
 	topPurchasable := make([]funds.FundItem, 0, 4)
-	if dash, err := s.fundService.GetDashboard(r.Context(), false); err == nil && dash != nil {
+	if dash, err := s.fundService.GetDashboard(r.Context()); err == nil && dash != nil {
 		summary = dash.Summary
 		for _, f := range dash.Funds {
 			if f.Status != funds.StatusSuspended {

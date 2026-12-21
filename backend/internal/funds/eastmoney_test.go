@@ -1,6 +1,10 @@
 package funds
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -57,6 +61,27 @@ func TestNormalizePurchaseStatus(t *testing.T) {
 			wantStat:  StatusOpen,
 			wantLimit: nil,
 		},
+		{
+			name:      "limited without disclosed MAXSG keeps limited with nil limit",
+			sgzt:      "限大额",
+			maxSG:     "--",
+			wantStat:  StatusLimited,
+			wantLimit: nil,
+		},
+		{
+			name:      "closed period is suspended",
+			sgzt:      "封闭期",
+			maxSG:     "--",
+			wantStat:  StatusSuspended,
+			wantLimit: floatPtr(0),
+		},
+		{
+			name:      "blank or dash sgzt is suspended not open",
+			sgzt:      "--",
+			maxSG:     "--",
+			wantStat:  StatusSuspended,
+			wantLimit: floatPtr(0),
+		},
 	}
 
 	for _, tc := range tests {
@@ -69,6 +94,66 @@ func TestNormalizePurchaseStatus(t *testing.T) {
 				t.Fatalf("limit = %v, want %v", gotLimit, tc.wantLimit)
 			}
 		})
+	}
+}
+
+func TestDetectIndexAndShare(t *testing.T) {
+	tests := []struct {
+		name      string
+		wantIndex string
+		wantShare string
+	}{
+		{"大成纳斯达克100ETF联接(QDII)A", "nasdaq100", "A"},
+		{"广发纳指100ETF联接人民币(QDII)C", "nasdaq100", "C"},
+		{"建信纳斯达克100指数(QDII)D人民币", "nasdaq100", "D"},
+		{"博时标普500ETF联接E(人民币)", "sp500", "E"},
+		{"广发纳指100ETF联接(QDII)人民币F", "nasdaq100", "F"},
+		{"华泰柏瑞纳斯达克100ETF发起式联接(QDII)I", "nasdaq100", "I"},
+		{"南方纳斯达克100指数发起(QDII)T", "nasdaq100", "T"},
+		{"摩根标普500指数(QDII)美钞", "sp500", "USD"},
+		{"摩根标普500指数(QDII)美汇", "sp500", "USD"},
+		{"大成标普500等权重指数(QDII)A美元", "sp500", "USD"},
+		{"国泰纳斯达克100指数", "nasdaq100", "OTHER"},
+		{"天弘标普500发起(QDII-FOF)A", "sp500", "A"},
+		{"景顺长城纳斯达克科技ETF联接(QDII)A人民币", "nasdaq100", "A"},
+	}
+
+	for _, tc := range tests {
+		gotIdx, gotShare := DetectIndexAndShare(tc.name)
+		if gotIdx != tc.wantIndex || gotShare != tc.wantShare {
+			t.Errorf("DetectIndexAndShare(%q) = (%q, %q), want (%q, %q)", tc.name, gotIdx, gotShare, tc.wantIndex, tc.wantShare)
+		}
+	}
+}
+
+func TestParseUSIndexCatalog(t *testing.T) {
+	sample := []byte(`var r = [
+		["513100","NZETF","国泰纳斯达克100ETF","指数型-海外股票","GTNSDK100ETF"],
+		["160213","GTNZ100","国泰纳斯达克100指数","指数型-海外股票","GTNSDK100ZS"],
+		["016452","NFNZ100A","南方纳斯达克100指数发起(QDII)A","指数型-海外股票","NFNSDK100ZSFQQDIIA"],
+		["017091","JSCCNZKJ","景顺长城纳斯达克科技ETF联接(QDII)A人民币","指数型-海外股票","JSCCNSDK"],
+		["096001","DCBP500A","大成标普500等权重指数(QDII)A人民币","指数型-海外股票","DCBP500"],
+		["000001","HXCZ","华夏成长混合","混合型-灵活","HXCZHH"],
+		["050026","BSBP500HD","博时标普500ETF联接后端","指数型-海外股票","BSBP500HD"]
+	];`)
+
+	got, err := ParseUSIndexCatalog(sample)
+	if err != nil {
+		t.Fatalf("ParseUSIndexCatalog error: %v", err)
+	}
+	if len(got) != 4 {
+		t.Fatalf("got %d funds, want 4: %+v", len(got), got)
+	}
+	wantCodes := map[string]string{
+		"160213": "nasdaq100",
+		"016452": "nasdaq100",
+		"017091": "nasdaq100",
+		"096001": "sp500",
+	}
+	for _, f := range got {
+		if wantIdx, ok := wantCodes[f.Code]; !ok || f.IndexType != wantIdx {
+			t.Errorf("unexpected discovered fund: %+v", f)
+		}
 	}
 }
 
@@ -103,20 +188,75 @@ func TestClassifyLimitChange(t *testing.T) {
 
 func TestComputeSummary(t *testing.T) {
 	items := []FundItem{
-		{WatchlistEntry: WatchlistEntry{Code: "270042", IndexType: "nasdaq100"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(5)},
-		{WatchlistEntry: WatchlistEntry{Code: "539001", IndexType: "nasdaq100"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(10)},
-		{WatchlistEntry: WatchlistEntry{Code: "096001", IndexType: "sp500"}, Status: StatusOpen, EffectiveDailyLimit: nil},
-		{WatchlistEntry: WatchlistEntry{Code: "050025", IndexType: "sp500"}, Status: StatusSuspended, EffectiveDailyLimit: floatPtr(0)},
+		{WatchlistEntry: WatchlistEntry{Code: "270042", IndexType: "nasdaq100", ShareClass: "A"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(5)},
+		{WatchlistEntry: WatchlistEntry{Code: "539001", IndexType: "nasdaq100", ShareClass: "A"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(10)},
+		{WatchlistEntry: WatchlistEntry{Code: "013404", IndexType: "sp500", ShareClass: "USD"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(100)},
+		{WatchlistEntry: WatchlistEntry{Code: "096001", IndexType: "sp500", ShareClass: "A"}, Status: StatusOpen, EffectiveDailyLimit: nil},
+		{WatchlistEntry: WatchlistEntry{Code: "050025", IndexType: "sp500", ShareClass: "A"}, Status: StatusSuspended, EffectiveDailyLimit: floatPtr(0)},
 	}
 
 	sum := ComputeSummary(items, time.Now().Format(time.RFC3339), 600)
-	if sum.TotalFunds != 4 || sum.PurchasableCount != 3 || sum.OpenCount != 1 || sum.LimitedCount != 2 || sum.SuspendedCount != 1 {
+	if sum.TotalFunds != 5 || sum.PurchasableCount != 4 || sum.OpenCount != 1 || sum.LimitedCount != 3 || sum.SuspendedCount != 1 {
 		t.Fatalf("unexpected counts: %+v", sum)
 	}
+	// USD share daily limit should not be summed into CNY TotalDailyQuota.
 	if sum.TotalDailyQuota != 15 || !sum.HasUnlimited {
 		t.Fatalf("unexpected quota: total=%v unlimited=%v", sum.TotalDailyQuota, sum.HasUnlimited)
 	}
-	if sum.NasdaqPurchasable != 2 || sum.SP500Purchasable != 1 {
+	if sum.NasdaqPurchasable != 2 || sum.SP500Purchasable != 2 {
 		t.Fatalf("unexpected index breakdown: %+v", sum)
+	}
+}
+
+func TestNextPollInterval(t *testing.T) {
+	cst := time.FixedZone("CST", 8*3600)
+	trading := 60 * time.Minute
+
+	tests := []struct {
+		name string
+		now  time.Time
+		want time.Duration
+	}{
+		{"monday 09:30 trading window", time.Date(2026, 12, 21, 9, 30, 0, 0, cst), 60 * time.Minute},
+		{"friday 15:59 trading window", time.Date(2026, 12, 25, 15, 59, 0, 0, cst), 60 * time.Minute},
+		{"monday 22:00 off-hours", time.Date(2026, 12, 21, 22, 0, 0, 0, cst), 3 * time.Hour},
+		{"tuesday 03:00 overnight", time.Date(2026, 12, 22, 3, 0, 0, 0, cst), 3 * time.Hour},
+		{"saturday 10:00 weekend", time.Date(2026, 12, 26, 10, 0, 0, 0, cst), 3 * time.Hour},
+		{"sunday 14:00 weekend", time.Date(2026, 12, 27, 14, 0, 0, 0, cst), 3 * time.Hour},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NextPollInterval(tc.now, trading); got != tc.want {
+				t.Fatalf("NextPollInterval(%v) = %v, want %v", tc.now, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFetchBatchCircuitBreakerOnRateLimit(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	client := &EastMoneyClient{
+		httpClient: srv.Client(),
+		baseURL:    srv.URL,
+	}
+
+	codes := []string{"000001", "000002", "000003", "000004", "000005", "000006", "000007", "000008", "000009", "000010"}
+	results, errs := client.FetchBatch(context.Background(), codes, 2)
+
+	if len(results) != 0 {
+		t.Fatalf("expected 0 results on 429, got %d", len(results))
+	}
+	if !HasRateLimitError(errs) {
+		t.Fatalf("expected HasRateLimitError to be true, errs=%v", errs)
+	}
+	if gotHits := hits.Load(); gotHits >= int32(len(codes)) {
+		t.Fatalf("circuit breaker did not abort early: hits=%d out of %d codes", gotHits, len(codes))
 	}
 }

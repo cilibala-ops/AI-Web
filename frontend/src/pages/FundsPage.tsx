@@ -12,6 +12,7 @@ import {
   api,
   formatCurrencyCompact,
   formatFundSize,
+  formatLimitByStatus,
   readSWRCache,
   writeSWRCache,
   type AuthMe,
@@ -25,7 +26,7 @@ import { Skeleton } from '../components/layout/MotionPrimitives';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
 type StatusFilter = 'all' | 'purchasable' | 'open' | 'limited' | 'suspended';
-type ShareFilter = 'all' | 'A' | 'C' | 'USD';
+type ShareFilter = 'all' | 'CNY' | 'A' | 'C' | 'OTHER_CNY' | 'USD';
 type SortKey = 'limit_desc' | 'return1y_desc' | 'daily_desc' | 'fee_asc';
 
 const minLimitPresets = [
@@ -54,10 +55,14 @@ function statusCell(fund: FundItem) {
     );
   }
   if (fund.status === 'limited') {
+    const limitLabel =
+      fund.effectiveDailyLimit !== null && fund.effectiveDailyLimit !== undefined
+        ? `${formatCurrencyCompact(fund.effectiveDailyLimit)} / 日`
+        : '限额见直销/公告';
     return (
       <span className="inline-flex items-center gap-2 font-mono text-xs font-medium text-status-limited tabular-nums">
         <span className="h-1.5 w-1.5 rounded-full bg-status-limited" />
-        限大额 · {formatCurrencyCompact(fund.effectiveDailyLimit)} / 日
+        限大额 · {limitLabel}
       </span>
     );
   }
@@ -131,23 +136,37 @@ export function FundsPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
 
-  const load = useCallback(async (force = false) => {
+  const load = useCallback(async () => {
     setError('');
-    if (force) setRefreshing(true);
     try {
-      const res = await api.getFunds(force);
+      const res = await api.getFunds();
       setData(res);
       writeSWRCache('funds', res);
     } catch (err) {
       setError((err as Error).message || '加载失败');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
+  const handleAdminRefresh = async () => {
+    setError('');
+    setRefreshing(true);
+    try {
+      const res = await api.refreshFunds();
+      setData(res.dashboard);
+      writeSWRCache('funds', res.dashboard);
+    } catch (err) {
+      const typed = err as Error & { needAuth?: boolean };
+      if (typed.needAuth) setAuthOpen(true);
+      else setError(typed.message || '同步失败');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
-    load(false);
+    load();
     api
       .getAuthMe()
       .then((res) => setCanEdit(res.authenticated))
@@ -169,7 +188,21 @@ export function FundsPage() {
         ) {
           return false;
         }
-        if (shareFilter !== 'all' && f.shareClass !== shareFilter) return false;
+        if (shareFilter === 'CNY' && f.shareClass === 'USD') return false;
+        if (
+          shareFilter === 'OTHER_CNY' &&
+          (f.shareClass === 'A' || f.shareClass === 'C' || f.shareClass === 'USD')
+        ) {
+          return false;
+        }
+        if (
+          shareFilter !== 'all' &&
+          shareFilter !== 'CNY' &&
+          shareFilter !== 'OTHER_CNY' &&
+          f.shareClass !== shareFilter
+        ) {
+          return false;
+        }
         if (starredOnly && !f.starred) return false;
         if (minLimit > 0) {
           if (f.status === 'suspended') return false;
@@ -211,7 +244,9 @@ export function FundsPage() {
         purchasable++;
       } else if (f.status === 'limited') {
         purchasable++;
-        sum += f.effectiveDailyLimit ?? 0;
+        if (f.shareClass !== 'USD' && f.effectiveDailyLimit && f.effectiveDailyLimit > 0) {
+          sum += f.effectiveDailyLimit;
+        }
       }
     }
     return { sum, hasUnlimited, purchasable };
@@ -220,7 +255,7 @@ export function FundsPage() {
   const toggleStar = async (fund: FundItem) => {
     try {
       await api.updateFund(fund.code, { starred: !fund.starred });
-      await load(false);
+      await load();
     } catch (err) {
       const typed = err as Error & { needAuth?: boolean };
       if (typed.needAuth) setAuthOpen(true);
@@ -232,7 +267,7 @@ export function FundsPage() {
     if (!window.confirm(`确定从监控列表移除「${fund.name} (${fund.code})」？`)) return;
     try {
       await api.deleteFund(fund.code);
-      await load(false);
+      await load();
     } catch (err) {
       const typed = err as Error & { needAuth?: boolean };
       if (typed.needAuth) setAuthOpen(true);
@@ -254,21 +289,21 @@ export function FundsPage() {
             场外美股基金限购监控
           </h1>
           <p className="mt-2 text-xs text-ink-muted">
-            实时同步申购状态与单日累计限额，暂停申购自动归零校验，后台定时记录限额异动。
+            每日自动扫描全市场跟踪纳斯达克 100 与标普 500 的全部场外 QDII 基金，实时同步申购状态与单日累计限额，暂停申购自动归零校验。
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => load(true)}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 transition-colors hover:border-accent hover:text-ink disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            {refreshing ? '同步中...' : '刷新数据'}
-          </button>
-          {canEdit && (
+        {canEdit && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAdminRefresh}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 transition-colors hover:border-accent hover:text-ink disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              {refreshing ? '同步中...' : '手动同步'}
+            </button>
             <button
               type="button"
               onClick={() => setAddOpen(true)}
@@ -277,8 +312,8 @@ export function FundsPage() {
               <Plus className="h-3.5 w-3.5" />
               添加基金
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Seamless 4-Column Hairline KPI Bar */}
@@ -419,9 +454,11 @@ export function FundsPage() {
               onChange={(e) => setShareFilter(e.target.value as ShareFilter)}
               className="border border-line bg-bg px-2.5 py-1 text-xs text-ink-2 focus:border-accent focus:outline-none"
             >
-              <option value="all">全部</option>
+              <option value="all">全部份额</option>
+              <option value="CNY">仅人民币</option>
               <option value="A">A 类</option>
               <option value="C">C 类</option>
+              <option value="OTHER_CNY">其他人民币 (D/E/F/I/T)</option>
               <option value="USD">美元</option>
             </select>
           </div>
@@ -667,7 +704,7 @@ export function FundsPage() {
             LIMIT CHANGE LOG / 限购异动记录
           </h2>
           <span className="font-mono text-[11px] text-ink-faint">
-            SQLITE · AUTO POLL 30M
+            SQLITE · FULL MARKET DAILY SCAN · SMART POLL
           </span>
         </div>
 
@@ -691,8 +728,8 @@ export function FundsPage() {
                     <span className="font-mono text-ink-muted">{ev.code}</span>
                     <span className="text-ink">{ev.fundName}</span>
                     <span className="font-mono text-ink-body">
-                      {formatCurrencyCompact(ev.prevLimit)} →{' '}
-                      {formatCurrencyCompact(ev.newLimit)}
+                      {formatLimitByStatus(ev.prevStatus, ev.prevLimit)} →{' '}
+                      {formatLimitByStatus(ev.newStatus, ev.newLimit)}
                     </span>
                   </div>
                   <span className="font-mono text-[11px] text-ink-faint">
@@ -708,14 +745,14 @@ export function FundsPage() {
       <AddFundModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        onAdded={() => load(false)}
+        onAdded={() => load()}
         onNeedAuth={() => setAuthOpen(true)}
       />
 
       <AdminAuthModal
         open={authOpen}
         onClose={() => setAuthOpen(false)}
-        onUnlocked={() => load(false)}
+        onUnlocked={() => load()}
       />
     </div>
   );

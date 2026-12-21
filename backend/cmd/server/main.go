@@ -24,9 +24,9 @@ func main() {
 	dataDir := envOrDefault("DATA_DIR", "../data")
 	contentDir := envOrDefault("CONTENT_DIR", "../content")
 
-	pollMinutes := 30
+	pollMinutes := 60
 	if raw := os.Getenv("POLL_INTERVAL_MINUTES"); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n >= 5 {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 15 {
 			pollMinutes = n
 		}
 	}
@@ -63,7 +63,7 @@ func main() {
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       20 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import { formatCurrencyCompact, type BootstrapPayload } from '../lib/api';
+import {
+  formatCurrencyCompact,
+  formatLimitByStatus,
+  type BootstrapPayload,
+} from '../lib/api';
 import { MonochromeField } from '../components/three/MonochromeField';
 import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
 
@@ -162,9 +166,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                       <span className="truncate text-ink-2">{f.name}</span>
                     </div>
                     <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-status-limited">
-                      {f.status === 'open'
-                        ? '不限额'
-                        : `${formatCurrencyCompact(f.effectiveDailyLimit)} / 日`}
+                      {formatLimitByStatus(f.status, f.effectiveDailyLimit)}
                     </span>
                   </Link>
                 ))

@@ -2,10 +2,16 @@ package funds
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
+	mathrand "math/rand/v2"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,7 +25,37 @@ const (
 
 	// EastMoney uses 100000000000 (1e11) to denote unlimited daily purchase.
 	unlimitedThreshold = 1e9
+
+	defaultCatalogURL = "https://fund.eastmoney.com/js/fundcode_search.js"
+
+	defaultBatchConcurrency = 3
+	minBatchJitter          = 150 * time.Millisecond
+	maxBatchJitter          = 350 * time.Millisecond
+	circuitBreakerThreshold = 5
 )
+
+var (
+	// ErrRateLimited indicates EastMoney returned HTTP 403/429 or explicit rate-limiting.
+	ErrRateLimited = errors.New("eastmoney rate limited")
+
+	catalogArrayRegex = regexp.MustCompile(`(?s)var\s+r\s*=\s*(\[.*\])\s*;?`)
+
+	mobileUserAgents = []string{
+		"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (Linux; Android 13; SM-S9180) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (Linux; Android 14; 23116PN5BC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+	}
+)
+
+// DiscoveredFund represents an off-exchange US index QDII fund found in EastMoney's full catalog.
+type DiscoveredFund struct {
+	Code       string
+	Name       string
+	FundType   string
+	IndexType  string
+	ShareClass string
+}
 
 type eastMoneyResponse struct {
 	Datas   *eastMoneyBasicInfo `json:"Datas"`
@@ -40,6 +76,8 @@ type eastMoneyBasicInfo struct {
 	SGZT       string `json:"SGZT"`
 	SGZTMARK   string `json:"SGZTMARK"`
 	SHZT       string `json:"SHZT"`
+	DTZT       string `json:"DTZT"`
+	Buy        bool   `json:"BUY"`
 	Rate       string `json:"RATE"`
 	MinSG      string `json:"MINSG"`
 	MaxSG      string `json:"MAXSG"`
@@ -70,88 +108,332 @@ type Snapshot struct {
 }
 
 type EastMoneyClient struct {
-	httpClient *http.Client
-	baseURL    string
+	httpClient    *http.Client
+	catalogClient *http.Client
+	baseURL       string
+	catalogURL    string
 }
 
 func NewEastMoneyClient() *EastMoneyClient {
+	transport := &http.Transport{
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   6,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   8 * time.Second,
+		ResponseHeaderTimeout: 10 * time.Second,
+		ForceAttemptHTTP2:     true,
+	}
 	return &EastMoneyClient{
-		httpClient: &http.Client{Timeout: 6 * time.Second},
-		baseURL:    "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNBasicInformation",
+		httpClient:    &http.Client{Timeout: 10 * time.Second, Transport: transport},
+		catalogClient: &http.Client{Timeout: 25 * time.Second, Transport: transport},
+		baseURL:       "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNBasicInformation",
+		catalogURL:    defaultCatalogURL,
 	}
 }
 
-func (c *EastMoneyClient) FetchOne(ctx context.Context, code string) (*Snapshot, error) {
-	url := fmt.Sprintf("%s?FCODE=%s&deviceid=1234567&plat=Android&product=EFund&version=6.5.5", c.baseURL, code)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func randomDeviceID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%016x%016x", mathrand.Uint64(), mathrand.Uint64())
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func pickUserAgent() string {
+	return mobileUserAgents[mathrand.IntN(len(mobileUserAgents))]
+}
+
+func jitterDuration(minD, maxD time.Duration) time.Duration {
+	if maxD <= minD {
+		return minD
+	}
+	return minD + time.Duration(mathrand.Int64N(int64(maxD-minD)))
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) bool {
+	if d <= 0 {
+		return ctx.Err() == nil
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// HasRateLimitError reports whether any error in a batch result indicates upstream rate-limiting.
+func HasRateLimitError(errs map[string]error) bool {
+	for _, err := range errs {
+		if errors.Is(err, ErrRateLimited) {
+			return true
+		}
+	}
+	return false
+}
+
+// DiscoverUSIndexFunds scans EastMoney's full fund catalog and returns all off-exchange
+// QDII funds tracking NASDAQ-100 (incl. NASDAQ Tech feeder) and S&P 500.
+func (c *EastMoneyClient) DiscoverUSIndexFunds(ctx context.Context) ([]DiscoveredFund, error) {
+	catalogURL := c.catalogURL
+	if catalogURL == "" {
+		catalogURL = defaultCatalogURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, catalogURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36")
-	req.Header.Set("Referer", "https://mpservice.com/516939c37bdb4ba2b1138c50cf69a2e1/release/pages/home/index")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36")
+	req.Header.Set("Referer", "https://fund.eastmoney.com/")
 
-	resp, err := c.httpClient.Do(req)
+	client := c.catalogClient
+	if client == nil {
+		client = &http.Client{Timeout: 25 * time.Second}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request eastmoney %s: %w", code, err)
+		return nil, fmt.Errorf("fetch eastmoney catalog: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("eastmoney %s status %d", code, resp.StatusCode)
+		return nil, fmt.Errorf("eastmoney catalog status %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024*1024))
+	if err != nil {
+		return nil, fmt.Errorf("read eastmoney catalog: %w", err)
+	}
+
+	return ParseUSIndexCatalog(body)
+}
+
+// ParseUSIndexCatalog extracts all off-exchange NASDAQ-100 and S&P 500 funds from fundcode_search.js bytes.
+func ParseUSIndexCatalog(body []byte) ([]DiscoveredFund, error) {
+	m := catalogArrayRegex.FindSubmatch(body)
+	if len(m) < 2 {
+		return nil, fmt.Errorf("unexpected eastmoney catalog payload format")
+	}
+
+	var rows [][]string
+	if err := json.Unmarshal(m[1], &rows); err != nil {
+		return nil, fmt.Errorf("parse eastmoney catalog json: %w", err)
+	}
+
+	discovered := make([]DiscoveredFund, 0, 128)
+	seen := make(map[string]struct{}, 128)
+	for _, row := range rows {
+		if len(row) < 4 {
+			continue
+		}
+		code := strings.TrimSpace(row[0])
+		name := strings.TrimSpace(row[2])
+		ftype := strings.TrimSpace(row[3])
+		if len(code) != 6 || name == "" {
+			continue
+		}
+		indexType, ok := MatchUSIndexCatalogFund(name, ftype)
+		if !ok {
+			continue
+		}
+		if _, dup := seen[code]; dup {
+			continue
+		}
+		seen[code] = struct{}{}
+
+		_, shareClass := DetectIndexAndShare(name)
+		discovered = append(discovered, DiscoveredFund{
+			Code:       code,
+			Name:       name,
+			FundType:   ftype,
+			IndexType:  indexType,
+			ShareClass: shareClass,
+		})
+	}
+	return discovered, nil
+}
+
+// MatchUSIndexCatalogFund determines whether a catalog entry is an off-exchange
+// NASDAQ-100 or S&P 500 QDII fund (excluding exchange-traded pure ETFs and backend shares).
+func MatchUSIndexCatalogFund(name string, ftype string) (string, bool) {
+	// Exclude pure exchange ETFs (keep ETF联接 / feeder funds).
+	if strings.Contains(name, "ETF") && !strings.Contains(name, "联接") {
+		return "", false
+	}
+	if strings.Contains(name, "后端") {
+		return "", false
+	}
+	// Exclude exchange-only ETF fund types if name omitted "ETF".
+	if strings.Contains(ftype, "场内") && !strings.Contains(name, "LOF") && !strings.Contains(name, "联接") {
+		return "", false
+	}
+
+	switch {
+	case strings.Contains(name, "纳斯达克100") || strings.Contains(name, "纳指100") || strings.Contains(name, "纳斯达克科技"):
+		return "nasdaq100", true
+	case strings.Contains(name, "标普500"):
+		return "sp500", true
+	default:
+		return "", false
+	}
+}
+
+func (c *EastMoneyClient) FetchOne(ctx context.Context, code string) (*Snapshot, error) {
+	return c.fetchOneWithSession(ctx, code, randomDeviceID(), pickUserAgent())
+}
+
+func (c *EastMoneyClient) fetchOneWithSession(ctx context.Context, code, deviceID, userAgent string) (*Snapshot, error) {
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			backoff := jitterDuration(600*time.Millisecond, 1100*time.Millisecond)
+			if !sleepWithContext(ctx, backoff) {
+				return nil, ctx.Err()
+			}
+		}
+
+		snap, retryable, err := c.doFetchOne(ctx, code, deviceID, userAgent)
+		if err == nil {
+			return snap, nil
+		}
+		lastErr = err
+		if !retryable || errors.Is(err, ErrRateLimited) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
+	}
+	return nil, lastErr
+}
+
+func (c *EastMoneyClient) doFetchOne(ctx context.Context, code, deviceID, userAgent string) (*Snapshot, bool, error) {
+	url := fmt.Sprintf("%s?FCODE=%s&deviceid=%s&plat=Android&product=EFund&version=6.5.5", c.baseURL, code, deviceID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Referer", "https://mpservice.com/516939c37bdb4ba2b1138c50cf69a2e1/release/pages/home/index")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, true, fmt.Errorf("request eastmoney %s: %w", code, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
+		return nil, false, fmt.Errorf("%w: eastmoney %s status %d", ErrRateLimited, code, resp.StatusCode)
+	}
+	if resp.StatusCode >= 500 {
+		return nil, true, fmt.Errorf("eastmoney %s server status %d", code, resp.StatusCode)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("eastmoney %s status %d", code, resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 	if err != nil {
-		return nil, fmt.Errorf("read eastmoney %s: %w", code, err)
+		return nil, true, fmt.Errorf("read eastmoney %s: %w", code, err)
 	}
 
 	var parsed eastMoneyResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, fmt.Errorf("parse eastmoney %s: %w", code, err)
+		return nil, false, fmt.Errorf("parse eastmoney %s: %w", code, err)
 	}
 	if parsed.Datas == nil || parsed.Datas.FCode == "" {
-		return nil, fmt.Errorf("fund %s not found", code)
+		return nil, false, fmt.Errorf("fund %s not found", code)
 	}
 
-	return NormalizeBasicInfo(parsed.Datas, time.Now()), nil
+	return NormalizeBasicInfo(parsed.Datas, time.Now()), false, nil
 }
 
-// FetchBatch fetches multiple fund codes with bounded concurrency (default 5)
-// to stay gentle on upstream rate limits and 2vCPU/2GB server resources.
+// FetchBatch fetches multiple fund codes with low bounded concurrency, randomized pacing jitter,
+// connection reuse, and an automatic circuit breaker on HTTP 403/429 or consecutive failures.
 func (c *EastMoneyClient) FetchBatch(ctx context.Context, codes []string, concurrency int) (map[string]*Snapshot, map[string]error) {
 	if concurrency <= 0 {
-		concurrency = 5
+		concurrency = defaultBatchConcurrency
 	}
 	results := make(map[string]*Snapshot, len(codes))
 	errs := make(map[string]error)
+	if len(codes) == 0 {
+		return results, errs
+	}
+
+	// Shuffle order each batch so upstream traffic does not look like an identical deterministic loop.
+	shuffled := make([]string, len(codes))
+	copy(shuffled, codes)
+	mathrand.Shuffle(len(shuffled), func(i, j int) {
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	})
+
+	batchCtx, batchCancel := context.WithCancel(ctx)
+	defer batchCancel()
+
+	deviceID := randomDeviceID()
+	userAgent := pickUserAgent()
+
+	jobs := make(chan string, len(shuffled))
+	for _, code := range shuffled {
+		jobs <- code
+	}
+	close(jobs)
 
 	var mu sync.Mutex
-	sem := make(chan struct{}, concurrency)
+	consecutiveErrs := 0
+	tripped := false
+
 	var wg sync.WaitGroup
+	workerCount := concurrency
+	if workerCount > len(shuffled) {
+		workerCount = len(shuffled)
+	}
 
-	for _, code := range codes {
+	for w := 0; w < workerCount; w++ {
 		wg.Add(1)
-		go func(fc string) {
+		go func(workerID int) {
 			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				mu.Lock()
-				errs[fc] = ctx.Err()
-				mu.Unlock()
-				return
+			// Stagger initial worker start slightly to smooth out opening burst.
+			if workerID > 0 {
+				if !sleepWithContext(batchCtx, jitterDuration(80*time.Millisecond, 220*time.Millisecond)) {
+					return
+				}
 			}
 
-			snap, err := c.FetchOne(ctx, fc)
-			mu.Lock()
-			if err != nil {
-				errs[fc] = err
-			} else {
-				results[fc] = snap
+			first := true
+			for fc := range jobs {
+				if batchCtx.Err() != nil {
+					return
+				}
+				if !first {
+					if !sleepWithContext(batchCtx, jitterDuration(minBatchJitter, maxBatchJitter)) {
+						return
+					}
+				}
+				first = false
+
+				snap, err := c.fetchOneWithSession(batchCtx, fc, deviceID, userAgent)
+				mu.Lock()
+				if err != nil {
+					errs[fc] = err
+					consecutiveErrs++
+					if errors.Is(err, ErrRateLimited) {
+						if !tripped {
+							tripped = true
+							log.Printf("[eastmoney] rate limit detected on %s; tripping circuit breaker for this cycle", fc)
+							batchCancel()
+						}
+					} else if consecutiveErrs >= circuitBreakerThreshold && !tripped {
+						tripped = true
+						log.Printf("[eastmoney] %d consecutive fetch errors (latest %s: %v); tripping circuit breaker", consecutiveErrs, fc, err)
+						batchCancel()
+					}
+				} else {
+					results[fc] = snap
+					consecutiveErrs = 0
+				}
+				mu.Unlock()
 			}
-			mu.Unlock()
-		}(code)
+		}(w)
 	}
 
 	wg.Wait()
@@ -165,12 +447,18 @@ func NormalizeBasicInfo(raw *eastMoneyBasicInfo, now time.Time) *Snapshot {
 	if remark == "" || remark == "--" {
 		switch status {
 		case StatusSuspended:
-			remark = "当前暂停申购"
+			if strings.Contains(raw.SGZT, "封闭") {
+				remark = "当前处于封闭期，暂停申购"
+			} else if strings.TrimSpace(raw.DTZT) == "1" {
+				remark = "暂停普通申购（支持定投）"
+			} else {
+				remark = "当前暂停申购"
+			}
 		case StatusLimited:
 			if effLimit != nil {
 				remark = fmt.Sprintf("限大额（单日累计限额 ¥%s）", formatCompactAmount(*effLimit))
 			} else {
-				remark = "限大额申购"
+				remark = "限大额（具体单日限额以基金公司直销/代销渠道为准）"
 			}
 		case StatusOpen:
 			remark = "开放申购，单日不限额"
@@ -200,14 +488,19 @@ func NormalizeBasicInfo(raw *eastMoneyBasicInfo, now time.Time) *Snapshot {
 }
 
 // NormalizePurchaseStatus handles key EastMoney edge cases:
-// 1. Suspended funds often retain stale MAXSG numbers -> force status=suspended, limit=0.
+// 1. Suspended/closed/unlaunched funds often retain stale MAXSG numbers -> force status=suspended, limit=0.
 // 2. MAXSG >= 1e9 (e.g. 100000000000) means unlimited when open -> status=open, limit=nil.
-// 3. Positive finite MAXSG < 1e9 or SGZT containing "限大额" -> status=limited, limit=MAXSG.
+// 3. Positive finite MAXSG < 1e9 or SGZT containing "限大额" -> status=limited, limit=MAXSG (or nil if undisclosed).
 func NormalizePurchaseStatus(sgzt string, maxSG string) (string, *float64) {
 	s := strings.TrimSpace(sgzt)
 	maxVal := parseOptionalFloat(maxSG)
 
-	if strings.Contains(s, "暂停") || strings.Contains(s, "封闭") || strings.Contains(s, "终止") {
+	if s == "" || s == "--" ||
+		strings.Contains(s, "暂停") ||
+		strings.Contains(s, "封闭") ||
+		strings.Contains(s, "终止") ||
+		strings.Contains(s, "暂未开放") ||
+		strings.Contains(s, "场内") {
 		zero := 0.0
 		return StatusSuspended, &zero
 	}
@@ -228,9 +521,9 @@ func NormalizePurchaseStatus(sgzt string, maxSG string) (string, *float64) {
 	return StatusOpen, nil
 }
 
-// DetectIndexAndShare infers default indexType & shareClass from a fund name when adding a custom code.
+// DetectIndexAndShare infers default indexType & shareClass from a fund name.
 func DetectIndexAndShare(name string) (indexType string, shareClass string) {
-	upper := strings.ToUpper(name)
+	upper := strings.ToUpper(strings.TrimSpace(name))
 	switch {
 	case strings.Contains(name, "纳斯达克") || strings.Contains(name, "纳指") || strings.Contains(upper, "NASDAQ"):
 		indexType = "nasdaq100"
@@ -240,17 +533,53 @@ func DetectIndexAndShare(name string) (indexType string, shareClass string) {
 		indexType = "other"
 	}
 
-	switch {
-	case strings.Contains(name, "美元"):
-		shareClass = "USD"
-	case strings.HasSuffix(upper, "C") || strings.Contains(upper, ")C") || strings.Contains(upper, "C(") || strings.Contains(name, "C类") || strings.Contains(name, "C人民币"):
-		shareClass = "C"
-	case strings.HasSuffix(upper, "A") || strings.Contains(upper, ")A") || strings.Contains(upper, "A(") || strings.Contains(name, "A类") || strings.Contains(name, "A人民币"):
-		shareClass = "A"
-	default:
-		shareClass = "OTHER"
-	}
+	shareClass = detectShareClass(name, upper)
 	return indexType, shareClass
+}
+
+func detectShareClass(name string, upper string) string {
+	// USD / foreign currency shares first (e.g. 美元, 美元现汇, 美元现钞, 美汇, 美钞).
+	if strings.Contains(name, "美元") ||
+		strings.Contains(name, "美钞") ||
+		strings.Contains(name, "美汇") ||
+		strings.Contains(name, "现汇") ||
+		strings.Contains(name, "现钞") {
+		return "USD"
+	}
+
+	// Strip trailing currency markers like "(人民币)" or "人民币" so trailing share letter is exposed.
+	cleaned := strings.TrimSpace(upper)
+	for _, suf := range []string{"(人民币)", "（人民币）", "人民币"} {
+		cleaned = strings.TrimSpace(strings.TrimSuffix(cleaned, suf))
+	}
+
+	// 1. Check trailing share class letter on cleaned name (most reliable, immune to ETF/QDII/FOF/LOF).
+	shareLetters := []string{"A", "C", "D", "E", "F", "I", "T"}
+	for _, letter := range shareLetters {
+		if strings.HasSuffix(cleaned, letter) {
+			// Guard against ending in "ETF", "LOF", "FOF", "QDII" when no share letter exists.
+			if strings.HasSuffix(cleaned, "ETF") ||
+				strings.HasSuffix(cleaned, "LOF") ||
+				strings.HasSuffix(cleaned, "FOF") ||
+				strings.HasSuffix(cleaned, "QDII") {
+				break
+			}
+			return letter
+		}
+	}
+
+	// 2. Check explicit share class markers inside the name (e.g. ")A", "A类", "A人民币", "人民币A").
+	for _, letter := range shareLetters {
+		if strings.Contains(upper, ")"+letter) ||
+			strings.Contains(upper, "）"+letter) ||
+			strings.Contains(name, letter+"类") ||
+			strings.Contains(name, letter+"人民币") ||
+			strings.Contains(name, "人民币"+letter) {
+			return letter
+		}
+	}
+
+	return "OTHER"
 }
 
 // ClassifyLimitChange compares previous and current purchase limits to emit change events.

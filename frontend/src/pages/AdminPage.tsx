@@ -134,7 +134,7 @@ export function AdminPage() {
       api.getNotes(),
       api.getProjects(),
       api.getSite(),
-      api.getFunds(false),
+      api.getFunds(),
     ]);
     setNotes(notesRes.notes);
     setProjects(projsRes.projects);
@@ -967,9 +967,18 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             <button
               type="button"
               onClick={async () => {
-                await api.getFunds(true);
-                await loadAllData();
-                showToast('已强制刷新全部基金限购数据');
+                try {
+                  const res = await api.refreshFunds();
+                  api.invalidateBootstrap();
+                  await loadAllData();
+                  showToast(
+                    res.skipped
+                      ? '刚刚已完成同步（2 分钟冷却期内），已展示最新缓存'
+                      : '已同步全市场 QDII 基金限购数据'
+                  );
+                } catch (err) {
+                  showToast((err as Error).message || '同步失败');
+                }
               }}
               className="ml-auto inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 hover:border-accent hover:text-ink"
             >
@@ -1006,7 +1015,9 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                       ? '暂停申购'
                       : f.status === 'open'
                         ? '不限额'
-                        : `限额 ${formatCurrencyCompact(f.effectiveDailyLimit)}`}
+                        : f.effectiveDailyLimit !== null && f.effectiveDailyLimit !== undefined
+                          ? `限额 ${formatCurrencyCompact(f.effectiveDailyLimit)}`
+                          : '限大额（见直销/公告）'}
                   </span>
                   <button
                     type="button"

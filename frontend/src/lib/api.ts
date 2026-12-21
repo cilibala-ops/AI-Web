@@ -32,7 +32,7 @@ export interface SiteConfig {
 export interface FundItem {
   code: string;
   indexType: 'nasdaq100' | 'sp500' | 'other' | string;
-  shareClass: 'A' | 'C' | 'USD' | 'OTHER' | string;
+  shareClass: 'A' | 'C' | 'D' | 'E' | 'F' | 'I' | 'T' | 'USD' | 'OTHER' | string;
   note: string;
   starred: boolean;
   createdAt: string;
@@ -382,8 +382,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  getFunds: (refresh = false) =>
-    request<FundsDashboard>(`/api/funds${refresh ? '?refresh=1' : ''}`),
+  getFunds: () => request<FundsDashboard>('/api/funds'),
+  refreshFunds: () =>
+    request<{ dashboard: FundsDashboard; skipped: boolean }>('/api/funds/refresh', {
+      method: 'POST',
+    }),
   addFund: (payload: {
     code: string;
     indexType: string;
@@ -440,6 +443,16 @@ export function formatCurrencyCompact(value: number | null | undefined): string 
     return `¥${Number.isInteger(wan) ? wan : wan.toFixed(1)}万`;
   }
   return `¥${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`;
+}
+
+export function formatLimitByStatus(
+  status: string,
+  limit: number | null | undefined
+): string {
+  if (status === 'suspended') return '暂停申购';
+  if (status === 'open') return '不限额';
+  if (limit === null || limit === undefined) return '限额见直销/公告';
+  return `${formatCurrencyCompact(limit)} / 日`;
 }
 
 export function formatFundSize(value: number | null | undefined): string {

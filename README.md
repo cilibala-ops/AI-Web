@@ -25,9 +25,9 @@
   - 首页内置自研 **WebGL GLSL 自适应等高线流体画布**（随鼠标产生重力透镜与涟漪，切换皮肤时色板实时平滑渐变）；
   - 全站接入 **Apple 风格渐进式加载**（柔光斜扫骨架、错峰柔焦揭幕、顶部 1px 加载光带与本地 `localStorage` SWR 秒开缓存）。
 - **纳斯达克 100 & 标普 500 场外 QDII 限购监控雷达（`/funds`）**
-  - 服务端实时抓取并归一化申购状态（精准识别「暂停申购残留旧限额」与 `1e11` 不限额哨兵值）；
-  - 支持按 **追踪指数 / 申购状态（一键仅看可买）/ 份额类别（A/C/美元）/ 最低单日额度 / 星标 / 关键词** 多维筛选与排序，实时计算**今日理论最大可买总额度**；
-  - 内置 10 分钟 TTL 缓存 + `singleflight` 请求合并 + 5 路并发池，后台 Goroutine 每 30 分钟自动巡检并将限购放宽/收紧/暂停事件写入 SQLite **限购异动时间线**。
+  - 每日自动扫描东方财富全市场目录，覆盖跟踪**纳斯达克 100**（含纳斯达克科技联接）与**标普 500**的全部 ~102 只场外 QDII 基金（含 A/C/D/E/F/I/T/美元份额），服务端归一化申购状态（精准识别暂停申购残留旧限额、封闭期、支持定投与 `1e11` 不限额哨兵值）；
+  - 支持按 **追踪指数 / 申购状态（一键仅看可买）/ 份额类别（仅人民币/A/C/其他人民币/美元）/ 最低单日额度 / 星标 / 关键词** 多维筛选与排序，实时计算**人民币今日理论可买总额度**；
+  - 公开接口纯读 SQLite 快照、**不开放公开强制刷新**（仅管理员后台 `POST /api/funds/refresh` 可带冷却期手动触发）；后台采用 **3 路低并发 + 150–350ms 随机抖动 + 连接复用 + 403/429 熔断退避 + 分时段智能巡检**（工作日 08:00–16:00 每 60 分钟、夜间与周末每 3 小时），并将限购放宽/收紧/暂停事件写入 SQLite **限购异动时间线**。
 - **星空知识图谱与 Markdown 沉淀（`/notes`）**
   - 高清银河天文底图（GPU 视差）+ 多景深漂浮闪烁前景星尘 + 偶发流星 + 流动神经信号光粒 + 可拖拽力导向知识星图（全皮肤保持经典深空观测台视效）；
   - Markdown 笔记支持目录（TOC）、代码排版、阅读进度条、双链关联与 SQLite 阅读/点赞统计。
@@ -50,8 +50,8 @@ flowchart LR
 
         subgraph Backend["Go Single Binary (~20MB, Zero-CGO)"]
             API["chi REST Router<br/>/api/bootstrap · /api/funds<br/>/api/notes · /api/admin · /api/auth"]
-            Poller["Background Goroutine<br/>30m QDII Limit Change Poller"]
-            Cache["10m TTL + Singleflight<br/>5-Worker Bounded Pool"]
+            Poller["Background Goroutine<br/>Daily Catalog Scan + Smart Poller"]
+            Cache["Singleflight + 3-Worker Jitter Pool<br/>403/429 Circuit Breaker"]
             SQLite["Pure-Go SQLite (WAL)<br/>data/observatory.db"]
             Content["Markdown / JSON Hot Loader<br/>content/"]
         end
@@ -78,7 +78,7 @@ flowchart LR
 
 | 指标 | 实测数据 | 说明 |
 | :--- | :--- | :--- |
-| **Go 后端常驻内存** | **~20 MB RSS** | 含纯 Go SQLite、22 只实时 QDII 基金快照与后台巡检器 |
+| **Go 后端常驻内存** | **~20 MB RSS** | 含纯 Go SQLite、全市场 ~102 只 QDII 基金快照与智能防风控巡检器 |
 | **Nginx 常驻内存** | **~19 MB RSS** | HTTP/2 + Gzip + Keepalive 反向代理 |
 | **后端 Linux 二进制体积** | **12 MB** | `CGO_ENABLED=0` 静态链接单文件，服务器零运行时依赖 |
 | **首页首屏 JS 体积** | **~63 KB gzip** | 路由级代码分割，Markdown / Admin 均按需懒加载 |
@@ -151,7 +151,7 @@ make test
 | `PORT` | 否 | `8080` | Go 后端监听端口 |
 | `DATA_DIR` | 否 | `../data` | SQLite 数据库文件目录（`observatory.db`） |
 | `CONTENT_DIR` | 否 | `../content` | Markdown 笔记、作品集与 `site.json` 目录 |
-| `POLL_INTERVAL_MINUTES` | 否 | `30` | 后台定时巡检 QDII 限购变化的间隔（分钟） |
+| `POLL_INTERVAL_MINUTES` | 否 | `60` | 交易时段（工作日 08:00–16:00 CST）后台巡检 QDII 限购间隔（分钟），非交易时段自动降频至 3 小时 |
 | `PUBLIC_BASE_URL` | 推荐 | 自动推导 | 站点公网地址（如 `https://your-domain.com`），用于 Google OAuth 回调 |
 | `GOOGLE_CLIENT_ID` | 开启登录 | — | Google Cloud OAuth 2.0 Web Client ID |
 | `GOOGLE_CLIENT_SECRET` | 开启登录 | — | Google Cloud OAuth 2.0 Client Secret |

@@ -64,12 +64,13 @@ func (s *Server) Router() http.Handler {
 		r.Get("/auth/google/login", s.auth.HandleGoogleLogin)
 		r.Get("/auth/google/callback", s.auth.HandleGoogleCallback)
 
-		// QDII Funds Monitor
+		// QDII Funds Monitor (public endpoints read SQLite snapshots only; manual sync is admin-only)
 		r.Get("/funds", s.handleGetFunds)
 		r.Get("/funds/events", s.handleGetFundEvents)
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAdmin)
 			r.Post("/funds", s.handleAddFund)
+			r.Post("/funds/refresh", s.handleRefreshFunds)
 			r.Patch("/funds/{code}", s.handleUpdateFund)
 			r.Delete("/funds/{code}", s.handleDeleteFund)
 		})

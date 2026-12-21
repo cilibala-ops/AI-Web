@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	mathrand "math/rand/v2"
 	"regexp"
 	"sort"
 	"strings"
@@ -15,7 +16,10 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-var fundCodeRegex = regexp.MustCompile(`^\d{6}$`)
+var (
+	fundCodeRegex = regexp.MustCompile(`^\d{6}$`)
+	beijingTZ     = time.FixedZone("CST", 8*3600)
+)
 
 type WatchlistEntry struct {
 	Code       string `json:"code"`
@@ -84,34 +88,166 @@ type DashboardPayload struct {
 }
 
 type Service struct {
-	db          *sql.DB
-	client      *EastMoneyClient
-	cacheTTL    time.Duration
-	refreshCool time.Duration
+	db             *sql.DB
+	client         *EastMoneyClient
+	cacheTTL       time.Duration
+	refreshCool    time.Duration
+	catalogSyncTTL time.Duration
+	rateLimitCool  time.Duration
 
-	mu          sync.RWMutex
-	lastRefresh time.Time
-	sf          singleflight.Group
+	mu              sync.RWMutex
+	lastRefresh     time.Time
+	lastCatalogSync time.Time
+	backoffUntil    time.Time
+	sf              singleflight.Group
 }
 
 func NewService(conn *sql.DB, client *EastMoneyClient) *Service {
 	return &Service{
-		db:          conn,
-		client:      client,
-		cacheTTL:    10 * time.Minute,
-		refreshCool: 20 * time.Second,
+		db:             conn,
+		client:         client,
+		cacheTTL:       60 * time.Minute,
+		refreshCool:    2 * time.Minute,
+		catalogSyncTTL: 24 * time.Hour,
+		rateLimitCool:  30 * time.Minute,
 	}
 }
 
-func (s *Service) StartPoller(ctx context.Context, interval time.Duration) {
-	if interval <= 0 {
-		interval = 30 * time.Minute
+// NextPollInterval returns a Beijing-time (UTC+8) aware polling interval:
+// - Trading window (Mon-Fri, 08:00-16:00 CST): tradingInterval (default 60m)
+// - Off-hours and weekends: 3 hours (or tradingInterval if larger)
+func NextPollInterval(now time.Time, tradingInterval time.Duration) time.Duration {
+	if tradingInterval <= 0 {
+		tradingInterval = 60 * time.Minute
 	}
-	// Initial warm-up shortly after server boot.
+	cst := now.In(beijingTZ)
+	wd := cst.Weekday()
+	hour := cst.Hour()
+	isTradingWindow := wd >= time.Monday && wd <= time.Friday && hour >= 8 && hour < 16
+	if isTradingWindow {
+		return tradingInterval
+	}
+	offHours := 3 * time.Hour
+	if tradingInterval > offHours {
+		return tradingInterval
+	}
+	return offHours
+}
+
+func jitterPollInterval(base time.Duration) time.Duration {
+	if base <= 0 {
+		return 60 * time.Minute
+	}
+	// +/-10% jitter so polls never land on robotic exact clock ticks.
+	spread := base / 5
+	if spread <= 0 {
+		return base
+	}
+	delta := time.Duration(mathrand.Int64N(int64(spread))) - spread/2
+	return base + delta
+}
+
+func (s *Service) needsCatalogSync(maxAge time.Duration) bool {
+	s.mu.RLock()
+	last := s.lastCatalogSync
+	s.mu.RUnlock()
+	return last.IsZero() || time.Since(last) >= maxAge
+}
+
+func (s *Service) rateLimitRemaining() time.Duration {
+	s.mu.RLock()
+	until := s.backoffUntil
+	s.mu.RUnlock()
+	if until.IsZero() {
+		return 0
+	}
+	rem := time.Until(until)
+	if rem < 0 {
+		return 0
+	}
+	return rem
+}
+
+// SyncCatalog scans EastMoney's full fund directory and inserts any missing off-exchange
+// NASDAQ-100 / S&P 500 QDII funds into watchlist_funds while preserving user notes and stars.
+func (s *Service) SyncCatalog(ctx context.Context) (int, error) {
+	val, err, _ := s.sf.Do("sync_catalog", func() (any, error) {
+		scanCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		defer cancel()
+
+		discovered, err := s.client.DiscoverUSIndexFunds(scanCtx)
+		if err != nil {
+			return 0, err
+		}
+		if len(discovered) == 0 {
+			return 0, nil
+		}
+
+		tx, err := s.db.Begin()
+		if err != nil {
+			return 0, err
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		stmt, err := tx.Prepare(`
+			INSERT INTO watchlist_funds (code, index_type, share_class, note, starred, created_at, updated_at)
+			VALUES (?, ?, ?, '', 0, ?, ?)
+			ON CONFLICT(code) DO UPDATE SET
+				share_class = CASE
+					WHEN watchlist_funds.share_class = '' OR watchlist_funds.share_class = 'OTHER' THEN excluded.share_class
+					ELSE watchlist_funds.share_class
+				END
+		`)
+		if err != nil {
+			return 0, err
+		}
+		defer stmt.Close()
+
+		now := time.Now().Format(time.RFC3339)
+		inserted := 0
+		for _, f := range discovered {
+			res, err := stmt.Exec(f.Code, f.IndexType, f.ShareClass, now, now)
+			if err != nil {
+				return 0, err
+			}
+			if aff, _ := res.RowsAffected(); aff > 0 {
+				inserted++
+			}
+		}
+
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+
+		s.mu.Lock()
+		s.lastCatalogSync = time.Now()
+		s.mu.Unlock()
+
+		log.Printf("[funds-catalog] scanned %d NASDAQ-100/S&P 500 QDII funds (upserted=%d)", len(discovered), inserted)
+		return len(discovered), nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return val.(int), nil
+}
+
+func (s *Service) StartPoller(ctx context.Context, tradingInterval time.Duration) {
+	if tradingInterval <= 0 {
+		tradingInterval = 60 * time.Minute
+	}
+	s.mu.Lock()
+	s.cacheTTL = tradingInterval
+	s.mu.Unlock()
+
+	// Initial full-market discovery + gentle warm-up shortly after server boot.
 	go func() {
 		select {
 		case <-time.After(2 * time.Second):
-			if _, err := s.RefreshAll(ctx, true); err != nil {
+			if _, err := s.SyncCatalog(ctx); err != nil {
+				log.Printf("[funds-poller] initial catalog sync warning: %v", err)
+			}
+			if _, err := s.RefreshAll(ctx, false); err != nil {
 				log.Printf("[funds-poller] initial refresh warning: %v", err)
 			} else {
 				log.Printf("[funds-poller] initial QDII snapshot sync complete")
@@ -120,41 +256,75 @@ func (s *Service) StartPoller(ctx context.Context, interval time.Duration) {
 			return
 		}
 
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
 		for {
+			wait := jitterPollInterval(NextPollInterval(time.Now(), tradingInterval))
+			if rem := s.rateLimitRemaining(); rem > wait {
+				wait = rem
+			}
+			log.Printf("[funds-poller] next scheduled QDII poll in %s", wait.Round(time.Second))
+
+			timer := time.NewTimer(wait)
 			select {
-			case <-ticker.C:
-				if _, err := s.RefreshAll(ctx, true); err != nil {
+			case <-timer.C:
+				if s.needsCatalogSync(s.catalogSyncTTL) {
+					if _, err := s.SyncCatalog(ctx); err != nil {
+						log.Printf("[funds-poller] daily catalog sync warning: %v", err)
+					}
+				}
+				if _, err := s.RefreshAll(ctx, false); err != nil {
 					log.Printf("[funds-poller] periodic refresh warning: %v", err)
 				}
 			case <-ctx.Done():
+				timer.Stop()
 				return
 			}
 		}
 	}()
 }
 
-func (s *Service) GetDashboard(ctx context.Context, forceRefresh bool) (*DashboardPayload, error) {
+// GetDashboard always serves cached snapshots directly from SQLite and never triggers
+// upstream scraping on public visitor requests.
+func (s *Service) GetDashboard(ctx context.Context) (*DashboardPayload, error) {
+	return s.buildDashboardFromDB()
+}
+
+// AdminRefresh triggers an explicit catalog + snapshot sync for authenticated admins,
+// enforcing rate-limit backoff and a server-side cooldown.
+func (s *Service) AdminRefresh(ctx context.Context) (*DashboardPayload, bool, error) {
+	if rem := s.rateLimitRemaining(); rem > 0 {
+		return nil, false, fmt.Errorf("上游接口当前处于限流冷却期，请 %d 分钟后再试", int(rem.Minutes())+1)
+	}
+
 	s.mu.RLock()
 	last := s.lastRefresh
 	s.mu.RUnlock()
 
-	needsRefresh := last.IsZero() || time.Since(last) >= s.cacheTTL
-	if forceRefresh && time.Since(last) >= s.refreshCool {
-		needsRefresh = true
+	if !last.IsZero() && time.Since(last) < s.refreshCool {
+		payload, err := s.buildDashboardFromDB()
+		return payload, true, err
 	}
 
-	if needsRefresh {
-		if _, err := s.RefreshAll(ctx, forceRefresh); err != nil {
-			log.Printf("[funds] refresh partial/error (falling back to sqlite snapshots): %v", err)
+	if _, err := s.RefreshAll(ctx, true); err != nil {
+		if errors.Is(err, ErrRateLimited) {
+			return nil, false, errors.New("东方财富接口触发临时限流，已自动熔断保护并保留现有数据，请稍后再试")
 		}
+		log.Printf("[funds] admin refresh partial/error (serving sqlite snapshots): %v", err)
 	}
 
-	return s.buildDashboardFromDB()
+	payload, err := s.buildDashboardFromDB()
+	return payload, false, err
 }
 
-func (s *Service) RefreshAll(ctx context.Context, force bool) (int, error) {
+func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int, error) {
+	if rem := s.rateLimitRemaining(); rem > 0 {
+		return 0, fmt.Errorf("%w: backoff active for %s", ErrRateLimited, rem.Round(time.Second))
+	}
+
+	if syncCatalogIfStale && s.needsCatalogSync(6*time.Hour) {
+		if _, err := s.SyncCatalog(ctx); err != nil {
+			log.Printf("[funds] on-demand catalog sync warning: %v", err)
+		}
+	}
 	val, err, _ := s.sf.Do("refresh_all", func() (any, error) {
 		entries, err := s.listWatchlist()
 		if err != nil {
@@ -172,10 +342,10 @@ func (s *Service) RefreshAll(ctx context.Context, force bool) (int, error) {
 			codes[i] = e.Code
 		}
 
-		fetchCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		fetchCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
 
-		snaps, errs := s.client.FetchBatch(fetchCtx, codes, 5)
+		snaps, errs := s.client.FetchBatch(fetchCtx, codes, defaultBatchConcurrency)
 		updated := 0
 		for _, snap := range snaps {
 			if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
@@ -183,6 +353,14 @@ func (s *Service) RefreshAll(ctx context.Context, force bool) (int, error) {
 				continue
 			}
 			updated++
+		}
+
+		if HasRateLimitError(errs) {
+			s.mu.Lock()
+			s.backoffUntil = time.Now().Add(s.rateLimitCool)
+			s.mu.Unlock()
+			log.Printf("[funds] rate-limit encountered (updated=%d/%d); entering %s backoff", updated, len(codes), s.rateLimitCool)
+			return updated, ErrRateLimited
 		}
 
 		if updated > 0 || len(errs) == 0 {
@@ -483,7 +661,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 
 	items := make([]FundItem, 0)
 	latestFetched := ""
-	staleCutoff := time.Now().Add(-30 * time.Minute)
+	staleCutoff := time.Now().Add(-4 * time.Hour)
 
 	for rows.Next() {
 		var item FundItem
@@ -587,7 +765,7 @@ func ComputeSummary(items []FundItem, lastUpdated string, cacheTTLSeconds int) S
 		case StatusLimited:
 			stats.LimitedCount++
 			stats.PurchasableCount++
-			if f.EffectiveDailyLimit != nil && *f.EffectiveDailyLimit > 0 {
+			if f.ShareClass != "USD" && f.EffectiveDailyLimit != nil && *f.EffectiveDailyLimit > 0 {
 				stats.TotalDailyQuota += *f.EffectiveDailyLimit
 			}
 		default:

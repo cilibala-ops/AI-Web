@@ -114,6 +114,11 @@ export function AddFundModal({ open, onClose, onAdded, onNeedAuth }: Props) {
                 <option value="auto">自动识别</option>
                 <option value="A">A 类</option>
                 <option value="C">C 类</option>
+                <option value="D">D 类</option>
+                <option value="E">E 类</option>
+                <option value="F">F 类</option>
+                <option value="I">I 类</option>
+                <option value="T">T 类</option>
                 <option value="USD">美元</option>
                 <option value="OTHER">其他</option>
               </select>
