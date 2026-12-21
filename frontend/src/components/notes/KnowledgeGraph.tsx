@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeGraph as GraphData } from '../../lib/api';
-import { MilkyWayCanvas } from './MilkyWayCanvas';
+import milkyWaySky from '../../assets/milky-way-sky.jpg';
 
 interface SimNode {
   id: string;
@@ -68,6 +68,7 @@ interface Props {
 
 export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const bgLayerRef = useRef<HTMLDivElement>(null);
   const [hoveredLabel, setHoveredLabel] = useState<string>('');
   const mouseNormRef = useRef({ x: 0.5, y: 0.5 });
 
@@ -492,11 +493,21 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     let lastFrameTime = performance.now();
     let rafId = 0;
+    const smoothPar = { x: 0, y: 0 };
 
     const drawFrame = (now: number) => {
       const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
       lastFrameTime = now;
       const elapsedSec = (now - mountStart) / 1000;
+
+      // Smooth GPU parallax on real Milky Way astrophotography layer
+      if (bgLayerRef.current && !reducedMotion) {
+        const targetX = (0.5 - mouseNormRef.current.x) * 22 + Math.sin(elapsedSec * 0.14) * 5;
+        const targetY = (mouseNormRef.current.y - 0.5) * 16 + Math.cos(elapsedSec * 0.11) * 4;
+        smoothPar.x += (targetX - smoothPar.x) * 0.06;
+        smoothPar.y += (targetY - smoothPar.y) * 0.06;
+        bgLayerRef.current.style.transform = `translate3d(${smoothPar.x.toFixed(2)}px, ${smoothPar.y.toFixed(2)}px, 0) scale(1.07)`;
+      }
 
       if (dragging || kineticEnergy > 0.015) {
         tickPhysics(0.84);
@@ -841,9 +852,27 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           {hoveredLabel || 'SWIPE · DRAG · CLICK TO EXPLORE'}
         </div>
       </div>
-      <div className="relative h-[440px] w-full overflow-hidden sm:h-[520px]">
-        <MilkyWayCanvas mouseNorm={mouseNormRef.current} />
-        <canvas ref={canvasRef} className="relative z-10 h-full w-full block" />
+      <div className="relative h-[440px] w-full overflow-hidden bg-[#040814] sm:h-[520px]">
+        {/* Real long-exposure Milky Way astrophotography with smooth GPU parallax */}
+        <div
+          ref={bgLayerRef}
+          aria-hidden="true"
+          style={{
+            backgroundImage: `url(${milkyWaySky})`,
+            transform: 'translate3d(0, 0, 0) scale(1.07)',
+          }}
+          className="pointer-events-none absolute inset-0 bg-cover bg-center will-change-transform"
+        />
+        {/* Subtle observatory vignette for crisp foreground contrast & seamless dark border blend */}
+        <div
+          aria-hidden="true"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(4, 9, 20, 0.18) 25%, rgba(4, 7, 14, 0.68) 100%)',
+          }}
+          className="pointer-events-none absolute inset-0"
+        />
+        <canvas ref={canvasRef} className="relative z-10 block h-full w-full" />
       </div>
     </div>
   );
