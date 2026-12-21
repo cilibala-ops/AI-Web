@@ -429,6 +429,9 @@ func (s *Service) BackfillStaticMeta(ctx context.Context) (int, error) {
 				codes = append(codes, c)
 			}
 		}
+		if err := rows.Close(); err != nil {
+			return 0, err
+		}
 		if len(codes) == 0 {
 			return 0, nil
 		}
@@ -787,6 +790,9 @@ func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 }
 
 func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
+	// Query history BEFORE opening the main rows cursor because sqlite uses SetMaxOpenConns(1).
+	historyMap := s.loadHistoryByCode(10)
+
 	rows, err := s.db.Query(`
 		SELECT
 			w.code, w.index_type, w.share_class, w.note, w.starred, w.created_at, w.updated_at,
@@ -804,7 +810,6 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 	}
 	defer rows.Close()
 
-	historyMap := s.loadHistoryByCode(10)
 	items := make([]FundItem, 0)
 	latestFetched := ""
 	staleCutoff := time.Now().Add(-4 * time.Hour)
@@ -881,6 +886,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	_ = rows.Close()
 
 	// Default ordering: purchasable highest limit first, then starred, then code.
 	sort.Slice(items, func(i, j int) bool {
