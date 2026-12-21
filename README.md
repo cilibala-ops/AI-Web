@@ -1,0 +1,187 @@
+<div align="center">
+
+# YELLVEN · Personal Observatory & QDII Quota Radar
+
+**极简黑白画廊个人网站 · 纳斯达克 100 / 标普 500 场外基金限购雷达 · 星空知识图谱 · 隐藏式 Google OAuth 内容后台**
+
+[![Go](https://img.shields.io/badge/Go-1.24%2B%20Zero--CGO-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+[![React](https://img.shields.io/badge/React-18%20%2B%20Vite%206-111111?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
+[![SQLite](https://img.shields.io/badge/SQLite-Pure%20Go%20WAL-0F172A?style=flat-square&logo=sqlite&logoColor=white)](https://pkg.go.dev/modernc.org/sqlite)
+[![TailwindCSS](https://img.shields.io/badge/Tailwind-v4-09090B?style=flat-square&logo=tailwindcss&logoColor=38BDF8)](https://tailwindcss.com/)
+[![Memory](https://img.shields.io/badge/2C2G%20RAM-~40MB%20Total-16A34A?style=flat-square)](#2核2g-低内存实测表现)
+
+</div>
+
+---
+
+## 项目简介
+
+这是一套专为**入门级 2核2G 云服务器**深度设计的**前后端分离**个人网站与实用工具系统，在保持克制高级的视觉交互与动效质感的同时，把线上整套服务的常驻内存压到 **~40 MB**。
+
+### 核心特性
+
+- **极致黑白画廊视觉（Monochrome Kinetic）**
+  - 纯哑光黑 `#080808` + 象牙白 `#F3F3EF` + `1px` 瑞士结构网格线，告别泛滥的霓虹毛玻璃模板风；
+  - 首页内置自研 **WebGL GLSL 黑白等高线流体交互画布**（随鼠标产生重力透镜与涟漪）；
+  - 全站接入 **Apple 风格渐进式加载**（柔光斜扫骨架、错峰柔焦揭幕、顶部 1px 加载光带与本地 `localStorage` SWR 秒开缓存）。
+- **纳斯达克 100 & 标普 500 场外 QDII 限购监控雷达（`/funds`）**
+  - 服务端实时抓取并归一化申购状态（精准识别「暂停申购残留旧限额」与 `1e11` 不限额哨兵值）；
+  - 支持按 **追踪指数 / 申购状态（一键仅看可买）/ 份额类别（A/C/美元）/ 最低单日额度 / 星标 / 关键词** 多维筛选与排序，实时计算**今日理论最大可买总额度**；
+  - 内置 10 分钟 TTL 缓存 + `singleflight` 请求合并 + 5 路并发池，后台 Goroutine 每 30 分钟自动巡检并将限购放宽/收紧/暂停事件写入 SQLite **限购异动时间线**。
+- **星空知识图谱与 Markdown 沉淀（`/notes`）**
+  - 高清银河天文底图（GPU 视差）+ 多景深漂浮闪烁前景星尘 + 偶发流星 + 流动神经信号光粒 + 可拖拽力导向知识星图；
+  - Markdown 笔记支持目录（TOC）、代码排版、阅读进度条、双链关联与 SQLite 阅读/点赞统计。
+- **隐藏式内容管理后台（`/admin`，Google OAuth 2.0 邮箱白名单）**
+  - 前台零公开入口，普通访客自动隐藏编辑控件；
+  - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料与 QDII 基金池。
+- **零服务器编译 · 15 秒一键发版**
+  - 本地执行 `make deploy MSG="..."` 即可完成：单测 → 交叉编译 `linux/amd64` 静态单文件 → 推送 GitHub → 免密 SSH 热更新（自动保留线上数据库与在线编辑内容）→ 公网 HTTPS 冒烟验收。
+
+---
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    Browser["Visitor Browser<br/>React SPA · WebGL · SWR Cache"]
+
+    subgraph Server["2vCPU / 2GB Linux Server (~40MB RAM)"]
+        Nginx["Nginx (~19MB)<br/>HTTP/2 · Let's Encrypt HTTPS<br/>Static Assets + /api Proxy"]
+
+        subgraph Backend["Go Single Binary (~20MB, Zero-CGO)"]
+            API["chi REST Router<br/>/api/bootstrap · /api/funds<br/>/api/notes · /api/admin · /api/auth"]
+            Poller["Background Goroutine<br/>30m QDII Limit Change Poller"]
+            Cache["10m TTL + Singleflight<br/>5-Worker Bounded Pool"]
+            SQLite["Pure-Go SQLite (WAL)<br/>data/observatory.db"]
+            Content["Markdown / JSON Hot Loader<br/>content/"]
+        end
+    end
+
+    EastMoney["EastMoney Public Fund API"]
+    Google["Google OAuth 2.0"]
+
+    Browser -->|HTTPS HTTP/2| Nginx
+    Nginx -->|dist/| Browser
+    Nginx -->|/api/*| API
+    API --> Cache
+    API --> SQLite
+    API --> Content
+    Poller --> Cache
+    Poller --> SQLite
+    Cache --> EastMoney
+    API -.->|Admin Login| Google
+```
+
+---
+
+## 2核2G 低内存实测表现
+
+| 指标 | 实测数据 | 说明 |
+| :--- | :--- | :--- |
+| **Go 后端常驻内存** | **~20 MB RSS** | 含纯 Go SQLite、22 只实时 QDII 基金快照与后台巡检器 |
+| **Nginx 常驻内存** | **~19 MB RSS** | HTTP/2 + Gzip + Keepalive 反向代理 |
+| **后端 Linux 二进制体积** | **12 MB** | `CGO_ENABLED=0` 静态链接单文件，服务器零运行时依赖 |
+| **首页首屏 JS 体积** | **~63 KB gzip** | 路由级代码分割，Markdown / Admin 均按需懒加载 |
+| **首页数据加载** | **1 次 `/api/bootstrap`** | 与主 JS 并行预加载 + 客户端 SWR 本地秒开 |
+
+---
+
+## 目录结构
+
+```text
+.
+├── backend/                     # Go 独立后端 (Zero-CGO + modernc.org/sqlite)
+│   ├── cmd/server/main.go       # 服务入口、配置加载与优雅退出
+│   └── internal/
+│       ├── api/                 # REST 路由与业务 Handler (含 /api/bootstrap & /api/admin)
+│       ├── auth/                # Google OAuth 2.0 + 邮箱白名单 + HMAC Cookie 会话
+│       ├── config/              # site.json 热加载与持久化
+│       ├── content/             # Markdown 解析、TOC 提取、知识图谱构建与写入
+│       ├── db/                  # SQLite WAL 初始化、建表迁移与默认 QDII 基金种子
+│       └── funds/               # 东方财富采集、状态归一化、异动检测与定时巡检
+├── frontend/                    # React + Vite + Tailwind v4 独立前端
+│   └── src/
+│       ├── components/          # 布局、渐进动效原语、GLSL 画布、星空知识图谱、弹窗
+│       ├── lib/api.ts           # 强类型 API 客户端与 localStorage SWR 缓存
+│       └── pages/               # Home / Funds / Notes / Projects / 隐藏式 Admin CMS
+├── content/                     # 站点配置与 Markdown 初始内容（后端热扫描）
+│   ├── site.json
+│   ├── notes/
+│   └── projects/
+├── deploy/                      # Nginx、systemd、Docker 与一键发版脚本
+│   ├── nginx.conf
+│   ├── observatory.service
+│   ├── setup-server.sh
+│   ├── release.sh
+│   └── docker-compose.yml
+├── .agents/skills/              # 项目级 Antigravity 自动发布 Skill
+├── Makefile                     # dev / test / build-linux / deploy / verify-prod
+└── DEPLOY.md                    # 详细服务器部署手册
+```
+
+---
+
+## 快速开始（本地开发）
+
+### 环境要求
+- **Go** `1.24+`
+- **Node.js** `20+` & `npm`
+
+### 安装与运行
+```bash
+# 1. 安装前端依赖
+cd frontend && npm install && cd ..
+
+# 2. 一键同时启动 Go 后端 (:8080) 与 Vite 前端 (:5173)
+make dev
+```
+访问 `http://localhost:5173` 即可预览（开发环境未配置 OAuth 环境变量时，`/admin` 本地可直接访问调试）。
+
+### 运行测试
+```bash
+make test
+```
+
+---
+
+## 环境变量配置（生产服务器 `/opt/observatory/.env`）
+
+| 变量名 | 必填 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `PORT` | 否 | `8080` | Go 后端监听端口 |
+| `DATA_DIR` | 否 | `../data` | SQLite 数据库文件目录（`observatory.db`） |
+| `CONTENT_DIR` | 否 | `../content` | Markdown 笔记、作品集与 `site.json` 目录 |
+| `POLL_INTERVAL_MINUTES` | 否 | `30` | 后台定时巡检 QDII 限购变化的间隔（分钟） |
+| `PUBLIC_BASE_URL` | 推荐 | 自动推导 | 站点公网地址（如 `https://your-domain.com`），用于 Google OAuth 回调 |
+| `GOOGLE_CLIENT_ID` | 开启登录 | — | Google Cloud OAuth 2.0 Web Client ID |
+| `GOOGLE_CLIENT_SECRET` | 开启登录 | — | Google Cloud OAuth 2.0 Client Secret |
+| `ALLOWED_GOOGLE_EMAILS` | 开启登录 | — | 允许进入 `/admin` 的 Gmail 白名单（英文逗号分隔） |
+| `SESSION_SECRET` | 推荐 | 自动派生 | HMAC-SHA256 会话签名密钥（建议 `openssl rand -hex 32`） |
+| `ADMIN_SECRET` | 否 | — | 可选的备用管理口令；仅需 Google 登录时留空或删除 |
+
+> Google Cloud Console 回调 URI 填写：`https://<your-domain>/api/auth/google/callback`
+
+---
+
+## 零编译发布与部署工作流
+
+本项目默认在**本地交叉编译**后推送预编译产物至 `release/`，避免在 2核2G 服务器上编译触发 OOM：
+
+```bash
+# 本地编译 Linux x86_64 产物（生成 ./release/）
+make build-linux
+
+# 一键全流程发版：单测 -> 交叉编译 -> 推送 GitHub -> SSH 免密热更新 -> 公网 HTTPS 冒烟验收
+make deploy MSG="feat: your update summary"
+
+# 随时检查线上服务健康与核心接口状态
+make verify-prod
+```
+
+首次在新服务器部署的完整步骤（Nginx、Let's Encrypt HTTPS、systemd 与 Docker 方案）请参阅 [DEPLOY.md](./DEPLOY.md)。
+
+---
+
+## License
+
+MIT
