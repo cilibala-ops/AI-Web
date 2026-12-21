@@ -38,6 +38,7 @@ interface DustMote {
   twinkleSpeed: number;
   twinklePhase: number;
   flare: boolean;
+  rgb: string;
 }
 
 interface Meteor {
@@ -196,9 +197,18 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       dir: idx % 2 === 0 ? 1 : -1,
     }));
 
+    // Realistic astronomical spectral star colors (blue-white, diamond white, pale gold, soft sapphire)
+    const starSpectrum = [
+      '207, 228, 255',
+      '248, 250, 255',
+      '255, 232, 188',
+      '168, 202, 255',
+      '235, 242, 255',
+    ];
+
     // Multi-layered deep observatory starfield (far micro-stars + mid stars + rare 4-point flare stars)
-    const dust: DustMote[] = Array.from({ length: 175 }, (_, i) => {
-      const layer = i < 115 ? 0 : i < 163 ? 1 : 2;
+    const dust: DustMote[] = Array.from({ length: 190 }, (_, i) => {
+      const layer = i < 125 ? 0 : i < 176 ? 1 : 2;
       const hash1 = Math.sin(i * 127.1 + 311.7) * 43758.5453;
       const hash2 = Math.sin(i * 269.5 + 183.3) * 43758.5453;
       const rx = hash1 - Math.floor(hash1);
@@ -208,12 +218,13 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         y: ry,
         vx: (layer === 0 ? 0.0005 : layer === 1 ? 0.0014 : 0.0022) * (i % 2 === 0 ? 1 : -0.6) / 60,
         vy: (layer === 0 ? 0.0003 : 0.0009) * (i % 3 === 0 ? -1 : 1) / 60,
-        r: layer === 0 ? 0.55 + (i % 3) * 0.14 : layer === 1 ? 0.95 + (i % 3) * 0.2 : 1.45 + (i % 2) * 0.35,
-        alpha: layer === 0 ? 0.18 + (i % 5) * 0.06 : layer === 1 ? 0.38 + (i % 4) * 0.1 : 0.72 + (i % 3) * 0.08,
+        r: layer === 0 ? 0.55 + (i % 3) * 0.16 : layer === 1 ? 0.95 + (i % 3) * 0.22 : 1.5 + (i % 2) * 0.4,
+        alpha: layer === 0 ? 0.24 + (i % 5) * 0.07 : layer === 1 ? 0.46 + (i % 4) * 0.1 : 0.8 + (i % 3) * 0.06,
         depth: layer === 0 ? 0.18 : layer === 1 ? 0.52 : 0.95,
-        twinkleSpeed: 0.7 + (i % 9) * 0.28,
+        twinkleSpeed: 0.75 + (i % 9) * 0.28,
         twinklePhase: i * 1.91,
         flare: layer === 2,
+        rgb: starSpectrum[i % starSpectrum.length],
       };
     });
 
@@ -485,44 +496,50 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         tickPhysics(0.84);
       }
 
-      // 1. Deep observatory night-sky backdrop (#020203 outer void -> subtle cold starlight center)
+      // 1. Deep midnight sapphire night-sky gradient (astrophotography palette)
       const bgGrad = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.48,
-        10,
+        width * 0.48,
+        height * 0.44,
+        15,
         width * 0.5,
         height * 0.5,
-        Math.max(width, height) * 0.72
+        Math.max(width, height) * 0.78
       );
-      bgGrad.addColorStop(0, '#0B0C10');
-      bgGrad.addColorStop(0.55, '#050507');
-      bgGrad.addColorStop(1, '#020203');
+      bgGrad.addColorStop(0, '#0E1C3A');
+      bgGrad.addColorStop(0.45, '#070F22');
+      bgGrad.addColorStop(0.82, '#040814');
+      bgGrad.addColorStop(1, '#02040A');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // 1b. Whisper-subtle diagonal monochrome Milky Way starlight mist
-      const mistSpots = [
-        { x: 0.24, y: 0.72, r: 0.34, a: 0.045 },
-        { x: 0.52, y: 0.48, r: 0.38, a: 0.055 },
-        { x: 0.78, y: 0.26, r: 0.32, a: 0.04 },
+      // 1b. Organic diagonal Milky Way cosmic nebula dust clouds
+      const nebulaClouds = [
+        { x: 0.20, y: 0.76, r: 0.36, color: '52, 92, 176', a: 0.15 },
+        { x: 0.46, y: 0.52, r: 0.40, color: '72, 98, 178', a: 0.14 },
+        { x: 0.62, y: 0.38, r: 0.34, color: '96, 76, 168', a: 0.11 },
+        { x: 0.80, y: 0.22, r: 0.32, color: '58, 108, 178', a: 0.12 },
+        { x: 0.38, y: 0.62, r: 0.24, color: '192, 164, 134', a: 0.055 },
       ];
-      for (const s of mistSpots) {
+      for (const s of nebulaClouds) {
+        const driftX = reducedMotion ? 0 : Math.sin(elapsedSec * 0.12 + s.x * 6) * 0.012;
+        const driftY = reducedMotion ? 0 : Math.cos(elapsedSec * 0.1 + s.y * 6) * 0.01;
         const mg = ctx.createRadialGradient(
-          width * s.x,
-          height * s.y,
+          width * (s.x + driftX),
+          height * (s.y + driftY),
           4,
-          width * s.x,
-          height * s.y,
+          width * (s.x + driftX),
+          height * (s.y + driftY),
           Math.max(width, height) * s.r
         );
-        mg.addColorStop(0, `rgba(215, 222, 238, ${s.a})`);
-        mg.addColorStop(1, 'rgba(215, 222, 238, 0)');
+        mg.addColorStop(0, `rgba(${s.color}, ${s.a})`);
+        mg.addColorStop(0.55, `rgba(${s.color}, ${s.a * 0.35})`);
+        mg.addColorStop(1, `rgba(${s.color}, 0)`);
         ctx.fillStyle = mg;
         ctx.fillRect(0, 0, width, height);
       }
 
-      // 2. Faint concentric observatory horizon rings
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
+      // 2. Faint celestial astrolabe coordinate rings
+      ctx.strokeStyle = 'rgba(186, 214, 255, 0.045)';
       ctx.lineWidth = 1;
       for (const ratio of [0.22, 0.38, 0.54]) {
         ctx.beginPath();
@@ -538,7 +555,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.stroke();
       }
 
-      // 3. Multi-layered twinkling deep starfield with cursor parallax
+      // 3. Multi-layered spectral twinkling starfield with cursor parallax
       const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 26 : 0;
       const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 18 : 0;
       for (const m of dust) {
@@ -550,18 +567,28 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const my = m.y * height - pyOffset * m.depth;
         const twinkle = reducedMotion
           ? 0.85
-          : 0.48 + 0.52 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
+          : 0.45 + 0.55 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
         const a = m.alpha * twinkle;
 
-        ctx.fillStyle = `rgba(238, 242, 250, ${a})`;
+        if (m.flare && a > 0.3) {
+          const halo = ctx.createRadialGradient(mx, my, 0.5, mx, my, 8);
+          halo.addColorStop(0, `rgba(${m.rgb}, ${a * 0.42})`);
+          halo.addColorStop(1, `rgba(${m.rgb}, 0)`);
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(mx, my, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = `rgba(${m.rgb}, ${a})`;
         ctx.beginPath();
         ctx.arc(mx, my, m.r, 0, Math.PI * 2);
         ctx.fill();
 
         // Delicate 4-point optical diffraction flare on bright stars
-        if (m.flare && a > 0.35) {
-          const arm = 4.5 + twinkle * 4.5;
-          ctx.strokeStyle = `rgba(243, 245, 250, ${a * 0.42})`;
+        if (m.flare && a > 0.38) {
+          const arm = 5 + twinkle * 5;
+          ctx.strokeStyle = `rgba(${m.rgb}, ${a * 0.48})`;
           ctx.lineWidth = 0.75;
           ctx.beginPath();
           ctx.moveTo(mx - arm, my);
@@ -572,19 +599,19 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         }
       }
 
-      // 3b. Occasional delicate shooting star across the deep sky
+      // 3b. Occasional shooting star with ice-blue starlight tail
       if (!reducedMotion) {
         if (!meteor && elapsedSec >= nextMeteorAt) {
           meteor = {
-            x: width * (0.18 + Math.random() * 0.65),
-            y: height * (0.06 + Math.random() * 0.25),
-            vx: -320 - Math.random() * 140,
-            vy: 135 + Math.random() * 75,
+            x: width * (0.2 + Math.random() * 0.65),
+            y: height * (0.05 + Math.random() * 0.26),
+            vx: -340 - Math.random() * 140,
+            vy: 140 + Math.random() * 75,
             life: 0,
-            maxLife: 0.72,
-            len: 75 + Math.random() * 45,
+            maxLife: 0.78,
+            len: 85 + Math.random() * 50,
           };
-          nextMeteorAt = elapsedSec + 7 + Math.random() * 5;
+          nextMeteorAt = elapsedSec + 6 + Math.random() * 4.5;
         }
         if (meteor) {
           meteor.life += dt;
@@ -599,10 +626,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
             const tx = meteor.x - (meteor.vx / speed) * meteor.len;
             const ty = meteor.y - (meteor.vy / speed) * meteor.len;
             const mg = ctx.createLinearGradient(meteor.x, meteor.y, tx, ty);
-            mg.addColorStop(0, `rgba(255, 255, 255, ${0.85 * fade})`);
-            mg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            mg.addColorStop(0, `rgba(255, 255, 255, ${0.95 * fade})`);
+            mg.addColorStop(0.35, `rgba(186, 222, 255, ${0.55 * fade})`);
+            mg.addColorStop(1, 'rgba(120, 170, 255, 0)');
             ctx.strokeStyle = mg;
-            ctx.lineWidth = 1.2;
+            ctx.lineWidth = 1.4;
             ctx.beginPath();
             ctx.moveTo(meteor.x, meteor.y);
             ctx.lineTo(tx, ty);
@@ -739,16 +767,16 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         if (n.type === 'note') {
           const heartbeat = reducedMotion ? 0 : Math.sin(elapsedSec * 1.6 + n.phaseX) * 1.6;
 
-          // Subtle monochrome radial aura
-          const auraR = n.radius * 3.6 + heartbeat;
+          // Subtle starlight blue-silver atmospheric corona
+          const auraR = n.radius * 4.0 + heartbeat;
           const aura = ctx.createRadialGradient(pos.x, pos.y, 1, pos.x, pos.y, auraR);
           aura.addColorStop(
             0,
             n === hovered
-              ? 'rgba(255, 255, 255, 0.34)'
-              : `rgba(243, 243, 239, ${0.18 * alpha})`
+              ? 'rgba(218, 236, 255, 0.45)'
+              : `rgba(186, 214, 255, ${0.24 * alpha})`
           );
-          aura.addColorStop(1, 'rgba(243, 243, 239, 0)');
+          aura.addColorStop(1, 'rgba(130, 175, 255, 0)');
           ctx.fillStyle = aura;
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, auraR, 0, Math.PI * 2);
@@ -841,7 +869,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   }, [graphSignature]);
 
   return (
-    <div className="border border-[#232323] bg-[#020203]">
+    <div className="border border-[#232323] bg-[#040814]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-[11px] text-[#777772]">
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
