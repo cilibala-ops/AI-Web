@@ -19,7 +19,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="cosmic-grid flex min-h-screen flex-col text-slate-100">
+      <div className="flex min-h-screen flex-col bg-[#080808] text-[#F3F3EF]">
         <Navbar site={site} />
         <main className="flex-1">
           <Routes>

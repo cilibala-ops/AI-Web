@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FolderKanban } from 'lucide-react';
 import { api, type ProjectMeta } from '../lib/api';
 import { TiltProjectCard } from '../components/projects/TiltProjectCard';
 
@@ -23,38 +22,39 @@ export function ProjectsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 pt-28 pb-12 sm:px-6">
-      <div>
-        <div className="inline-flex items-center gap-2 font-mono text-xs tracking-widest text-cyan-400">
-          <FolderKanban className="h-3.5 w-3.5" />
-          PROJECT SHOWCASE // 3D 交互作品展厅
+    <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
+      <div className="border-b border-[#232323] px-6 py-10 sm:px-10">
+        <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6E6E6A]">
+          PROJECTS & EXPERIMENTS
         </div>
-        <h1 className="mt-1.5 text-3xl font-bold text-white sm:text-4xl">作品集与创意实验</h1>
-        <p className="mt-2 text-sm text-slate-400">
-          悬停卡片感受 3D 透视与光斑交互，点击进入完整工程复盘与演示入口。
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#F3F3EF] sm:text-4xl">
+          作品集
+        </h1>
+        <p className="mt-2 text-xs text-[#8A8A85]">
+          独立构建的工具、监控终端与 Web 交互实验。
         </p>
+
+        <div className="mt-6 flex flex-wrap gap-1">
+          {tags.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTag(t)}
+              className={`px-3 py-1.5 text-xs transition-colors ${
+                tag === t
+                  ? 'bg-[#F3F3EF] font-semibold text-[#080808]'
+                  : 'border border-[#262626] text-[#8A8A85] hover:border-[#555] hover:text-[#F3F3EF]'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {tags.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTag(t)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
-              tag === t
-                ? 'bg-cyan-400 font-semibold text-slate-950'
-                : 'border border-white/10 bg-white/5 text-slate-300 hover:border-cyan-400/40'
-            }`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((p) => (
-          <TiltProjectCard key={p.slug} project={p} />
+      <div className="grid gap-5 p-6 sm:p-10 md:grid-cols-2 lg:grid-cols-3">
+        {filtered.map((p, idx) => (
+          <TiltProjectCard key={p.slug} project={p} index={idx} />
         ))}
       </div>
     </div>

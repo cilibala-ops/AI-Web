@@ -54,19 +54,19 @@ export function AddFundModal({ open, onClose, onAdded, onNeedAuth }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm">
-      <div className="hud-card w-full max-w-md rounded-2xl p-6">
-        <div className="flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4">
+      <div className="w-full max-w-md border border-[#333333] bg-[#0B0B0B] p-6">
+        <div className="flex items-start justify-between border-b border-[#222222] pb-4">
           <div>
-            <h3 className="text-lg font-bold text-white">添加场外监控基金</h3>
-            <p className="mt-0.5 text-xs text-slate-400">
-              服务端将实时向天天基金核验代码并拉取限购状态与额度
+            <h3 className="text-base font-semibold text-[#F3F3EF]">添加监控基金</h3>
+            <p className="mt-1 text-xs text-[#777772]">
+              输入 6 位代码，后端实时拉取最新限购状态与单日限额。
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            className="p-1 text-[#777772] transition-colors hover:text-[#F3F3EF]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -74,102 +74,102 @@ export function AddFundModal({ open, onClose, onAdded, onNeedAuth }: Props) {
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
-              6 位基金代码 *
+            <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-[#8A8A85]">
+              基金代码 *
             </label>
             <input
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="例如 018044 / 017030 / 006479"
-              className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3.5 py-2.5 font-mono text-sm text-white placeholder:text-slate-600 focus:border-cyan-400 focus:outline-none"
+              placeholder="例如 018044 / 017030"
+              className="w-full border border-[#2B2B2B] bg-[#080808] px-3 py-2 font-mono text-sm text-[#F3F3EF] placeholder:text-[#4A4A46] focus:border-[#F3F3EF] focus:outline-none"
               autoFocus
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                追踪指数归属
+              <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-[#8A8A85]">
+                追踪指数
               </label>
               <select
                 value={indexType}
                 onChange={(e) => setIndexType(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="w-full border border-[#2B2B2B] bg-[#080808] px-3 py-2 text-xs text-[#F3F3EF] focus:border-[#F3F3EF] focus:outline-none"
               >
-                <option value="auto">自动识别（推荐）</option>
+                <option value="auto">自动识别</option>
                 <option value="nasdaq100">纳斯达克 100</option>
                 <option value="sp500">标普 500</option>
-                <option value="other">其他 QDII / 宽基</option>
+                <option value="other">其他</option>
               </select>
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-[#8A8A85]">
                 份额类型
               </label>
               <select
                 value={shareClass}
                 onChange={(e) => setShareClass(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="w-full border border-[#2B2B2B] bg-[#080808] px-3 py-2 text-xs text-[#F3F3EF] focus:border-[#F3F3EF] focus:outline-none"
               >
                 <option value="auto">自动识别</option>
                 <option value="A">A 类</option>
                 <option value="C">C 类</option>
-                <option value="USD">美元份额</option>
+                <option value="USD">美元</option>
                 <option value="OTHER">其他</option>
               </select>
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
-              个人备注（可选）
+            <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-[#8A8A85]">
+              备注（可选）
             </label>
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="例如：支付宝可买 / 长期定投底仓"
-              className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3.5 py-2 text-sm text-white placeholder:text-slate-600 focus:border-cyan-400 focus:outline-none"
+              placeholder="渠道或定投说明"
+              className="w-full border border-[#2B2B2B] bg-[#080808] px-3 py-2 text-xs text-[#F3F3EF] placeholder:text-[#4A4A46] focus:border-[#F3F3EF] focus:outline-none"
             />
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-[#A3A39E]">
             <input
               type="checkbox"
               checked={starred}
               onChange={(e) => setStarred(e.target.checked)}
-              className="h-4 w-4 rounded border-white/20 bg-slate-900 accent-amber-400"
+              className="h-3.5 w-3.5 accent-[#F3F3EF]"
             />
-            加入重点星标关注
+            标记为重点关注
           </label>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div className="border border-red-500/40 bg-red-950/30 px-3 py-2 text-xs text-red-300">
               {error}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 border-t border-[#222222] pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300 hover:bg-white/5"
+              className="border border-[#2B2B2B] px-4 py-2 text-xs text-[#8A8A85] transition-colors hover:border-[#555] hover:text-[#F3F3EF]"
             >
               取消
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 bg-[#F3F3EF] px-4 py-2 text-xs font-semibold text-[#080808] transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  核验并拉取中...
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  查询中...
                 </>
               ) : (
                 <>
-                  <Plus className="h-4 w-4" />
-                  确认加入监控
+                  <Plus className="h-3.5 w-3.5" />
+                  确认添加
                 </>
               )}
             </button>

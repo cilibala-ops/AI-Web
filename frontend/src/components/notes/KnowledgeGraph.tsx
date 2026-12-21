@@ -33,11 +33,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let width = canvas.clientWidth || 800;
-    let height = canvas.clientHeight || 460;
+    let height = canvas.clientHeight || 440;
 
     const resize = () => {
       width = canvas.clientWidth || 800;
-      height = canvas.clientHeight || 460;
+      height = canvas.clientHeight || 440;
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -49,14 +49,14 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     const simNodes: SimNode[] = graph.nodes.map((n, idx) => {
       const angle = (idx / Math.max(graph.nodes.length, 1)) * Math.PI * 2;
-      const dist = n.type === 'note' ? 90 + (idx % 3) * 35 : 155 + (idx % 4) * 28;
+      const dist = n.type === 'note' ? 95 + (idx % 3) * 32 : 155 + (idx % 4) * 24;
       return {
         id: n.id,
         label: n.label,
         type: n.type,
         slug: n.slug,
         category: n.category,
-        radius: n.type === 'note' ? 11 + Math.min(n.weight, 5) : 6.5 + Math.min(n.weight, 4) * 0.8,
+        radius: n.type === 'note' ? 7 + Math.min(n.weight, 4) * 0.7 : 4,
         x: cx + Math.cos(angle) * dist,
         y: cy + Math.sin(angle) * dist,
         vx: 0,
@@ -96,7 +96,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const n = simNodes[i];
         const dx = x - n.x;
         const dy = y - n.y;
-        const hitR = n.radius + 8;
+        const hitR = n.radius + 10;
         if (dx * dx + dy * dy <= hitR * hitR) return n;
       }
       return null;
@@ -129,9 +129,15 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       const hit = hitTest(p.x, p.y);
       if (hit !== hovered) {
         hovered = hit;
-        setHoveredLabel(hit ? (hit.type === 'note' ? `点击阅读：${hit.label}` : `按标签筛选：${hit.label}`) : '');
+        setHoveredLabel(
+          hit
+            ? hit.type === 'note'
+              ? `OPEN → ${hit.label}`
+              : `FILTER → ${hit.label}`
+            : ''
+        );
       }
-      canvas.style.cursor = hit ? 'pointer' : 'default';
+      canvas.style.cursor = hit ? 'pointer' : 'crosshair';
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -160,13 +166,12 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     let rafId = 0;
     const step = () => {
-      // Force-directed physics step
       for (let i = 0; i < simNodes.length; i++) {
         const a = simNodes[i];
         for (let j = i + 1; j < simNodes.length; j++) {
           const b = simNodes[j];
-          let dx = b.x - a.x;
-          let dy = b.y - a.y;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
           const distSq = dx * dx + dy * dy + 0.1;
           const dist = Math.sqrt(distSq);
           const repulse = 2600 / distSq;
@@ -183,7 +188,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const dx = e.target.x - e.source.x;
         const dy = e.target.y - e.source.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const ideal = e.kind === 'related' ? 140 : 95;
+        const ideal = e.kind === 'related' ? 145 : 100;
         const spring = (dist - ideal) * 0.018;
         const fx = (dx / dist) * spring;
         const fy = (dy / dist) * spring;
@@ -195,17 +200,30 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
       for (const n of simNodes) {
         if (n === dragging) continue;
-        // Center gravity
         n.vx += (width / 2 - n.x) * 0.0045;
         n.vy += (height / 2 - n.y) * 0.0045;
         n.vx *= 0.84;
         n.vy *= 0.84;
-        n.x = Math.max(36, Math.min(width - 36, n.x + n.vx));
+        n.x = Math.max(40, Math.min(width - 40, n.x + n.vx));
         n.y = Math.max(36, Math.min(height - 36, n.y + n.vy));
       }
 
-      // Render frame
-      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#0A0A0A';
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle architectural drafting crosshairs
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      for (let gx = 48; gx < width; gx += 64) {
+        for (let gy = 48; gy < height; gy += 64) {
+          ctx.beginPath();
+          ctx.moveTo(gx - 3, gy);
+          ctx.lineTo(gx + 3, gy);
+          ctx.moveTo(gx, gy - 3);
+          ctx.lineTo(gx, gy + 3);
+          ctx.stroke();
+        }
+      }
 
       const activeNeighbors = hovered ? adjacency.get(hovered.id) : null;
 
@@ -217,16 +235,12 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.lineTo(e.target.x, e.target.y);
         if (e.kind === 'related') {
           ctx.setLineDash([4, 4]);
-          ctx.strokeStyle = isConnected
-            ? 'rgba(245, 158, 11, 0.65)'
-            : 'rgba(148, 163, 184, 0.09)';
-          ctx.lineWidth = isConnected ? 1.6 : 1;
+          ctx.strokeStyle = isConnected ? 'rgba(243, 243, 239, 0.65)' : 'rgba(255, 255, 255, 0.07)';
+          ctx.lineWidth = isConnected ? 1.2 : 0.8;
         } else {
           ctx.setLineDash([]);
-          ctx.strokeStyle = isConnected
-            ? 'rgba(34, 211, 238, 0.42)'
-            : 'rgba(148, 163, 184, 0.08)';
-          ctx.lineWidth = isConnected ? 1.2 : 0.8;
+          ctx.strokeStyle = isConnected ? 'rgba(243, 243, 239, 0.28)' : 'rgba(255, 255, 255, 0.05)';
+          ctx.lineWidth = isConnected ? 1 : 0.7;
         }
         ctx.stroke();
       }
@@ -237,51 +251,37 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           !hovered ||
           n.id === hovered.id ||
           (activeNeighbors ? activeNeighbors.has(n.id) : false);
-        const alpha = focused ? 1 : 0.22;
+        const alpha = focused ? 1 : 0.18;
 
-        // Outer halo
-        const grad = ctx.createRadialGradient(n.x, n.y, 1, n.x, n.y, n.radius * 2.6);
+        ctx.beginPath();
         if (n.type === 'note') {
-          grad.addColorStop(0, `rgba(34, 211, 238, ${0.42 * alpha})`);
-          grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
+          ctx.fillStyle = n === hovered ? '#FFFFFF' : `rgba(243, 243, 239, ${0.95 * alpha})`;
+          ctx.fill();
+          if (n === hovered) {
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, n.radius + 5, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(243, 243, 239, 0.55)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
         } else {
-          grad.addColorStop(0, `rgba(167, 139, 250, ${0.35 * alpha})`);
-          grad.addColorStop(1, 'rgba(167, 139, 250, 0)');
+          // Square architectural marker for tags
+          const s = n.radius * 1.7;
+          ctx.fillStyle = n === hovered ? '#F3F3EF' : `rgba(110, 110, 106, ${0.9 * alpha})`;
+          ctx.fillRect(n.x - s / 2, n.y - s / 2, s, s);
         }
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.radius * 2.6, 0, Math.PI * 2);
-        ctx.fill();
 
-        // Core node circle
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
-        ctx.fillStyle =
-          n.type === 'note'
-            ? `rgba(34, 211, 238, ${0.9 * alpha})`
-            : `rgba(167, 139, 250, ${0.85 * alpha})`;
-        ctx.fill();
-        ctx.lineWidth = n === hovered ? 2.5 : 1.2;
-        ctx.strokeStyle =
-          n === hovered
-            ? '#ffffff'
-            : n.type === 'note'
-              ? `rgba(207, 250, 254, ${0.8 * alpha})`
-              : `rgba(237, 233, 254, ${0.7 * alpha})`;
-        ctx.stroke();
-
-        // Labels
         ctx.font =
           n.type === 'note'
-            ? '600 12px "Space Grotesk", -apple-system, sans-serif'
-            : '500 11px "JetBrains Mono", monospace';
+            ? '500 11.5px "Inter", -apple-system, sans-serif'
+            : '400 10.5px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle =
           n.type === 'note'
-            ? `rgba(241, 245, 249, ${0.95 * alpha})`
-            : `rgba(196, 181, 253, ${0.85 * alpha})`;
-        const shortLabel =
-          n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label;
+            ? `rgba(243, 243, 239, ${0.92 * alpha})`
+            : `rgba(138, 138, 133, ${0.9 * alpha})`;
+        const shortLabel = n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label;
         ctx.fillText(shortLabel, n.x, n.y + n.radius + 16);
       }
 
@@ -300,27 +300,27 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   }, [graph, onSelectNote, onSelectTag]);
 
   return (
-    <div className="hud-card relative overflow-hidden rounded-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-4 text-slate-400">
+    <div className="border border-[#232323] bg-[#0A0A0A]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-[11px] text-[#777772]">
+        <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-cyan-400" />
-            知识笔记节点
+            <span className="h-2 w-2 rounded-full bg-[#F3F3EF]" />
+            NOTE
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-violet-400" />
-            主题标签星团
+            <span className="h-2 w-2 bg-[#6E6E6A]" />
+            TAG
           </span>
           <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="h-0.5 w-4 border-t border-dashed border-amber-400" />
-            文章双链关联
+            <span className="h-0 w-4 border-t border-dashed border-[#8A8A85]" />
+            LINK
           </span>
         </div>
-        <div className="font-mono text-[11px] text-cyan-300">
-          {hoveredLabel || '可拖拽星体节点 · 点击文章节点直达阅读'}
+        <div className="text-[#F3F3EF]">
+          {hoveredLabel || 'DRAG NODES · CLICK TO OPEN'}
         </div>
       </div>
-      <canvas ref={canvasRef} className="h-[420px] w-full sm:h-[480px]" />
+      <canvas ref={canvasRef} className="h-[400px] w-full sm:h-[440px]" />
     </div>
   );
 }

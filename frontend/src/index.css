@@ -3,18 +3,21 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --bg-deep: #05070d;
-    --bg-panel: rgba(11, 17, 32, 0.72);
-    --border-hud: rgba(148, 163, 184, 0.14);
-    --accent-cyan: #22d3ee;
-    --accent-amber: #f59e0b;
-    --accent-violet: #a78bfa;
+    --bg: #080808;
+    --surface: #0e0e0e;
+    --surface-hover: #141414;
+    --line: #232323;
+    --line-strong: #3a3a3a;
+    --ink: #f3f3ef;
+    --ink-muted: #8a8a85;
+    --ink-faint: #555550;
   }
 
   html {
     scroll-behavior: smooth;
-    font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-    background-color: var(--bg-deep);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    background-color: var(--bg);
+    color: var(--ink);
   }
 
   code, pre, .font-mono {
@@ -26,68 +29,49 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle cosmic telemetry grid background */
-.cosmic-grid {
-  background-image:
-    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.11), transparent 36%),
-    radial-gradient(circle at 82% 18%, rgba(167, 139, 250, 0.10), transparent 38%),
-    radial-gradient(circle at 50% 85%, rgba(245, 158, 11, 0.06), transparent 42%),
-    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+/* Subtle photographic film grain overlay — tactile, zero neon */
+.film-grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
+  background-size: 24px 24px;
 }
 
-.hud-card {
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.74) 0%, rgba(7, 11, 22, 0.84) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 12px 40px -16px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.hud-card-hover {
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 240ms ease, box-shadow 240ms ease;
-}
-
-.hud-card-hover:hover {
-  border-color: rgba(34, 211, 238, 0.36);
-  box-shadow: 0 18px 46px -16px rgba(34, 211, 238, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-/* Markdown Typography */
+/* Editorial Markdown Typography — monochrome gallery reading */
 .markdown-body {
-  color: #cbd5e1;
-  line-height: 1.85;
-  font-size: 1.02rem;
+  color: #cfcfca;
+  line-height: 1.9;
+  font-size: 1rem;
+  letter-spacing: 0.005em;
 }
 
 .markdown-body h2 {
-  color: #f8fafc;
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin-top: 2.5rem;
+  color: #f3f3ef;
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-top: 2.75rem;
   margin-bottom: 1rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-  scroll-margin-top: 5.5rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid #232323;
+  scroll-margin-top: 5rem;
 }
 
 .markdown-body h3 {
-  color: #e2e8f0;
-  font-size: 1.2rem;
+  color: #f3f3ef;
+  font-size: 1.12rem;
   font-weight: 600;
-  margin-top: 1.8rem;
+  margin-top: 1.9rem;
   margin-bottom: 0.75rem;
-  scroll-margin-top: 5.5rem;
+  scroll-margin-top: 5rem;
 }
 
 .markdown-body p {
-  margin-bottom: 1.15rem;
+  margin-bottom: 1.2rem;
 }
 
 .markdown-body ul,
 .markdown-body ol {
-  margin-bottom: 1.25rem;
-  padding-left: 1.4rem;
+  margin-bottom: 1.3rem;
+  padding-left: 1.35rem;
 }
 
 .markdown-body ul {
@@ -103,82 +87,87 @@
 }
 
 .markdown-body strong {
-  color: #f8fafc;
+  color: #f3f3ef;
   font-weight: 600;
 }
 
 .markdown-body blockquote {
-  margin: 1.5rem 0;
-  padding: 0.9rem 1.25rem;
-  border-left: 3px solid #22d3ee;
-  background: rgba(34, 211, 238, 0.07);
-  border-radius: 0 0.75rem 0.75rem 0;
-  color: #e2e8f0;
+  margin: 1.75rem 0;
+  padding: 0.85rem 1.25rem;
+  border-left: 2px solid #f3f3ef;
+  background: #101010;
+  color: #e5e5e0;
 }
 
 .markdown-body code:not(pre code) {
-  background: rgba(34, 211, 238, 0.12);
-  color: #67e8f9;
-  padding: 0.15rem 0.42rem;
-  border-radius: 0.375rem;
-  font-size: 0.88em;
+  background: #171717;
+  border: 1px solid #2a2a2a;
+  color: #f3f3ef;
+  padding: 0.1rem 0.38rem;
+  border-radius: 2px;
+  font-size: 0.86em;
 }
 
 .markdown-body pre {
-  margin: 1.5rem 0;
-  padding: 1.1rem 1.25rem;
-  border-radius: 0.9rem;
-  background: rgba(3, 7, 18, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  margin: 1.6rem 0;
+  padding: 1.15rem 1.25rem;
+  background: #0d0d0d;
+  border: 1px solid #232323;
   overflow-x: auto;
-  font-size: 0.88rem;
-  line-height: 1.65;
+  font-size: 0.85rem;
+  line-height: 1.68;
 }
 
 .markdown-body pre code {
-  color: #e2e8f0;
+  color: #e4e4df;
 }
 
 .markdown-body a {
-  color: #38bdf8;
+  color: #f3f3ef;
   text-decoration: underline;
+  text-decoration-color: #666660;
   text-underline-offset: 4px;
+  transition: text-decoration-color 180ms ease;
+}
+
+.markdown-body a:hover {
+  text-decoration-color: #f3f3ef;
 }
 
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1.5rem 0;
-  font-size: 0.92rem;
+  margin: 1.6rem 0;
+  font-size: 0.9rem;
 }
 
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid #232323;
   padding: 0.65rem 0.85rem;
   text-align: left;
 }
 
 .markdown-body th {
-  background: rgba(15, 23, 42, 0.8);
-  color: #f8fafc;
+  background: #111111;
+  color: #f3f3ef;
+  font-weight: 600;
 }
 
-/* Custom sleek dark scrollbar */
+/* Minimal monochrome scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #05070d;
+  background: #080808;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
-  border-radius: 999px;
+  background: #2b2b2b;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(34, 211, 238, 0.45);
+  background: #555555;
 }

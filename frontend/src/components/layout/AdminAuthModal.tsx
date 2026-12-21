@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyRound, Loader2, X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { api, setStoredAdminSecret } from '../../lib/api';
 
 interface Props {
@@ -33,23 +33,20 @@ export function AdminAuthModal({ open, onClose, onUnlocked }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm">
-      <div className="hud-card w-full max-w-sm rounded-2xl p-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-white">
-            <KeyRound className="h-5 w-5 text-amber-400" />
-            <h3 className="font-bold">输入管理员口令</h3>
-          </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4">
+      <div className="w-full max-w-sm border border-[#333333] bg-[#0B0B0B] p-6">
+        <div className="flex items-center justify-between border-b border-[#222222] pb-3">
+          <h3 className="text-sm font-semibold text-[#F3F3EF]">管理员口令</h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+            className="p-1 text-[#777772] hover:text-[#F3F3EF]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-2 text-xs text-slate-400">
-          当前服务端开启了 ADMIN_SECRET 写保护，验证通过后即可在本浏览器增删改自选监控基金。
+        <p className="mt-3 text-xs leading-relaxed text-[#777772]">
+          服务端启用了写保护，输入 ADMIN_SECRET 后即可在本浏览器修改自选基金池。
         </p>
 
         <form onSubmit={submit} className="mt-4 space-y-3">
@@ -57,30 +54,30 @@ export function AdminAuthModal({ open, onClose, onUnlocked }: Props) {
             type="password"
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
-            placeholder="输入 ADMIN_SECRET"
-            className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+            placeholder="ADMIN_SECRET"
+            className="w-full border border-[#2B2B2B] bg-[#080808] px-3 py-2 font-mono text-sm text-[#F3F3EF] focus:border-[#F3F3EF] focus:outline-none"
             autoFocus
           />
           {error && (
-            <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
+            <div className="border border-red-500/40 bg-red-950/30 px-3 py-1.5 text-xs text-red-300">
               {error}
             </div>
           )}
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/10 px-3.5 py-2 text-xs text-slate-300 hover:bg-white/5"
+              className="border border-[#2B2B2B] px-3.5 py-1.5 text-xs text-[#8A8A85] hover:text-[#F3F3EF]"
             >
               取消
             </button>
             <button
               type="submit"
               disabled={loading || !secret.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 bg-[#F3F3EF] px-4 py-1.5 text-xs font-semibold text-[#080808] disabled:opacity-50"
             >
               {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              解锁写权限
+              验证
             </button>
           </div>
         </form>

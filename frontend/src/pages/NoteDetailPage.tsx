@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Clock, Eye, Heart, ListTree } from 'lucide-react';
+import { ArrowLeft, Heart } from 'lucide-react';
 import { api, type NoteDetail, type NoteMeta } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 
@@ -54,18 +54,18 @@ export function NoteDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl px-4 pt-32">
-        <div className="h-64 animate-pulse rounded-2xl bg-white/5" />
+      <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C] px-6 py-16 sm:px-10">
+        <div className="h-64 animate-pulse bg-[#111111]" />
       </div>
     );
   }
 
   if (!note) {
     return (
-      <div className="mx-auto max-w-3xl px-4 pt-36 text-center">
-        <p className="text-slate-400">未找到该篇笔记。</p>
-        <Link to="/notes" className="mt-4 inline-block text-sm text-cyan-300 underline">
-          返回知识星图
+      <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C] px-6 py-24 text-center">
+        <p className="text-sm text-[#8A8A85]">未找到该篇笔记。</p>
+        <Link to="/notes" className="mt-4 inline-block font-mono text-xs text-[#F3F3EF] underline">
+          ← 返回笔记归档
         </Link>
       </div>
     );
@@ -73,99 +73,91 @@ export function NoteDetailPage() {
 
   return (
     <>
-      {/* Top Reading Progress Bar */}
-      <div className="fixed inset-x-0 top-0 z-50 h-0.5 bg-transparent">
+      <div className="fixed inset-x-0 top-14 z-40 h-[1px] bg-transparent">
         <div
-          className="h-full bg-gradient-to-r from-cyan-400 via-violet-400 to-amber-400 transition-[width] duration-75"
+          className="h-full bg-[#F3F3EF] transition-[width] duration-75"
           style={{ width: `${progress}%` }}
         />
       </div>
 
-      <div className="mx-auto max-w-6xl px-4 pt-28 pb-16 sm:px-6">
-        <Link
-          to="/notes"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 transition hover:text-cyan-300"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          返回知识星图
-        </Link>
+      <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
+        <div className="border-b border-[#232323] px-6 py-4 sm:px-10">
+          <Link
+            to="/notes"
+            className="inline-flex items-center gap-1.5 font-mono text-xs text-[#8A8A85] transition-colors hover:text-[#F3F3EF]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            BACK TO NOTES
+          </Link>
+        </div>
 
-        <div className="mt-6 grid gap-10 lg:grid-cols-12">
-          <article className="hud-card rounded-2xl p-6 sm:p-10 lg:col-span-9">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <span className="rounded-full border border-violet-400/35 bg-violet-400/10 px-3 py-0.5 font-medium text-violet-200">
-                {note.category}
-              </span>
-              <span className="font-mono text-slate-500">{note.date}</span>
-              <span className="inline-flex items-center gap-1 font-mono text-slate-500">
-                <Clock className="h-3.5 w-3.5" />
-                {note.readingTime} 分钟阅读
-              </span>
-              <span className="inline-flex items-center gap-1 font-mono text-slate-500">
-                <Eye className="h-3.5 w-3.5" />
-                {note.views} 次阅读
-              </span>
-            </div>
-
-            <h1 className="mt-4 text-2xl font-bold leading-tight text-white sm:text-4xl">
-              {note.title}
-            </h1>
-            {note.summary && (
-              <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm leading-relaxed text-slate-300">
-                {note.summary}
-              </p>
-            )}
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              {note.tags.map((t) => (
-                <span
-                  key={t}
-                  className="rounded-md border border-cyan-400/20 bg-cyan-400/5 px-2 py-0.5 font-mono text-xs text-cyan-300"
-                >
-                  #{t}
+        <div className="grid lg:grid-cols-12">
+          <article className="px-6 py-10 sm:px-10 lg:col-span-9 lg:border-r lg:border-[#232323] lg:py-14">
+            <div className="max-w-[70ch]">
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#6E6E6A]">
+                <span className="border border-[#2A2A2A] px-2 py-0.5 text-[#D6D6D0]">
+                  {note.category}
                 </span>
-              ))}
-            </div>
+                <span>{note.date}</span>
+                <span>{note.readingTime} MIN READ</span>
+                <span>{note.views} VIEWS</span>
+              </div>
 
-            <div className="mt-8 border-t border-white/10 pt-6">
-              <MarkdownRenderer content={note.content} />
-            </div>
+              <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em] text-[#F3F3EF] sm:text-4xl">
+                {note.title}
+              </h1>
 
-            {/* Like Footer */}
-            <div className="mt-10 flex items-center justify-between border-t border-white/10 pt-6">
-              <div className="text-xs text-slate-400">觉得这篇笔记有启发？留下一颗星尘信号</div>
-              <button
-                type="button"
-                onClick={handleLike}
-                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition ${
-                  liked
-                    ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                    : 'border-white/15 bg-white/5 text-slate-200 hover:border-rose-400/40 hover:text-rose-200'
-                }`}
-              >
-                <Heart className={`h-4 w-4 ${liked ? 'fill-rose-400 text-rose-400' : ''}`} />
-                点赞 ({note.likes})
-              </button>
+              {note.summary && (
+                <p className="mt-5 border-l-2 border-[#3A3A3A] pl-4 text-sm leading-relaxed text-[#9A9A94]">
+                  {note.summary}
+                </p>
+              )}
+
+              <div className="mt-5 flex flex-wrap gap-2">
+                {note.tags.map((t) => (
+                  <span key={t} className="font-mono text-xs text-[#777772]">
+                    #{t}
+                  </span>
+                ))}
+              </div>
+
+              <div className="mt-10 border-t border-[#232323] pt-8">
+                <MarkdownRenderer content={note.content} />
+              </div>
+
+              <div className="mt-12 flex items-center justify-between border-t border-[#232323] pt-6">
+                <span className="font-mono text-xs text-[#6E6E6A]">END OF NOTE</span>
+                <button
+                  type="button"
+                  onClick={handleLike}
+                  className={`inline-flex items-center gap-2 border px-4 py-2 font-mono text-xs transition-colors ${
+                    liked
+                      ? 'border-[#F3F3EF] bg-[#F3F3EF] font-semibold text-[#080808]'
+                      : 'border-[#2D2D2D] text-[#D6D6D0] hover:border-[#F3F3EF]'
+                  }`}
+                >
+                  <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} />
+                  LIKE ({note.likes})
+                </button>
+              </div>
             </div>
           </article>
 
-          {/* Sticky Right TOC */}
           <aside className="hidden lg:col-span-3 lg:block">
-            <div className="hud-card sticky top-24 space-y-4 rounded-2xl p-5">
-              <div className="flex items-center gap-2 font-mono text-xs font-semibold tracking-wider text-cyan-300">
-                <ListTree className="h-4 w-4" />
-                ON THIS PAGE
+            <div className="sticky top-20 p-8">
+              <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#6E6E6A]">
+                CONTENTS
               </div>
-              <nav className="space-y-2 text-xs">
+              <nav className="mt-4 space-y-2.5 border-l border-[#232323] pl-4 text-xs">
                 {note.toc.length === 0 ? (
-                  <p className="text-slate-500">无二级标题目录</p>
+                  <p className="text-[#555550]">—</p>
                 ) : (
                   note.toc.map((item) => (
                     <a
                       key={item.id}
                       href={`#${item.id}`}
-                      className={`block leading-relaxed text-slate-400 transition hover:text-cyan-200 ${
-                        item.level === 3 ? 'pl-3 text-[11px]' : 'font-medium'
+                      className={`block leading-relaxed text-[#8A8A85] transition-colors hover:text-[#F3F3EF] ${
+                        item.level === 3 ? 'pl-3 text-[11px] text-[#6E6E6A]' : ''
                       }`}
                     >
                       {item.text}
@@ -177,22 +169,21 @@ export function NoteDetailPage() {
           </aside>
         </div>
 
-        {/* Related Notes */}
         {related.length > 0 && (
-          <div className="mt-12 space-y-4">
-            <h2 className="font-mono text-xs tracking-widest text-violet-400">
-              LINKED KNOWLEDGE // 相关联结笔记
-            </h2>
-            <div className="grid gap-4 md:grid-cols-3">
+          <div className="border-t border-[#232323]">
+            <div className="border-b border-[#1D1D1D] px-6 py-3.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[#6E6E6A] sm:px-10">
+              RELATED NOTES
+            </div>
+            <div className="grid divide-y divide-[#1D1D1D] md:grid-cols-3 md:divide-x md:divide-y-0">
               {related.map((r) => (
                 <Link
                   key={r.slug}
                   to={`/notes/${r.slug}`}
-                  className="hud-card hud-card-hover rounded-2xl p-5"
+                  className="block p-6 transition-colors hover:bg-[#101010] sm:px-8"
                 >
-                  <div className="font-mono text-[11px] text-slate-500">{r.date}</div>
-                  <div className="mt-1.5 text-sm font-bold text-white">{r.title}</div>
-                  <p className="mt-1.5 line-clamp-2 text-xs text-slate-400">{r.summary}</p>
+                  <div className="font-mono text-[11px] text-[#6E6E6A]">{r.date}</div>
+                  <div className="mt-2 text-sm font-medium text-[#F3F3EF]">{r.title}</div>
+                  <p className="mt-1.5 line-clamp-2 text-xs text-[#8A8A85]">{r.summary}</p>
                 </Link>
               ))}
             </div>

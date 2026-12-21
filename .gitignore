@@ -1,48 +1,14 @@
-# macOS
-.DS_Store
-._*
-
-# Node / Frontend
-node_modules/
-dist/
+# Dependencies & intermediate builds
+frontend/node_modules/
 frontend/dist/
-.vite/
-*.tsbuildinfo
-*.local
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Go / Backend & Build Artifacts
-release/
-backend/server
-backend/observatory
 backend/observatory-server
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-*.test
-*.out
-coverage.*
 
-# Runtime data & SQLite (WAL mode)
-data/
-*.db
-*.db-wal
-*.db-shm
-*.sqlite
-*.sqlite3
+# Runtime SQLite database files
+data/*.db
+data/*.db-wal
+data/*.db-shm
 
-# Environment & Secrets
+# OS & Editor
+.DS_Store
 .env
-.env.*
-!.env.example
-
-# Editor & IDE
-.vscode/
-.idea/
-*.swp
-*.swo
+.env.local

@@ -30,7 +30,8 @@ build-linux:
 	cp -R frontend/dist/* release/frontend/
 	cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$(GO_LDFLAGS)" -o ../release/observatory-server ./cmd/server
 	cp -R content release/content
-	cp deploy/nginx.conf deploy/observatory.service release/deploy/
+	cp deploy/nginx.conf deploy/observatory.service deploy/setup-server.sh release/deploy/
+	chmod +x release/deploy/setup-server.sh
 	@echo ""
 	@echo "✅ Linux x86_64 release bundle ready in ./release/"
 	@file release/observatory-server
@@ -42,7 +43,8 @@ build-linux-arm64:
 	cp -R frontend/dist/* release/frontend/
 	cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="$(GO_LDFLAGS)" -o ../release/observatory-server ./cmd/server
 	cp -R content release/content
-	cp deploy/nginx.conf deploy/observatory.service release/deploy/
+	cp deploy/nginx.conf deploy/observatory.service deploy/setup-server.sh release/deploy/
+	chmod +x release/deploy/setup-server.sh
 	@echo "✅ Linux arm64 release bundle ready in ./release/"
 	@file release/observatory-server
 
