@@ -747,7 +747,7 @@ export function FundsPage() {
 
       {/* High-Craft Data Table with Interactive Sortable Headers */}
       <div className="border-b border-line">
-        <div className="hidden items-center gap-3 border-b border-line bg-surface-2/80 px-6 py-3 font-mono text-[11px] text-ink-dim sm:px-10 lg:grid lg:grid-cols-[74px_minmax(0,1.75fr)_142px_118px_120px_138px_88px_72px]">
+        <div className="hidden items-center gap-3 border-b border-line bg-surface-2/80 px-6 py-3 font-mono text-[11px] text-ink-dim sm:px-10 lg:grid lg:grid-cols-[74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px]">
           <div>代码</div>
           <div>基金简称</div>
           <div>跟踪标的</div>
@@ -831,7 +831,7 @@ export function FundsPage() {
                     type="button"
                     onClick={() => setExpandedCode(isOpen ? null : fund.code)}
                     aria-expanded={isOpen}
-                    className={`group grid w-full grid-cols-1 items-center gap-3 px-6 py-4 text-left transition-colors hover:bg-surface-hover/80 sm:px-10 lg:grid-cols-[74px_minmax(0,1.75fr)_142px_118px_120px_138px_88px_72px] ${
+                    className={`group grid w-full grid-cols-1 items-center gap-3 px-6 py-4 text-left transition-colors hover:bg-surface-hover/80 sm:px-10 lg:grid-cols-[74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px] ${
                       isSuspended && !isOpen ? 'opacity-75 hover:opacity-100' : ''
                     } ${isOpen ? 'bg-surface-hover/70' : ''}`}
                   >
@@ -865,13 +865,10 @@ export function FundsPage() {
                       </div>
                     </div>
 
-                    {/* Index + Share Class */}
-                    <div className="flex items-center gap-1.5">
+                    {/* Index Tag */}
+                    <div className="flex items-center">
                       <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-[11px] text-ink-2">
                         {indexLabel(fund.indexType)}
-                      </span>
-                      <span className="rounded-md border border-line-subtle bg-bg px-1.5 py-0.5 font-mono text-[10px] text-ink-dim">
-                        {fund.shareClass}
                       </span>
                     </div>
 
