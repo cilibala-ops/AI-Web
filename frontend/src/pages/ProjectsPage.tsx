@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type ProjectMeta } from '../lib/api';
+import { api, readSWRCache, writeSWRCache, type ProjectMeta } from '../lib/api';
 import { TiltProjectCard } from '../components/projects/TiltProjectCard';
+import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function ProjectsPage() {
-  const [projects, setProjects] = useState<ProjectMeta[]>([]);
+  const cached = readSWRCache<ProjectMeta[]>('projects');
+  const [projects, setProjects] = useState<ProjectMeta[]>(() => cached ?? []);
+  const [loading, setLoading] = useState(() => !cached);
   const [tag, setTag] = useState('全部');
 
   useEffect(() => {
-    api.getProjects().then((res) => setProjects(res.projects)).catch(() => {});
+    api
+      .getProjects()
+      .then((res) => {
+        setProjects(res.projects);
+        writeSWRCache('projects', res.projects);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   const tags = useMemo(() => {
@@ -53,9 +63,27 @@ export function ProjectsPage() {
       </div>
 
       <div className="grid gap-5 p-6 sm:p-10 md:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((p, idx) => (
-          <TiltProjectCard key={p.slug} project={p} index={idx} />
-        ))}
+        {loading
+          ? [0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="space-y-4 border border-[#232323] bg-[#0B0B0B] p-6"
+              >
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-6 w-3/4" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-5 w-1/2" />
+              </div>
+            ))
+          : filtered.map((p, idx) => (
+              <div
+                key={p.slug}
+                style={{ animationDelay: `${idx * 55}ms` }}
+                className="animate-fade-up h-full"
+              >
+                <TiltProjectCard project={p} index={idx} />
+              </div>
+            ))}
       </div>
     </div>
   );

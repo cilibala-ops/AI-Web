@@ -28,7 +28,20 @@
 @keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -36,8 +49,80 @@
   }
 }
 
+@keyframes appleShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes progressSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
 .animate-fade-up {
-  animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeUp 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Tactile Apple-style diagonal monochrome light sweep skeleton */
+.apple-shimmer {
+  background: linear-gradient(
+    110deg,
+    #0e0e0e 22%,
+    #191919 38%,
+    #242422 45%,
+    #191919 52%,
+    #0e0e0e 68%
+  );
+  background-size: 260% 100%;
+  animation: appleShimmer 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.apple-progress-bar {
+  animation: progressSweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Smooth Apple-style scroll / data reveal */
+.reveal-hidden {
+  opacity: 0;
+  transform: translateY(16px);
+  filter: blur(4px);
+  will-change: opacity, transform, filter;
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+  transition:
+    opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.72s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-page-enter,
+  .apple-shimmer,
+  .apple-progress-bar {
+    animation: none !important;
+  }
+  .reveal-hidden {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }
 
 .tabular-nums {

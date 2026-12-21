@@ -12,12 +12,15 @@ import {
   api,
   formatCurrencyCompact,
   formatFundSize,
+  readSWRCache,
+  writeSWRCache,
   type FundItem,
   type FundsDashboard,
   type LimitEvent,
 } from '../lib/api';
 import { AddFundModal } from '../components/funds/AddFundModal';
 import { AdminAuthModal } from '../components/layout/AdminAuthModal';
+import { Skeleton } from '../components/layout/MotionPrimitives';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
 type StatusFilter = 'all' | 'purchasable' | 'open' | 'limited' | 'suspended';
@@ -105,8 +108,10 @@ function eventLabel(ev: LimitEvent) {
 }
 
 export function FundsPage() {
-  const [data, setData] = useState<FundsDashboard | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<FundsDashboard | null>(() =>
+    readSWRCache<FundsDashboard>('funds', 1000 * 60 * 15)
+  );
+  const [loading, setLoading] = useState(() => !readSWRCache<FundsDashboard>('funds', 1000 * 60 * 15));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [canEdit, setCanEdit] = useState(false);
@@ -126,10 +131,10 @@ export function FundsPage() {
   const load = useCallback(async (force = false) => {
     setError('');
     if (force) setRefreshing(true);
-    else setLoading(true);
     try {
       const res = await api.getFunds(force);
       setData(res);
+      writeSWRCache('funds', res);
     } catch (err) {
       setError((err as Error).message || '加载失败');
     } finally {
@@ -466,9 +471,29 @@ export function FundsPage() {
         </div>
 
         {loading ? (
-          <div className="divide-y divide-[#1A1A1A]">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="h-14 animate-pulse bg-[#0B0B0B]" />
+          <div className="divide-y divide-[#1B1B1B]">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div
+                key={i}
+                className="grid grid-cols-12 items-center gap-3 px-6 py-4 sm:px-10"
+              >
+                <div className="col-span-5 space-y-2 md:col-span-4">
+                  <Skeleton className="h-4 w-48" />
+                  <Skeleton className="h-3 w-28" />
+                </div>
+                <div className="col-span-3 flex gap-1.5 md:col-span-2">
+                  <Skeleton className="h-5 w-14" />
+                  <Skeleton className="h-5 w-8" />
+                </div>
+                <div className="col-span-4 space-y-1.5 md:col-span-3">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+                <div className="hidden space-y-1.5 md:col-span-3 md:flex md:flex-col md:items-end">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              </div>
             ))}
           </div>
         ) : filtered.length === 0 ? (
@@ -477,10 +502,14 @@ export function FundsPage() {
           </div>
         ) : (
           <div className="divide-y divide-[#1B1B1B]">
-            {filtered.map((fund) => {
+            {filtered.map((fund, idx) => {
               const isOpen = expandedCode === fund.code;
               return (
-                <div key={fund.code} className="transition-colors hover:bg-[#0F0F0F]">
+                <div
+                  key={fund.code}
+                  style={{ animationDelay: `${Math.min(idx, 10) * 28}ms` }}
+                  className="animate-fade-up transition-colors hover:bg-[#0F0F0F]"
+                >
                   <div className="grid grid-cols-1 items-center gap-3 px-6 py-3.5 sm:px-10 md:grid-cols-12">
                     <div className="flex items-start gap-3 md:col-span-4">
                       {canEdit ? (

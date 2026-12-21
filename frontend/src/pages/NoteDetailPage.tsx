@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Heart } from 'lucide-react';
 import { api, type NoteDetail, type NoteMeta } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
+import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function NoteDetailPage() {
   const { slug = '' } = useParams();
@@ -54,8 +55,21 @@ export function NoteDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C] px-6 py-16 sm:px-10">
-        <div className="h-64 animate-pulse bg-[#111111]" />
+      <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
+        <div className="border-b border-[#232323] px-6 py-4 sm:px-10">
+          <Skeleton className="h-3.5 w-28" />
+        </div>
+        <div className="max-w-[70ch] space-y-5 px-6 py-12 sm:px-10">
+          <Skeleton className="h-3.5 w-48" />
+          <Skeleton className="h-10 w-5/6" />
+          <Skeleton className="h-16 w-full" />
+          <div className="space-y-3 pt-6">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        </div>
       </div>
     );
   }

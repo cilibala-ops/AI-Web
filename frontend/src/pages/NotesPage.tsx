@@ -1,14 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Search, X } from 'lucide-react';
-import { api, type KnowledgeGraph as GraphData, type NoteMeta } from '../lib/api';
+import {
+  api,
+  readSWRCache,
+  writeSWRCache,
+  type KnowledgeGraph as GraphData,
+  type NoteMeta,
+} from '../lib/api';
 import { KnowledgeGraph } from '../components/notes/KnowledgeGraph';
+import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function NotesPage() {
   const navigate = useNavigate();
-  const [notes, setNotes] = useState<NoteMeta[]>([]);
-  const [graph, setGraph] = useState<GraphData>({ nodes: [], edges: [] });
-  const [loading, setLoading] = useState(true);
+  const cachedNotes = readSWRCache<{ notes: NoteMeta[]; graph: GraphData }>('notes');
+  const [notes, setNotes] = useState<NoteMeta[]>(() => cachedNotes?.notes ?? []);
+  const [graph, setGraph] = useState<GraphData>(
+    () => cachedNotes?.graph ?? { nodes: [], edges: [] }
+  );
+  const [loading, setLoading] = useState(() => !cachedNotes);
   const [viewMode, setViewMode] = useState<'both' | 'graph' | 'list'>('both');
   const [category, setCategory] = useState('全部');
   const [selectedTag, setSelectedTag] = useState('');
@@ -20,6 +30,7 @@ export function NotesPage() {
       .then((res) => {
         setNotes(res.notes);
         setGraph(res.graph);
+        writeSWRCache('notes', res);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -92,13 +103,19 @@ export function NotesPage() {
       </div>
 
       {/* Monochrome Knowledge Graph */}
-      {(viewMode === 'both' || viewMode === 'graph') && !loading && (
+      {(viewMode === 'both' || viewMode === 'graph') && (
         <div className="border-b border-[#232323] p-6 sm:p-10">
-          <KnowledgeGraph
-            graph={graph}
-            onSelectNote={(slug) => navigate(`/notes/${slug}`)}
-            onSelectTag={(tag) => setSelectedTag((cur) => (cur === tag ? '' : tag))}
-          />
+          {loading ? (
+            <Skeleton className="h-[400px] w-full sm:h-[440px]" />
+          ) : (
+            <div className="animate-fade-up">
+              <KnowledgeGraph
+                graph={graph}
+                onSelectNote={(slug) => navigate(`/notes/${slug}`)}
+                onSelectTag={(tag) => setSelectedTag((cur) => (cur === tag ? '' : tag))}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -167,12 +184,27 @@ export function NotesPage() {
           </div>
 
           <div className="divide-y divide-[#1D1D1D]">
-            {filtered.map((note) => (
-              <Link
-                key={note.slug}
-                to={`/notes/${note.slug}`}
-                className="group grid gap-4 px-6 py-6 transition-colors hover:bg-[#101010] sm:px-10 md:grid-cols-12 md:items-start"
-              >
+            {loading
+              ? [0, 1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="grid gap-4 px-6 py-6 sm:px-10 md:grid-cols-12"
+                  >
+                    <Skeleton className="h-4 w-24 md:col-span-2" />
+                    <div className="space-y-2 md:col-span-7">
+                      <Skeleton className="h-5 w-3/4" />
+                      <Skeleton className="h-3.5 w-full" />
+                    </div>
+                    <Skeleton className="ml-auto h-3.5 w-24 md:col-span-3" />
+                  </div>
+                ))
+              : filtered.map((note, idx) => (
+                  <Link
+                    key={note.slug}
+                    to={`/notes/${note.slug}`}
+                    style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
+                    className="animate-fade-up group grid gap-4 px-6 py-6 transition-colors hover:bg-[#101010] sm:px-10 md:grid-cols-12 md:items-start"
+                  >
                 <div className="font-mono text-xs text-[#6E6E6A] md:col-span-2">
                   <div>{note.date}</div>
                   <div className="mt-1 text-[11px] text-[#555550]">{note.category}</div>
@@ -195,10 +227,10 @@ export function NotesPage() {
                 <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-[#6E6E6A] md:col-span-3 md:justify-end md:gap-4">
                   <span>{note.readingTime} min</span>
                   <span>{note.views} reads</span>
-                  <ArrowUpRight className="h-4 w-4 text-[#555550] transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#F3F3EF]" />
-                </div>
-              </Link>
-            ))}
+                    <ArrowUpRight className="h-4 w-4 text-[#555550] transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#F3F3EF]" />
+                  </div>
+                </Link>
+              ))}
           </div>
         </>
       )}

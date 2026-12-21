@@ -211,6 +211,59 @@ export interface SaveProjectPayload {
 }
 
 const ADMIN_KEY_STORAGE = 'aether_admin_secret';
+const CACHE_PREFIX = 'yellven_swr_v1:';
+
+// Global in-flight request counter for the top progressive shimmer bar
+let inflightCount = 0;
+const loadingListeners = new Set<(count: number) => void>();
+
+export function subscribeLoading(fn: (count: number) => void): () => void {
+  loadingListeners.add(fn);
+  fn(inflightCount);
+  return () => {
+    loadingListeners.delete(fn);
+  };
+}
+
+function bumpLoading(delta: number) {
+  inflightCount = Math.max(0, inflightCount + delta);
+  loadingListeners.forEach((fn) => fn(inflightCount));
+}
+
+export function readSWRCache<T>(key: string, maxAgeMs = 1000 * 60 * 30): T | null {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { ts: number; data: T };
+    if (!parsed || typeof parsed.ts !== 'number') return null;
+    if (Date.now() - parsed.ts > maxAgeMs) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSWRCache<T>(key: string, data: T): void {
+  try {
+    localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearSWRCache(key?: string): void {
+  try {
+    if (key) {
+      localStorage.removeItem(CACHE_PREFIX + key);
+      return;
+    }
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith(CACHE_PREFIX)) localStorage.removeItem(k);
+    });
+  } catch {
+    // ignore
+  }
+}
 
 export function getStoredAdminSecret(): string {
   try {
@@ -242,18 +295,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set('X-Admin-Secret', secret);
   }
 
-  const res = await fetch(path, { ...init, headers, credentials: 'include' });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || `请求失败 (${res.status})`) as Error & {
-      status?: number;
-      needAuth?: boolean;
-    };
-    err.status = res.status;
-    err.needAuth = Boolean(data.needAuth);
-    throw err;
+  bumpLoading(1);
+  try {
+    const res = await fetch(path, { ...init, headers, credentials: 'include' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `请求失败 (${res.status})`) as Error & {
+        status?: number;
+        needAuth?: boolean;
+      };
+      err.status = res.status;
+      err.needAuth = Boolean(data.needAuth);
+      throw err;
+    }
+    return data as T;
+  } finally {
+    bumpLoading(-1);
   }
-  return data as T;
 }
 
 let bootstrapPromise: Promise<BootstrapPayload> | null = null;
@@ -261,13 +319,19 @@ let bootstrapPromise: Promise<BootstrapPayload> | null = null;
 export const api = {
   invalidateBootstrap: () => {
     bootstrapPromise = null;
+    clearSWRCache();
   },
   getBootstrap: () => {
     if (!bootstrapPromise) {
-      bootstrapPromise = request<BootstrapPayload>('/api/bootstrap').catch((err) => {
-        bootstrapPromise = null;
-        throw err;
-      });
+      bootstrapPromise = request<BootstrapPayload>('/api/bootstrap')
+        .then((data) => {
+          writeSWRCache('bootstrap', data);
+          return data;
+        })
+        .catch((err) => {
+          bootstrapPromise = null;
+          throw err;
+        });
     }
     return bootstrapPromise;
   },

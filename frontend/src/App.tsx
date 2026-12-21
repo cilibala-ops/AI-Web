@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { api, type BootstrapPayload } from './lib/api';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { api, readSWRCache, type BootstrapPayload } from './lib/api';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
+import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
 import { HomePage } from './pages/HomePage';
 
 const FundsPage = lazy(() =>
@@ -24,16 +25,30 @@ const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
 
-function PageFallback() {
+function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
+  const { pathname } = useLocation();
   return (
-    <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C] px-6 py-16 sm:px-10">
-      <div className="h-40 animate-pulse bg-[#0E0E0E]" />
+    <div key={pathname} className="animate-page-enter">
+      <Suspense fallback={<PageSkeleton />}>
+        <Routes>
+          <Route path="/" element={<HomePage bootstrap={bootstrap} />} />
+          <Route path="/funds" element={<FundsPage />} />
+          <Route path="/notes" element={<NotesPage />} />
+          <Route path="/notes/:slug" element={<NoteDetailPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/:slug" element={<ProjectDetailPage />} />
+          <Route path="/admin" element={<AdminPage />} />
+        </Routes>
+      </Suspense>
     </div>
   );
 }
 
 export default function App() {
-  const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null);
+  // Hydrate immediately from localStorage SWR snapshot (0ms paint on revisit), then refresh live
+  const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(() =>
+    readSWRCache<BootstrapPayload>('bootstrap')
+  );
 
   useEffect(() => {
     api.getBootstrap().then(setBootstrap).catch(() => {});
@@ -45,18 +60,9 @@ export default function App() {
     <BrowserRouter>
       <div className="flex min-h-screen flex-col bg-[#080808] text-[#F3F3EF]">
         <Navbar site={site} />
+        <TopProgressBar />
         <main className="flex-1">
-          <Suspense fallback={<PageFallback />}>
-            <Routes>
-              <Route path="/" element={<HomePage bootstrap={bootstrap} />} />
-              <Route path="/funds" element={<FundsPage />} />
-              <Route path="/notes" element={<NotesPage />} />
-              <Route path="/notes/:slug" element={<NoteDetailPage />} />
-              <Route path="/projects" element={<ProjectsPage />} />
-              <Route path="/projects/:slug" element={<ProjectDetailPage />} />
-              <Route path="/admin" element={<AdminPage />} />
-            </Routes>
-          </Suspense>
+          <AnimatedRoutes bootstrap={bootstrap} />
         </main>
         <Footer site={site} />
       </div>
