@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeGraph as GraphData } from '../../lib/api';
+import { MilkyWayCanvas } from './MilkyWayCanvas';
 
 interface SimNode {
   id: string;
@@ -68,6 +69,7 @@ interface Props {
 export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hoveredLabel, setHoveredLabel] = useState<string>('');
+  const mouseNormRef = useRef({ x: 0.5, y: 0.5 });
 
   const onSelectNoteRef = useRef(onSelectNote);
   const onSelectTagRef = useRef(onSelectTag);
@@ -396,6 +398,8 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       }
       lastPointerPos = p;
       pointerPos = p;
+      mouseNormRef.current.x = p.x / Math.max(width, 1);
+      mouseNormRef.current.y = 1 - p.y / Math.max(height, 1);
 
       if (dragging) {
         if (Math.hypot(p.x - pointerDownPos.x, p.y - pointerDownPos.y) > 4) {
@@ -431,6 +435,8 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     const onPointerLeave = () => {
       pointerPos = null;
       lastPointerPos = null;
+      mouseNormRef.current.x = 0.5;
+      mouseNormRef.current.y = 0.5;
       if (hovered) {
         hovered = null;
         setHoveredLabel('');
@@ -496,50 +502,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         tickPhysics(0.84);
       }
 
-      // 1. Deep midnight sapphire night-sky gradient (astrophotography palette)
-      const bgGrad = ctx.createRadialGradient(
-        width * 0.48,
-        height * 0.44,
-        15,
-        width * 0.5,
-        height * 0.5,
-        Math.max(width, height) * 0.78
-      );
-      bgGrad.addColorStop(0, '#0E1C3A');
-      bgGrad.addColorStop(0.45, '#070F22');
-      bgGrad.addColorStop(0.82, '#040814');
-      bgGrad.addColorStop(1, '#02040A');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
+      // Clear transparent foreground layer so WebGL Milky Way astrophotography shines through
+      ctx.clearRect(0, 0, width, height);
 
-      // 1b. Organic diagonal Milky Way cosmic nebula dust clouds
-      const nebulaClouds = [
-        { x: 0.20, y: 0.76, r: 0.36, color: '52, 92, 176', a: 0.15 },
-        { x: 0.46, y: 0.52, r: 0.40, color: '72, 98, 178', a: 0.14 },
-        { x: 0.62, y: 0.38, r: 0.34, color: '96, 76, 168', a: 0.11 },
-        { x: 0.80, y: 0.22, r: 0.32, color: '58, 108, 178', a: 0.12 },
-        { x: 0.38, y: 0.62, r: 0.24, color: '192, 164, 134', a: 0.055 },
-      ];
-      for (const s of nebulaClouds) {
-        const driftX = reducedMotion ? 0 : Math.sin(elapsedSec * 0.12 + s.x * 6) * 0.012;
-        const driftY = reducedMotion ? 0 : Math.cos(elapsedSec * 0.1 + s.y * 6) * 0.01;
-        const mg = ctx.createRadialGradient(
-          width * (s.x + driftX),
-          height * (s.y + driftY),
-          4,
-          width * (s.x + driftX),
-          height * (s.y + driftY),
-          Math.max(width, height) * s.r
-        );
-        mg.addColorStop(0, `rgba(${s.color}, ${s.a})`);
-        mg.addColorStop(0.55, `rgba(${s.color}, ${s.a * 0.35})`);
-        mg.addColorStop(1, `rgba(${s.color}, 0)`);
-        ctx.fillStyle = mg;
-        ctx.fillRect(0, 0, width, height);
-      }
-
-      // 2. Faint celestial astrolabe coordinate rings
-      ctx.strokeStyle = 'rgba(186, 214, 255, 0.045)';
+      // Faint celestial astrolabe coordinate rings
+      ctx.strokeStyle = 'rgba(215, 232, 255, 0.055)';
       ctx.lineWidth = 1;
       for (const ratio of [0.22, 0.38, 0.54]) {
         ctx.beginPath();
@@ -555,10 +522,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.stroke();
       }
 
-      // 3. Multi-layered spectral twinkling starfield with cursor parallax
-      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 26 : 0;
-      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 18 : 0;
-      for (const m of dust) {
+      // Subtle foreground parallax sparkle stars (only the nearest bright layer for 3D depth over Milky Way)
+      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 28 : 0;
+      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 20 : 0;
+      for (let i = 160; i < dust.length; i++) {
+        const m = dust[i];
         if (!reducedMotion) {
           m.x = (m.x + m.vx + 1) % 1;
           m.y = (m.y + m.vy + 1) % 1;
@@ -570,26 +538,10 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           : 0.45 + 0.55 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
         const a = m.alpha * twinkle;
 
-        if (m.flare && a > 0.3) {
-          const halo = ctx.createRadialGradient(mx, my, 0.5, mx, my, 8);
-          halo.addColorStop(0, `rgba(${m.rgb}, ${a * 0.42})`);
-          halo.addColorStop(1, `rgba(${m.rgb}, 0)`);
-          ctx.fillStyle = halo;
-          ctx.beginPath();
-          ctx.arc(mx, my, 8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = `rgba(${m.rgb}, ${a})`;
-        ctx.beginPath();
-        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Delicate 4-point optical diffraction flare on bright stars
-        if (m.flare && a > 0.38) {
-          const arm = 5 + twinkle * 5;
-          ctx.strokeStyle = `rgba(${m.rgb}, ${a * 0.48})`;
-          ctx.lineWidth = 0.75;
+        if (m.flare && a > 0.42) {
+          const arm = 5 + twinkle * 5.5;
+          ctx.strokeStyle = `rgba(${m.rgb}, ${a * 0.52})`;
+          ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.moveTo(mx - arm, my);
           ctx.lineTo(mx + arm, my);
@@ -889,7 +841,10 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           {hoveredLabel || 'SWIPE · DRAG · CLICK TO EXPLORE'}
         </div>
       </div>
-      <canvas ref={canvasRef} className="h-[440px] w-full sm:h-[500px]" />
+      <div className="relative h-[440px] w-full overflow-hidden sm:h-[520px]">
+        <MilkyWayCanvas mouseNorm={mouseNormRef.current} />
+        <canvas ref={canvasRef} className="relative z-10 h-full w-full block" />
+      </div>
     </div>
   );
 }
