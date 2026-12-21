@@ -12,6 +12,10 @@ interface SimNode {
   y: number;
   vx: number;
   vy: number;
+  phaseX: number;
+  phaseY: number;
+  freqX: number;
+  freqY: number;
 }
 
 interface Props {
@@ -78,6 +82,10 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         y: cy + Math.sin(angle) * dist,
         vx: 0,
         vy: 0,
+        phaseX: idx * 1.37,
+        phaseY: idx * 2.11 + 0.8,
+        freqX: 0.45 + (idx % 5) * 0.08,
+        freqY: 0.38 + (idx % 4) * 0.09,
       };
     });
 
@@ -102,8 +110,8 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     let dragging: SimNode | null = null;
     let dragMoved = false;
     let pointerDownPos = { x: 0, y: 0 };
-    let needsRender = true;
-    let kineticEnergy = 1;
+    let pointerPos: { x: number; y: number } | null = null;
+    let kineticEnergy = 0;
 
     const tickPhysics = (damping: number) => {
       for (let i = 0; i < simNodes.length; i++) {
@@ -158,7 +166,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       kineticEnergy = energy;
     };
 
-    // Pre-warm layout synchronously (<1ms) so frame 1 opens already calm and balanced
+    // Pre-warm layout synchronously (<1ms) to find calm equilibrium
     for (let k = 0; k < 160; k++) {
       tickPhysics(0.8);
     }
@@ -167,18 +175,52 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       n.vy = 0;
     }
     kineticEnergy = 0;
+    const mountStart = performance.now();
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const getRenderPos = (n: SimNode, elapsedSec: number) => {
+      // Smooth one-shot bloom from 0.86x -> 1.0x on initial mount (no chaotic collisions)
+      const bloomT = reducedMotion ? 1 : Math.min(1, elapsedSec / 0.65);
+      const easeOut = 1 - Math.pow(1 - bloomT, 3);
+      const scale = 0.86 + 0.14 * easeOut;
+
+      let rx = width / 2 + (n.x - width / 2) * scale;
+      let ry = height / 2 + (n.y - height / 2) * scale;
+
+      // Subtle living zero-gravity ambient float (skipped while dragging this node)
+      if (!reducedMotion && n !== dragging) {
+        const amp = n.type === 'note' ? 3.2 : 4.2;
+        rx += Math.sin(elapsedSec * n.freqX + n.phaseX) * amp;
+        ry += Math.cos(elapsedSec * n.freqY + n.phaseY) * amp;
+      }
+
+      // Gentle cursor proximity breathing nudge
+      if (!reducedMotion && pointerPos && n !== dragging && n !== hovered) {
+        const dx = rx - pointerPos.x;
+        const dy = ry - pointerPos.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 1 && d < 120) {
+          const push = ((120 - d) / 120) * 5;
+          rx += (dx / d) * push;
+          ry += (dy / d) * push;
+        }
+      }
+
+      return { x: rx, y: ry };
+    };
 
     const getCanvasPos = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
       return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
 
-    const hitTest = (x: number, y: number): SimNode | null => {
+    const hitTest = (x: number, y: number, elapsedSec: number): SimNode | null => {
       for (let i = simNodes.length - 1; i >= 0; i--) {
         const n = simNodes[i];
-        const dx = x - n.x;
-        const dy = y - n.y;
-        const hitR = n.radius + 10;
+        const pos = getRenderPos(n, elapsedSec);
+        const dx = x - pos.x;
+        const dy = y - pos.y;
+        const hitR = n.radius + 11;
         if (dx * dx + dy * dy <= hitR * hitR) return n;
       }
       return null;
@@ -187,18 +229,19 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     const onPointerDown = (e: PointerEvent) => {
       const p = getCanvasPos(e);
       pointerDownPos = p;
+      pointerPos = p;
       dragMoved = false;
-      const hit = hitTest(p.x, p.y);
+      const hit = hitTest(p.x, p.y, (performance.now() - mountStart) / 1000);
       if (hit) {
         dragging = hit;
         kineticEnergy = 5;
-        needsRender = true;
         canvas.setPointerCapture(e.pointerId);
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
       const p = getCanvasPos(e);
+      pointerPos = p;
       if (dragging) {
         if (Math.hypot(p.x - pointerDownPos.x, p.y - pointerDownPos.y) > 4) {
           dragMoved = true;
@@ -208,14 +251,12 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         dragging.vx = 0;
         dragging.vy = 0;
         kineticEnergy = 5;
-        needsRender = true;
         canvas.style.cursor = 'grabbing';
         return;
       }
-      const hit = hitTest(p.x, p.y);
+      const hit = hitTest(p.x, p.y, (performance.now() - mountStart) / 1000);
       if (hit !== hovered) {
         hovered = hit;
-        needsRender = true;
         setHoveredLabel(
           hit
             ? hit.type === 'note'
@@ -225,6 +266,14 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         );
       }
       canvas.style.cursor = hit ? 'pointer' : 'crosshair';
+    };
+
+    const onPointerLeave = () => {
+      pointerPos = null;
+      if (hovered) {
+        hovered = null;
+        setHoveredLabel('');
+      }
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -249,15 +298,15 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     const onResize = () => {
       resize();
       kineticEnergy = 2;
-      needsRender = true;
     };
 
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerleave', onPointerLeave);
     canvas.addEventListener('pointerup', onPointerUp);
     window.addEventListener('resize', onResize);
 
-    const drawFrame = () => {
+    const drawFrame = (elapsedSec: number) => {
       ctx.fillStyle = '#0A0A0A';
       ctx.fillRect(0, 0, width, height);
 
@@ -275,14 +324,21 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         }
       }
 
+      const rendered = new Map<string, { x: number; y: number }>();
+      for (const n of simNodes) {
+        rendered.set(n.id, getRenderPos(n, elapsedSec));
+      }
+
       const activeNeighbors = hovered ? adjacency.get(hovered.id) : null;
 
       for (const e of simEdges) {
+        const ps = rendered.get(e.source.id)!;
+        const pt = rendered.get(e.target.id)!;
         const isConnected =
           !hovered || e.source.id === hovered.id || e.target.id === hovered.id;
         ctx.beginPath();
-        ctx.moveTo(e.source.x, e.source.y);
-        ctx.lineTo(e.target.x, e.target.y);
+        ctx.moveTo(ps.x, ps.y);
+        ctx.lineTo(pt.x, pt.y);
         if (e.kind === 'related') {
           ctx.setLineDash([4, 4]);
           ctx.strokeStyle = isConnected ? 'rgba(243, 243, 239, 0.65)' : 'rgba(255, 255, 255, 0.07)';
@@ -297,6 +353,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       ctx.setLineDash([]);
 
       for (const n of simNodes) {
+        const pos = rendered.get(n.id)!;
         const focused =
           !hovered ||
           n.id === hovered.id ||
@@ -305,12 +362,12 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
         ctx.beginPath();
         if (n.type === 'note') {
-          ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
+          ctx.arc(pos.x, pos.y, n.radius, 0, Math.PI * 2);
           ctx.fillStyle = n === hovered ? '#FFFFFF' : `rgba(243, 243, 239, ${0.95 * alpha})`;
           ctx.fill();
           if (n === hovered) {
             ctx.beginPath();
-            ctx.arc(n.x, n.y, n.radius + 5, 0, Math.PI * 2);
+            ctx.arc(pos.x, pos.y, n.radius + 5, 0, Math.PI * 2);
             ctx.strokeStyle = 'rgba(243, 243, 239, 0.55)';
             ctx.lineWidth = 1;
             ctx.stroke();
@@ -318,7 +375,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         } else {
           const s = n.radius * 1.7;
           ctx.fillStyle = n === hovered ? '#F3F3EF' : `rgba(110, 110, 106, ${0.9 * alpha})`;
-          ctx.fillRect(n.x - s / 2, n.y - s / 2, s, s);
+          ctx.fillRect(pos.x - s / 2, pos.y - s / 2, s, s);
         }
 
         const shortLabel = n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label;
@@ -328,41 +385,37 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
             : '400 10.5px ui-monospace, "SF Mono", Menlo, monospace';
         ctx.textAlign = 'center';
 
-        const labelY = n.y + n.radius + 16;
+        const labelY = pos.y + n.radius + 16;
         if (n.type === 'note' && focused) {
           const tw = ctx.measureText(shortLabel).width;
           ctx.fillStyle = 'rgba(10, 10, 10, 0.78)';
-          ctx.fillRect(n.x - tw / 2 - 4, labelY - 10.5, tw + 8, 14);
+          ctx.fillRect(pos.x - tw / 2 - 4, labelY - 10.5, tw + 8, 14);
         }
 
         ctx.fillStyle =
           n.type === 'note'
             ? `rgba(243, 243, 239, ${0.92 * alpha})`
             : `rgba(138, 138, 133, ${0.9 * alpha})`;
-        ctx.fillText(shortLabel, n.x, labelY);
+        ctx.fillText(shortLabel, pos.x, labelY);
       }
     };
 
     let rafId = 0;
-    const loop = () => {
+    const loop = (now: number) => {
       if (dragging || kineticEnergy > 0.02) {
         tickPhysics(0.82);
-        needsRender = true;
       }
-      if (needsRender) {
-        drawFrame();
-        needsRender = false;
-      }
+      drawFrame((now - mountStart) / 1000);
       rafId = requestAnimationFrame(loop);
     };
 
-    drawFrame();
     rafId = requestAnimationFrame(loop);
 
     return () => {
       cancelAnimationFrame(rafId);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
       canvas.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', onResize);
     };
