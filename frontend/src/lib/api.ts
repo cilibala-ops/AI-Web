@@ -158,6 +158,14 @@ export interface ProjectDetail extends ProjectMeta {
   toc: TOCItem[];
 }
 
+export interface BootstrapPayload {
+  site: SiteConfig;
+  summary: FundSummary;
+  topPurchasable: FundItem[];
+  notes: NoteMeta[];
+  projects: ProjectMeta[];
+}
+
 const ADMIN_KEY_STORAGE = 'aether_admin_secret';
 
 export function getStoredAdminSecret(): string {
@@ -204,7 +212,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+let bootstrapPromise: Promise<BootstrapPayload> | null = null;
+
 export const api = {
+  getBootstrap: () => {
+    if (!bootstrapPromise) {
+      bootstrapPromise = request<BootstrapPayload>('/api/bootstrap').catch((err) => {
+        bootstrapPromise = null;
+        throw err;
+      });
+    }
+    return bootstrapPromise;
+  },
   getSite: () => request<SiteConfig>('/api/site'),
   getAuthStatus: () => request<{ protected: boolean }>('/api/auth/status'),
   verifyAuth: (secret: string) =>

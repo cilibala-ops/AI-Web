@@ -47,6 +47,7 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", s.handleHealth)
 		r.Get("/site", s.handleSite)
+		r.Get("/bootstrap", s.handleBootstrap)
 		r.Get("/auth/status", s.handleAuthStatus)
 		r.Post("/auth/verify", s.handleAuthVerify)
 

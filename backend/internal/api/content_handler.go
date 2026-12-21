@@ -6,7 +6,66 @@ import (
 	"os"
 
 	"github.com/go-chi/chi/v5"
+
+	"observatory/internal/funds"
 )
+
+func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
+	site := s.site.Get()
+
+	notes, _, err := s.content.ListNotes()
+	if err != nil {
+		notes = nil
+	}
+	noteMetrics := s.loadMetricsMap("note")
+	for i := range notes {
+		if m, ok := noteMetrics[notes[i].Slug]; ok {
+			notes[i].Views = m.views
+			notes[i].Likes = m.likes
+		}
+	}
+	if len(notes) > 4 {
+		notes = notes[:4]
+	}
+
+	projects, err := s.content.ListProjects()
+	if err != nil {
+		projects = nil
+	}
+	projMetrics := s.loadMetricsMap("project")
+	for i := range projects {
+		if m, ok := projMetrics[projects[i].Slug]; ok {
+			projects[i].Views = m.views
+			projects[i].Likes = m.likes
+		}
+	}
+	if len(projects) > 3 {
+		projects = projects[:3]
+	}
+
+	var summary funds.SummaryStats
+	topPurchasable := make([]funds.FundItem, 0, 4)
+	if dash, err := s.fundService.GetDashboard(r.Context(), false); err == nil && dash != nil {
+		summary = dash.Summary
+		for _, f := range dash.Funds {
+			if f.Status != funds.StatusSuspended {
+				topPurchasable = append(topPurchasable, f)
+				if len(topPurchasable) >= 4 {
+					break
+				}
+			}
+		}
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=15")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"site":           site,
+		"summary":        summary,
+		"topPurchasable": topPurchasable,
+		"notes":          notes,
+		"projects":       projects,
+	})
+}
 
 func (s *Server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	notes, graph, err := s.content.ListNotes()

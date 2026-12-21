@@ -1,31 +1,14 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import {
-  api,
-  formatCurrencyCompact,
-  type FundsDashboard,
-  type NoteMeta,
-  type ProjectMeta,
-  type SiteConfig,
-} from '../lib/api';
+import { formatCurrencyCompact, type BootstrapPayload } from '../lib/api';
 import { MonochromeField } from '../components/three/MonochromeField';
 
-export function HomePage({ site }: { site: SiteConfig | null }) {
-  const [fundsData, setFundsData] = useState<FundsDashboard | null>(null);
-  const [notes, setNotes] = useState<NoteMeta[]>([]);
-  const [projects, setProjects] = useState<ProjectMeta[]>([]);
-
-  useEffect(() => {
-    api.getFunds(false).then(setFundsData).catch(() => {});
-    api.getNotes().then((res) => setNotes(res.notes)).catch(() => {});
-    api.getProjects().then((res) => setProjects(res.projects)).catch(() => {});
-  }, []);
-
-  const topPurchasable = (fundsData?.funds || [])
-    .filter((f) => f.status !== 'suspended')
-    .slice(0, 4);
+export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
+  const site = bootstrap?.site ?? null;
+  const summary = bootstrap?.summary ?? null;
+  const topPurchasable = bootstrap?.topPurchasable ?? [];
+  const notes = bootstrap?.notes ?? [];
+  const projects = bootstrap?.projects ?? [];
 
   return (
     <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
@@ -34,26 +17,17 @@ export function HomePage({ site }: { site: SiteConfig | null }) {
         <div className="flex flex-col justify-between p-6 sm:p-10 lg:col-span-7 lg:border-r lg:border-[#232323] lg:p-14">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#6E6E6A]">
-              {site?.role || 'SOFTWARE ENGINEER · INDEPENDENT'}
+              {site?.role || '软件工程师 · 独立开发者'}
             </div>
 
-            <motion.h1
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-6 text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#F3F3EF] sm:text-5xl lg:text-[3.5rem]"
-            >
+            <h1 className="animate-fade-up mt-6 text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#F3F3EF] sm:text-5xl lg:text-[3.5rem]">
               {site?.heroTitle || '工程、市场数据与长期笔记。'}
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-6 max-w-xl text-sm leading-[1.85] text-[#9A9A94] sm:text-base"
-            >
-              {site?.heroDesc}
-            </motion.p>
+            <p className="animate-fade-up mt-6 max-w-xl text-sm leading-[1.85] text-[#9A9A94] sm:text-base [animation-delay:60ms]">
+              {site?.heroDesc ||
+                '记录我写的代码、持续追踪的纳斯达克 100 与标普 500 场外基金限购额度，以及一些值得反复翻阅的技术与投资笔记。'}
+            </p>
           </div>
 
           <div className="mt-10 flex flex-wrap items-center gap-3 pt-6">
@@ -115,25 +89,25 @@ export function HomePage({ site }: { site: SiteConfig | null }) {
             <div className="font-mono text-[11px] text-[#6E6E6A]">可申购 / 监控池</div>
             <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-[#F3F3EF]">
               <span className="text-emerald-400">
-                {fundsData ? fundsData.summary.purchasableCount : '--'}
+                {summary ? summary.purchasableCount : '--'}
               </span>
               <span className="text-base text-[#555550]">
                 {' '}
-                / {fundsData ? fundsData.summary.totalFunds : '--'}
+                / {summary ? summary.totalFunds : '--'}
               </span>
             </div>
             <div className="mt-1.5 font-mono text-[11px] text-[#6E6E6A]">
-              纳指可买 {fundsData?.summary.nasdaqPurchasable ?? '-'} · 标普可买{' '}
-              {fundsData?.summary.sp500Purchasable ?? '-'}
+              纳指可买 {summary?.nasdaqPurchasable ?? '-'} · 标普可买{' '}
+              {summary?.sp500Purchasable ?? '-'}
             </div>
           </div>
 
           <div className="p-6 sm:px-8">
             <div className="font-mono text-[11px] text-[#6E6E6A]">今日理论可买总额</div>
             <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-[#F3F3EF]">
-              {fundsData
-                ? `${formatCurrencyCompact(fundsData.summary.totalDailyQuota)}${
-                    fundsData.summary.hasUnlimited ? '+' : ''
+              {summary
+                ? `${formatCurrencyCompact(summary.totalDailyQuota)}${
+                    summary.hasUnlimited ? '+' : ''
                   }`
                 : '--'}
             </div>
@@ -142,10 +116,10 @@ export function HomePage({ site }: { site: SiteConfig | null }) {
             </div>
           </div>
 
-          <div className="sm:col-span-2 divide-y divide-[#1A1A1A] bg-[#0A0A0A]">
+          <div className="divide-y divide-[#1A1A1A] bg-[#0A0A0A] sm:col-span-2">
             {topPurchasable.length === 0 ? (
               <div className="flex h-full items-center px-8 py-6 text-xs text-[#6E6E6A]">
-                {fundsData ? '当前监控列表暂无开放申购标的' : '正在同步东方财富实时限购状态...'}
+                {summary ? '当前监控列表暂无开放申购标的' : '正在同步实时限购状态...'}
               </div>
             ) : (
               topPurchasable.map((f) => (
@@ -216,7 +190,6 @@ export function HomePage({ site }: { site: SiteConfig | null }) {
 
       {/* WRITING & PROFILE — Swiss Two-Column Hairline Grid */}
       <section className="grid divide-y divide-[#232323] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-        {/* Writing */}
         <div className="lg:col-span-7">
           <div className="flex items-center justify-between border-b border-[#1D1D1D] px-6 py-4 sm:px-10">
             <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6E6E6A]">
@@ -254,7 +227,6 @@ export function HomePage({ site }: { site: SiteConfig | null }) {
           </div>
         </div>
 
-        {/* Profile & Timeline */}
         <div className="lg:col-span-5">
           <div className="border-b border-[#1D1D1D] px-6 py-4 sm:px-10">
             <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6E6E6A]">

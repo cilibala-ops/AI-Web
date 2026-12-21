@@ -373,7 +373,7 @@ func scanMarkdownFiles(dir string) (string, []string, error) {
 	var files []string
 	var sb strings.Builder
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
 		ext := strings.ToLower(filepath.Ext(e.Name()))
