@@ -1,40 +1,63 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Heart } from 'lucide-react';
-import { api, formatProjectStatus, type ProjectDetail } from '../lib/api';
+import {
+  api,
+  formatProjectStatus,
+  isSafeInternalPath,
+  sanitizeExternalUrl,
+  hasLiked,
+  recordLike,
+  recordViewOnce,
+  type ProjectDetail,
+} from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function ProjectDetailPage() {
   const { slug = '' } = useParams();
+  return <ProjectPageContent key={slug} slug={slug} />;
+}
+
+function ProjectPageContent({ slug }: { slug: string }) {
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [liked, setLiked] = useState(false);
+  const [liked, setLiked] = useState(() => hasLiked('project', slug));
 
   useEffect(() => {
-    setLoading(true);
-    setLiked(false);
+    let cancelled = false;
     window.scrollTo({ top: 0 });
     api
       .getProject(slug)
       .then((res) => {
+        if (cancelled) return;
         setProject(res.project);
-        api
-          .bumpView('project', slug)
-          .then((m) =>
-            setProject((cur) => (cur ? { ...cur, views: m.views, likes: m.likes } : cur))
-          )
-          .catch(() => {});
+        recordViewOnce('project', slug).then((counts) => {
+          if (cancelled || !counts) return;
+          setProject((cur) => cur && {
+            ...cur,
+            views: Math.max(cur.views, counts.views),
+            likes: Math.max(cur.likes, counts.likes),
+          });
+        });
       })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!cancelled) setProject(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
   const handleLike = async () => {
     if (!project || liked) return;
     setLiked(true);
     try {
-      const m = await api.bumpLike('project', project.slug);
-      setProject((cur) => (cur ? { ...cur, views: m.views, likes: m.likes } : cur));
+      const m = await recordLike('project', project.slug);
+      setProject((cur) => (cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur));
     } catch {
       setLiked(false);
     }
@@ -67,7 +90,9 @@ export function ProjectDetailPage() {
     );
   }
 
-  const isInternalDemo = project.demoUrl.startsWith('/');
+  const isInternalDemo = isSafeInternalPath(project.demoUrl);
+  const demoUrl = isInternalDemo ? project.demoUrl : sanitizeExternalUrl(project.demoUrl);
+  const repoUrl = isSafeInternalPath(project.repoUrl) ? project.repoUrl : sanitizeExternalUrl(project.repoUrl);
 
   return (
     <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
@@ -100,10 +125,10 @@ export function ProjectDetailPage() {
           <p className="mt-5 text-sm leading-[1.85] text-ink-body">{project.summary}</p>
 
           <div className="mt-6 flex flex-wrap items-center gap-2">
-            {project.demoUrl &&
+            {demoUrl &&
               (isInternalDemo ? (
                 <Link
-                  to={project.demoUrl}
+                  to={demoUrl}
                   className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
                 >
                   打开体验
@@ -111,7 +136,7 @@ export function ProjectDetailPage() {
                 </Link>
               ) : (
                 <a
-                  href={project.demoUrl}
+                  href={demoUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
@@ -120,9 +145,9 @@ export function ProjectDetailPage() {
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
               ))}
-            {project.repoUrl && (
+            {repoUrl && (
               <a
-                href={project.repoUrl}
+                href={repoUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 border border-line-strong px-4 py-2 text-xs text-ink-2 hover:border-accent hover:text-ink"

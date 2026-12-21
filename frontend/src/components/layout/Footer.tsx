@@ -1,4 +1,4 @@
-import type { SiteConfig } from '../../lib/api';
+import { isSafeInternalPath, sanitizeExternalUrl, type SiteConfig } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 
 export function Footer({ site }: { site: SiteConfig | null }) {
@@ -38,17 +38,22 @@ export function Footer({ site }: { site: SiteConfig | null }) {
             })}
           </div>
 
-          {(site?.socials || []).map((s) => (
-            <a
-              key={s.label}
-              href={s.url}
-              target={s.url.startsWith('http') ? '_blank' : undefined}
-              rel={s.url.startsWith('http') ? 'noreferrer' : undefined}
-              className="font-mono text-xs text-ink-muted transition-colors hover:text-ink"
-            >
-              {s.label} ↗
-            </a>
-          ))}
+          {(site?.socials || []).map((s, index) => {
+            const href = isSafeInternalPath(s.url) ? s.url : sanitizeExternalUrl(s.url);
+            if (!href) return null;
+            const external = /^https?:/i.test(href);
+            return (
+              <a
+                key={`${s.label}-${index}`}
+                href={href}
+                target={external ? '_blank' : undefined}
+                rel={external ? 'noreferrer' : undefined}
+                className="font-mono text-xs text-ink-muted transition-colors hover:text-ink"
+              >
+                {s.label} ↗
+              </a>
+            );
+          })}
         </div>
       </div>
     </footer>

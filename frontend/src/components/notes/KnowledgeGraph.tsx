@@ -885,7 +885,12 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           }}
           className="pointer-events-none absolute inset-0"
         />
-        <canvas ref={canvasRef} className="relative z-10 block h-full w-full" />
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="知识图谱星图画布"
+          className="relative z-10 block h-full w-full"
+        />
       </div>
     </div>
   );

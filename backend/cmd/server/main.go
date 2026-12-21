@@ -20,6 +20,7 @@ import (
 )
 
 func main() {
+	host := envOrDefault("HOST", "127.0.0.1")
 	port := envOrDefault("PORT", "8080")
 	dataDir := envOrDefault("DATA_DIR", "../data")
 	contentDir := envOrDefault("CONTENT_DIR", "../content")
@@ -43,10 +44,11 @@ func main() {
 	contentLoader := content.NewLoader(contentDir)
 	siteLoader := config.NewSiteLoader(contentDir)
 
+	publicBaseURL := os.Getenv("PUBLIC_BASE_URL")
 	authMgr := auth.NewManager(auth.Config{
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
-		PublicBaseURL:      os.Getenv("PUBLIC_BASE_URL"),
+		PublicBaseURL:      publicBaseURL,
 		AllowedEmails:      auth.ParseCSVEmails(os.Getenv("ALLOWED_GOOGLE_EMAILS")),
 		SessionSecret:      os.Getenv("SESSION_SECRET"),
 		AdminSecret:        os.Getenv("ADMIN_SECRET"),
@@ -57,19 +59,19 @@ func main() {
 
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, authMgr)
+	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, authMgr, publicBaseURL)
 	httpServer := &http.Server{
-		Addr:              ":" + port,
+		Addr:              host + ":" + port,
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       20 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		WriteTimeout:      150 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {
-		log.Printf("Observatory Go backend listening on :%s (db=%s, content=%s, poll=%dm, googleAuth=%v)",
-			port, dbPath, contentDir, pollMinutes, authMgr.GoogleEnabled())
+		log.Printf("Observatory Go backend listening on %s (db=%s, content=%s, poll=%dm, googleAuth=%v)",
+			httpServer.Addr, dbPath, contentDir, pollMinutes, authMgr.GoogleEnabled())
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("http server error: %v", err)
 		}

@@ -189,6 +189,11 @@ func (s *Service) SyncCatalog(ctx context.Context) (int, error) {
 
 		discovered, err := s.client.DiscoverUSIndexFunds(scanCtx)
 		if err != nil {
+			if errors.Is(err, ErrRateLimited) {
+				s.mu.Lock()
+				s.backoffUntil = time.Now().Add(s.rateLimitCool)
+				s.mu.Unlock()
+			}
 			return 0, err
 		}
 		if len(discovered) == 0 {
@@ -316,7 +321,7 @@ func (s *Service) GetDashboard(ctx context.Context) (*DashboardPayload, error) {
 // enforcing rate-limit backoff and a server-side cooldown.
 func (s *Service) AdminRefresh(ctx context.Context) (*DashboardPayload, bool, error) {
 	if rem := s.rateLimitRemaining(); rem > 0 {
-		return nil, false, fmt.Errorf("上游接口当前处于限流冷却期，请 %d 分钟后再试", int(rem.Minutes())+1)
+		return nil, false, fmt.Errorf("上游接口当前处于限流冷却期，请 %d 分钟后再试: %w", int(rem.Minutes())+1, ErrRateLimited)
 	}
 
 	s.mu.RLock()
@@ -330,9 +335,9 @@ func (s *Service) AdminRefresh(ctx context.Context) (*DashboardPayload, bool, er
 
 	if _, err := s.RefreshAll(ctx, true); err != nil {
 		if errors.Is(err, ErrRateLimited) {
-			return nil, false, errors.New("东方财富接口触发临时限流，已自动熔断保护并保留现有数据，请稍后再试")
+			return nil, false, fmt.Errorf("东方财富接口触发临时限流，已自动熔断保护并保留现有数据，请稍后再试: %w", ErrRateLimited)
 		}
-		log.Printf("[funds] admin refresh partial/error (serving sqlite snapshots): %v", err)
+		return nil, false, err
 	}
 
 	payload, err := s.buildDashboardFromDB()
@@ -346,6 +351,9 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 
 	if syncCatalogIfStale && s.needsCatalogSync(6*time.Hour) {
 		if _, err := s.SyncCatalog(ctx); err != nil {
+			if errors.Is(err, ErrRateLimited) || ctx.Err() != nil {
+				return 0, err
+			}
 			log.Printf("[funds] on-demand catalog sync warning: %v", err)
 		}
 	}
@@ -388,8 +396,7 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 				ReconcileDirectLimit(snap, dLim)
 			}
 			if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
-				log.Printf("[funds] save snapshot %s error: %v", snap.Code, err)
-				continue
+				return updated, fmt.Errorf("save snapshot %s: %w", snap.Code, err)
 			}
 			updated++
 		}
@@ -432,7 +439,7 @@ func (s *Service) BackfillStaticMeta(ctx context.Context) (int, error) {
 			SELECT s.code
 			FROM fund_snapshots s
 			INNER JOIN watchlist_funds w ON w.code = s.code
-			WHERE s.meta_fetched_at = '' OR s.meta_fetched_at < ?
+			WHERE w.hidden = 0 AND (s.meta_fetched_at = '' OR s.meta_fetched_at < ?)
 		`, cutoff)
 		if err != nil {
 			return 0, err
@@ -524,9 +531,10 @@ func (s *Service) AddFund(ctx context.Context, in AddFundInput) (*FundItem, erro
 	}
 
 	_, err = s.db.Exec(`
-		INSERT INTO watchlist_funds (code, index_type, share_class, note, starred, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO watchlist_funds (code, index_type, share_class, note, starred, created_at, updated_at, hidden)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 0)
 		ON CONFLICT(code) DO UPDATE SET
+			hidden = 0,
 			index_type = excluded.index_type,
 			share_class = excluded.share_class,
 			note = excluded.note,
@@ -595,7 +603,7 @@ func (s *Service) UpdateFund(code string, in UpdateFundInput) error {
 	var cur WatchlistEntry
 	var starredInt int
 	err := s.db.QueryRow(`
-		SELECT code, index_type, share_class, note, starred FROM watchlist_funds WHERE code = ?
+		SELECT code, index_type, share_class, note, starred FROM watchlist_funds WHERE code = ? AND hidden = 0
 	`, code).Scan(&cur.Code, &cur.IndexType, &cur.ShareClass, &cur.Note, &starredInt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return sql.ErrNoRows
@@ -623,20 +631,31 @@ func (s *Service) UpdateFund(code string, in UpdateFundInput) error {
 		newStarred = 1
 	}
 
-	_, err = s.db.Exec(`
+	res, err := s.db.Exec(`
 		UPDATE watchlist_funds
 		SET index_type = ?, share_class = ?, note = ?, starred = ?, updated_at = ?
-		WHERE code = ?
+		WHERE code = ? AND hidden = 0
 	`, cur.IndexType, cur.ShareClass, cur.Note, newStarred, time.Now().Format(time.RFC3339), code)
-	return err
+	return checkFundUpdate(res, err)
 }
 
 func (s *Service) DeleteFund(code string) error {
-	res, err := s.db.Exec(`DELETE FROM watchlist_funds WHERE code = ?`, code)
+	if !fundCodeRegex.MatchString(code) {
+		return sql.ErrNoRows
+	}
+	return checkFundUpdate(s.db.Exec(`
+		UPDATE watchlist_funds SET hidden = 1, updated_at = ? WHERE code = ? AND hidden = 0
+	`, time.Now().Format(time.RFC3339), code))
+}
+
+func checkFundUpdate(res sql.Result, err error) error {
 	if err != nil {
 		return err
 	}
-	aff, _ := res.RowsAffected()
+	aff, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
 	if aff == 0 {
 		return sql.ErrNoRows
 	}
@@ -650,6 +669,7 @@ func (s *Service) ListEvents(limit int) ([]LimitEvent, error) {
 	rows, err := s.db.Query(`
 		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at
 		FROM fund_limit_events
+		WHERE code IN (SELECT code FROM watchlist_funds WHERE hidden = 0)
 		ORDER BY id DESC
 		LIMIT ?
 	`, limit)
@@ -684,7 +704,7 @@ func (s *Service) ListEvents(limit int) ([]LimitEvent, error) {
 func (s *Service) listWatchlist() ([]WatchlistEntry, error) {
 	rows, err := s.db.Query(`
 		SELECT code, index_type, share_class, note, starred, created_at, updated_at
-		FROM watchlist_funds
+		FROM watchlist_funds WHERE hidden = 0
 		ORDER BY starred DESC, created_at ASC
 	`)
 	if err != nil {
@@ -706,12 +726,21 @@ func (s *Service) listWatchlist() ([]WatchlistEntry, error) {
 }
 
 func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
 	var prevStatus string
 	var prevLimitNull sql.NullFloat64
-	err := s.db.QueryRow(`
+	err = tx.QueryRow(`
 		SELECT status, effective_daily_limit FROM fund_snapshots WHERE code = ?
 	`, snap.Code).Scan(&prevStatus, &prevLimitNull)
 
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	var prevLimit *float64
 	if err == nil && prevLimitNull.Valid {
 		v := prevLimitNull.Float64
@@ -720,14 +749,17 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 
 	if err == nil {
 		if changeType, changed := ClassifyLimitChange(prevStatus, prevLimit, snap.Status, snap.EffectiveDailyLimit); changed {
-			_, _ = s.db.Exec(`
+			_, err = tx.Exec(`
 				INSERT INTO fund_limit_events (code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			`, snap.Code, snap.Name, prevStatus, snap.Status, nullFloat(prevLimit), nullFloat(snap.EffectiveDailyLimit), changeType, snap.FetchedAt)
+			if err != nil {
+				return err
+			}
 		}
 	}
 
-	_, err = s.db.Exec(`
+	_, err = tx.Exec(`
 		INSERT INTO fund_snapshots (
 			code, name, company, manager, status, raw_status, status_remark,
 			effective_daily_limit, direct_daily_limit, min_subscribe, fee_rate, nav, nav_date,
@@ -766,17 +798,23 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 		nullFloat(snap.Return3Y), nullFloat(snap.ReturnYTD), nullFloat(snap.ReturnSince),
 		snap.InceptionDate, nullFloat(snap.FundSize), snap.FundSizeDate, snap.FetchedAt,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 	out := make(map[string][]LimitEvent)
 	rows, err := s.db.Query(`
 		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at
-		FROM fund_limit_events
+		FROM (
+			SELECT *, ROW_NUMBER() OVER (PARTITION BY code ORDER BY id DESC) AS rn
+			FROM fund_limit_events
+		)
+		WHERE rn <= ?
 		ORDER BY id DESC
-		LIMIT 500
-	`)
+	`, perFundLimit)
 	if err != nil {
 		return out
 	}
@@ -789,9 +827,6 @@ func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 			&ev.ID, &ev.Code, &ev.FundName, &ev.PrevStatus, &ev.NewStatus,
 			&prevLimit, &newLimit, &ev.ChangeType, &ev.DetectedAt,
 		); err != nil {
-			continue
-		}
-		if len(out[ev.Code]) >= perFundLimit {
 			continue
 		}
 		if prevLimit.Valid {
@@ -822,6 +857,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 			s.fetched_at
 		FROM watchlist_funds w
 		LEFT JOIN fund_snapshots s ON w.code = s.code
+		WHERE w.hidden = 0
 	`)
 	if err != nil {
 		return nil, err
@@ -930,7 +966,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 	summary := ComputeSummary(items, latestFetched, int(s.cacheTTL.Seconds()))
 	events, err := s.ListEvents(20)
 	if err != nil {
-		events = []LimitEvent{}
+		return nil, err
 	}
 
 	return &DashboardPayload{

@@ -2,7 +2,6 @@ package api
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -22,10 +21,17 @@ func (s *Server) handleGetFunds(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
+func refreshErrorStatus(err error) int {
+	if errors.Is(err, funds.ErrRateLimited) {
+		return http.StatusTooManyRequests
+	}
+	return http.StatusInternalServerError
+}
+
 func (s *Server) handleRefreshFunds(w http.ResponseWriter, r *http.Request) {
 	payload, skipped, err := s.fundService.AdminRefresh(r.Context())
 	if err != nil {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
+		writeJSON(w, refreshErrorStatus(err), map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -51,8 +57,7 @@ func (s *Server) handleGetFundEvents(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAddFund(w http.ResponseWriter, r *http.Request) {
 	var in funds.AddFundInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求 JSON 格式错误"})
+	if err := decodeJSONBody(w, r, &in, 64<<10); err != nil {
 		return
 	}
 
@@ -67,8 +72,7 @@ func (s *Server) handleAddFund(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateFund(w http.ResponseWriter, r *http.Request) {
 	code := chi.URLParam(r, "code")
 	var in funds.UpdateFundInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求 JSON 格式错误"})
+	if err := decodeJSONBody(w, r, &in, 64<<10); err != nil {
 		return
 	}
 

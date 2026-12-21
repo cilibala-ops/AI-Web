@@ -11,28 +11,34 @@ function extractText(children: ReactNode): string {
     return children.map(extractText).join('');
   }
   if (children && typeof children === 'object' && 'props' in children) {
-    const props = (children as { props?: { children?: ReactNode } }).props;
-    return extractText(props?.children);
+    const props = (children as { props?: { children?: ReactNode; alt?: string } }).props;
+    return extractText(props?.children ?? props?.alt);
   }
   return '';
 }
 
 export function MarkdownRenderer({ content }: { content: string }) {
-  const used: Record<string, number> = {};
-  const nextId = (children: ReactNode) => {
+  const used = new Map<string, number>();
+  const ids = new WeakMap<object, string>();
+  const nextId = (children: ReactNode, node?: object) => {
+    // StrictMode can render the same heading twice.
+    if (node && ids.has(node)) return ids.get(node);
     const base = slugifyHeading(extractText(children));
-    const count = used[base] || 0;
-    used[base] = count + 1;
-    return count > 0 ? `${base}-${count}` : base;
+    const count = used.get(base) ?? 0;
+    used.set(base, count + 1);
+    const id = count > 0 ? `${base}-${count}` : base;
+    if (node) ids.set(node, id);
+    return id;
   };
 
   return (
     <div className="markdown-body">
       <ReactMarkdown
+        skipHtml
         remarkPlugins={[remarkGfm]}
         components={{
-          h2: ({ children }) => <h2 id={nextId(children)}>{children}</h2>,
-          h3: ({ children }) => <h3 id={nextId(children)}>{children}</h3>,
+          h2: ({ children, node }) => <h2 id={nextId(children, node)}>{children}</h2>,
+          h3: ({ children, node }) => <h3 id={nextId(children, node)}>{children}</h3>,
         }}
       >
         {content}

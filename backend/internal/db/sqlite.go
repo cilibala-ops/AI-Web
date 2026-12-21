@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS content_metrics (
 
 	// Idempotent column additions for rich fund overview metadata (fees, multi-period returns, tracking error).
 	extraCols := []string{
+		`ALTER TABLE watchlist_funds ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE fund_snapshots ADD COLUMN return_6m REAL`,
 		`ALTER TABLE fund_snapshots ADD COLUMN return_3y REAL`,
 		`ALTER TABLE fund_snapshots ADD COLUMN return_since REAL`,

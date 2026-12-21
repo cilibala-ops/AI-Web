@@ -6,6 +6,7 @@ services:
     container_name: observatory-backend
     restart: unless-stopped
     environment:
+      HOST: "0.0.0.0"
       PORT: "8080"
       DATA_DIR: /app/data
       CONTENT_DIR: /app/content
@@ -14,7 +15,7 @@ services:
       ADMIN_SECRET: "${ADMIN_SECRET:-}"
     volumes:
       - ../data:/app/data
-      - ../content:/app/content:ro
+      - ../content:/app/content
     mem_limit: 192m
 
   frontend:

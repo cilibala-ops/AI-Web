@@ -367,8 +367,13 @@ export const api = {
       return res;
     }),
 
-  adminSaveNote: (payload: SaveNotePayload) =>
-    request<{ note: NoteDetail }>(`/api/admin/notes/${encodeURIComponent(payload.slug)}`, {
+  adminCreateNote: (payload: SaveNotePayload) =>
+    request<{ note: NoteDetail }>('/api/admin/notes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateNote: (targetSlug: string, payload: SaveNotePayload) =>
+    request<{ note: NoteDetail }>(`/api/admin/notes/${encodeURIComponent(targetSlug)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
@@ -376,14 +381,16 @@ export const api = {
     request<{ ok: boolean }>(`/api/admin/notes/${encodeURIComponent(slug)}`, {
       method: 'DELETE',
     }),
-  adminSaveProject: (payload: SaveProjectPayload) =>
-    request<{ project: ProjectDetail }>(
-      `/api/admin/projects/${encodeURIComponent(payload.slug)}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      }
-    ),
+  adminCreateProject: (payload: SaveProjectPayload) =>
+    request<{ project: ProjectDetail }>('/api/admin/projects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateProject: (targetSlug: string, payload: SaveProjectPayload) =>
+    request<{ project: ProjectDetail }>(`/api/admin/projects/${encodeURIComponent(targetSlug)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
   adminDeleteProject: (slug: string) =>
     request<{ ok: boolean }>(`/api/admin/projects/${encodeURIComponent(slug)}`, {
       method: 'DELETE',
@@ -419,33 +426,88 @@ export const api = {
       starred?: boolean;
     }
   ) =>
-    request<{ ok: boolean }>(`/api/funds/${code}`, {
+    request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(code)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   deleteFund: (code: string) =>
-    request<{ ok: boolean }>(`/api/funds/${code}`, {
+    request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(code)}`, {
       method: 'DELETE',
     }),
 
   getNotes: () =>
     request<{ notes: NoteMeta[]; graph: KnowledgeGraph }>('/api/notes'),
   getNote: (slug: string) =>
-    request<{ note: NoteDetail; related: NoteMeta[] }>(`/api/notes/${slug}`),
+    request<{ note: NoteDetail; related: NoteMeta[] }>(`/api/notes/${encodeURIComponent(slug)}`),
 
   getProjects: () => request<{ projects: ProjectMeta[] }>('/api/projects'),
   getProject: (slug: string) =>
-    request<{ project: ProjectDetail }>(`/api/projects/${slug}`),
+    request<{ project: ProjectDetail }>(`/api/projects/${encodeURIComponent(slug)}`),
 
-  bumpView: (type: 'note' | 'project', slug: string) =>
-    request<{ views: number; likes: number }>(`/api/metrics/${type}/${slug}/view`, {
+  bumpView: (type: ContentType, slug: string) =>
+    request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`, {
       method: 'POST',
     }),
-  bumpLike: (type: 'note' | 'project', slug: string) =>
-    request<{ views: number; likes: number }>(`/api/metrics/${type}/${slug}/like`, {
+  bumpLike: (type: ContentType, slug: string) =>
+    request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/like`, {
       method: 'POST',
     }),
 };
+
+type ContentType = 'note' | 'project';
+
+export async function recordViewOnce(type: ContentType, slug: string) {
+  const key = `yellven_viewed:${type}:${slug}`;
+  try {
+    if (sessionStorage.getItem(key)) return null;
+    sessionStorage.setItem(key, '1');
+  } catch {
+    // The server also deduplicates requests when storage is blocked.
+  }
+  try {
+    return await api.bumpView(type, slug);
+  } catch {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Storage is optional.
+    }
+    return null;
+  }
+}
+
+export function hasLiked(type: ContentType, slug: string): boolean {
+  try {
+    return Boolean(localStorage.getItem(`yellven_liked:${type}:${slug}`));
+  } catch {
+    return false;
+  }
+}
+
+export async function recordLike(type: ContentType, slug: string) {
+  const counts = await api.bumpLike(type, slug);
+  try {
+    localStorage.setItem(`yellven_liked:${type}:${slug}`, '1');
+  } catch {
+    // Keep the successful like in page state even when storage is blocked.
+  }
+  return counts;
+}
+
+export function isSafeInternalPath(url: string): boolean {
+  return Boolean(url && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\') && !/[\r\n\t]/.test(url));
+}
+
+export function sanitizeExternalUrl(url: string): string | null {
+  const value = url?.trim();
+  if (!/^(https?:\/\/|mailto:)/i.test(value)) return null;
+  try {
+    new URL(value);
+    return value;
+  } catch {
+    return null;
+  }
+}
 
 export function formatCurrencyCompact(value: number | null | undefined): string {
   if (value === null || value === undefined) return '不限额';

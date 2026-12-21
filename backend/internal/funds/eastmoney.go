@@ -357,6 +357,9 @@ func (c *EastMoneyClient) DiscoverUSIndexFunds(ctx context.Context) ([]Discovere
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
+		return nil, fmt.Errorf("%w: eastmoney catalog status %d", ErrRateLimited, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("eastmoney catalog status %d", resp.StatusCode)
 	}

@@ -1,10 +1,16 @@
 package api
 
 import (
+	"errors"
+	"net"
 	"net/http"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"observatory/internal/content"
 )
 
 type metricPair struct {
@@ -39,37 +45,92 @@ func (s *Server) handleIncrementLike(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) bumpMetric(w http.ResponseWriter, r *http.Request, field string) {
 	cType := chi.URLParam(r, "type")
-	slug := chi.URLParam(r, "slug")
-	if (cType != "note" && cType != "project") || slug == "" || len(slug) > 120 {
+	slug, err := content.SanitizeSlug(chi.URLParam(r, "slug"))
+	if err != nil || (cType != "note" && cType != "project") {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "无效统计目标"})
 		return
 	}
-
-	now := time.Now().Format(time.RFC3339)
-	var query string
-	if field == "views" {
-		query = `
-			INSERT INTO content_metrics (content_type, slug, views, likes, updated_at)
-			VALUES (?, ?, 1, 0, ?)
-			ON CONFLICT(content_type, slug) DO UPDATE SET views = views + 1, updated_at = excluded.updated_at
-		`
+	if cType == "note" {
+		_, _, err = s.content.GetNote(slug)
 	} else {
-		query = `
-			INSERT INTO content_metrics (content_type, slug, views, likes, updated_at)
-			VALUES (?, ?, 0, 1, ?)
-			ON CONFLICT(content_type, slug) DO UPDATE SET likes = likes + 1, updated_at = excluded.updated_at
-		`
+		_, err = s.content.GetProject(slug)
 	}
-
-	if _, err := s.db.Exec(query, cType, slug, now); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	if errors.Is(err, os.ErrNotExist) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "内容不存在"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "无法读取内容"})
 		return
 	}
 
-	var views, likes int64
-	_ = s.db.QueryRow(`SELECT views, likes FROM content_metrics WHERE content_type = ? AND slug = ?`, cType, slug).Scan(&views, &likes)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"views": views,
-		"likes": likes,
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr // RealIP may already have removed the port.
+	}
+	key := ip + "|" + cType + "|" + slug + "|" + field
+	cooldown := 10 * time.Minute
+	views, likes := 1, 0
+	if field == "likes" {
+		cooldown = time.Hour
+		views, likes = 0, 1
+	}
+	err = s.metrics.increment(key, time.Now(), cooldown, func() error {
+		_, err := s.db.ExecContext(r.Context(), `
+			INSERT INTO content_metrics (content_type, slug, views, likes, updated_at)
+			VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT(content_type, slug) DO UPDATE SET
+				views = views + excluded.views,
+				likes = likes + excluded.likes,
+				updated_at = excluded.updated_at
+		`, cType, slug, views, likes, time.Now().Format(time.RFC3339))
+		return err
 	})
+	var counts metricPair
+	if err == nil {
+		err = s.db.QueryRowContext(r.Context(), "SELECT views, likes FROM content_metrics WHERE content_type = ? AND slug = ?", cType, slug).Scan(&counts.views, &counts.likes)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "统计更新失败"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"views": counts.views, "likes": counts.likes})
+}
+
+const maxCooldownEntries = 4096
+
+type metricCooldown struct {
+	mu      sync.Mutex
+	expires map[string]time.Time
+}
+
+// Serialize the write with the check so concurrent hits see the committed count.
+// Failed writes do not start a cooldown.
+func (c *metricCooldown) increment(key string, now time.Time, ttl time.Duration, write func() error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if now.Before(c.expires[key]) {
+		return nil
+	}
+	if err := write(); err != nil {
+		return err
+	}
+	if c.expires == nil {
+		c.expires = make(map[string]time.Time)
+	}
+	if len(c.expires) >= maxCooldownEntries {
+		var earliest string
+		for k, until := range c.expires {
+			if !now.Before(until) {
+				delete(c.expires, k)
+			} else if earliest == "" || until.Before(c.expires[earliest]) {
+				earliest = k
+			}
+		}
+		if len(c.expires) >= maxCooldownEntries {
+			delete(c.expires, earliest)
+		}
+	}
+	c.expires[key] = now.Add(ttl)
+	return nil
 }

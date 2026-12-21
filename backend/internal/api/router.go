@@ -3,7 +3,10 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -18,12 +21,14 @@ import (
 )
 
 type Server struct {
-	db          *sql.DB
-	fundService *funds.Service
-	content     *content.Loader
-	site        *config.SiteLoader
-	auth        *auth.Manager
-	startedAt   time.Time
+	db             *sql.DB
+	fundService    *funds.Service
+	content        *content.Loader
+	site           *config.SiteLoader
+	auth           *auth.Manager
+	startedAt      time.Time
+	allowedOrigins map[string]bool
+	metrics        metricCooldown
 }
 
 func NewServer(
@@ -32,14 +37,16 @@ func NewServer(
 	contentLoader *content.Loader,
 	siteLoader *config.SiteLoader,
 	authMgr *auth.Manager,
+	publicBaseURL string,
 ) *Server {
 	return &Server{
-		db:          conn,
-		fundService: fundSvc,
-		content:     contentLoader,
-		site:        siteLoader,
-		auth:        authMgr,
-		startedAt:   time.Now(),
+		db:             conn,
+		fundService:    fundSvc,
+		content:        contentLoader,
+		site:           siteLoader,
+		auth:           authMgr,
+		startedAt:      time.Now(),
+		allowedOrigins: allowedOrigins(publicBaseURL),
 	}
 }
 
@@ -49,7 +56,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
-	r.Use(corsMiddleware)
+	r.Use(s.corsMiddleware)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", s.handleHealth)
@@ -139,15 +146,14 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuthVerify(w http.ResponseWriter, r *http.Request) {
-	if !s.auth.IsProtected() {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-		return
-	}
 	var body struct {
 		Secret string `json:"secret"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求格式无效"})
+	if err := decodeJSONBody(w, r, &body, 64<<10); err != nil {
+		return
+	}
+	if !s.auth.IsProtected() {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 	if !s.auth.VerifyAdminSecret(strings.TrimSpace(body.Secret)) {
@@ -157,24 +163,81 @@ func (s *Server) handleAuthVerify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func corsMiddleware(next http.Handler) http.Handler {
+func allowedOrigins(publicBaseURL string) map[string]bool {
+	origins := map[string]bool{
+		"http://localhost:5173": true,
+		"http://127.0.0.1:5173": true,
+		"http://localhost:8080": true,
+		"http://127.0.0.1:8080": true,
+	}
+	u, err := url.Parse(strings.TrimSpace(publicBaseURL))
+	if err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" {
+		origins[originFor(u.Scheme, u.Host)] = true
+	}
+	return origins
+}
+
+func originFor(scheme, host string) string {
+	if scheme == "https" {
+		host = strings.TrimSuffix(host, ":443")
+	} else {
+		host = strings.TrimSuffix(host, ":80")
+	}
+	return scheme + "://" + strings.ToLower(host)
+}
+
+func needsOriginCheck(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		path := r.URL.Path
+		return strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || path == "/api/auth/logout"
+	}
+	return false
+}
+
+func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origins := r.Header.Values("Origin")
 		origin := r.Header.Get("Origin")
-		if origin != "" {
+		if len(origins) == 1 && s.allowedOrigins[strings.ToLower(origin)] {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.Header().Set("Vary", "Origin")
-		} else {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Admin-Secret")
+		} else if len(origins) > 0 && needsOriginCheck(r) {
+			scheme := "http"
+			if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+				scheme = "https"
+			}
+			if len(origins) != 1 || !strings.EqualFold(origin, originFor(scheme, r.Host)) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "非法跨域请求"})
+				return
+			}
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Admin-Secret")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// Read through EOF so trailing data counts towards the limit too.
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) error {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
+	if err == nil {
+		err = json.Unmarshal(body, dst)
+	}
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "请求体超过大小限制"})
+		} else {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求 JSON 格式错误"})
+		}
+	}
+	return err
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

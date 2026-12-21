@@ -18,7 +18,7 @@ dev-frontend:
 
 test:
 	cd backend && go vet ./... && go test -v ./...
-	cd frontend && npx tsc --noEmit
+	cd frontend && npx tsc --noEmit && node --test tests/*.test.mjs
 
 build-local:
 	cd frontend && npm run build

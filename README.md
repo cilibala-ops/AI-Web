@@ -149,6 +149,7 @@ make test
 
 | 变量名 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
+| `HOST` | 否 | `127.0.0.1` | Go 后端监听地址，Docker Compose 中设为 `0.0.0.0` |
 | `PORT` | 否 | `8080` | Go 后端监听端口 |
 | `DATA_DIR` | 否 | `../data` | SQLite 数据库文件目录（`observatory.db`） |
 | `CONTENT_DIR` | 否 | `../content` | Markdown 笔记、作品集与 `site.json` 目录 |

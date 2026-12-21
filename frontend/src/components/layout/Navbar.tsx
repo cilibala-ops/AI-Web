@@ -11,9 +11,7 @@ const navItems = [
   { to: '/projects', label: '作品' },
 ];
 
-export function Navbar({ site }: { site: SiteConfig | null }) {
-  const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
+function LiveClock() {
   const [clock, setClock] = useState('');
 
   useEffect(() => {
@@ -32,6 +30,13 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  return <span className="text-ink">{clock}</span>;
+}
+
+export function Navbar({ site }: { site: SiteConfig | null }) {
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
 
   const isActive = (to: string) =>
     to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
@@ -76,7 +81,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
 
           <div className="hidden items-center gap-4 border-l border-line-subtle pl-4 font-mono text-[11px] tabular-nums text-ink-dim lg:flex">
             <span>{site?.location || '上海'}</span>
-            <span className="text-ink">{clock}</span>
+            <LiveClock />
           </div>
 
           <button

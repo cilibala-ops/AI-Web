@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -419,7 +420,41 @@ func splitFrontmatter(raw string) ([]byte, string) {
 	return []byte(fm), body
 }
 
-var headingRegex = regexp.MustCompile(`^(#{2,3})\s+(.+)$`)
+var (
+	headingRegex  = regexp.MustCompile(`^(#{2,3})\s+(.+)$`)
+	closingHashes = regexp.MustCompile(`\s+#+$`)
+	headingLink   = regexp.MustCompile(`!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)`)
+	headingTag    = regexp.MustCompile(`</?[a-zA-Z][^>\x00]*>`)
+	headingCode   = regexp.MustCompile("`+([^`]+)`+")
+	headingStyle  = regexp.MustCompile(`\*\*(.+?)\*\*|~~(.+?)~~|\*([^*]+)\*|\b__(.+?)__\b|\b_([^_]+)_\b`)
+)
+
+func headingText(raw string) string {
+	text := closingHashes.ReplaceAllString(raw, "")
+	text = headingLink.ReplaceAllString(text, "$1")
+	// Protect literal markup inside code spans while stripping tags and emphasis.
+	var spans []string
+	text = headingCode.ReplaceAllStringFunc(strings.ReplaceAll(text, "\x00", "\uFFFD"), func(span string) string {
+		spans = append(spans, strings.Trim(span, "`"))
+		return "\x00"
+	})
+	text = headingTag.ReplaceAllString(text, "")
+	// A second pass unwraps nested emphasis such as ***bold italic***.
+	for range 2 {
+		text = headingStyle.ReplaceAllString(text, "$1$2$3$4$5")
+	}
+	if len(spans) > 0 {
+		parts := strings.Split(text, "\x00")
+		var b strings.Builder
+		b.WriteString(parts[0])
+		for i, part := range parts[1:] {
+			b.WriteString(spans[i])
+			b.WriteString(part)
+		}
+		text = b.String()
+	}
+	return strings.TrimSpace(text)
+}
 
 func extractTOC(body string) []TOCItem {
 	lines := strings.Split(body, "\n")
@@ -441,11 +476,11 @@ func extractTOC(body string) []TOCItem {
 			continue
 		}
 		level := len(m[1])
-		text := strings.TrimSpace(strings.TrimRight(m[2], "# "))
+		text := headingText(m[2])
 		id := SlugifyHeading(text)
 		if count := used[id]; count > 0 {
 			used[id] = count + 1
-			id = id + "-" + string(rune('0'+count))
+			id = id + "-" + strconv.Itoa(count)
 		} else {
 			used[id] = 1
 		}

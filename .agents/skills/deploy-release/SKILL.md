@@ -39,4 +39,4 @@ make deploy MSG="<concise English or Chinese commit message>"
 - Public smoke check only: `make verify-prod`
 - Server backend logs: `ssh tekaopu "journalctl -u observatory -n 50 --no-pager"`
 - Server memory check: `ssh tekaopu "free -m && ps -o pid,rss,comm -C observatory-server -C nginx"`
-- Backup SQLite DB: `ssh tekaopu "cp /opt/observatory/data/observatory.db /opt/observatory/data/backup-\$(date +%F).db"`
+- Backup SQLite DB (WAL-safe): `ssh tekaopu "sqlite3 /opt/observatory/data/observatory.db \".backup '/opt/observatory/data/backup-\$(date +%F).db'\""`

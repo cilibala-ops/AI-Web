@@ -3,7 +3,6 @@ package funds
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -239,18 +238,19 @@ func TestNextPollInterval(t *testing.T) {
 	}
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
 func TestFetchBatchCircuitBreakerOnRateLimit(t *testing.T) {
 	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := NewEastMoneyClient()
+	client.httpClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		hits.Add(1)
-		w.WriteHeader(http.StatusTooManyRequests)
-	}))
-	defer srv.Close()
-
-	client := &EastMoneyClient{
-		httpClient: srv.Client(),
-		baseURL:    srv.URL,
-	}
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Body: http.NoBody}, nil
+	})
 
 	codes := []string{"000001", "000002", "000003", "000004", "000005", "000006", "000007", "000008", "000009", "000010"}
 	results, errs := client.FetchBatch(context.Background(), codes, 2)

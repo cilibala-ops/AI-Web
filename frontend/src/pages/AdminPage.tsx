@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -90,6 +90,9 @@ export function AdminPage() {
 
   // Notes state
   const [notes, setNotes] = useState<NoteMeta[]>([]);
+  const noteReqIdRef = useRef(0);
+  const [editingNoteSlug, setEditingNoteSlug] = useState<string | null>(null);
+  const [loadingNote, setLoadingNote] = useState(false);
   const [noteForm, setNoteForm] = useState<SaveNotePayload>(emptyNote());
   const [notePreview, setNotePreview] = useState<'edit' | 'split' | 'preview'>('split');
   const [noteTagsText, setNoteTagsText] = useState('');
@@ -97,6 +100,9 @@ export function AdminPage() {
 
   // Projects state
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
+  const projReqIdRef = useRef(0);
+  const [editingProjSlug, setEditingProjSlug] = useState<string | null>(null);
+  const [loadingProj, setLoadingProj] = useState(false);
   const [projForm, setProjForm] = useState<SaveProjectPayload>(emptyProject());
   const [projTagsText, setProjTagsText] = useState('');
   const [projHighlightsText, setProjHighlightsText] = useState('');
@@ -138,7 +144,11 @@ export function AdminPage() {
     ]);
     setNotes(notesRes.notes);
     setProjects(projsRes.projects);
-    setSiteForm(siteRes);
+    setSiteForm({
+      ...siteRes,
+      socials: siteRes.socials ?? [],
+      timeline: siteRes.timeline ?? [],
+    });
     setSkillsText(siteRes.skills.join(', '));
     setFunds(fundsRes.funds);
   }, []);
@@ -149,44 +159,80 @@ export function AdminPage() {
     }
   }, [auth?.authenticated, loadAllData]);
 
+  const newNote = () => {
+    noteReqIdRef.current++;
+    setLoadingNote(false);
+    setEditingNoteSlug(null);
+    setNoteForm(emptyNote());
+    setNoteTagsText('');
+    setNoteRelatedText('');
+  };
+
   const selectNote = async (slug: string) => {
-    const res = await api.getNote(slug);
-    const n = res.note;
-    setNoteForm({
-      slug: n.slug,
-      title: n.title,
-      date: n.date,
-      category: n.category,
-      tags: n.tags,
-      summary: n.summary,
-      related: n.related,
-      featured: n.featured,
-      content: n.content,
-    });
-    setNoteTagsText(n.tags.join(', '));
-    setNoteRelatedText(n.related.join(', '));
+    const requestId = ++noteReqIdRef.current;
+    setLoadingNote(true);
+    try {
+      const { note: n } = await api.getNote(slug);
+      if (requestId !== noteReqIdRef.current) return;
+      setEditingNoteSlug(n.slug);
+      setNoteForm({
+        slug: n.slug,
+        title: n.title,
+        date: n.date,
+        category: n.category,
+        tags: n.tags,
+        summary: n.summary,
+        related: n.related,
+        featured: n.featured,
+        content: n.content,
+      });
+      setNoteTagsText(n.tags.join(', '));
+      setNoteRelatedText(n.related.join(', '));
+    } catch (err) {
+      if (requestId === noteReqIdRef.current) showToast((err as Error).message);
+    } finally {
+      if (requestId === noteReqIdRef.current) setLoadingNote(false);
+    }
+  };
+
+  const newProject = () => {
+    projReqIdRef.current++;
+    setLoadingProj(false);
+    setEditingProjSlug(null);
+    setProjForm(emptyProject());
+    setProjTagsText('');
+    setProjHighlightsText('');
   };
 
   const selectProject = async (slug: string) => {
-    const res = await api.getProject(slug);
-    const p = res.project;
-    setProjForm({
-      slug: p.slug,
-      title: p.title,
-      subtitle: p.subtitle,
-      date: p.date,
-      status: p.status,
-      accent: p.accent,
-      tags: p.tags,
-      summary: p.summary,
-      highlights: p.highlights,
-      demoUrl: p.demoUrl,
-      repoUrl: p.repoUrl,
-      featured: p.featured,
-      content: p.content,
-    });
-    setProjTagsText(p.tags.join(', '));
-    setProjHighlightsText(p.highlights.join('\n'));
+    const requestId = ++projReqIdRef.current;
+    setLoadingProj(true);
+    try {
+      const { project: p } = await api.getProject(slug);
+      if (requestId !== projReqIdRef.current) return;
+      setEditingProjSlug(p.slug);
+      setProjForm({
+        slug: p.slug,
+        title: p.title,
+        subtitle: p.subtitle,
+        date: p.date,
+        status: p.status,
+        accent: p.accent,
+        tags: p.tags,
+        summary: p.summary,
+        highlights: p.highlights,
+        demoUrl: p.demoUrl,
+        repoUrl: p.repoUrl,
+        featured: p.featured,
+        content: p.content,
+      });
+      setProjTagsText(p.tags.join(', '));
+      setProjHighlightsText(p.highlights.join('\n'));
+    } catch (err) {
+      if (requestId === projReqIdRef.current) showToast((err as Error).message);
+    } finally {
+      if (requestId === projReqIdRef.current) setLoadingProj(false);
+    }
   };
 
   const handleSaveNote = async () => {
@@ -197,7 +243,11 @@ export function AdminPage() {
         tags: noteTagsText.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
         related: noteRelatedText.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
       };
-      await api.adminSaveNote(payload);
+      const { note } = editingNoteSlug === null
+        ? await api.adminCreateNote(payload)
+        : await api.adminUpdateNote(editingNoteSlug, payload);
+      setEditingNoteSlug(note.slug);
+      setNoteForm((form) => ({ ...form, slug: note.slug }));
       api.invalidateBootstrap();
       await loadAllData();
       showToast(`笔记「${payload.title}」已保存并立即生效`);
@@ -214,9 +264,7 @@ export function AdminPage() {
     try {
       await api.adminDeleteNote(slug);
       api.invalidateBootstrap();
-      setNoteForm(emptyNote());
-      setNoteTagsText('');
-      setNoteRelatedText('');
+      newNote();
       await loadAllData();
       showToast(`已删除笔记 ${slug}`);
     } catch (err) {
@@ -234,7 +282,11 @@ export function AdminPage() {
         tags: projTagsText.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
         highlights: projHighlightsText.split('\n').map((s) => s.trim()).filter(Boolean),
       };
-      await api.adminSaveProject(payload);
+      const { project } = editingProjSlug === null
+        ? await api.adminCreateProject(payload)
+        : await api.adminUpdateProject(editingProjSlug, payload);
+      setEditingProjSlug(project.slug);
+      setProjForm((form) => ({ ...form, slug: project.slug }));
       api.invalidateBootstrap();
       await loadAllData();
       showToast(`作品「${payload.title}」已保存`);
@@ -251,9 +303,7 @@ export function AdminPage() {
     try {
       await api.adminDeleteProject(slug);
       api.invalidateBootstrap();
-      setProjForm(emptyProject());
-      setProjTagsText('');
-      setProjHighlightsText('');
+      newProject();
       await loadAllData();
       showToast(`已删除作品 ${slug}`);
     } catch (err) {
@@ -269,6 +319,10 @@ export function AdminPage() {
     try {
       const next: SiteConfig = {
         ...siteForm,
+        timeline: siteForm.timeline.map((item) => ({
+          ...item,
+          tags: (item.tags ?? []).map((tag) => tag.trim()).filter(Boolean),
+        })),
         skills: skillsText.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
       };
       await api.adminSaveSite(next);
@@ -503,11 +557,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               <span className="font-mono text-[11px] text-ink-dim">笔记列表</span>
               <button
                 type="button"
-                onClick={() => {
-                  setNoteForm(emptyNote());
-                  setNoteTagsText('');
-                  setNoteRelatedText('');
-                }}
+                disabled={saving}
+                onClick={newNote}
                 className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink"
               >
                 <Plus className="h-3 w-3" />
@@ -519,9 +570,10 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 <button
                   key={n.slug}
                   type="button"
+                  disabled={saving}
                   onClick={() => selectNote(n.slug)}
                   className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
-                    noteForm.slug === n.slug ? 'bg-surface-2' : ''
+                    editingNoteSlug === n.slug ? 'bg-surface-2' : ''
                   }`}
                 >
                   <div className="truncate text-xs font-medium text-ink">{n.title}</div>
@@ -534,7 +586,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             </div>
           </div>
 
-          <div className="space-y-4 p-6 lg:col-span-9">
+          <fieldset disabled={saving || loadingNote} className="min-w-0 space-y-4 p-6 lg:col-span-9 disabled:opacity-60">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block font-mono text-[10px] text-ink-dim">
@@ -610,6 +662,16 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               </div>
             </div>
 
+            <label className="flex items-center gap-2 text-xs text-ink-2">
+              <input
+                type="checkbox"
+                checked={noteForm.featured}
+                onChange={(e) => setNoteForm({ ...noteForm, featured: e.target.checked })}
+                className="accent-accent"
+              />
+              设为精选
+            </label>
+
             <div className="flex items-center justify-between border-y border-line-subtle py-2">
               <div className="flex gap-1 font-mono text-[11px]">
                 {(['edit', 'split', 'preview'] as const).map((m) => (
@@ -626,10 +688,10 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 ))}
               </div>
               <div className="flex items-center gap-2">
-                {noteForm.slug && (
+                {editingNoteSlug && (
                   <button
                     type="button"
-                    onClick={() => handleDeleteNote(noteForm.slug)}
+                    onClick={() => handleDeleteNote(editingNoteSlug)}
                     className="inline-flex items-center gap-1 border border-danger-border px-3 py-1.5 text-xs text-danger hover:bg-danger-bg"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -663,7 +725,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 </div>
               )}
             </div>
-          </div>
+          </fieldset>
         </div>
       )}
 
@@ -675,11 +737,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               <span className="font-mono text-[11px] text-ink-dim">作品列表</span>
               <button
                 type="button"
-                onClick={() => {
-                  setProjForm(emptyProject());
-                  setProjTagsText('');
-                  setProjHighlightsText('');
-                }}
+                disabled={saving}
+                onClick={newProject}
                 className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink"
               >
                 <Plus className="h-3 w-3" />
@@ -691,9 +750,10 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 <button
                   key={p.slug}
                   type="button"
+                  disabled={saving}
                   onClick={() => selectProject(p.slug)}
                   className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
-                    projForm.slug === p.slug ? 'bg-surface-2' : ''
+                    editingProjSlug === p.slug ? 'bg-surface-2' : ''
                   }`}
                 >
                   <div className="truncate text-xs font-medium text-ink">{p.title}</div>
@@ -706,7 +766,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             </div>
           </div>
 
-          <div className="space-y-4 p-6 lg:col-span-9">
+          <fieldset disabled={saving || loadingProj} className="min-w-0 space-y-4 p-6 lg:col-span-9 disabled:opacity-60">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block font-mono text-[10px] text-ink-dim">网址标识 *</label>
@@ -744,6 +804,38 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   className={monoInputCls}
                 />
               </div>
+              <label className="font-mono text-[10px] text-ink-dim">
+                日期
+                <input
+                  type="date"
+                  value={projForm.date}
+                  onChange={(e) => setProjForm({ ...projForm, date: e.target.value })}
+                  className={monoInputCls + ' mt-1'}
+                />
+              </label>
+              <label className="font-mono text-[10px] text-ink-dim">
+                强调色
+                <input
+                  list="project-accents"
+                  value={projForm.accent}
+                  onChange={(e) => setProjForm({ ...projForm, accent: e.target.value })}
+                  className={monoInputCls + ' mt-1'}
+                />
+                <datalist id="project-accents">
+                  {['mono', 'cyan', 'amber', 'violet'].map((color) => (
+                    <option key={color} value={color} />
+                  ))}
+                </datalist>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-ink-2">
+                <input
+                  type="checkbox"
+                  checked={projForm.featured}
+                  onChange={(e) => setProjForm({ ...projForm, featured: e.target.checked })}
+                  className="accent-accent"
+                />
+                设为精选
+              </label>
               <div>
                 <label className="mb-1 block font-mono text-[10px] text-ink-dim">演示链接</label>
                 <input
@@ -800,10 +892,10 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-mono text-[10px] text-ink-dim">项目详情正文</span>
                 <div className="flex gap-2">
-                  {projForm.slug && (
+                  {editingProjSlug && (
                     <button
                       type="button"
-                      onClick={() => handleDeleteProject(projForm.slug)}
+                      onClick={() => handleDeleteProject(editingProjSlug)}
                       className="inline-flex items-center gap-1 border border-danger-border px-3 py-1.5 text-xs text-danger hover:bg-danger-bg"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -828,7 +920,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 className="w-full border border-line bg-surface p-4 font-mono text-xs leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
               />
             </div>
-          </div>
+          </fieldset>
         </div>
       )}
 
@@ -868,6 +960,22 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 className={inputCls}
               />
             </div>
+            <label className="font-mono text-[10px] text-ink-dim">
+              当前状态
+              <input
+                value={siteForm.status}
+                onChange={(e) => setSiteForm({ ...siteForm, status: e.target.value })}
+                className={inputCls + ' mt-1'}
+              />
+            </label>
+            <label className="font-mono text-[10px] text-ink-dim">
+              站点标语
+              <input
+                value={siteForm.tagline}
+                onChange={(e) => setSiteForm({ ...siteForm, tagline: e.target.value })}
+                className={inputCls + ' mt-1'}
+              />
+            </label>
           </div>
 
           <div>
@@ -918,6 +1026,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               className={inputCls}
             />
           </div>
+
+          <ProfileLists site={siteForm} onChange={setSiteForm} />
 
           <div>
             <label className="mb-1 block font-mono text-[10px] text-ink-dim">页脚文字</label>
@@ -1055,5 +1165,112 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         </div>
       )}
     </div>
+  );
+}
+
+function ProfileLists({ site, onChange }: { site: SiteConfig; onChange: (site: SiteConfig) => void }) {
+  const { socials, timeline } = site;
+  const addCls = 'inline-flex items-center gap-1 border border-line px-2 py-1 text-xs hover:border-accent';
+  const removeCls = 'inline-flex items-center gap-1 text-xs text-ink-muted hover:text-danger';
+  const labelCls = 'space-y-1 font-mono text-[10px] text-ink-dim';
+
+  return (
+    <>
+      <section className="space-y-3 border-t border-line-subtle pt-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-medium text-ink">社交链接</h3>
+          <button
+            type="button"
+            className={addCls}
+            onClick={() => onChange({ ...site, socials: [...socials, { label: '', url: '', icon: '' }] })}
+          >
+            <Plus className="h-3 w-3" /> 添加链接
+          </button>
+        </div>
+        {socials.map((link, index) => (
+          <div key={index} className="grid items-end gap-2 border border-line p-3 sm:grid-cols-[1fr_2fr_1fr_auto]">
+            {([['label', '名称'], ['url', '链接地址'], ['icon', '图标']] as const).map(([field, label]) => (
+              <label key={field} className={labelCls}>
+                <span>{label}</span>
+                <input
+                  className={inputCls}
+                  value={link[field]}
+                  onChange={(e) => onChange({
+                    ...site,
+                    socials: socials.map((item, i) => i === index ? { ...item, [field]: e.target.value } : item),
+                  })}
+                />
+              </label>
+            ))}
+            <button
+              type="button"
+              className={removeCls + ' py-2'}
+              onClick={() => onChange({ ...site, socials: socials.filter((_, i) => i !== index) })}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> 移除
+            </button>
+          </div>
+        ))}
+      </section>
+      <section className="space-y-3 border-t border-line-subtle pt-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-medium text-ink">经历时间线</h3>
+          <button
+            type="button"
+            className={addCls}
+            onClick={() => onChange({
+              ...site,
+              timeline: [...timeline, { period: '', role: '', org: '', description: '', tags: [] }],
+            })}
+          >
+            <Plus className="h-3 w-3" /> 添加经历
+          </button>
+        </div>
+        {timeline.map((entry, index) => {
+          const update = (patch: Partial<typeof entry>) => onChange({
+            ...site,
+            timeline: timeline.map((item, i) => i === index ? { ...item, ...patch } : item),
+          });
+          return (
+            <div key={index} className="grid gap-3 border border-line p-3 sm:grid-cols-3">
+              {([['period', '时间段'], ['role', '职位'], ['org', '组织']] as const).map(([field, label]) => (
+                <label key={field} className={labelCls}>
+                  <span>{label}</span>
+                  <input
+                    className={inputCls}
+                    value={entry[field]}
+                    onChange={(e) => update({ [field]: e.target.value })}
+                  />
+                </label>
+              ))}
+              <label className={labelCls + ' sm:col-span-3'}>
+                <span>经历描述</span>
+                <textarea
+                  className={inputCls}
+                  value={entry.description}
+                  rows={2}
+                  onChange={(e) => update({ description: e.target.value })}
+                />
+              </label>
+              <label className={labelCls + ' sm:col-span-2'}>
+                <span>标签（逗号分隔）</span>
+                <input
+                  className={inputCls}
+                  value={(entry.tags ?? []).join(',')}
+                  onChange={(e) => update({ tags: e.target.value.split(/[,，]/) })}
+                />
+              </label>
+              <button
+                type="button"
+                className={removeCls + ' self-end justify-self-end py-2'}
+                onClick={() => onChange({ ...site, timeline: timeline.filter((_, i) => i !== index) })}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> 移除经历
+              </button>
+            </div>
+          );
+        })}
+      </section>
+    </>
   );
 }

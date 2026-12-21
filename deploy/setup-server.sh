@@ -25,7 +25,9 @@ chmod +x "${INSTALL_DIR}/observatory-server"
 
 rm -rf "${INSTALL_DIR}/frontend"/*
 cp -R "${SRC_DIR}/frontend"/* "${INSTALL_DIR}/frontend/"
-cp -R "${SRC_DIR}/content"/* "${INSTALL_DIR}/content/"
+if [[ ! -e "${INSTALL_DIR}/content/site.json" ]]; then
+  cp -Rn "${SRC_DIR}/content/." "${INSTALL_DIR}/content/"
+fi
 cp -R "${SRC_DIR}/deploy"/* "${INSTALL_DIR}/deploy/"
 
 # Configure systemd service
@@ -49,6 +51,14 @@ if command -v nginx >/dev/null 2>&1; then
   if [[ "${SERVER_PORT}" != "80" ]]; then
     sed -i "s|listen 80;|listen ${SERVER_PORT};|g" "${NGINX_CONF}"
   fi
+
+  for conf in /etc/nginx/sites-available/observatory /etc/nginx/conf.d/observatory.conf; do
+    if [[ -f "$conf" ]] && grep -q 'ssl_certificate' "$conf"; then
+      echo "==> Preserving existing TLS configuration in $conf. Review ${NGINX_CONF} for updates."
+      echo "==> Deployment complete!"
+      exit 0
+    fi
+  done
 
   if [[ -d /etc/nginx/sites-available && -d /etc/nginx/sites-enabled ]]; then
     cp -f "${NGINX_CONF}" /etc/nginx/sites-available/observatory

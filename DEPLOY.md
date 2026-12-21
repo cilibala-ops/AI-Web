@@ -63,5 +63,5 @@ ADMIN_SECRET="你的强口令" docker compose up -d --build
 2. **新增笔记 / 作品集**：把 `.md` 文件放入 `/opt/observatory/content/notes/` 或 `projects/`，后端按文件修改时间热加载，**无需重新编译前端或后端**。
 3. **SQLite 定时备份**（可加入 `crontab -e`）：
    ```bash
-   0 3 * * * cp /opt/observatory/data/observatory.db /opt/observatory/data/backup-$(date +\%F).db
+   0 3 * * * sqlite3 /opt/observatory/data/observatory.db ".backup '/opt/observatory/data/backup-$(date +\%F).db'"
    ```

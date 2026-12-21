@@ -1,35 +1,56 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Heart } from 'lucide-react';
-import { api, type NoteDetail, type NoteMeta } from '../lib/api';
+import {
+  api,
+  hasLiked,
+  recordLike,
+  recordViewOnce,
+  type NoteDetail,
+  type NoteMeta,
+} from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function NoteDetailPage() {
   const { slug = '' } = useParams();
+  return <NotePageContent key={slug} slug={slug} />;
+}
+
+function NotePageContent({ slug }: { slug: string }) {
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [related, setRelated] = useState<NoteMeta[]>([]);
   const [loading, setLoading] = useState(true);
-  const [liked, setLiked] = useState(false);
+  const [liked, setLiked] = useState(() => hasLiked('note', slug));
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    setLoading(true);
-    setLiked(false);
+    let cancelled = false;
     window.scrollTo({ top: 0 });
     api
       .getNote(slug)
       .then((res) => {
+        if (cancelled) return;
         setNote(res.note);
         setRelated(res.related);
-        api
-          .bumpView('note', slug)
-          .then((m) =>
-            setNote((cur) => (cur ? { ...cur, views: m.views, likes: m.likes } : cur))
-          )
-          .catch(() => {});
+        recordViewOnce('note', slug).then((counts) => {
+          if (cancelled || !counts) return;
+          setNote((cur) => cur && {
+            ...cur,
+            views: Math.max(cur.views, counts.views),
+            likes: Math.max(cur.likes, counts.likes),
+          });
+        });
       })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!cancelled) setNote(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
   useEffect(() => {
@@ -46,8 +67,8 @@ export function NoteDetailPage() {
     if (!note || liked) return;
     setLiked(true);
     try {
-      const m = await api.bumpLike('note', note.slug);
-      setNote((cur) => (cur ? { ...cur, views: m.views, likes: m.likes } : cur));
+      const m = await recordLike('note', note.slug);
+      setNote((cur) => (cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur));
     } catch {
       setLiked(false);
     }

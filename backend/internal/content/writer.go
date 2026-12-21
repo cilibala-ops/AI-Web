@@ -118,12 +118,17 @@ func (l *Loader) SaveProject(in SaveProjectInput) (*ProjectDetail, error) {
 		status = "ACTIVE"
 	}
 
+	accent := strings.TrimSpace(in.Accent)
+	if accent == "" {
+		accent = "mono"
+	}
+
 	fm := projectFrontmatter{
 		Title:      title,
 		Subtitle:   strings.TrimSpace(in.Subtitle),
 		Date:       date,
 		Status:     status,
-		Accent:     "mono",
+		Accent:     accent,
 		Tags:       cleanStringSlice(in.Tags),
 		Summary:    strings.TrimSpace(in.Summary),
 		Highlights: cleanStringSlice(in.Highlights),
