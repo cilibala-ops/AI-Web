@@ -188,22 +188,27 @@ func TestClassifyLimitChange(t *testing.T) {
 
 func TestComputeSummary(t *testing.T) {
 	items := []FundItem{
-		{WatchlistEntry: WatchlistEntry{Code: "270042", IndexType: "nasdaq100", ShareClass: "A"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(5)},
-		{WatchlistEntry: WatchlistEntry{Code: "539001", IndexType: "nasdaq100", ShareClass: "A"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(10)},
+		{WatchlistEntry: WatchlistEntry{Code: "270042", IndexType: "nasdaq100", ShareClass: "A"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(5), DirectDailyLimit: floatPtr(5)},
+		{WatchlistEntry: WatchlistEntry{Code: "539001", IndexType: "nasdaq100", ShareClass: "A"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(10), DirectDailyLimit: floatPtr(50)},
+		{WatchlistEntry: WatchlistEntry{Code: "021000", IndexType: "nasdaq100", ShareClass: "I"}, Status: StatusLimited, EffectiveDailyLimit: nil, DirectDailyLimit: floatPtr(200)},
+		// Undisclosed non-buyable T share (no agency or direct limit) -> excluded from standard scope.
+		{WatchlistEntry: WatchlistEntry{Code: "030178", IndexType: "nasdaq100", ShareClass: "T"}, Status: StatusLimited, EffectiveDailyLimit: nil, DirectDailyLimit: nil},
+		// USD share -> excluded from standard CNY scope.
 		{WatchlistEntry: WatchlistEntry{Code: "013404", IndexType: "sp500", ShareClass: "USD"}, Status: StatusLimited, EffectiveDailyLimit: floatPtr(100)},
+		// Closed period -> excluded from standard scope.
+		{WatchlistEntry: WatchlistEntry{Code: "031256", IndexType: "nasdaq100", ShareClass: "T"}, Status: StatusSuspended, RawStatus: "封闭期", EffectiveDailyLimit: floatPtr(0)},
 		{WatchlistEntry: WatchlistEntry{Code: "096001", IndexType: "sp500", ShareClass: "A"}, Status: StatusOpen, EffectiveDailyLimit: nil},
-		{WatchlistEntry: WatchlistEntry{Code: "050025", IndexType: "sp500", ShareClass: "A"}, Status: StatusSuspended, EffectiveDailyLimit: floatPtr(0)},
+		{WatchlistEntry: WatchlistEntry{Code: "050025", IndexType: "sp500", ShareClass: "A"}, Status: StatusSuspended, RawStatus: "暂停申购", EffectiveDailyLimit: floatPtr(0)},
 	}
 
 	sum := ComputeSummary(items, time.Now().Format(time.RFC3339), 600)
 	if sum.TotalFunds != 5 || sum.PurchasableCount != 4 || sum.OpenCount != 1 || sum.LimitedCount != 3 || sum.SuspendedCount != 1 {
 		t.Fatalf("unexpected counts: %+v", sum)
 	}
-	// USD share daily limit should not be summed into CNY TotalDailyQuota.
-	if sum.TotalDailyQuota != 15 || !sum.HasUnlimited {
-		t.Fatalf("unexpected quota: total=%v unlimited=%v", sum.TotalDailyQuota, sum.HasUnlimited)
+	if sum.TotalDailyQuota != 15 || sum.TotalDirectQuota != 255 || !sum.HasUnlimited {
+		t.Fatalf("unexpected quota: agency=%v direct=%v unlimited=%v", sum.TotalDailyQuota, sum.TotalDirectQuota, sum.HasUnlimited)
 	}
-	if sum.NasdaqPurchasable != 2 || sum.SP500Purchasable != 2 {
+	if sum.NasdaqTotal != 3 || sum.NasdaqPurchasable != 3 || sum.SP500Total != 2 || sum.SP500Purchasable != 1 {
 		t.Fatalf("unexpected index breakdown: %+v", sum)
 	}
 }
@@ -270,5 +275,28 @@ func TestParseTrackingErrorHTML(t *testing.T) {
 
 	if none := ParseTrackingErrorHTML([]byte(`<html>no table</html>`)); none != nil {
 		t.Fatalf("expected nil for missing table, got %v", *none)
+	}
+}
+
+func TestParseAnxinDirectLimitsHTML(t *testing.T) {
+	html := []byte(`<table>
+		<tr><td>大成标普500等权重指数(QDII)A人民币 （096001）</td><td>限额申购</td><td>代销 50元 直销 500元 10×</td></tr>
+		<tr><td>南方纳斯达克100指数发起(QDII)I （021000）</td><td>限额申购</td><td>代销暂停 直销 200元</td></tr>
+		<tr><td>国泰纳斯达克100指数 （160213）</td><td>限额申购</td><td>10元</td></tr>
+		<tr><td>博时标普500ETF联接A （050025）</td><td>暂停申购</td><td>—</td></tr>
+	</table>`)
+
+	got := ParseAnxinDirectLimitsHTML(html)
+	want := map[string]float64{
+		"096001": 500,
+		"021000": 200,
+		"160213": 10,
+		"050025": 0,
+	}
+	for code, w := range want {
+		v, ok := got[code]
+		if !ok || v == nil || *v != w {
+			t.Errorf("code %s = %v, want %v", code, v, w)
+		}
 	}
 }

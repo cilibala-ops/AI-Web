@@ -40,6 +40,7 @@ type FundItem struct {
 	RawStatus           string       `json:"rawStatus"`
 	StatusRemark        string       `json:"statusRemark"`
 	EffectiveDailyLimit *float64     `json:"effectiveDailyLimit"`
+	DirectDailyLimit    *float64     `json:"directDailyLimit"`
 	MinSubscribe        *float64     `json:"minSubscribe"`
 	FeeRate             string       `json:"feeRate"`
 	Nav                 *float64     `json:"nav"`
@@ -82,6 +83,7 @@ type SummaryStats struct {
 	LimitedCount      int     `json:"limitedCount"`
 	SuspendedCount    int     `json:"suspendedCount"`
 	TotalDailyQuota   float64 `json:"totalDailyQuota"`
+	TotalDirectQuota  float64 `json:"totalDirectQuota"`
 	HasUnlimited      bool    `json:"hasUnlimited"`
 	NasdaqTotal       int     `json:"nasdaqTotal"`
 	NasdaqPurchasable int     `json:"nasdaqPurchasable"`
@@ -389,6 +391,20 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 			s.mu.Lock()
 			s.lastRefresh = time.Now()
 			s.mu.Unlock()
+		}
+
+		// Sync announcement-verified direct-channel limits (1 lightweight GET, non-fatal if unavailable).
+		directCtx, directCancel := context.WithTimeout(ctx, 15*time.Second)
+		directLimits, dErr := s.client.FetchDirectLimits(directCtx)
+		directCancel()
+		if dErr != nil {
+			log.Printf("[funds] direct limits sync warning (keeping cached values): %v", dErr)
+		} else if len(directLimits) > 0 {
+			if err := s.saveDirectLimits(directLimits); err != nil {
+				log.Printf("[funds] save direct limits error: %v", err)
+			} else {
+				log.Printf("[funds] synced %d direct-channel limits from anxinletech", len(directLimits))
+			}
 		}
 
 		if len(errs) > 0 && updated == 0 {
@@ -751,6 +767,27 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 	return err
 }
 
+func (s *Service) saveDirectLimits(limits map[string]*float64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.Prepare(`UPDATE fund_snapshots SET direct_daily_limit = ? WHERE code = ?`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for code, lim := range limits {
+		if _, err := stmt.Exec(nullFloat(lim), code); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 	out := make(map[string][]LimitEvent)
 	rows, err := s.db.Query(`
@@ -797,7 +834,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		SELECT
 			w.code, w.index_type, w.share_class, w.note, w.starred, w.created_at, w.updated_at,
 			s.name, s.company, s.manager, s.status, s.raw_status, s.status_remark,
-			s.effective_daily_limit, s.min_subscribe, s.fee_rate, s.nav, s.nav_date,
+			s.effective_daily_limit, s.direct_daily_limit, s.min_subscribe, s.fee_rate, s.nav, s.nav_date,
 			s.daily_change, s.return_1m, s.return_6m, s.return_1y, s.return_3y, s.return_ytd, s.return_since,
 			s.inception_date, s.fund_size, s.fund_size_date,
 			s.management_fee, s.custody_fee, s.sales_service_fee, s.tracking_error,
@@ -818,12 +855,12 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		var item FundItem
 		var starredInt int
 		var name, company, manager, status, rawStatus, remark, feeRate, navDate, inceptionDate, fundSizeDate, mgmtFee, custodyFee, salesFee, fetchedAt sql.NullString
-		var effLimit, minSub, nav, dailyChg, r1m, r6m, r1y, r3y, rYtd, rSince, fundSize, trackErr sql.NullFloat64
+		var effLimit, directLimit, minSub, nav, dailyChg, r1m, r6m, r1y, r3y, rYtd, rSince, fundSize, trackErr sql.NullFloat64
 
 		if err := rows.Scan(
 			&item.Code, &item.IndexType, &item.ShareClass, &item.Note, &starredInt, &item.CreatedAt, &item.UpdatedAt,
 			&name, &company, &manager, &status, &rawStatus, &remark,
-			&effLimit, &minSub, &feeRate, &nav, &navDate,
+			&effLimit, &directLimit, &minSub, &feeRate, &nav, &navDate,
 			&dailyChg, &r1m, &r6m, &r1y, &r3y, &rYtd, &rSince,
 			&inceptionDate, &fundSize, &fundSizeDate,
 			&mgmtFee, &custodyFee, &salesFee, &trackErr,
@@ -847,6 +884,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		item.RawStatus = rawStatus.String
 		item.StatusRemark = remark.String
 		item.EffectiveDailyLimit = toFloatPtr(effLimit)
+		item.DirectDailyLimit = toFloatPtr(directLimit)
 		item.MinSubscribe = toFloatPtr(minSub)
 		item.FeeRate = feeRate.String
 		item.Nav = toFloatPtr(nav)
@@ -888,7 +926,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 	}
 	_ = rows.Close()
 
-	// Default ordering: purchasable highest limit first, then starred, then code.
+	// Default ordering: purchasable highest agency limit first, then direct limit, then starred, then code.
 	sort.Slice(items, func(i, j int) bool {
 		ri, rj := statusRank(items[i]), statusRank(items[j])
 		if ri != rj {
@@ -897,6 +935,10 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		li, lj := limitSortValue(items[i]), limitSortValue(items[j])
 		if li != lj {
 			return li > lj
+		}
+		di, dj := directSortValue(items[i]), directSortValue(items[j])
+		if di != dj {
+			return di > dj
 		}
 		if items[i].Starred != items[j].Starred {
 			return items[i].Starred
@@ -917,14 +959,35 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 	}, nil
 }
 
+// IsStandardDisplayFund matches the standard domestic CNY QDII monitor scope:
+// excludes USD shares, closed-period shares, and undisclosed non-buyable shares
+// (where neither agency nor direct channel has a positive daily limit).
+func IsStandardDisplayFund(f FundItem) bool {
+	if f.ShareClass == "USD" {
+		return false
+	}
+	if strings.Contains(f.RawStatus, "封闭") {
+		return false
+	}
+	if f.Status == StatusSuspended || f.Status == StatusOpen {
+		return true
+	}
+	hasAgency := f.EffectiveDailyLimit != nil && *f.EffectiveDailyLimit > 0
+	hasDirect := f.DirectDailyLimit != nil && *f.DirectDailyLimit > 0
+	return hasAgency || hasDirect
+}
+
 func ComputeSummary(items []FundItem, lastUpdated string, cacheTTLSeconds int) SummaryStats {
 	stats := SummaryStats{
-		TotalFunds:      len(items),
 		LastUpdated:     lastUpdated,
 		CacheTTLSeconds: cacheTTLSeconds,
 	}
 
 	for _, f := range items {
+		if !IsStandardDisplayFund(f) {
+			continue
+		}
+		stats.TotalFunds++
 		isPurchasable := f.Status == StatusOpen || f.Status == StatusLimited
 		switch f.Status {
 		case StatusOpen:
@@ -934,8 +997,23 @@ func ComputeSummary(items []FundItem, lastUpdated string, cacheTTLSeconds int) S
 		case StatusLimited:
 			stats.LimitedCount++
 			stats.PurchasableCount++
-			if f.ShareClass != "USD" && f.EffectiveDailyLimit != nil && *f.EffectiveDailyLimit > 0 {
-				stats.TotalDailyQuota += *f.EffectiveDailyLimit
+			agency := 0.0
+			if f.EffectiveDailyLimit != nil && *f.EffectiveDailyLimit > 0 {
+				agency = *f.EffectiveDailyLimit
+				stats.TotalDailyQuota += agency
+			}
+			direct := 0.0
+			if f.DirectDailyLimit != nil && *f.DirectDailyLimit > 0 {
+				if *f.DirectDailyLimit >= unlimitedThreshold {
+					stats.HasUnlimited = true
+				} else {
+					direct = *f.DirectDailyLimit
+				}
+			}
+			if direct > agency {
+				stats.TotalDirectQuota += direct
+			} else {
+				stats.TotalDirectQuota += agency
 			}
 		default:
 			stats.SuspendedCount++
@@ -975,6 +1053,16 @@ func limitSortValue(f FundItem) float64 {
 	}
 	if f.Status == StatusLimited && f.EffectiveDailyLimit != nil {
 		return *f.EffectiveDailyLimit
+	}
+	return 0
+}
+
+func directSortValue(f FundItem) float64 {
+	if f.Status == StatusOpen {
+		return 1e15
+	}
+	if f.Status == StatusLimited && f.DirectDailyLimit != nil {
+		return *f.DirectDailyLimit
 	}
 	return 0
 }

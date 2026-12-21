@@ -26,9 +26,10 @@ const (
 	// EastMoney uses 100000000000 (1e11) to denote unlimited daily purchase.
 	unlimitedThreshold = 1e9
 
-	defaultCatalogURL = "https://fund.eastmoney.com/js/fundcode_search.js"
-	defaultDetailURL  = "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNDetailInformation"
-	defaultTsDataURL  = "https://fundf10.eastmoney.com/tsdata_%s.html"
+	defaultCatalogURL      = "https://fund.eastmoney.com/js/fundcode_search.js"
+	defaultDetailURL       = "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNDetailInformation"
+	defaultTsDataURL       = "https://fundf10.eastmoney.com/tsdata_%s.html"
+	defaultDirectLimitsURL = "https://anxinletech.com/instrument-qdii.html"
 
 	defaultBatchConcurrency = 3
 	minBatchJitter          = 150 * time.Millisecond
@@ -42,6 +43,12 @@ var (
 
 	catalogArrayRegex  = regexp.MustCompile(`(?s)var\s+r\s*=\s*(\[.*\])\s*;?`)
 	trackingErrorRegex = regexp.MustCompile(`(?s)年化跟踪误差\s*</th>\s*<th[^>]*>\s*同类平均跟踪误差\s*</th>\s*</tr>\s*<tr[^>]*>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>\s*([0-9]+(?:\.[0-9]+)?)\s*%`)
+	htmlTrRegex        = regexp.MustCompile(`(?s)<tr[^>]*>(.*?)</tr>`)
+	htmlTdRegex        = regexp.MustCompile(`(?s)<td[^>]*>(.*?)</td>`)
+	htmlTagRegex       = regexp.MustCompile(`<[^>]+>`)
+	fundCodeParenRegex = regexp.MustCompile(`[（(](\d{6})[）)]`)
+	directAmtRegex     = regexp.MustCompile(`直销\s*([0-9,]+(?:\.[0-9]+)?)\s*(万)?元`)
+	genericAmtRegex    = regexp.MustCompile(`([0-9,]+(?:\.[0-9]+)?)\s*(万)?元`)
 
 	mobileUserAgents = []string{
 		"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
@@ -151,12 +158,13 @@ type Snapshot struct {
 }
 
 type EastMoneyClient struct {
-	httpClient    *http.Client
-	catalogClient *http.Client
-	baseURL       string
-	detailURL     string
-	tsDataURLFmt  string
-	catalogURL    string
+	httpClient      *http.Client
+	catalogClient   *http.Client
+	baseURL         string
+	detailURL       string
+	tsDataURLFmt    string
+	catalogURL      string
+	directLimitsURL string
 }
 
 func NewEastMoneyClient() *EastMoneyClient {
@@ -169,13 +177,116 @@ func NewEastMoneyClient() *EastMoneyClient {
 		ForceAttemptHTTP2:     true,
 	}
 	return &EastMoneyClient{
-		httpClient:    &http.Client{Timeout: 10 * time.Second, Transport: transport},
-		catalogClient: &http.Client{Timeout: 25 * time.Second, Transport: transport},
-		baseURL:       "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNBasicInformation",
-		detailURL:     defaultDetailURL,
-		tsDataURLFmt:  defaultTsDataURL,
-		catalogURL:    defaultCatalogURL,
+		httpClient:      &http.Client{Timeout: 10 * time.Second, Transport: transport},
+		catalogClient:   &http.Client{Timeout: 25 * time.Second, Transport: transport},
+		baseURL:         "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNBasicInformation",
+		detailURL:       defaultDetailURL,
+		tsDataURLFmt:    defaultTsDataURL,
+		catalogURL:      defaultCatalogURL,
+		directLimitsURL: defaultDirectLimitsURL,
 	}
+}
+
+// FetchDirectLimits fetches announcement-verified direct-channel daily purchase limits
+// from QDII额度日报 (anxinletech.com) in a single lightweight HTTP GET.
+func (c *EastMoneyClient) FetchDirectLimits(ctx context.Context) (map[string]*float64, error) {
+	url := c.directLimitsURL
+	if url == "" {
+		url = defaultDirectLimitsURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+
+	client := c.catalogClient
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch direct limits: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("direct limits status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
+	if err != nil {
+		return nil, fmt.Errorf("read direct limits: %w", err)
+	}
+	return ParseAnxinDirectLimitsHTML(body), nil
+}
+
+// ParseAnxinDirectLimitsHTML extracts per-fund direct-channel daily limits (in CNY)
+// from anxinletech.com's instrument-qdii.html table.
+func ParseAnxinDirectLimitsHTML(html []byte) map[string]*float64 {
+	out := make(map[string]*float64)
+	rows := htmlTrRegex.FindAllSubmatch(html, -1)
+	for _, row := range rows {
+		tds := htmlTdRegex.FindAllSubmatch(row[1], -1)
+		if len(tds) < 3 {
+			continue
+		}
+		nameCell := cleanHTMLText(tds[0][1])
+		mcode := fundCodeParenRegex.FindStringSubmatch(nameCell)
+		if len(mcode) < 2 {
+			continue
+		}
+		code := mcode[1]
+		statusTxt := cleanHTMLText(tds[1][1])
+		limitTxt := cleanHTMLText(tds[2][1])
+
+		if strings.Contains(statusTxt, "暂停") || strings.Contains(statusTxt, "场内") {
+			zero := 0.0
+			out[code] = &zero
+			continue
+		}
+		if m := directAmtRegex.FindStringSubmatch(limitTxt); len(m) >= 2 {
+			if v, ok := parseAmountUnit(m[1], m[2]); ok {
+				out[code] = &v
+				continue
+			}
+		}
+		if strings.Contains(limitTxt, "直销暂停") {
+			zero := 0.0
+			out[code] = &zero
+			continue
+		}
+		if strings.Contains(limitTxt, "不限") || strings.Contains(statusTxt, "不限") {
+			unlim := 1e11
+			out[code] = &unlim
+			continue
+		}
+		if m := genericAmtRegex.FindStringSubmatch(limitTxt); len(m) >= 2 {
+			if v, ok := parseAmountUnit(m[1], m[2]); ok {
+				out[code] = &v
+				continue
+			}
+		}
+		zero := 0.0
+		out[code] = &zero
+	}
+	return out
+}
+
+func cleanHTMLText(raw []byte) string {
+	s := htmlTagRegex.ReplaceAllString(string(raw), " ")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func parseAmountUnit(numStr, unit string) (float64, bool) {
+	cleaned := strings.ReplaceAll(strings.TrimSpace(numStr), ",", "")
+	v, err := strconv.ParseFloat(cleaned, 64)
+	if err != nil {
+		return 0, false
+	}
+	if unit == "万" {
+		v *= 10000
+	}
+	return v, true
 }
 
 func randomDeviceID() string {

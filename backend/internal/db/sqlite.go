@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS content_metrics (
 		`ALTER TABLE fund_snapshots ADD COLUMN sales_service_fee TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE fund_snapshots ADD COLUMN tracking_error REAL`,
 		`ALTER TABLE fund_snapshots ADD COLUMN meta_fetched_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE fund_snapshots ADD COLUMN direct_daily_limit REAL`,
 	}
 	for _, stmt := range extraCols {
 		if _, err := conn.Exec(stmt); err != nil {

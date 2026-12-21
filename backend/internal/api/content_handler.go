@@ -48,7 +48,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	if dash, err := s.fundService.GetDashboard(r.Context()); err == nil && dash != nil {
 		summary = dash.Summary
 		for _, f := range dash.Funds {
-			if f.Status != funds.StatusSuspended {
+			if funds.IsStandardDisplayFund(f) && f.Status != funds.StatusSuspended {
 				topPurchasable = append(topPurchasable, f)
 				if len(topPurchasable) >= 4 {
 					break

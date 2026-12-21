@@ -21,8 +21,8 @@ import { Skeleton } from '../components/layout/MotionPrimitives';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
 type StatusFilter = 'all' | 'purchasable' | 'open' | 'limited' | 'suspended';
-type ShareFilter = 'all' | 'CNY' | 'A' | 'C' | 'OTHER_CNY' | 'USD';
-type SortKey = 'limit_desc' | 'track_asc' | 'return1y_desc' | 'fee_asc';
+type ShareFilter = 'STANDARD' | 'A' | 'C' | 'OTHER_CNY' | 'USD' | 'ALL_RAW';
+type SortKey = 'limit_desc' | 'direct_desc' | 'track_asc' | 'return1y_desc' | 'fee_asc';
 
 const minLimitPresets = [
   { label: '额度不限', value: 0 },
@@ -69,6 +69,15 @@ function getCompanyDirectUrl(company: string): string | null {
   return null;
 }
 
+function isStandardDisplayFund(f: FundItem): boolean {
+  if (f.shareClass === 'USD') return false;
+  if ((f.rawStatus || '').includes('封闭')) return false;
+  if (f.status === 'suspended' || f.status === 'open') return true;
+  const hasAgency = f.effectiveDailyLimit !== null && f.effectiveDailyLimit !== undefined && f.effectiveDailyLimit > 0;
+  const hasDirect = f.directDailyLimit !== null && f.directDailyLimit !== undefined && f.directDailyLimit > 0;
+  return hasAgency || hasDirect;
+}
+
 function indexLabel(t: string) {
   if (t === 'nasdaq100') return '纳斯达克 100';
   if (t === 'sp500') return '标普 500';
@@ -106,15 +115,26 @@ function statusPlainLabel(status: string) {
   return '暂停申购';
 }
 
-function formatDailyLimitCell(status: string, limit: number | null | undefined) {
-  if (status === 'suspended') return '—';
-  if (status === 'open') return '不限额';
-  if (limit === null || limit === undefined) return '见直销/公告';
+function formatDailyAmount(limit: number | null | undefined): string {
+  if (limit === null || limit === undefined || limit <= 0) return '—';
+  if (limit >= 1e9) return '不限额';
   if (limit >= 10000) {
     const wan = limit / 10000;
     return `${Number.isInteger(wan) ? wan : wan.toFixed(1)} 万元/日`;
   }
   return `${limit.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 元/日`;
+}
+
+function formatAgencyLimitCell(status: string, limit: number | null | undefined) {
+  if (status === 'suspended') return '—';
+  if (status === 'open') return '不限额';
+  return formatDailyAmount(limit);
+}
+
+function formatDirectLimitCell(status: string, limit: number | null | undefined) {
+  if (status === 'suspended') return '—';
+  if (status === 'open' && (limit === null || limit === undefined)) return '不限额';
+  return formatDailyAmount(limit);
 }
 
 function formatPct(val: number | null | undefined) {
@@ -142,9 +162,15 @@ function formatFeeCell(rate: string): string {
   return rate;
 }
 
-function limitNumericRank(f: FundItem): number {
+function agencyNumericRank(f: FundItem): number {
   if (f.status === 'open') return Number.POSITIVE_INFINITY;
   if (f.status === 'limited') return f.effectiveDailyLimit ?? 0;
+  return -1;
+}
+
+function directNumericRank(f: FundItem): number {
+  if (f.status === 'open') return Number.POSITIVE_INFINITY;
+  if (f.status === 'limited') return f.directDailyLimit ?? 0;
   return -1;
 }
 
@@ -179,7 +205,7 @@ export function FundsPage() {
 
   const [indexFilter, setIndexFilter] = useState<IndexFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [shareFilter, setShareFilter] = useState<ShareFilter>('CNY');
+  const [shareFilter, setShareFilter] = useState<ShareFilter>('STANDARD');
   const [minLimit, setMinLimit] = useState<number>(0);
   const [starredOnly, setStarredOnly] = useState(false);
   const [query, setQuery] = useState('');
@@ -204,26 +230,20 @@ export function FundsPage() {
     load();
   }, [load]);
 
-  // Base list filtered by share class + starred + search query so pill counts stay accurate and intuitive.
   const shareScoped = useMemo(() => {
     const list = data?.funds || [];
     const q = query.trim().toLowerCase();
     return list.filter((f) => {
-      if (shareFilter === 'CNY' && f.shareClass === 'USD') return false;
+      if (shareFilter === 'STANDARD' && !isStandardDisplayFund(f)) return false;
+      if (shareFilter === 'A' && (!isStandardDisplayFund(f) || f.shareClass !== 'A')) return false;
+      if (shareFilter === 'C' && (!isStandardDisplayFund(f) || f.shareClass !== 'C')) return false;
       if (
         shareFilter === 'OTHER_CNY' &&
-        (f.shareClass === 'A' || f.shareClass === 'C' || f.shareClass === 'USD')
+        (!isStandardDisplayFund(f) || f.shareClass === 'A' || f.shareClass === 'C')
       ) {
         return false;
       }
-      if (
-        shareFilter !== 'all' &&
-        shareFilter !== 'CNY' &&
-        shareFilter !== 'OTHER_CNY' &&
-        f.shareClass !== shareFilter
-      ) {
-        return false;
-      }
+      if (shareFilter === 'USD' && f.shareClass !== 'USD') return false;
       if (starredOnly && !f.starred) return false;
       if (q) {
         const hay = `${f.code} ${f.name} ${f.company} ${f.note}`.toLowerCase();
@@ -274,7 +294,8 @@ export function FundsPage() {
         }
         if (minLimit > 0) {
           if (f.status === 'suspended') return false;
-          if (f.status === 'limited' && (f.effectiveDailyLimit ?? 0) < minLimit) {
+          const maxAvail = Math.max(f.effectiveDailyLimit ?? 0, f.directDailyLimit ?? 0);
+          if (f.status === 'limited' && maxAvail < minLimit) {
             return false;
           }
         }
@@ -282,6 +303,11 @@ export function FundsPage() {
       })
       .sort((a, b) => {
         switch (sortKey) {
+          case 'direct_desc': {
+            const diff = directNumericRank(b) - directNumericRank(a);
+            if (diff !== 0) return diff;
+            return agencyNumericRank(b) - agencyNumericRank(a);
+          }
           case 'track_asc':
             return (a.trackingError ?? 9999) - (b.trackingError ?? 9999);
           case 'return1y_desc':
@@ -289,8 +315,10 @@ export function FundsPage() {
           case 'fee_asc':
             return parseFeeRate(a.feeRate) - parseFeeRate(b.feeRate);
           default: {
-            const diff = limitNumericRank(b) - limitNumericRank(a);
+            const diff = agencyNumericRank(b) - agencyNumericRank(a);
             if (diff !== 0) return diff;
+            const dDiff = directNumericRank(b) - directNumericRank(a);
+            if (dDiff !== 0) return dDiff;
             if (a.starred !== b.starred) return a.starred ? -1 : 1;
             return a.code.localeCompare(b.code);
           }
@@ -299,7 +327,8 @@ export function FundsPage() {
   }, [shareScoped, indexFilter, statusFilter, minLimit, sortKey]);
 
   const filteredQuotaSum = useMemo(() => {
-    let sum = 0;
+    let agencySum = 0;
+    let directSum = 0;
     let hasUnlimited = false;
     let purchasable = 0;
     for (const f of filtered) {
@@ -308,12 +337,18 @@ export function FundsPage() {
         purchasable++;
       } else if (f.status === 'limited') {
         purchasable++;
-        if (f.shareClass !== 'USD' && f.effectiveDailyLimit && f.effectiveDailyLimit > 0) {
-          sum += f.effectiveDailyLimit;
+        if (f.shareClass !== 'USD') {
+          const ag = f.effectiveDailyLimit && f.effectiveDailyLimit > 0 ? f.effectiveDailyLimit : 0;
+          const dr =
+            f.directDailyLimit && f.directDailyLimit > 0 && f.directDailyLimit < 1e9
+              ? f.directDailyLimit
+              : 0;
+          agencySum += ag;
+          directSum += Math.max(ag, dr);
         }
       }
     }
-    return { sum, hasUnlimited, purchasable };
+    return { agencySum, directSum, hasUnlimited, purchasable };
   }, [filtered]);
 
   const summary = data?.summary;
@@ -330,7 +365,7 @@ export function FundsPage() {
             场外美股基金限购监控
           </h1>
           <p className="mt-2 text-xs text-ink-muted">
-            每日自动扫描全市场跟踪纳斯达克 100 与标普 500 的全部场外 QDII 基金，后台定时同步申购状态、单日限额、费率与跟踪误差。
+            每日自动扫描全市场跟踪纳斯达克 100 与标普 500 的场外人民币 QDII 基金，同步代销与基金公司直销单日限额、费率及年化跟踪误差。
           </p>
         </div>
 
@@ -342,10 +377,10 @@ export function FundsPage() {
         </div>
       </div>
 
-      {/* Seamless 4-Column Hairline KPI Bar */}
+      {/* Seamless 4-Column Hairline KPI Bar (aligned 100% with standard CNY scope) */}
       <div className="grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         <div className="p-6 sm:px-8">
-          <div className="font-mono text-[11px] text-ink-dim">全市场监控总数</div>
+          <div className="font-mono text-[11px] text-ink-dim">跟踪基金总数（人民币）</div>
           <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-ink">
             {summary?.totalFunds ?? '--'}
           </div>
@@ -359,7 +394,7 @@ export function FundsPage() {
           <div className="mt-2 flex items-baseline gap-2 font-mono text-3xl font-semibold tabular-nums text-status-open">
             {summary?.purchasableCount ?? '--'}
             <span className="text-xs font-normal text-ink-dim">
-              不限 {summary?.openCount ?? 0} / 限额 {summary?.limitedCount ?? 0}
+              开放 {summary?.openCount ?? 0} / 限大额 {summary?.limitedCount ?? 0}
             </span>
           </div>
           <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
@@ -369,15 +404,25 @@ export function FundsPage() {
         </div>
 
         <div className="p-6 sm:px-8">
-          <div className="font-mono text-[11px] text-ink-dim">今日理论可买总额（人民币）</div>
-          <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-ink">
-            {summary
-              ? `${formatCurrencyCompact(summary.totalDailyQuota)}${summary.hasUnlimited ? '+' : ''}`
-              : '--'}
+          <div className="font-mono text-[11px] text-ink-dim">今日理论可买总额</div>
+          <div className="mt-2 flex items-baseline gap-2 font-mono text-3xl font-semibold tabular-nums text-ink">
+            <span>
+              {summary
+                ? `${formatCurrencyCompact(summary.totalDailyQuota)}${summary.hasUnlimited ? '+' : ''}`
+                : '--'}
+            </span>
+            {summary && summary.totalDirectQuota > summary.totalDailyQuota && (
+              <span className="text-xs font-normal text-ink-dim">
+                含直销 {formatCurrencyCompact(summary.totalDirectQuota)}
+              </span>
+            )}
           </div>
           <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
-            当前筛选：{formatCurrencyCompact(filteredQuotaSum.sum)}
-            {filteredQuotaSum.hasUnlimited ? '+' : ''}（{filteredQuotaSum.purchasable} 只可买）
+            当前筛选：代销 {formatCurrencyCompact(filteredQuotaSum.agencySum)}
+            {filteredQuotaSum.directSum > filteredQuotaSum.agencySum
+              ? ` · 含直销 ${formatCurrencyCompact(filteredQuotaSum.directSum)}`
+              : ''}
+            （{filteredQuotaSum.purchasable} 只）
           </div>
         </div>
 
@@ -456,7 +501,7 @@ export function FundsPage() {
                 ['all', '全部', counts.st.all],
                 ['purchasable', '仅看可买', counts.st.purchasable],
                 ['open', '开放申购', counts.st.open],
-                ['limited', '限大额', counts.st.limited],
+                ['limited', '限大额申购', counts.st.limited],
                 ['suspended', '暂停申购', counts.st.suspended],
               ] as const
             ).map(([val, label, cnt]) => (
@@ -483,12 +528,12 @@ export function FundsPage() {
               onChange={(e) => setShareFilter(e.target.value as ShareFilter)}
               className="border border-line bg-bg px-2.5 py-1 text-xs text-ink-2 focus:border-accent focus:outline-none"
             >
-              <option value="CNY">仅人民币</option>
-              <option value="all">全部份额（含美元）</option>
+              <option value="STANDARD">人民币（标准口径）</option>
               <option value="A">A 类</option>
               <option value="C">C 类</option>
               <option value="OTHER_CNY">其他人民币 (D/E/F/I/T)</option>
-              <option value="USD">美元</option>
+              <option value="USD">美元份额</option>
+              <option value="ALL_RAW">全市场原始池（含美元）</option>
             </select>
           </div>
 
@@ -514,7 +559,8 @@ export function FundsPage() {
               onChange={(e) => setSortKey(e.target.value as SortKey)}
               className="border border-line bg-bg px-2.5 py-1 text-xs text-ink-2 focus:border-accent focus:outline-none"
             >
-              <option value="limit_desc">单日限额：高 → 低</option>
+              <option value="limit_desc">代销限额：高 → 低</option>
+              <option value="direct_desc">直销限额：高 → 低</option>
               <option value="track_asc">年化跟踪误差：低 → 高</option>
               <option value="return1y_desc">近 1 年收益：高 → 低</option>
               <option value="fee_asc">申购费率：低 → 高</option>
@@ -531,13 +577,15 @@ export function FundsPage() {
 
       {/* High-Density Hairline Table */}
       <div className="border-b border-line">
-        <div className="hidden grid-cols-12 gap-3 border-b border-line bg-surface-2 px-6 py-2.5 font-mono text-[10px] uppercase tracking-wider text-ink-dim sm:px-10 md:grid">
-          <div className="col-span-4">代码 / 基金简称</div>
-          <div className="col-span-2">跟踪标的</div>
-          <div className="col-span-2">申购状态</div>
-          <div className="col-span-2 text-right">日累计限额（代销）</div>
-          <div className="col-span-1 text-right">跟踪误差</div>
-          <div className="col-span-1 text-right">手续费</div>
+        <div className="hidden items-center gap-3 border-b border-line bg-surface-2 px-6 py-2.5 font-mono text-[10px] uppercase tracking-wider text-ink-dim sm:px-10 lg:grid lg:grid-cols-[76px_minmax(0,1.7fr)_136px_118px_112px_112px_84px_76px]">
+          <div>代码</div>
+          <div>基金简称</div>
+          <div>跟踪标的</div>
+          <div>申购状态</div>
+          <div className="text-right">日累计限额(代销)</div>
+          <div className="text-right">日累计限额(直销)</div>
+          <div className="text-right">年化跟踪误差</div>
+          <div className="text-right">手续费</div>
         </div>
 
         {loading ? (
@@ -578,39 +626,44 @@ export function FundsPage() {
               return (
                 <div
                   key={fund.code}
-                  style={{ animationDelay: `${Math.min(idx, 10) * 24}ms` }}
+                  style={{ animationDelay: `${Math.min(idx, 10) * 20}ms` }}
                   className="animate-fade-up"
                 >
                   <button
                     type="button"
                     onClick={() => setExpandedCode(isOpen ? null : fund.code)}
                     aria-expanded={isOpen}
-                    className={`grid w-full grid-cols-1 items-center gap-3 px-6 py-3.5 text-left transition-colors hover:bg-surface-hover sm:px-10 md:grid-cols-12 ${
+                    className={`grid w-full grid-cols-1 items-center gap-2.5 px-6 py-3.5 text-left transition-colors hover:bg-surface-hover sm:px-10 lg:grid-cols-[76px_minmax(0,1.7fr)_136px_118px_112px_112px_84px_76px] lg:gap-3 ${
                       isOpen ? 'bg-surface-hover/60' : ''
                     }`}
                   >
-                    {/* Code + Name */}
-                    <div className="flex items-start gap-3 md:col-span-4">
-                      <span className="mt-0.5 shrink-0 font-mono text-xs text-ink-dim tabular-nums">
-                        {fund.code}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                          <span className="truncate">{fund.name}</span>
-                          {fund.starred && (
-                            <Star className="h-3 w-3 shrink-0 fill-accent text-accent" />
-                          )}
-                        </div>
-                        {fund.statusRemark && fund.status === 'suspended' && fund.statusRemark.includes('定投') && (
+                    {/* Code */}
+                    <div className="hidden font-mono text-xs tabular-nums text-ink-dim lg:block">
+                      {fund.code}
+                    </div>
+
+                    {/* Name (with code inline on mobile) */}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-sm font-medium text-ink">
+                        <span className="shrink-0 font-mono text-xs text-ink-dim lg:hidden">
+                          {fund.code}
+                        </span>
+                        <span className="truncate">{fund.name}</span>
+                        {fund.starred && (
+                          <Star className="h-3 w-3 shrink-0 fill-accent text-accent" />
+                        )}
+                      </div>
+                      {fund.statusRemark &&
+                        fund.status === 'suspended' &&
+                        fund.statusRemark.includes('定投') && (
                           <div className="mt-0.5 font-mono text-[10px] text-ink-dim">
                             {fund.statusRemark}
                           </div>
                         )}
-                      </div>
                     </div>
 
                     {/* Index + Share Class */}
-                    <div className="flex items-center gap-1.5 md:col-span-2">
+                    <div className="flex items-center gap-1.5">
                       <span className="border border-line px-2 py-0.5 font-mono text-[11px] text-ink-2">
                         {indexLabel(fund.indexType)}
                       </span>
@@ -620,30 +673,41 @@ export function FundsPage() {
                     </div>
 
                     {/* Purchase Status Pill */}
-                    <div className="md:col-span-2">{statusPill(fund.status)}</div>
+                    <div>{statusPill(fund.status)}</div>
 
-                    {/* Daily Limit */}
-                    <div className="font-mono text-xs font-medium tabular-nums text-ink md:col-span-2 md:text-right">
-                      {formatDailyLimitCell(fund.status, fund.effectiveDailyLimit)}
+                    {/* Agency Daily Limit */}
+                    <div className="flex items-center justify-between font-mono text-xs tabular-nums lg:block lg:text-right">
+                      <span className="text-[11px] text-ink-dim lg:hidden">
+                        代销 {formatAgencyLimitCell(fund.status, fund.effectiveDailyLimit)} · 直销{' '}
+                        {formatDirectLimitCell(fund.status, fund.directDailyLimit)}
+                      </span>
+                      <span className="hidden font-medium text-ink lg:inline">
+                        {formatAgencyLimitCell(fund.status, fund.effectiveDailyLimit)}
+                      </span>
+                    </div>
+
+                    {/* Direct Daily Limit */}
+                    <div className="hidden font-mono text-xs font-medium tabular-nums text-ink lg:block lg:text-right">
+                      {formatDirectLimitCell(fund.status, fund.directDailyLimit)}
                     </div>
 
                     {/* Annualized Tracking Error */}
-                    <div className="hidden font-mono text-xs tabular-nums text-ink-body md:col-span-1 md:block md:text-right">
+                    <div className="hidden font-mono text-xs tabular-nums text-ink-body lg:block lg:text-right">
                       {fund.trackingError !== null && fund.trackingError !== undefined
                         ? `${fund.trackingError.toFixed(2)}%`
                         : '--'}
                     </div>
 
                     {/* Subscribe Fee + Expand Chevron */}
-                    <div className="flex items-center justify-between gap-2 font-mono text-xs tabular-nums text-ink-body md:col-span-1 md:justify-end">
-                      <span className="text-[11px] text-ink-dim md:hidden">
+                    <div className="flex items-center justify-between gap-1.5 font-mono text-xs tabular-nums text-ink-body lg:justify-end">
+                      <span className="text-[11px] text-ink-dim lg:hidden">
                         误差{' '}
                         {fund.trackingError !== null && fund.trackingError !== undefined
                           ? `${fund.trackingError.toFixed(2)}%`
                           : '--'}{' '}
-                        · 费率 {formatFeeCell(fund.feeRate)}
+                        · 手续费 {formatFeeCell(fund.feeRate)}
                       </span>
-                      <span className="hidden md:inline">{formatFeeCell(fund.feeRate)}</span>
+                      <span className="hidden lg:inline">{formatFeeCell(fund.feeRate)}</span>
                       {isOpen ? (
                         <ChevronUp className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
                       ) : (
@@ -792,7 +856,7 @@ export function FundsPage() {
                         </div>
                       </div>
 
-                      {/* Subtle supplemental metadata strip */}
+                      {/* Supplemental metadata strip */}
                       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line-subtle pt-3 font-mono text-[11px] text-ink-dim">
                         <span>最新净值 {fund.nav?.toFixed(4) ?? '--'}</span>
                         {fund.navDate && <span>净值日期 {fund.navDate}</span>}
@@ -808,19 +872,20 @@ export function FundsPage() {
                         </div>
 
                         <div className="mt-3 overflow-x-auto">
-                          <table className="w-full min-w-[460px] text-left text-xs">
+                          <table className="w-full min-w-[520px] text-left text-xs">
                             <thead>
                               <tr className="border-b border-line-subtle font-mono text-[10px] text-ink-dim">
                                 <th className="py-2 pr-4 font-normal">日期</th>
                                 <th className="py-2 pr-4 font-normal">申购状态</th>
                                 <th className="py-2 pr-4 font-normal">代销额度</th>
+                                <th className="py-2 pr-4 font-normal">直销额度</th>
                                 <th className="py-2 font-normal">节点说明</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-line-subtle/60">
                               {/* Current state node */}
                               <tr>
-                                <td className="py-2.5 pr-4 font-mono text-ink tabular-nums">
+                                <td className="py-2.5 pr-4 font-mono tabular-nums text-ink">
                                   <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" />
                                   {formatDateOnly(fund.fetchedAt)}
                                 </td>
@@ -828,7 +893,10 @@ export function FundsPage() {
                                   {statusPlainLabel(fund.status)}
                                 </td>
                                 <td className="py-2.5 pr-4 font-mono tabular-nums text-ink">
-                                  {formatDailyLimitCell(fund.status, fund.effectiveDailyLimit)}
+                                  {formatAgencyLimitCell(fund.status, fund.effectiveDailyLimit)}
+                                </td>
+                                <td className="py-2.5 pr-4 font-mono tabular-nums text-ink">
+                                  {formatDirectLimitCell(fund.status, fund.directDailyLimit)}
                                 </td>
                                 <td className="py-2.5">
                                   <span className="border border-line-strong px-2 py-0.5 font-mono text-[10px] text-ink-2">
@@ -850,8 +918,9 @@ export function FundsPage() {
                                       {statusPlainLabel(ev.newStatus)}
                                     </td>
                                     <td className="py-2 pr-4 font-mono tabular-nums">
-                                      {formatDailyLimitCell(ev.newStatus, ev.newLimit)}
+                                      {formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
                                     </td>
+                                    <td className="py-2 pr-4 font-mono tabular-nums">—</td>
                                     <td className="py-2">
                                       <span
                                         className={`mr-2 border px-1.5 py-0.5 font-mono text-[10px] ${badge.cls}`}
@@ -885,14 +954,22 @@ export function FundsPage() {
         )}
       </div>
 
-      {/* Global Limit Change Event Log */}
+      {/* Global Limit Change Event Log & Attribution */}
       <div className="px-6 py-8 sm:px-10">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
           <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-muted">
             LIMIT CHANGE LOG / 全市场限购异动记录
           </h2>
           <span className="font-mono text-[11px] text-ink-faint">
-            SQLITE · FULL MARKET DAILY SCAN · SMART POLL
+            数据来源：东方财富 · 直销额度参考{' '}
+            <a
+              href="https://anxinletech.com/instrument-qdii.html"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-line-strong underline-offset-2 hover:text-ink"
+            >
+              QDII额度日报
+            </a>
           </span>
         </div>
 

@@ -44,6 +44,7 @@ export interface FundItem {
   rawStatus: string;
   statusRemark: string;
   effectiveDailyLimit: number | null;
+  directDailyLimit: number | null;
   minSubscribe: number | null;
   feeRate: string;
   nav: number | null;
@@ -86,6 +87,7 @@ export interface FundSummary {
   limitedCount: number;
   suspendedCount: number;
   totalDailyQuota: number;
+  totalDirectQuota: number;
   hasUnlimited: boolean;
   nasdaqTotal: number;
   nasdaqPurchasable: number;
