@@ -5,10 +5,10 @@ import type { SiteConfig } from '../../lib/api';
 import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
 
 const navItems = [
-  { to: '/', label: '首页', idx: '00' },
-  { to: '/funds', label: 'QDII 限购', idx: '01' },
-  { to: '/notes', label: '笔记', idx: '02' },
-  { to: '/projects', label: '作品', idx: '03' },
+  { to: '/', label: '首页' },
+  { to: '/funds', label: 'QDII 限购' },
+  { to: '/notes', label: '笔记' },
+  { to: '/projects', label: '作品' },
 ];
 
 export function Navbar({ site }: { site: SiteConfig | null }) {
@@ -56,13 +56,12 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`relative flex h-full items-center gap-2 border-l border-line-subtle px-5 text-xs transition-colors ${
+                className={`relative flex h-full items-center border-l border-line-subtle px-5 text-xs transition-colors ${
                   active
                     ? 'bg-surface-2 font-medium text-ink'
                     : 'text-ink-muted hover:bg-surface hover:text-ink'
                 }`}
               >
-                <span className="font-mono text-[10px] text-ink-faint">{item.idx}</span>
                 <span>{item.label}</span>
                 {active && (
                   <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />
@@ -105,7 +104,6 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                 }`}
               >
                 <span>{item.label}</span>
-                <span className="font-mono text-[11px] text-ink-faint">{item.idx}</span>
               </Link>
             );
           })}
