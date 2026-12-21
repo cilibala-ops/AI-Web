@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { api, readSWRCache, type BootstrapPayload } from './lib/api';
+import { ThemeProvider } from './lib/theme';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
@@ -57,15 +58,17 @@ export default function App() {
   const site = bootstrap?.site ?? null;
 
   return (
-    <BrowserRouter>
-      <div className="flex min-h-screen flex-col bg-[#080808] text-[#F3F3EF]">
-        <Navbar site={site} />
-        <TopProgressBar />
-        <main className="flex-1">
-          <AnimatedRoutes bootstrap={bootstrap} />
-        </main>
-        <Footer site={site} />
-      </div>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <div className="flex min-h-screen flex-col bg-bg text-ink">
+          <Navbar site={site} />
+          <TopProgressBar />
+          <main className="flex-1">
+            <AnimatedRoutes bootstrap={bootstrap} />
+          </main>
+          <Footer site={site} />
+        </div>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

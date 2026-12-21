@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useTheme, type ThemeShaderPalette } from '../../lib/theme';
 
 const VERTEX_SHADER = `
 attribute vec2 a_pos;
@@ -7,7 +8,8 @@ void main() {
 }
 `;
 
-// Bespoke monochrome topographic interference field with interactive cursor ripple & fine film grain.
+// Adaptive topographic interference field with interactive cursor ripple, fine film grain,
+// and real-time smooth color morphing across all skins (dark & light).
 const FRAGMENT_SHADER = `
 precision highp float;
 
@@ -15,6 +17,11 @@ uniform vec2 u_res;
 uniform float u_time;
 uniform vec2 u_mouse;
 uniform float u_hover;
+uniform vec3 u_bg;
+uniform vec3 u_shade;
+uniform vec3 u_line;
+uniform vec3 u_accent;
+uniform float u_isLight;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -65,7 +72,7 @@ void main() {
   );
   float field = fbm(warped + q * 1.45 + vec2(t * 0.4, 0.0));
 
-  // Crisp topographic contour isolines (pure ivory on matte obsidian)
+  // Crisp topographic contour isolines
   float levels = 15.0;
   float contourPhase = fract(field * levels);
   float line = 1.0 - smoothstep(0.0, 0.048, min(contourPhase, 1.0 - contourPhase));
@@ -74,30 +81,57 @@ void main() {
   float finePhase = fract(field * levels * 2.0);
   float fineLine = 1.0 - smoothstep(0.0, 0.028, min(finePhase, 1.0 - finePhase));
 
-  // Subtle metallic shading from gradient slope
-  float shade = smoothstep(0.28, 0.82, field) * 0.16;
+  // Terrain shading from elevation field
+  float slopeMix = smoothstep(0.28, 0.82, field) * mix(0.46, 0.58, u_isLight);
+  vec3 baseCol = mix(u_bg, u_shade, slopeMix);
 
-  // Pointer highlight ring
-  float cursorHighlight = exp(-dMouse * 3.4) * 0.28 * u_hover;
+  // Pointer highlight ring smoothly infuses accent color
+  float cursorHighlight = exp(-dMouse * 3.2) * 0.36 * u_hover;
+  vec3 contourCol = mix(u_line, u_accent, clamp(cursorHighlight * 2.4 + 0.18, 0.0, 1.0));
 
-  float lum = 0.032 + shade + line * (0.28 + cursorHighlight) + fineLine * 0.045;
+  float lineAlpha = line * (mix(0.32, 0.36, u_isLight) + cursorHighlight * 1.15)
+                  + fineLine * mix(0.06, 0.095, u_isLight);
+  vec3 col = mix(baseCol, contourCol, clamp(lineAlpha, 0.0, 0.92));
 
-  // Vignette to blend cleanly into #080808 frame
+  // Soft radial pointer bloom
+  col = mix(col, u_accent, exp(-dMouse * 3.8) * 0.08 * u_hover);
+
+  // Vignette to blend cleanly into current theme background
   float vig = smoothstep(1.55, 0.35, length(p * vec2(0.75, 0.95)));
-  lum *= mix(0.35, 1.0, vig);
+  col = mix(u_bg, col, mix(0.28, 1.0, vig));
 
-  // Tactile monochrome film grain
-  float grain = (hash(gl_FragCoord.xy + fract(u_time)) - 0.5) * 0.032;
-  lum = clamp(lum + grain, 0.031, 0.94);
+  // Tactile photographic film grain
+  float grain = (hash(gl_FragCoord.xy + fract(u_time)) - 0.5) * mix(0.03, 0.02, u_isLight);
+  col = clamp(col + grain, 0.0, 1.0);
 
-  // Warm ivory tint (#F3F3EF)
-  vec3 col = vec3(lum * 1.0, lum * 1.0, lum * 0.985);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
 
+function clonePalette(p: ThemeShaderPalette): ThemeShaderPalette {
+  return {
+    bg: [...p.bg],
+    shade: [...p.shade],
+    line: [...p.line],
+    accent: [...p.accent],
+    isLight: p.isLight,
+  };
+}
+
+function lerpVec3(cur: [number, number, number], target: [number, number, number], t: number) {
+  cur[0] += (target[0] - cur[0]) * t;
+  cur[1] += (target[1] - cur[1]) * t;
+  cur[2] += (target[2] - cur[2]) * t;
+}
+
 export function MonochromeField() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { theme } = useTheme();
+  const targetPaletteRef = useRef<ThemeShaderPalette>(clonePalette(theme.shader));
+
+  useEffect(() => {
+    targetPaletteRef.current = clonePalette(theme.shader);
+  }, [theme]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -145,6 +179,11 @@ export function MonochromeField() {
     const uTime = gl.getUniformLocation(prog, 'u_time');
     const uMouse = gl.getUniformLocation(prog, 'u_mouse');
     const uHover = gl.getUniformLocation(prog, 'u_hover');
+    const uBg = gl.getUniformLocation(prog, 'u_bg');
+    const uShade = gl.getUniformLocation(prog, 'u_shade');
+    const uLine = gl.getUniformLocation(prog, 'u_line');
+    const uAccent = gl.getUniformLocation(prog, 'u_accent');
+    const uIsLight = gl.getUniformLocation(prog, 'u_isLight');
 
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     const resize = () => {
@@ -161,6 +200,8 @@ export function MonochromeField() {
     const currentMouse = { x: 0.5, y: 0.5 };
     let targetHover = 0;
     let currentHover = 0;
+
+    const currentPalette = clonePalette(targetPaletteRef.current);
 
     const onMove = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
@@ -185,10 +226,23 @@ export function MonochromeField() {
       currentMouse.y += (targetMouse.y - currentMouse.y) * 0.08;
       currentHover += (targetHover - currentHover) * 0.07;
 
+      const target = targetPaletteRef.current;
+      const colorLerp = reducedMotion ? 1 : 0.1;
+      lerpVec3(currentPalette.bg, target.bg, colorLerp);
+      lerpVec3(currentPalette.shade, target.shade, colorLerp);
+      lerpVec3(currentPalette.line, target.line, colorLerp);
+      lerpVec3(currentPalette.accent, target.accent, colorLerp);
+      currentPalette.isLight += (target.isLight - currentPalette.isLight) * colorLerp;
+
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, elapsed);
       gl.uniform2f(uMouse, currentMouse.x, currentMouse.y);
       gl.uniform1f(uHover, currentHover);
+      gl.uniform3f(uBg, currentPalette.bg[0], currentPalette.bg[1], currentPalette.bg[2]);
+      gl.uniform3f(uShade, currentPalette.shade[0], currentPalette.shade[1], currentPalette.shade[2]);
+      gl.uniform3f(uLine, currentPalette.line[0], currentPalette.line[1], currentPalette.line[2]);
+      gl.uniform3f(uAccent, currentPalette.accent[0], currentPalette.accent[1], currentPalette.accent[2]);
+      gl.uniform1f(uIsLight, currentPalette.isLight);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
       rafId = requestAnimationFrame(render);
@@ -211,7 +265,7 @@ export function MonochromeField() {
   return (
     <canvas
       ref={canvasRef}
-      className="h-full w-full cursor-crosshair bg-[#080808] block"
+      className="block h-full w-full cursor-crosshair bg-bg"
     />
   );
 }

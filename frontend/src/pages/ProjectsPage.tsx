@@ -32,15 +32,15 @@ export function ProjectsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
-      <div className="border-b border-[#232323] px-6 py-10 sm:px-10">
-        <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6E6E6A]">
+    <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
+      <div className="border-b border-line px-6 py-10 sm:px-10">
+        <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
           PROJECTS & EXPERIMENTS
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#F3F3EF] sm:text-4xl">
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
           作品集
         </h1>
-        <p className="mt-2 text-xs text-[#8A8A85]">
+        <p className="mt-2 text-xs text-ink-muted">
           独立构建的工具、监控终端与 Web 交互实验。
         </p>
 
@@ -52,8 +52,8 @@ export function ProjectsPage() {
               onClick={() => setTag(t)}
               className={`px-3 py-1.5 text-xs transition-colors ${
                 tag === t
-                  ? 'bg-[#F3F3EF] font-semibold text-[#080808]'
-                  : 'border border-[#262626] text-[#8A8A85] hover:border-[#555] hover:text-[#F3F3EF]'
+                  ? 'bg-accent font-semibold text-accent-ink'
+                  : 'border border-line text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
             >
               {t}
@@ -67,7 +67,7 @@ export function ProjectsPage() {
           ? [0, 1, 2].map((i) => (
               <div
                 key={i}
-                className="space-y-4 border border-[#232323] bg-[#0B0B0B] p-6"
+                className="space-y-4 border border-line bg-surface p-6"
               >
                 <Skeleton className="h-3 w-full" />
                 <Skeleton className="h-6 w-3/4" />

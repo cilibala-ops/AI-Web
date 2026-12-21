@@ -1,23 +1,50 @@
 import type { SiteConfig } from '../../lib/api';
+import { useTheme } from '../../lib/theme';
 
 export function Footer({ site }: { site: SiteConfig | null }) {
+  const { theme, themes, setTheme } = useTheme();
+
   return (
-    <footer className="border-t border-[#232323] bg-[#080808]">
+    <footer className="border-t border-line bg-bg">
       <div className="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-8 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[#6E6E6A]">
-          <span className="text-[#F3F3EF]">{site?.brand || 'YELLVEN'}</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-ink-dim">
+          <span className="text-ink">{site?.brand || 'YELLVEN'}</span>
           <span>© {new Date().getFullYear()}</span>
           <span>{site?.footerNote || 'React + WebGL + Go + SQLite'}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-5">
+          <div className="flex items-center gap-1.5" aria-label="快捷切换皮肤">
+            {themes.map((item) => {
+              const active = item.id === theme.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTheme(item.id)}
+                  title={`${item.name} · ${item.tagline}`}
+                  aria-label={`切换到${item.name}`}
+                  className={`flex h-4 w-4 items-center justify-center border transition-transform hover:scale-110 ${
+                    active ? 'border-accent ring-1 ring-accent' : 'border-line-strong opacity-75 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: item.swatches[0] }}
+                >
+                  <span
+                    className="h-1.5 w-1.5"
+                    style={{ backgroundColor: item.swatches[2] }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
           {(site?.socials || []).map((s) => (
             <a
               key={s.label}
               href={s.url}
               target={s.url.startsWith('http') ? '_blank' : undefined}
               rel={s.url.startsWith('http') ? 'noreferrer' : undefined}
-              className="font-mono text-xs text-[#8A8A85] transition-colors hover:text-[#F3F3EF]"
+              className="font-mono text-xs text-ink-muted transition-colors hover:text-ink"
             >
               {s.label} ↗
             </a>

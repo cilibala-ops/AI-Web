@@ -42,8 +42,8 @@ export function ProjectDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
-        <div className="border-b border-[#232323] px-6 py-4 sm:px-10">
+      <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
+        <div className="border-b border-line px-6 py-4 sm:px-10">
           <Skeleton className="h-3.5 w-32" />
         </div>
         <div className="max-w-[74ch] space-y-5 px-6 py-12 sm:px-10">
@@ -58,9 +58,9 @@ export function ProjectDetailPage() {
 
   if (!project) {
     return (
-      <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C] px-6 py-24 text-center">
-        <p className="text-sm text-[#8A8A85]">未找到该作品案例。</p>
-        <Link to="/projects" className="mt-4 inline-block font-mono text-xs text-[#F3F3EF] underline">
+      <div className="mx-auto max-w-[1280px] border-x border-line-subtle px-6 py-24 text-center">
+        <p className="text-sm text-ink-muted">未找到该作品案例。</p>
+        <Link to="/projects" className="mt-4 inline-block font-mono text-xs text-ink underline">
           ← 返回作品集
         </Link>
       </div>
@@ -70,11 +70,11 @@ export function ProjectDetailPage() {
   const isInternalDemo = project.demoUrl.startsWith('/');
 
   return (
-    <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
-      <div className="border-b border-[#232323] px-6 py-4 sm:px-10">
+    <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
+      <div className="border-b border-line px-6 py-4 sm:px-10">
         <Link
           to="/projects"
-          className="inline-flex items-center gap-1.5 font-mono text-xs text-[#8A8A85] transition-colors hover:text-[#F3F3EF]"
+          className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           BACK TO PROJECTS
@@ -83,28 +83,28 @@ export function ProjectDetailPage() {
 
       <article className="px-6 py-10 sm:px-10 lg:py-14">
         <div className="max-w-[74ch]">
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#6E6E6A]">
-            <span className="border border-[#2A2A2A] px-2 py-0.5 text-[#D6D6D0]">
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-ink-dim">
+            <span className="border border-line px-2 py-0.5 text-ink-2">
               {project.status || 'ACTIVE'}
             </span>
             <span>{project.date}</span>
             <span>{project.views} READS</span>
           </div>
 
-          <h1 className="mt-5 text-3xl font-semibold tracking-[-0.03em] text-[#F3F3EF] sm:text-4xl">
+          <h1 className="mt-5 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
             {project.title}
           </h1>
           {project.subtitle && (
-            <p className="mt-2 text-sm text-[#8A8A85]">{project.subtitle}</p>
+            <p className="mt-2 text-sm text-ink-muted">{project.subtitle}</p>
           )}
-          <p className="mt-5 text-sm leading-[1.85] text-[#B5B5AF]">{project.summary}</p>
+          <p className="mt-5 text-sm leading-[1.85] text-ink-body">{project.summary}</p>
 
           <div className="mt-6 flex flex-wrap items-center gap-2">
             {project.demoUrl &&
               (isInternalDemo ? (
                 <Link
                   to={project.demoUrl}
-                  className="inline-flex items-center gap-1.5 bg-[#F3F3EF] px-4 py-2 text-xs font-semibold text-[#080808] hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
                 >
                   打开体验
                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -114,7 +114,7 @@ export function ProjectDetailPage() {
                   href={project.demoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 bg-[#F3F3EF] px-4 py-2 text-xs font-semibold text-[#080808] hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
                 >
                   在线演示
                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -125,7 +125,7 @@ export function ProjectDetailPage() {
                 href={project.repoUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 border border-[#2D2D2D] px-4 py-2 text-xs text-[#D6D6D0] hover:border-[#F3F3EF] hover:text-[#F3F3EF]"
+                className="inline-flex items-center gap-1.5 border border-line-strong px-4 py-2 text-xs text-ink-2 hover:border-accent hover:text-ink"
               >
                 源码仓库 ↗
               </a>
@@ -135,8 +135,8 @@ export function ProjectDetailPage() {
               onClick={handleLike}
               className={`ml-auto inline-flex items-center gap-1.5 border px-3.5 py-2 font-mono text-xs transition-colors ${
                 liked
-                  ? 'border-[#F3F3EF] bg-[#F3F3EF] font-semibold text-[#080808]'
-                  : 'border-[#2D2D2D] text-[#D6D6D0] hover:border-[#F3F3EF]'
+                  ? 'border-accent bg-accent font-semibold text-accent-ink'
+                  : 'border-line-strong text-ink-2 hover:border-accent hover:text-ink'
               }`}
             >
               <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} />
@@ -145,14 +145,14 @@ export function ProjectDetailPage() {
           </div>
 
           {project.highlights.length > 0 && (
-            <div className="mt-8 border border-[#232323] bg-[#0B0B0B] p-5">
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#6E6E6A]">
+            <div className="mt-8 border border-line bg-surface p-5">
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-dim">
                 HIGHLIGHTS
               </div>
-              <ul className="mt-3 space-y-2 text-xs text-[#D6D6D0]">
+              <ul className="mt-3 space-y-2 text-xs text-ink-2">
                 {project.highlights.map((h) => (
                   <li key={h} className="flex items-start gap-2.5">
-                    <span className="font-mono text-[#555550]">—</span>
+                    <span className="font-mono text-ink-faint">—</span>
                     <span>{h}</span>
                   </li>
                 ))}
@@ -160,7 +160,7 @@ export function ProjectDetailPage() {
             </div>
           )}
 
-          <div className="mt-10 border-t border-[#232323] pt-8">
+          <div className="mt-10 border-t border-line pt-8">
             <MarkdownRenderer content={project.content} />
           </div>
         </div>

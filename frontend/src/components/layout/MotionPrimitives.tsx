@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { subscribeLoading } from '../../lib/api';
 
 /**
- * Whisper-thin 1px ivory progress beam sitting seamlessly along the navbar bottom border
+ * Whisper-thin 1px accent progress beam sitting seamlessly along the navbar bottom border
  * whenever route chunks or API requests are in flight.
  */
 export function TopProgressBar() {
@@ -27,7 +27,7 @@ export function TopProgressBar() {
         active ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      <div className="apple-progress-bar h-full w-1/3 bg-gradient-to-r from-transparent via-[#F3F3EF] to-transparent" />
+      <div className="apple-progress-bar h-full w-1/3 bg-gradient-to-r from-transparent via-accent to-transparent" />
     </div>
   );
 }
@@ -85,13 +85,13 @@ export function Skeleton({ className = '' }: { className?: string }) {
 
 export function PageSkeleton() {
   return (
-    <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
-      <div className="space-y-4 border-b border-[#232323] px-6 py-10 sm:px-10">
+    <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
+      <div className="space-y-4 border-b border-line px-6 py-10 sm:px-10">
         <Skeleton className="h-3 w-40" />
         <Skeleton className="h-9 w-72" />
         <Skeleton className="h-3.5 w-96 max-w-full" />
       </div>
-      <div className="grid divide-y divide-[#232323] border-b border-[#232323] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+      <div className="grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="space-y-3 p-6 sm:px-8">
             <Skeleton className="h-3 w-20" />
@@ -100,7 +100,7 @@ export function PageSkeleton() {
           </div>
         ))}
       </div>
-      <div className="divide-y divide-[#1B1B1B]">
+      <div className="divide-y divide-line-subtle">
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="flex items-center justify-between gap-4 px-6 py-5 sm:px-10">
             <div className="space-y-2">

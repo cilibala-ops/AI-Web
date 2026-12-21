@@ -47,23 +47,23 @@ function indexLabel(t: string) {
 function statusCell(fund: FundItem) {
   if (fund.status === 'open') {
     return (
-      <span className="inline-flex items-center gap-2 font-mono text-xs font-medium text-emerald-400">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+      <span className="inline-flex items-center gap-2 font-mono text-xs font-medium text-status-open">
+        <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
         开放不限额
       </span>
     );
   }
   if (fund.status === 'limited') {
     return (
-      <span className="inline-flex items-center gap-2 font-mono text-xs font-medium text-amber-400 tabular-nums">
-        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+      <span className="inline-flex items-center gap-2 font-mono text-xs font-medium text-status-limited tabular-nums">
+        <span className="h-1.5 w-1.5 rounded-full bg-status-limited" />
         限大额 · {formatCurrencyCompact(fund.effectiveDailyLimit)} / 日
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-2 font-mono text-xs text-[#6E6E6A]">
-      <span className="h-1.5 w-1.5 rounded-full bg-red-500/80" />
+    <span className="inline-flex items-center gap-2 font-mono text-xs text-ink-dim">
+      <span className="h-1.5 w-1.5 rounded-full bg-status-suspended opacity-80" />
       暂停申购
     </span>
   );
@@ -76,10 +76,10 @@ function formatPct(val: number | null | undefined) {
 }
 
 function pctColor(val: number | null | undefined) {
-  if (val === null || val === undefined) return 'text-[#6E6E6A]';
-  if (val > 0) return 'text-red-400';
-  if (val < 0) return 'text-emerald-400';
-  return 'text-[#A3A39E]';
+  if (val === null || val === undefined) return 'text-ink-dim';
+  if (val > 0) return 'text-gain';
+  if (val < 0) return 'text-loss';
+  return 'text-ink-body';
 }
 
 function parseFeeRate(rate: string): number {
@@ -96,15 +96,15 @@ function limitNumericRank(f: FundItem): number {
 function eventLabel(ev: LimitEvent) {
   switch (ev.changeType) {
     case 'relaxed':
-      return { text: '额度放宽', cls: 'text-emerald-400 border-emerald-500/40' };
+      return { text: '额度放宽', cls: 'text-status-open border-ok-border' };
     case 'reopened':
-      return { text: '恢复申购', cls: 'text-emerald-400 border-emerald-500/40' };
+      return { text: '恢复申购', cls: 'text-status-open border-ok-border' };
     case 'suspended':
-      return { text: '暂停申购', cls: 'text-red-400 border-red-500/40' };
+      return { text: '暂停申购', cls: 'text-danger border-danger-border' };
     case 'tightened':
-      return { text: '额度收紧', cls: 'text-amber-400 border-amber-500/40' };
+      return { text: '额度收紧', cls: 'text-status-limited border-status-limited/40' };
     default:
-      return { text: '状态变更', cls: 'text-[#D6D6D0] border-[#444]' };
+      return { text: '状态变更', cls: 'text-ink-2 border-line-strong' };
   }
 }
 
@@ -243,17 +243,17 @@ export function FundsPage() {
   const summary = data?.summary;
 
   return (
-    <div className="mx-auto max-w-[1280px] border-x border-[#1C1C1C]">
+    <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
       {/* Page Header */}
-      <div className="flex flex-col justify-between gap-6 border-b border-[#232323] px-6 py-10 sm:flex-row sm:items-end sm:px-10">
+      <div className="flex flex-col justify-between gap-6 border-b border-line px-6 py-10 sm:flex-row sm:items-end sm:px-10">
         <div>
-          <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6E6E6A]">
+          <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
             QDII MONITOR · NASDAQ-100 / S&P 500
           </div>
-          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#F3F3EF] sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
             场外美股基金限购监控
           </h1>
-          <p className="mt-2 text-xs text-[#8A8A85]">
+          <p className="mt-2 text-xs text-ink-muted">
             实时同步申购状态与单日累计限额，暂停申购自动归零校验，后台定时记录限额异动。
           </p>
         </div>
@@ -263,7 +263,7 @@ export function FundsPage() {
             type="button"
             onClick={() => load(true)}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 border border-[#2D2D2D] px-3.5 py-2 text-xs text-[#D6D6D0] transition-colors hover:border-[#F3F3EF] hover:text-[#F3F3EF] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 transition-colors hover:border-accent hover:text-ink disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? '同步中...' : '刷新数据'}
@@ -272,7 +272,7 @@ export function FundsPage() {
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-[#F3F3EF] px-4 py-2 text-xs font-semibold text-[#080808] transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition-opacity hover:opacity-90"
             >
               <Plus className="h-3.5 w-3.5" />
               添加基金
@@ -282,50 +282,50 @@ export function FundsPage() {
       </div>
 
       {/* Seamless 4-Column Hairline KPI Bar */}
-      <div className="grid divide-y divide-[#232323] border-b border-[#232323] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+      <div className="grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         <div className="p-6 sm:px-8">
-          <div className="font-mono text-[11px] text-[#6E6E6A]">监控基金总数</div>
-          <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-[#F3F3EF]">
+          <div className="font-mono text-[11px] text-ink-dim">监控基金总数</div>
+          <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-ink">
             {summary?.totalFunds ?? '--'}
           </div>
-          <div className="mt-1.5 font-mono text-[11px] text-[#6E6E6A]">
+          <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
             纳指 {summary?.nasdaqTotal ?? '-'} · 标普 {summary?.sp500Total ?? '-'}
           </div>
         </div>
 
         <div className="p-6 sm:px-8">
-          <div className="font-mono text-[11px] text-[#6E6E6A]">今日可申购</div>
-          <div className="mt-2 flex items-baseline gap-2 font-mono text-3xl font-semibold tabular-nums text-emerald-400">
+          <div className="font-mono text-[11px] text-ink-dim">今日可申购</div>
+          <div className="mt-2 flex items-baseline gap-2 font-mono text-3xl font-semibold tabular-nums text-status-open">
             {summary?.purchasableCount ?? '--'}
-            <span className="text-xs font-normal text-[#6E6E6A]">
+            <span className="text-xs font-normal text-ink-dim">
               不限 {summary?.openCount ?? 0} / 限额 {summary?.limitedCount ?? 0}
             </span>
           </div>
-          <div className="mt-1.5 font-mono text-[11px] text-[#6E6E6A]">
+          <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
             纳指可买 {summary?.nasdaqPurchasable ?? '-'} · 标普可买{' '}
             {summary?.sp500Purchasable ?? '-'}
           </div>
         </div>
 
         <div className="p-6 sm:px-8">
-          <div className="font-mono text-[11px] text-[#6E6E6A]">今日理论可买总额</div>
-          <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-[#F3F3EF]">
+          <div className="font-mono text-[11px] text-ink-dim">今日理论可买总额</div>
+          <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-ink">
             {summary
               ? `${formatCurrencyCompact(summary.totalDailyQuota)}${summary.hasUnlimited ? '+' : ''}`
               : '--'}
           </div>
-          <div className="mt-1.5 font-mono text-[11px] text-[#6E6E6A]">
+          <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
             当前筛选：{formatCurrencyCompact(filteredQuotaSum.sum)}
             {filteredQuotaSum.hasUnlimited ? '+' : ''}（{filteredQuotaSum.purchasable} 只）
           </div>
         </div>
 
         <div className="p-6 sm:px-8">
-          <div className="font-mono text-[11px] text-[#6E6E6A]">暂停申购 / 同步时间</div>
-          <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-[#8A8A85]">
+          <div className="font-mono text-[11px] text-ink-dim">暂停申购 / 同步时间</div>
+          <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-ink-muted">
             {summary?.suspendedCount ?? '--'}
           </div>
-          <div className="mt-1.5 font-mono text-[11px] text-[#6E6E6A]">
+          <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
             更新于{' '}
             {summary?.lastUpdated
               ? new Date(summary.lastUpdated).toLocaleTimeString('zh-CN', { hour12: false })
@@ -335,7 +335,7 @@ export function FundsPage() {
       </div>
 
       {/* Institutional Filter Toolbar */}
-      <div className="space-y-3 border-b border-[#232323] bg-[#0B0B0B] px-6 py-4 sm:px-10">
+      <div className="space-y-3 border-b border-line bg-surface px-6 py-4 sm:px-10">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1">
             {(
@@ -352,8 +352,8 @@ export function FundsPage() {
                 onClick={() => setIndexFilter(val)}
                 className={`px-3 py-1.5 text-xs transition-colors ${
                   indexFilter === val
-                    ? 'bg-[#F3F3EF] font-semibold text-[#080808]'
-                    : 'border border-[#262626] text-[#8A8A85] hover:border-[#555] hover:text-[#F3F3EF]'
+                    ? 'bg-accent font-semibold text-accent-ink'
+                    : 'border border-line text-ink-muted hover:border-line-strong hover:text-ink'
                 }`}
               >
                 {label}
@@ -365,8 +365,8 @@ export function FundsPage() {
               onClick={() => setStarredOnly((v) => !v)}
               className={`ml-1 inline-flex items-center gap-1 px-3 py-1.5 text-xs transition-colors ${
                 starredOnly
-                  ? 'bg-[#F3F3EF] font-semibold text-[#080808]'
-                  : 'border border-[#262626] text-[#8A8A85] hover:border-[#555] hover:text-[#F3F3EF]'
+                  ? 'bg-accent font-semibold text-accent-ink'
+                  : 'border border-line text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
             >
               <Star className={`h-3 w-3 ${starredOnly ? 'fill-current' : ''}`} />
@@ -375,19 +375,19 @@ export function FundsPage() {
           </div>
 
           <div className="relative w-full lg:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#555550]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索代码、名称、公司或备注..."
-              className="w-full border border-[#262626] bg-[#080808] py-1.5 pl-8 pr-3 text-xs text-[#F3F3EF] placeholder:text-[#555550] focus:border-[#F3F3EF] focus:outline-none"
+              className="w-full border border-line bg-bg py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-[#1D1D1D] pt-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3 border-t border-line-subtle pt-3 text-xs">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 font-mono text-[11px] text-[#6E6E6A]">状态:</span>
+            <span className="mr-1 font-mono text-[11px] text-ink-dim">状态:</span>
             {(
               [
                 ['all', '全部'],
@@ -403,8 +403,8 @@ export function FundsPage() {
                 onClick={() => setStatusFilter(val)}
                 className={`px-2.5 py-1 text-xs transition-colors ${
                   statusFilter === val
-                    ? 'bg-[#F3F3EF] font-semibold text-[#080808]'
-                    : 'text-[#8A8A85] hover:bg-[#171717] hover:text-[#F3F3EF]'
+                    ? 'bg-accent font-semibold text-accent-ink'
+                    : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
                 }`}
               >
                 {label}
@@ -413,11 +413,11 @@ export function FundsPage() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[11px] text-[#6E6E6A]">份额:</span>
+            <span className="font-mono text-[11px] text-ink-dim">份额:</span>
             <select
               value={shareFilter}
               onChange={(e) => setShareFilter(e.target.value as ShareFilter)}
-              className="border border-[#262626] bg-[#080808] px-2.5 py-1 text-xs text-[#D6D6D0] focus:border-[#F3F3EF] focus:outline-none"
+              className="border border-line bg-bg px-2.5 py-1 text-xs text-ink-2 focus:border-accent focus:outline-none"
             >
               <option value="all">全部</option>
               <option value="A">A 类</option>
@@ -427,11 +427,11 @@ export function FundsPage() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[11px] text-[#6E6E6A]">门槛:</span>
+            <span className="font-mono text-[11px] text-ink-dim">门槛:</span>
             <select
               value={minLimit}
               onChange={(e) => setMinLimit(Number(e.target.value))}
-              className="border border-[#262626] bg-[#080808] px-2.5 py-1 text-xs text-[#D6D6D0] focus:border-[#F3F3EF] focus:outline-none"
+              className="border border-line bg-bg px-2.5 py-1 text-xs text-ink-2 focus:border-accent focus:outline-none"
             >
               {minLimitPresets.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -442,11 +442,11 @@ export function FundsPage() {
           </div>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <span className="font-mono text-[11px] text-[#6E6E6A]">排序:</span>
+            <span className="font-mono text-[11px] text-ink-dim">排序:</span>
             <select
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="border border-[#262626] bg-[#080808] px-2.5 py-1 text-xs text-[#D6D6D0] focus:border-[#F3F3EF] focus:outline-none"
+              className="border border-line bg-bg px-2.5 py-1 text-xs text-ink-2 focus:border-accent focus:outline-none"
             >
               <option value="limit_desc">单日限额：高 → 低</option>
               <option value="return1y_desc">近 1 年收益：高 → 低</option>
@@ -458,14 +458,14 @@ export function FundsPage() {
       </div>
 
       {error && (
-        <div className="border-b border-red-500/40 bg-red-950/30 px-6 py-3 text-xs text-red-300 sm:px-10">
+        <div className="border-b border-danger-border bg-danger-bg px-6 py-3 text-xs text-danger sm:px-10">
           {error}
         </div>
       )}
 
       {/* High-Density Hairline Table */}
-      <div className="border-b border-[#232323]">
-        <div className="hidden grid-cols-12 gap-3 border-b border-[#232323] bg-[#0C0C0C] px-6 py-2.5 font-mono text-[10px] uppercase tracking-wider text-[#6E6E6A] sm:px-10 md:grid">
+      <div className="border-b border-line">
+        <div className="hidden grid-cols-12 gap-3 border-b border-line bg-surface-2 px-6 py-2.5 font-mono text-[10px] uppercase tracking-wider text-ink-dim sm:px-10 md:grid">
           <div className="col-span-4 pl-7">基金名称 / 代码</div>
           <div className="col-span-2">指数 / 份额</div>
           <div className="col-span-3">申购状态 / 单日限额</div>
@@ -474,7 +474,7 @@ export function FundsPage() {
         </div>
 
         {loading ? (
-          <div className="divide-y divide-[#1B1B1B]">
+          <div className="divide-y divide-line-subtle">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <div
                 key={i}
@@ -500,18 +500,18 @@ export function FundsPage() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="px-6 py-16 text-center text-xs text-[#6E6E6A]">
+          <div className="px-6 py-16 text-center text-xs text-ink-dim">
             无匹配基金，请调整上方筛选条件。
           </div>
         ) : (
-          <div className="divide-y divide-[#1B1B1B]">
+          <div className="divide-y divide-line-subtle">
             {filtered.map((fund, idx) => {
               const isOpen = expandedCode === fund.code;
               return (
                 <div
                   key={fund.code}
                   style={{ animationDelay: `${Math.min(idx, 10) * 28}ms` }}
-                  className="animate-fade-up transition-colors hover:bg-[#0F0F0F]"
+                  className="animate-fade-up transition-colors hover:bg-surface-hover"
                 >
                   <div className="grid grid-cols-1 items-center gap-3 px-6 py-3.5 sm:px-10 md:grid-cols-12">
                     <div className="flex items-start gap-3 md:col-span-4">
@@ -521,11 +521,11 @@ export function FundsPage() {
                             type="button"
                             onClick={() => toggleStar(fund)}
                             title={fund.starred ? '取消星标' : '设为星标'}
-                            className="text-[#4F4F4A] transition-all duration-200 hover:text-[#F3F3EF]"
+                            className="text-ink-faint transition-all duration-200 hover:text-accent"
                           >
                             <Star
                               className={`h-3.5 w-3.5 ${
-                                fund.starred ? 'fill-[#F3F3EF] text-[#F3F3EF]' : ''
+                                fund.starred ? 'fill-accent text-accent' : ''
                               }`}
                             />
                           </button>
@@ -533,7 +533,7 @@ export function FundsPage() {
                           <Star
                             className={`h-3.5 w-3.5 transition-opacity duration-200 ${
                               fund.starred
-                                ? 'fill-[#8A8A85] text-[#8A8A85] opacity-100'
+                                ? 'fill-ink-muted text-ink-muted opacity-100'
                                 : 'opacity-0'
                             }`}
                             aria-hidden={!fund.starred}
@@ -544,12 +544,12 @@ export function FundsPage() {
                         <button
                           type="button"
                           onClick={() => setExpandedCode(isOpen ? null : fund.code)}
-                          className="text-left text-sm font-medium text-[#F3F3EF] hover:underline"
+                          className="text-left text-sm font-medium text-ink hover:underline"
                         >
                           {fund.name}
                         </button>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#6E6E6A]">
-                          <span className="text-[#A3A39E]">{fund.code}</span>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-dim">
+                          <span className="text-ink-body">{fund.code}</span>
                           {fund.company && <span>{fund.company}</span>}
                           {fund.navDate && <span>{fund.navDate}</span>}
                         </div>
@@ -557,10 +557,10 @@ export function FundsPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5 md:col-span-2">
-                      <span className="border border-[#2A2A2A] px-2 py-0.5 font-mono text-[11px] text-[#C4C4BE]">
+                      <span className="border border-line px-2 py-0.5 font-mono text-[11px] text-ink-2">
                         {indexLabel(fund.indexType)}
                       </span>
-                      <span className="border border-[#222222] px-1.5 py-0.5 font-mono text-[11px] text-[#777772]">
+                      <span className="border border-line-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink-dim">
                         {fund.shareClass}
                       </span>
                     </div>
@@ -568,7 +568,7 @@ export function FundsPage() {
                     <div className="space-y-0.5 md:col-span-3">
                       <div>{statusCell(fund)}</div>
                       {fund.statusRemark && (
-                        <div className="line-clamp-1 text-[11px] text-[#666660]">
+                        <div className="line-clamp-1 text-[11px] text-ink-dim">
                           {fund.statusRemark}
                         </div>
                       )}
@@ -579,12 +579,12 @@ export function FundsPage() {
                         <span className={pctColor(fund.dailyChange)}>
                           {formatPct(fund.dailyChange)}
                         </span>
-                        <span className="text-[#333330]">/</span>
+                        <span className="text-line-strong">/</span>
                         <span className={pctColor(fund.return1y)}>
                           {formatPct(fund.return1y)}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#6E6E6A]">
+                      <div className="text-[11px] text-ink-dim">
                         费率 {fund.feeRate || '--'} · 净值 {fund.nav?.toFixed(4) ?? '--'}
                       </div>
                     </div>
@@ -594,7 +594,7 @@ export function FundsPage() {
                         type="button"
                         onClick={() => setExpandedCode(isOpen ? null : fund.code)}
                         aria-label="展开详情"
-                        className="p-1.5 text-[#6E6E6A] hover:text-[#F3F3EF]"
+                        className="p-1.5 text-ink-dim hover:text-ink"
                       >
                         {isOpen ? (
                           <ChevronUp className="h-4 w-4" />
@@ -607,7 +607,7 @@ export function FundsPage() {
                           type="button"
                           onClick={() => removeFund(fund)}
                           aria-label="删除基金"
-                          className="p-1.5 text-[#555550] hover:text-red-400"
+                          className="p-1.5 text-ink-faint hover:text-danger"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -616,22 +616,22 @@ export function FundsPage() {
                   </div>
 
                   {isOpen && (
-                    <div className="grid gap-4 border-t border-[#1D1D1D] bg-[#0B0B0B] px-6 py-4 text-xs sm:grid-cols-2 sm:px-10 lg:grid-cols-5">
+                    <div className="grid gap-4 border-t border-line-subtle bg-surface px-6 py-4 text-xs sm:grid-cols-2 sm:px-10 lg:grid-cols-5">
                       <div>
-                        <div className="font-mono text-[10px] text-[#6E6E6A]">官方说明</div>
-                        <div className="mt-1 text-[#D6D6D0]">
+                        <div className="font-mono text-[10px] text-ink-dim">官方说明</div>
+                        <div className="mt-1 text-ink-2">
                           {fund.statusRemark || fund.rawStatus || '--'}
                         </div>
                       </div>
                       <div>
-                        <div className="font-mono text-[10px] text-[#6E6E6A]">起购 / 费率</div>
-                        <div className="mt-1 font-mono text-[#D6D6D0]">
+                        <div className="font-mono text-[10px] text-ink-dim">起购 / 费率</div>
+                        <div className="mt-1 font-mono text-ink-2">
                           {fund.minSubscribe ? `¥${fund.minSubscribe}` : '--'} /{' '}
                           {fund.feeRate || '--'}
                         </div>
                       </div>
                       <div>
-                        <div className="font-mono text-[10px] text-[#6E6E6A]">阶段收益</div>
+                        <div className="font-mono text-[10px] text-ink-dim">阶段收益</div>
                         <div className="mt-1 flex gap-2 font-mono">
                           <span className={pctColor(fund.return1m)}>
                             1M {formatPct(fund.return1m)}
@@ -642,14 +642,14 @@ export function FundsPage() {
                         </div>
                       </div>
                       <div>
-                        <div className="font-mono text-[10px] text-[#6E6E6A]">规模 / 经理</div>
-                        <div className="mt-1 font-mono text-[#D6D6D0]">
+                        <div className="font-mono text-[10px] text-ink-dim">规模 / 经理</div>
+                        <div className="mt-1 font-mono text-ink-2">
                           {formatFundSize(fund.fundSize)} · {fund.manager || '--'}
                         </div>
                       </div>
                       <div>
-                        <div className="font-mono text-[10px] text-[#6E6E6A]">备注</div>
-                        <div className="mt-1 text-[#A3A39E]">{fund.note || '—'}</div>
+                        <div className="font-mono text-[10px] text-ink-dim">备注</div>
+                        <div className="mt-1 text-ink-body">{fund.note || '—'}</div>
                       </div>
                     </div>
                   )}
@@ -663,39 +663,39 @@ export function FundsPage() {
       {/* Limit Change Event Log */}
       <div className="px-6 py-8 sm:px-10">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-          <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#8A8A85]">
+          <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-muted">
             LIMIT CHANGE LOG / 限购异动记录
           </h2>
-          <span className="font-mono text-[11px] text-[#555550]">
+          <span className="font-mono text-[11px] text-ink-faint">
             SQLITE · AUTO POLL 30M
           </span>
         </div>
 
         {(data?.events || []).length === 0 ? (
-          <div className="border border-[#1D1D1D] bg-[#0A0A0A] px-5 py-4 text-xs text-[#6E6E6A]">
+          <div className="border border-line-subtle bg-surface px-5 py-4 text-xs text-ink-dim">
             暂无限购状态变更记录。后续后台巡检或手动刷新检测到单日限额放宽、收紧、恢复或暂停时，会自动记入此处。
           </div>
         ) : (
-          <div className="divide-y divide-[#1A1A1A] border border-[#232323]">
+          <div className="divide-y divide-line-subtle border border-line">
             {data!.events.map((ev) => {
               const badge = eventLabel(ev);
               return (
                 <div
                   key={ev.id}
-                  className="flex flex-wrap items-center justify-between gap-3 bg-[#0A0A0A] px-4 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-3 bg-surface px-4 py-2.5 text-xs"
                 >
                   <div className="flex flex-wrap items-center gap-3">
                     <span className={`border px-2 py-0.5 font-mono text-[10px] ${badge.cls}`}>
                       {badge.text}
                     </span>
-                    <span className="font-mono text-[#8A8A85]">{ev.code}</span>
-                    <span className="text-[#F3F3EF]">{ev.fundName}</span>
-                    <span className="font-mono text-[#A3A39E]">
+                    <span className="font-mono text-ink-muted">{ev.code}</span>
+                    <span className="text-ink">{ev.fundName}</span>
+                    <span className="font-mono text-ink-body">
                       {formatCurrencyCompact(ev.prevLimit)} →{' '}
                       {formatCurrencyCompact(ev.newLimit)}
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] text-[#555550]">
+                  <span className="font-mono text-[11px] text-ink-faint">
                     {new Date(ev.detectedAt).toLocaleString('zh-CN', { hour12: false })}
                   </span>
                 </div>

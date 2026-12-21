@@ -33,19 +33,19 @@ export function AdminAuthModal({ open, onClose, onUnlocked }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4">
-      <div className="w-full max-w-sm border border-[#333333] bg-[#0B0B0B] p-6">
-        <div className="flex items-center justify-between border-b border-[#222222] pb-3">
-          <h3 className="text-sm font-semibold text-[#F3F3EF]">管理员口令</h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4">
+      <div className="w-full max-w-sm border border-line-strong bg-surface p-6">
+        <div className="flex items-center justify-between border-b border-line pb-3">
+          <h3 className="text-sm font-semibold text-ink">管理员口令</h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-[#777772] hover:text-[#F3F3EF]"
+            className="p-1 text-ink-dim hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-3 text-xs leading-relaxed text-[#777772]">
+        <p className="mt-3 text-xs leading-relaxed text-ink-dim">
           服务端启用了写保护，输入 ADMIN_SECRET 后即可在本浏览器修改自选基金池。
         </p>
 
@@ -55,11 +55,11 @@ export function AdminAuthModal({ open, onClose, onUnlocked }: Props) {
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
             placeholder="ADMIN_SECRET"
-            className="w-full border border-[#2B2B2B] bg-[#080808] px-3 py-2 font-mono text-sm text-[#F3F3EF] focus:border-[#F3F3EF] focus:outline-none"
+            className="w-full border border-line bg-bg px-3 py-2 font-mono text-sm text-ink focus:border-accent focus:outline-none"
             autoFocus
           />
           {error && (
-            <div className="border border-red-500/40 bg-red-950/30 px-3 py-1.5 text-xs text-red-300">
+            <div className="border border-danger-border bg-danger-bg px-3 py-1.5 text-xs text-danger">
               {error}
             </div>
           )}
@@ -67,14 +67,14 @@ export function AdminAuthModal({ open, onClose, onUnlocked }: Props) {
             <button
               type="button"
               onClick={onClose}
-              className="border border-[#2B2B2B] px-3.5 py-1.5 text-xs text-[#8A8A85] hover:text-[#F3F3EF]"
+              className="border border-line px-3.5 py-1.5 text-xs text-ink-muted hover:text-ink"
             >
               取消
             </button>
             <button
               type="submit"
               disabled={loading || !secret.trim()}
-              className="inline-flex items-center gap-1.5 bg-[#F3F3EF] px-4 py-1.5 text-xs font-semibold text-[#080808] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
             >
               {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               验证

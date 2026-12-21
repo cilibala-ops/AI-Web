@@ -2,7 +2,7 @@
 
 # YELLVEN · Personal Observatory & QDII Quota Radar
 
-**极简黑白画廊个人网站 · 纳斯达克 100 / 标普 500 场外基金限购雷达 · 星空知识图谱 · 隐藏式 Google OAuth 内容后台**
+**多皮肤建筑极简个人网站 · 纳斯达克 100 / 标普 500 场外基金限购雷达 · 自适应星空知识图谱 · 隐藏式 Google OAuth 内容后台**
 
 [![Go](https://img.shields.io/badge/Go-1.24%2B%20Zero--CGO-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![React](https://img.shields.io/badge/React-18%20%2B%20Vite%206-111111?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
@@ -20,16 +20,16 @@
 
 ### 核心特性
 
-- **极致黑白画廊视觉（Monochrome Kinetic）**
-  - 纯哑光黑 `#080808` + 象牙白 `#F3F3EF` + `1px` 瑞士结构网格线，告别泛滥的霓虹毛玻璃模板风；
-  - 首页内置自研 **WebGL GLSL 黑白等高线流体交互画布**（随鼠标产生重力透镜与涟漪）；
+- **多皮肤主题工作台（6 套暗色/浅色皮肤实时切换）**
+  - 内置 6 套高对比度语义皮肤：**曜石黑（Obsidian）**、**宣纸白（Swiss Paper）**、**深海蓝图（Blueprint）**、**琥珀终端（Amber CRT）**、**静谧松林（Alpine Pine）**、**青瓷晨雾（Porcelain）**，支持顶部预览面板、移动端抽屉、页脚色块及 `Alt+T` 快捷循环切换，并具备首屏防闪烁持久化；
+  - 首页内置自研 **WebGL GLSL 自适应等高线流体画布**（随鼠标产生重力透镜与涟漪，切换皮肤时色板实时平滑渐变）；
   - 全站接入 **Apple 风格渐进式加载**（柔光斜扫骨架、错峰柔焦揭幕、顶部 1px 加载光带与本地 `localStorage` SWR 秒开缓存）。
 - **纳斯达克 100 & 标普 500 场外 QDII 限购监控雷达（`/funds`）**
   - 服务端实时抓取并归一化申购状态（精准识别「暂停申购残留旧限额」与 `1e11` 不限额哨兵值）；
   - 支持按 **追踪指数 / 申购状态（一键仅看可买）/ 份额类别（A/C/美元）/ 最低单日额度 / 星标 / 关键词** 多维筛选与排序，实时计算**今日理论最大可买总额度**；
   - 内置 10 分钟 TTL 缓存 + `singleflight` 请求合并 + 5 路并发池，后台 Goroutine 每 30 分钟自动巡检并将限购放宽/收紧/暂停事件写入 SQLite **限购异动时间线**。
-- **星空知识图谱与 Markdown 沉淀（`/notes`）**
-  - 高清银河天文底图（GPU 视差）+ 多景深漂浮闪烁前景星尘 + 偶发流星 + 流动神经信号光粒 + 可拖拽力导向知识星图；
+- **自适应星空知识图谱与 Markdown 沉淀（`/notes`）**
+  - 暗色皮肤呈高清银河天文底图（GPU 视差 + 主题滤镜染色），浅色皮肤切换为羊皮纸/瓷白星图制图模式，叠加多景深漂浮星尘、偶发流星、流动神经信号光粒与可拖拽力导向知识星图；
   - Markdown 笔记支持目录（TOC）、代码排版、阅读进度条、双链关联与 SQLite 阅读/点赞统计。
 - **隐藏式内容管理后台（`/admin`，Google OAuth 2.0 邮箱白名单）**
   - 前台零公开入口，普通访客自动隐藏编辑控件；
@@ -101,8 +101,8 @@ flowchart LR
 │       └── funds/               # 东方财富采集、状态归一化、异动检测与定时巡检
 ├── frontend/                    # React + Vite + Tailwind v4 独立前端
 │   └── src/
-│       ├── components/          # 布局、渐进动效原语、GLSL 画布、星空知识图谱、弹窗
-│       ├── lib/api.ts           # 强类型 API 客户端与 localStorage SWR 缓存
+│       ├── components/          # 布局、皮肤切换器、渐进动效原语、GLSL 画布、知识图谱、弹窗
+│       ├── lib/                 # api.ts (SWR 缓存客户端) · theme.tsx (6 套皮肤注册与 Context)
 │       └── pages/               # Home / Funds / Notes / Projects / 隐藏式 Admin CMS
 ├── content/                     # 站点配置与 Markdown 初始内容（后端热扫描）
 │   ├── site.json

@@ -1,16 +1,379 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-header: var(--bg-header);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
+  --color-overlay: var(--overlay);
+
+  --color-line: var(--line);
+  --color-line-subtle: var(--line-subtle);
+  --color-line-strong: var(--line-strong);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-body: var(--ink-body);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-dim: var(--ink-dim);
+  --color-ink-faint: var(--ink-faint);
+
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-status-open: var(--status-open);
+  --color-status-limited: var(--status-limited);
+  --color-status-suspended: var(--status-suspended);
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-border: var(--ok-border);
+}
+
 @layer base {
-  :root {
+  /* ==========================================================================
+     SKIN 01: OBSIDIAN — 曜石黑 (Default Minimal Monochrome Gallery)
+     ========================================================================== */
+  :root,
+  [data-theme="obsidian"] {
     color-scheme: dark;
     --bg: #080808;
-    --surface: #0e0e0e;
+    --bg-header: rgba(8, 8, 8, 0.94);
+    --surface: #0b0b0b;
+    --surface-2: #0f0f0f;
     --surface-hover: #141414;
+    --surface-active: #161616;
+    --overlay: rgba(0, 0, 0, 0.8);
+
     --line: #232323;
-    --line-strong: #3a3a3a;
+    --line-subtle: #1c1c1c;
+    --line-strong: #3d3d3d;
+
     --ink: #f3f3ef;
+    --ink-2: #d6d6d0;
+    --ink-body: #b5b5af;
     --ink-muted: #8a8a85;
+    --ink-dim: #6e6e6a;
     --ink-faint: #555550;
+
+    --accent: #f3f3ef;
+    --accent-ink: #080808;
+    --accent-soft: rgba(243, 243, 239, 0.1);
+
+    --status-open: #34d399;
+    --status-limited: #fbbf24;
+    --status-suspended: #ef4444;
+    --gain: #f87171;
+    --loss: #34d399;
+
+    --danger: #fca5a5;
+    --danger-bg: rgba(127, 29, 29, 0.28);
+    --danger-border: rgba(239, 68, 68, 0.42);
+    --ok: #6ee7b7;
+    --ok-bg: rgba(6, 78, 59, 0.3);
+    --ok-border: rgba(16, 185, 129, 0.42);
+
+    --shimmer-a: #0e0e0e;
+    --shimmer-b: #191919;
+    --shimmer-c: #242422;
+
+    --md-text: #cfcfca;
+    --md-code-bg: #171717;
+    --md-pre-bg: #0d0d0d;
+    --md-quote-bg: #101010;
+    --md-th-bg: #111111;
+    --scroll-thumb: #2b2b2b;
+    --scroll-thumb-hover: #555555;
+
+    --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+
+  /* ==========================================================================
+     SKIN 02: SWISS PAPER — 宣纸白 (Editorial Print & International Vermilion)
+     ========================================================================== */
+  [data-theme="paper"] {
+    color-scheme: light;
+    --bg: #f6f4ef;
+    --bg-header: rgba(246, 244, 239, 0.94);
+    --surface: #efeae0;
+    --surface-2: #eae4d8;
+    --surface-hover: #e4ddd0;
+    --surface-active: #ded6c7;
+    --overlay: rgba(24, 23, 21, 0.45);
+
+    --line: #d4cdc0;
+    --line-subtle: #e2dcd0;
+    --line-strong: #9f9686;
+
+    --ink: #181715;
+    --ink-2: #35322d;
+    --ink-body: #47433c;
+    --ink-muted: #655f55;
+    --ink-dim: #7b7468;
+    --ink-faint: #989082;
+
+    --accent: #c24124;
+    --accent-ink: #faf8f4;
+    --accent-soft: rgba(194, 65, 36, 0.1);
+
+    --status-open: #0f766e;
+    --status-limited: #b45309;
+    --status-suspended: #b91c1c;
+    --gain: #c81e1e;
+    --loss: #0f766e;
+
+    --danger: #991b1b;
+    --danger-bg: rgba(220, 38, 38, 0.08);
+    --danger-border: rgba(185, 28, 28, 0.35);
+    --ok: #065f46;
+    --ok-bg: rgba(16, 185, 129, 0.1);
+    --ok-border: rgba(5, 150, 105, 0.35);
+
+    --shimmer-a: #ebe6dc;
+    --shimmer-b: #e0d9cc;
+    --shimmer-c: #d6cebf;
+
+    --md-text: #2e2b26;
+    --md-code-bg: #e7e1d5;
+    --md-pre-bg: #ece7dc;
+    --md-quote-bg: #ede8dd;
+    --md-th-bg: #e8e2d5;
+    --scroll-thumb: #c8c0b1;
+    --scroll-thumb-hover: #9d9484;
+
+    --font-display: 'Iowan Old Style', 'Georgia', 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  }
+
+  /* ==========================================================================
+     SKIN 03: BLUEPRINT — 深海蓝图 (Architectural Cyanotype & Precision Sky)
+     ========================================================================== */
+  [data-theme="blueprint"] {
+    color-scheme: dark;
+    --bg: #07111e;
+    --bg-header: rgba(7, 17, 30, 0.94);
+    --surface: #0b1829;
+    --surface-2: #0f2036;
+    --surface-hover: #142a46;
+    --surface-active: #183254;
+    --overlay: rgba(2, 8, 18, 0.82);
+
+    --line: #1b3554;
+    --line-subtle: #132842;
+    --line-strong: #325e8f;
+
+    --ink: #e8f3ff;
+    --ink-2: #c4dcf4;
+    --ink-body: #a6c4e2;
+    --ink-muted: #7da0c4;
+    --ink-dim: #5e82a8;
+    --ink-faint: #426488;
+
+    --accent: #38bdf8;
+    --accent-ink: #04101d;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+
+    --status-open: #34d399;
+    --status-limited: #fbbf24;
+    --status-suspended: #fb7185;
+    --gain: #fb7185;
+    --loss: #34d399;
+
+    --danger: #fda4af;
+    --danger-bg: rgba(136, 19, 55, 0.3);
+    --danger-border: rgba(251, 113, 133, 0.42);
+    --ok: #6ee7b7;
+    --ok-bg: rgba(6, 78, 59, 0.34);
+    --ok-border: rgba(52, 211, 153, 0.42);
+
+    --shimmer-a: #0c1a2d;
+    --shimmer-b: #132842;
+    --shimmer-c: #1c395e;
+
+    --md-text: #c2daf2;
+    --md-code-bg: #11243c;
+    --md-pre-bg: #091525;
+    --md-quote-bg: #0c1b2e;
+    --md-th-bg: #0f2138;
+    --scroll-thumb: #1f3c60;
+    --scroll-thumb-hover: #386599;
+
+    --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+
+  /* ==========================================================================
+     SKIN 04: AMBER CRT — 琥珀终端 (Retro Quant / Bloomberg Phosphor Amber)
+     ========================================================================== */
+  [data-theme="terminal"] {
+    color-scheme: dark;
+    --bg: #0c0a07;
+    --bg-header: rgba(12, 10, 7, 0.94);
+    --surface: #13100b;
+    --surface-2: #1a150e;
+    --surface-hover: #221c13;
+    --surface-active: #292116;
+    --overlay: rgba(6, 5, 3, 0.84);
+
+    --line: #2f271b;
+    --line-subtle: #221c13;
+    --line-strong: #57462d;
+
+    --ink: #f7ead2;
+    --ink-2: #dec9a4;
+    --ink-body: #c4ae88;
+    --ink-muted: #9e8968;
+    --ink-dim: #7f6c4f;
+    --ink-faint: #5e4f39;
+
+    --accent: #f59e0b;
+    --accent-ink: #0c0a07;
+    --accent-soft: rgba(245, 158, 11, 0.15);
+
+    --status-open: #4ade80;
+    --status-limited: #fbbf24;
+    --status-suspended: #f87171;
+    --gain: #f87171;
+    --loss: #4ade80;
+
+    --danger: #fca5a5;
+    --danger-bg: rgba(127, 29, 29, 0.3);
+    --danger-border: rgba(248, 113, 113, 0.42);
+    --ok: #86efac;
+    --ok-bg: rgba(20, 83, 45, 0.34);
+    --ok-border: rgba(74, 222, 128, 0.42);
+
+    --shimmer-a: #14100b;
+    --shimmer-b: #211b12;
+    --shimmer-c: #2f2618;
+
+    --md-text: #dfd0b4;
+    --md-code-bg: #1e1810;
+    --md-pre-bg: #110e09;
+    --md-quote-bg: #16120c;
+    --md-th-bg: #19140d;
+    --scroll-thumb: #3a2f1f;
+    --scroll-thumb-hover: #645034;
+
+    --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+
+  /* ==========================================================================
+     SKIN 05: ALPINE PINE — 静谧松林 (Calm Forest Dark & Jade Accents)
+     ========================================================================== */
+  [data-theme="pine"] {
+    color-scheme: dark;
+    --bg: #08110e;
+    --bg-header: rgba(8, 17, 14, 0.94);
+    --surface: #0d1915;
+    --surface-2: #12221d;
+    --surface-hover: #182c25;
+    --surface-active: #1d352d;
+    --overlay: rgba(3, 9, 7, 0.82);
+
+    --line: #1f3930;
+    --line-subtle: #162b24;
+    --line-strong: #355e50;
+
+    --ink: #edf4ee;
+    --ink-2: #cce0d2;
+    --ink-body: #aec7b7;
+    --ink-muted: #82a092;
+    --ink-dim: #628273;
+    --ink-faint: #476457;
+
+    --accent: #6ee7b7;
+    --accent-ink: #06130e;
+    --accent-soft: rgba(110, 231, 183, 0.14);
+
+    --status-open: #6ee7b7;
+    --status-limited: #fcd34d;
+    --status-suspended: #fca5a5;
+    --gain: #fca5a5;
+    --loss: #6ee7b7;
+
+    --danger: #fecaca;
+    --danger-bg: rgba(127, 29, 29, 0.3);
+    --danger-border: rgba(248, 113, 113, 0.42);
+    --ok: #a7f3d0;
+    --ok-bg: rgba(6, 78, 59, 0.38);
+    --ok-border: rgba(110, 231, 183, 0.45);
+
+    --shimmer-a: #0e1b17;
+    --shimmer-b: #162a23;
+    --shimmer-c: #203c32;
+
+    --md-text: #c9ddd0;
+    --md-code-bg: #142720;
+    --md-pre-bg: #0a1511;
+    --md-quote-bg: #0e1d18;
+    --md-th-bg: #11221c;
+    --scroll-thumb: #244237;
+    --scroll-thumb-hover: #3d6d5c;
+
+    --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+
+  /* ==========================================================================
+     SKIN 06: PORCELAIN — 青瓷晨雾 (Crisp Daylight Mist & Architectural Cobalt)
+     ========================================================================== */
+  [data-theme="porcelain"] {
+    color-scheme: light;
+    --bg: #f8fafc;
+    --bg-header: rgba(248, 250, 252, 0.94);
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --surface-hover: #e9eff6;
+    --surface-active: #e2e8f0;
+    --overlay: rgba(15, 23, 42, 0.42);
+
+    --line: #cbd5e1;
+    --line-subtle: #e2e8f0;
+    --line-strong: #94a3b8;
+
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --ink-body: #475569;
+    --ink-muted: #64748b;
+    --ink-dim: #64748b;
+    --ink-faint: #94a3b8;
+
+    --accent: #2563eb;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+
+    --status-open: #059669;
+    --status-limited: #d97706;
+    --status-suspended: #dc2626;
+    --gain: #dc2626;
+    --loss: #059669;
+
+    --danger: #b91c1c;
+    --danger-bg: rgba(239, 68, 68, 0.08);
+    --danger-border: rgba(220, 38, 38, 0.35);
+    --ok: #047857;
+    --ok-bg: rgba(16, 185, 129, 0.1);
+    --ok-border: rgba(5, 150, 105, 0.35);
+
+    --shimmer-a: #f1f5f9;
+    --shimmer-b: #e2e8f0;
+    --shimmer-c: #cbd5e1;
+
+    --md-text: #334155;
+    --md-code-bg: #eef2f7;
+    --md-pre-bg: #f1f5f9;
+    --md-quote-bg: #f1f5f9;
+    --md-th-bg: #f1f5f9;
+    --scroll-thumb: #cbd5e1;
+    --scroll-thumb-hover: #94a3b8;
+
+    --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   }
 
   html {
@@ -20,9 +383,29 @@
     color: var(--ink);
   }
 
+  h1, .font-display {
+    font-family: var(--font-display);
+  }
+
   code, pre, .font-mono {
     font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
   }
+}
+
+/* Smooth cross-fade only while actively switching themes */
+html.theme-switching,
+html.theme-switching * {
+  transition:
+    background-color 260ms ease,
+    border-color 260ms ease,
+    color 220ms ease,
+    fill 220ms ease,
+    stroke 220ms ease !important;
+}
+
+/* Theme personality subtleties */
+[data-theme="terminal"] .font-mono {
+  letter-spacing: 0.015em;
 }
 
 @keyframes fadeUp {
@@ -75,15 +458,15 @@
   animation: pageEnter 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Tactile Apple-style diagonal monochrome light sweep skeleton */
+/* Tactile Apple-style diagonal light sweep skeleton */
 .apple-shimmer {
   background: linear-gradient(
     110deg,
-    #0e0e0e 22%,
-    #191919 38%,
-    #242422 45%,
-    #191919 52%,
-    #0e0e0e 68%
+    var(--shimmer-a) 22%,
+    var(--shimmer-b) 38%,
+    var(--shimmer-c) 45%,
+    var(--shimmer-b) 52%,
+    var(--shimmer-a) 68%
   );
   background-size: 260% 100%;
   animation: appleShimmer 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
@@ -129,34 +512,35 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle photographic film grain overlay — tactile, zero neon */
+/* Subtle photographic film grain overlay */
 .film-grain {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 4%, transparent) 1px, transparent 0);
   background-size: 24px 24px;
 }
 
-/* Editorial Markdown Typography — monochrome gallery reading */
+/* Editorial Markdown Typography — adapts across all skins */
 .markdown-body {
-  color: #cfcfca;
+  color: var(--md-text);
   line-height: 1.9;
   font-size: 1rem;
   letter-spacing: 0.005em;
 }
 
 .markdown-body h2 {
-  color: #f3f3ef;
+  font-family: var(--font-display);
+  color: var(--ink);
   font-size: 1.4rem;
   font-weight: 600;
   letter-spacing: -0.02em;
   margin-top: 2.75rem;
   margin-bottom: 1rem;
   padding-bottom: 0.6rem;
-  border-bottom: 1px solid #232323;
+  border-bottom: 1px solid var(--line);
   scroll-margin-top: 5rem;
 }
 
 .markdown-body h3 {
-  color: #f3f3ef;
+  color: var(--ink);
   font-size: 1.12rem;
   font-weight: 600;
   margin-top: 1.9rem;
@@ -187,22 +571,22 @@
 }
 
 .markdown-body strong {
-  color: #f3f3ef;
+  color: var(--ink);
   font-weight: 600;
 }
 
 .markdown-body blockquote {
   margin: 1.75rem 0;
   padding: 0.85rem 1.25rem;
-  border-left: 2px solid #f3f3ef;
-  background: #101010;
-  color: #e5e5e0;
+  border-left: 2px solid var(--accent);
+  background: var(--md-quote-bg);
+  color: var(--ink-2);
 }
 
 .markdown-body code:not(pre code) {
-  background: #171717;
-  border: 1px solid #2a2a2a;
-  color: #f3f3ef;
+  background: var(--md-code-bg);
+  border: 1px solid var(--line);
+  color: var(--ink);
   padding: 0.1rem 0.38rem;
   border-radius: 2px;
   font-size: 0.86em;
@@ -211,27 +595,28 @@
 .markdown-body pre {
   margin: 1.6rem 0;
   padding: 1.15rem 1.25rem;
-  background: #0d0d0d;
-  border: 1px solid #232323;
+  background: var(--md-pre-bg);
+  border: 1px solid var(--line);
   overflow-x: auto;
   font-size: 0.85rem;
   line-height: 1.68;
 }
 
 .markdown-body pre code {
-  color: #e4e4df;
+  color: var(--ink-2);
 }
 
 .markdown-body a {
-  color: #f3f3ef;
+  color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: #666660;
+  text-decoration-color: var(--line-strong);
   text-underline-offset: 4px;
-  transition: text-decoration-color 180ms ease;
+  transition: text-decoration-color 180ms ease, color 180ms ease;
 }
 
 .markdown-body a:hover {
-  text-decoration-color: #f3f3ef;
+  color: var(--accent);
+  text-decoration-color: var(--accent);
 }
 
 .markdown-body table {
@@ -243,31 +628,31 @@
 
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid #232323;
+  border: 1px solid var(--line);
   padding: 0.65rem 0.85rem;
   text-align: left;
 }
 
 .markdown-body th {
-  background: #111111;
-  color: #f3f3ef;
+  background: var(--md-th-bg);
+  color: var(--ink);
   font-weight: 600;
 }
 
-/* Minimal monochrome scrollbar */
+/* Minimal adaptive scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #080808;
+  background: var(--bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2b2b2b;
+  background: var(--scroll-thumb);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #555555;
+  background: var(--scroll-thumb-hover);
 }
