@@ -129,8 +129,23 @@ const AdminPage = lazyWithRetry(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
 
+function resolveDocumentTitle(pathname: string, brand: string, brandSub: string): string {
+  if (pathname.startsWith('/funds')) return `QDII 限购监控 · ${brand}`;
+  if (pathname.startsWith('/notes')) return `笔记 · ${brand}`;
+  if (pathname.startsWith('/projects')) return `项目 · ${brand}`;
+  if (pathname.startsWith('/admin')) return `管理后台 · ${brand}`;
+  return brandSub ? `${brand} — ${brandSub}` : brand;
+}
+
 function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { pathname } = useLocation();
+  const brand = bootstrap?.site?.brand?.trim() || '靠谱档案';
+  const brandSub = bootstrap?.site?.brandSub?.trim() || '';
+
+  useEffect(() => {
+    document.title = resolveDocumentTitle(pathname, brand, brandSub);
+  }, [pathname, brand, brandSub]);
+
   return (
     <RouteErrorBoundary resetKey={pathname}>
       <div key={pathname} className="animate-page-enter">
