@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -101,5 +102,38 @@ CREATE TABLE IF NOT EXISTS content_metrics (
 );
 `
 	_, err := conn.Exec(schema)
-	return err
+	if err != nil {
+		return err
+	}
+
+	// Idempotent column additions for rich fund overview metadata (fees, multi-period returns, tracking error).
+	extraCols := []string{
+		`ALTER TABLE fund_snapshots ADD COLUMN return_6m REAL`,
+		`ALTER TABLE fund_snapshots ADD COLUMN return_3y REAL`,
+		`ALTER TABLE fund_snapshots ADD COLUMN return_since REAL`,
+		`ALTER TABLE fund_snapshots ADD COLUMN inception_date TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE fund_snapshots ADD COLUMN fund_size_date TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE fund_snapshots ADD COLUMN management_fee TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE fund_snapshots ADD COLUMN custody_fee TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE fund_snapshots ADD COLUMN sales_service_fee TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE fund_snapshots ADD COLUMN tracking_error REAL`,
+		`ALTER TABLE fund_snapshots ADD COLUMN meta_fetched_at TEXT NOT NULL DEFAULT ''`,
+	}
+	for _, stmt := range extraCols {
+		if _, err := conn.Exec(stmt); err != nil {
+			// Ignore duplicate column error on already-migrated databases.
+			if !isDuplicateColumnErr(err) {
+				return fmt.Errorf("migrate extra column (%s): %w", stmt, err)
+			}
+		}
+	}
+	return nil
+}
+
+func isDuplicateColumnErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "duplicate column name")
 }

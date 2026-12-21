@@ -260,3 +260,15 @@ func TestFetchBatchCircuitBreakerOnRateLimit(t *testing.T) {
 		t.Fatalf("circuit breaker did not abort early: hits=%d out of %d codes", gotHits, len(codes))
 	}
 }
+
+func TestParseTrackingErrorHTML(t *testing.T) {
+	html := []byte(`<table><tr><th>跟踪标的</th><th style="width: 30%">年化跟踪误差</th><th>同类平均跟踪误差</th></tr><tr><td >S&P 500 EQUAL WEIGHTED TOTAL RETURN</td><td >1.50%</td><td >2.38%</td></tr></table>`)
+	got := ParseTrackingErrorHTML(html)
+	if got == nil || *got != 1.50 {
+		t.Fatalf("ParseTrackingErrorHTML = %v, want 1.50", got)
+	}
+
+	if none := ParseTrackingErrorHTML([]byte(`<html>no table</html>`)); none != nil {
+		t.Fatalf("expected nil for missing table, got %v", *none)
+	}
+}

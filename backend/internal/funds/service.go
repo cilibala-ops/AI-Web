@@ -33,24 +33,34 @@ type WatchlistEntry struct {
 
 type FundItem struct {
 	WatchlistEntry
-	Name                string   `json:"name"`
-	Company             string   `json:"company"`
-	Manager             string   `json:"manager"`
-	Status              string   `json:"status"`
-	RawStatus           string   `json:"rawStatus"`
-	StatusRemark        string   `json:"statusRemark"`
-	EffectiveDailyLimit *float64 `json:"effectiveDailyLimit"`
-	MinSubscribe        *float64 `json:"minSubscribe"`
-	FeeRate             string   `json:"feeRate"`
-	Nav                 *float64 `json:"nav"`
-	NavDate             string   `json:"navDate"`
-	DailyChange         *float64 `json:"dailyChange"`
-	Return1M            *float64 `json:"return1m"`
-	Return1Y            *float64 `json:"return1y"`
-	ReturnYTD           *float64 `json:"returnYtd"`
-	FundSize            *float64 `json:"fundSize"`
-	FetchedAt           string   `json:"fetchedAt"`
-	Stale               bool     `json:"stale"`
+	Name                string       `json:"name"`
+	Company             string       `json:"company"`
+	Manager             string       `json:"manager"`
+	Status              string       `json:"status"`
+	RawStatus           string       `json:"rawStatus"`
+	StatusRemark        string       `json:"statusRemark"`
+	EffectiveDailyLimit *float64     `json:"effectiveDailyLimit"`
+	MinSubscribe        *float64     `json:"minSubscribe"`
+	FeeRate             string       `json:"feeRate"`
+	Nav                 *float64     `json:"nav"`
+	NavDate             string       `json:"navDate"`
+	DailyChange         *float64     `json:"dailyChange"`
+	Return1M            *float64     `json:"return1m"`
+	Return6M            *float64     `json:"return6m"`
+	Return1Y            *float64     `json:"return1y"`
+	Return3Y            *float64     `json:"return3y"`
+	ReturnYTD           *float64     `json:"returnYtd"`
+	ReturnSince         *float64     `json:"returnSince"`
+	InceptionDate       string       `json:"inceptionDate"`
+	FundSize            *float64     `json:"fundSize"`
+	FundSizeDate        string       `json:"fundSizeDate"`
+	ManagementFee       string       `json:"managementFee"`
+	CustodyFee          string       `json:"custodyFee"`
+	SalesServiceFee     string       `json:"salesServiceFee"`
+	TrackingError       *float64     `json:"trackingError"`
+	History             []LimitEvent `json:"history"`
+	FetchedAt           string       `json:"fetchedAt"`
+	Stale               bool         `json:"stale"`
 }
 
 type LimitEvent struct {
@@ -252,6 +262,10 @@ func (s *Service) StartPoller(ctx context.Context, tradingInterval time.Duration
 			} else {
 				log.Printf("[funds-poller] initial QDII snapshot sync complete")
 			}
+			// Backfill static fees & tracking error only for funds missing cached metadata (30-day TTL).
+			if _, err := s.BackfillStaticMeta(ctx); err != nil {
+				log.Printf("[funds-poller] static meta backfill warning: %v", err)
+			}
 		case <-ctx.Done():
 			return
 		}
@@ -266,13 +280,21 @@ func (s *Service) StartPoller(ctx context.Context, tradingInterval time.Duration
 			timer := time.NewTimer(wait)
 			select {
 			case <-timer.C:
+				didCatalog := false
 				if s.needsCatalogSync(s.catalogSyncTTL) {
 					if _, err := s.SyncCatalog(ctx); err != nil {
 						log.Printf("[funds-poller] daily catalog sync warning: %v", err)
+					} else {
+						didCatalog = true
 					}
 				}
 				if _, err := s.RefreshAll(ctx, false); err != nil {
 					log.Printf("[funds-poller] periodic refresh warning: %v", err)
+				}
+				if didCatalog {
+					if _, err := s.BackfillStaticMeta(ctx); err != nil {
+						log.Printf("[funds-poller] static meta backfill warning: %v", err)
+					}
 				}
 			case <-ctx.Done():
 				timer.Stop()
@@ -380,6 +402,72 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 	return val.(int), nil
 }
 
+// BackfillStaticMeta fetches management/custody/sales fee rates and annualized tracking error
+// ONLY for funds whose cached metadata is missing or older than 30 days.
+func (s *Service) BackfillStaticMeta(ctx context.Context) (int, error) {
+	if rem := s.rateLimitRemaining(); rem > 0 {
+		return 0, fmt.Errorf("%w: backoff active", ErrRateLimited)
+	}
+
+	val, err, _ := s.sf.Do("backfill_meta", func() (any, error) {
+		cutoff := time.Now().Add(-30 * 24 * time.Hour).Format(time.RFC3339)
+		rows, err := s.db.Query(`
+			SELECT s.code
+			FROM fund_snapshots s
+			INNER JOIN watchlist_funds w ON w.code = s.code
+			WHERE s.meta_fetched_at = '' OR s.meta_fetched_at < ?
+		`, cutoff)
+		if err != nil {
+			return 0, err
+		}
+		defer rows.Close()
+
+		var codes []string
+		for rows.Next() {
+			var c string
+			if err := rows.Scan(&c); err == nil {
+				codes = append(codes, c)
+			}
+		}
+		if len(codes) == 0 {
+			return 0, nil
+		}
+
+		metaCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		defer cancel()
+
+		metas, errs := s.client.FetchStaticMetaBatch(metaCtx, codes)
+		updated := 0
+		for _, m := range metas {
+			_, err := s.db.Exec(`
+				UPDATE fund_snapshots
+				SET management_fee = ?, custody_fee = ?, sales_service_fee = ?, tracking_error = ?, meta_fetched_at = ?
+				WHERE code = ?
+			`, m.ManagementFee, m.CustodyFee, m.SalesServiceFee, nullFloat(m.TrackingError), m.FetchedAt, m.Code)
+			if err != nil {
+				log.Printf("[funds-meta] update %s error: %v", m.Code, err)
+				continue
+			}
+			updated++
+		}
+
+		if HasRateLimitError(errs) {
+			s.mu.Lock()
+			s.backoffUntil = time.Now().Add(s.rateLimitCool)
+			s.mu.Unlock()
+			log.Printf("[funds-meta] rate-limit hit during backfill (updated=%d/%d); entering cooldown", updated, len(codes))
+			return updated, ErrRateLimited
+		}
+
+		log.Printf("[funds-meta] static metadata backfill finished (updated=%d/%d)", updated, len(codes))
+		return updated, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return val.(int), nil
+}
+
 type AddFundInput struct {
 	Code       string `json:"code"`
 	IndexType  string `json:"indexType"`
@@ -432,6 +520,9 @@ func (s *Service) AddFund(ctx context.Context, in AddFundInput) (*FundItem, erro
 	if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
 		return nil, err
 	}
+	go func() {
+		_, _ = s.BackfillStaticMeta(context.Background())
+	}()
 
 	return &FundItem{
 		WatchlistEntry: WatchlistEntry{
@@ -456,9 +547,15 @@ func (s *Service) AddFund(ctx context.Context, in AddFundInput) (*FundItem, erro
 		NavDate:             snap.NavDate,
 		DailyChange:         snap.DailyChange,
 		Return1M:            snap.Return1M,
+		Return6M:            snap.Return6M,
 		Return1Y:            snap.Return1Y,
+		Return3Y:            snap.Return3Y,
 		ReturnYTD:           snap.ReturnYTD,
+		ReturnSince:         snap.ReturnSince,
+		InceptionDate:       snap.InceptionDate,
 		FundSize:            snap.FundSize,
+		FundSizeDate:        snap.FundSizeDate,
+		History:             []LimitEvent{},
 		FetchedAt:           snap.FetchedAt,
 	}, nil
 }
@@ -614,8 +711,9 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 		INSERT INTO fund_snapshots (
 			code, name, company, manager, status, raw_status, status_remark,
 			effective_daily_limit, min_subscribe, fee_rate, nav, nav_date,
-			daily_change, return_1m, return_1y, return_ytd, fund_size, fetched_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			daily_change, return_1m, return_6m, return_1y, return_3y, return_ytd, return_since,
+			inception_date, fund_size, fund_size_date, fetched_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(code) DO UPDATE SET
 			name = excluded.name,
 			company = excluded.company,
@@ -630,18 +728,62 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 			nav_date = excluded.nav_date,
 			daily_change = excluded.daily_change,
 			return_1m = excluded.return_1m,
+			return_6m = excluded.return_6m,
 			return_1y = excluded.return_1y,
+			return_3y = excluded.return_3y,
 			return_ytd = excluded.return_ytd,
+			return_since = excluded.return_since,
+			inception_date = excluded.inception_date,
 			fund_size = excluded.fund_size,
+			fund_size_date = excluded.fund_size_date,
 			fetched_at = excluded.fetched_at
 	`,
 		snap.Code, snap.Name, snap.Company, snap.Manager, snap.Status, snap.RawStatus, snap.StatusRemark,
 		nullFloat(snap.EffectiveDailyLimit), nullFloat(snap.MinSubscribe), snap.FeeRate,
 		nullFloat(snap.Nav), snap.NavDate, nullFloat(snap.DailyChange),
-		nullFloat(snap.Return1M), nullFloat(snap.Return1Y), nullFloat(snap.ReturnYTD),
-		nullFloat(snap.FundSize), snap.FetchedAt,
+		nullFloat(snap.Return1M), nullFloat(snap.Return6M), nullFloat(snap.Return1Y),
+		nullFloat(snap.Return3Y), nullFloat(snap.ReturnYTD), nullFloat(snap.ReturnSince),
+		snap.InceptionDate, nullFloat(snap.FundSize), snap.FundSizeDate, snap.FetchedAt,
 	)
 	return err
+}
+
+func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
+	out := make(map[string][]LimitEvent)
+	rows, err := s.db.Query(`
+		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at
+		FROM fund_limit_events
+		ORDER BY id DESC
+		LIMIT 500
+	`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var ev LimitEvent
+		var prevLimit, newLimit sql.NullFloat64
+		if err := rows.Scan(
+			&ev.ID, &ev.Code, &ev.FundName, &ev.PrevStatus, &ev.NewStatus,
+			&prevLimit, &newLimit, &ev.ChangeType, &ev.DetectedAt,
+		); err != nil {
+			continue
+		}
+		if len(out[ev.Code]) >= perFundLimit {
+			continue
+		}
+		if prevLimit.Valid {
+			v := prevLimit.Float64
+			ev.PrevLimit = &v
+		}
+		if newLimit.Valid {
+			v := newLimit.Float64
+			ev.NewLimit = &v
+		}
+		out[ev.Code] = append(out[ev.Code], ev)
+	}
+	return out
 }
 
 func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
@@ -650,7 +792,10 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 			w.code, w.index_type, w.share_class, w.note, w.starred, w.created_at, w.updated_at,
 			s.name, s.company, s.manager, s.status, s.raw_status, s.status_remark,
 			s.effective_daily_limit, s.min_subscribe, s.fee_rate, s.nav, s.nav_date,
-			s.daily_change, s.return_1m, s.return_1y, s.return_ytd, s.fund_size, s.fetched_at
+			s.daily_change, s.return_1m, s.return_6m, s.return_1y, s.return_3y, s.return_ytd, s.return_since,
+			s.inception_date, s.fund_size, s.fund_size_date,
+			s.management_fee, s.custody_fee, s.sales_service_fee, s.tracking_error,
+			s.fetched_at
 		FROM watchlist_funds w
 		LEFT JOIN fund_snapshots s ON w.code = s.code
 	`)
@@ -659,6 +804,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 	}
 	defer rows.Close()
 
+	historyMap := s.loadHistoryByCode(10)
 	items := make([]FundItem, 0)
 	latestFetched := ""
 	staleCutoff := time.Now().Add(-4 * time.Hour)
@@ -666,14 +812,17 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 	for rows.Next() {
 		var item FundItem
 		var starredInt int
-		var name, company, manager, status, rawStatus, remark, feeRate, navDate, fetchedAt sql.NullString
-		var effLimit, minSub, nav, dailyChg, r1m, r1y, rYtd, fundSize sql.NullFloat64
+		var name, company, manager, status, rawStatus, remark, feeRate, navDate, inceptionDate, fundSizeDate, mgmtFee, custodyFee, salesFee, fetchedAt sql.NullString
+		var effLimit, minSub, nav, dailyChg, r1m, r6m, r1y, r3y, rYtd, rSince, fundSize, trackErr sql.NullFloat64
 
 		if err := rows.Scan(
 			&item.Code, &item.IndexType, &item.ShareClass, &item.Note, &starredInt, &item.CreatedAt, &item.UpdatedAt,
 			&name, &company, &manager, &status, &rawStatus, &remark,
 			&effLimit, &minSub, &feeRate, &nav, &navDate,
-			&dailyChg, &r1m, &r1y, &rYtd, &fundSize, &fetchedAt,
+			&dailyChg, &r1m, &r6m, &r1y, &r3y, &rYtd, &rSince,
+			&inceptionDate, &fundSize, &fundSizeDate,
+			&mgmtFee, &custodyFee, &salesFee, &trackErr,
+			&fetchedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -699,9 +848,23 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		item.NavDate = navDate.String
 		item.DailyChange = toFloatPtr(dailyChg)
 		item.Return1M = toFloatPtr(r1m)
+		item.Return6M = toFloatPtr(r6m)
 		item.Return1Y = toFloatPtr(r1y)
+		item.Return3Y = toFloatPtr(r3y)
 		item.ReturnYTD = toFloatPtr(rYtd)
+		item.ReturnSince = toFloatPtr(rSince)
+		item.InceptionDate = inceptionDate.String
 		item.FundSize = toFloatPtr(fundSize)
+		item.FundSizeDate = fundSizeDate.String
+		item.ManagementFee = mgmtFee.String
+		item.CustodyFee = custodyFee.String
+		item.SalesServiceFee = salesFee.String
+		item.TrackingError = toFloatPtr(trackErr)
+		if hist, ok := historyMap[item.Code]; ok {
+			item.History = hist
+		} else {
+			item.History = []LimitEvent{}
+		}
 		item.FetchedAt = fetchedAt.String
 
 		if fetchedAt.String != "" {

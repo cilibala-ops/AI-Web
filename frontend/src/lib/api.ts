@@ -50,9 +50,19 @@ export interface FundItem {
   navDate: string;
   dailyChange: number | null;
   return1m: number | null;
+  return6m: number | null;
   return1y: number | null;
+  return3y: number | null;
   returnYtd: number | null;
+  returnSince: number | null;
+  inceptionDate: string;
   fundSize: number | null;
+  fundSizeDate: string;
+  managementFee: string;
+  custodyFee: string;
+  salesServiceFee: string;
+  trackingError: number | null;
+  history: LimitEvent[];
   fetchedAt: string;
   stale: boolean;
 }

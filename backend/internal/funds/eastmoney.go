@@ -27,6 +27,8 @@ const (
 	unlimitedThreshold = 1e9
 
 	defaultCatalogURL = "https://fund.eastmoney.com/js/fundcode_search.js"
+	defaultDetailURL  = "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNDetailInformation"
+	defaultTsDataURL  = "https://fundf10.eastmoney.com/tsdata_%s.html"
 
 	defaultBatchConcurrency = 3
 	minBatchJitter          = 150 * time.Millisecond
@@ -38,7 +40,8 @@ var (
 	// ErrRateLimited indicates EastMoney returned HTTP 403/429 or explicit rate-limiting.
 	ErrRateLimited = errors.New("eastmoney rate limited")
 
-	catalogArrayRegex = regexp.MustCompile(`(?s)var\s+r\s*=\s*(\[.*\])\s*;?`)
+	catalogArrayRegex  = regexp.MustCompile(`(?s)var\s+r\s*=\s*(\[.*\])\s*;?`)
+	trackingErrorRegex = regexp.MustCompile(`(?s)年化跟踪误差\s*</th>\s*<th[^>]*>\s*同类平均跟踪误差\s*</th>\s*</tr>\s*<tr[^>]*>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>\s*([0-9]+(?:\.[0-9]+)?)\s*%`)
 
 	mobileUserAgents = []string{
 		"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
@@ -71,8 +74,13 @@ type eastMoneyBasicInfo struct {
 	RZDF       string `json:"RZDF"`
 	DWJZ       string `json:"DWJZ"`
 	SYL_Y      string `json:"SYL_Y"`
+	SYL_6Y     string `json:"SYL_6Y"`
 	SYL_1N     string `json:"SYL_1N"`
+	SYL_3N     string `json:"SYL_3N"`
 	SYL_JN     string `json:"SYL_JN"`
+	SYL_LN     string `json:"SYL_LN"`
+	EstabDate  string `json:"ESTABDATE"`
+	FegmRQ     string `json:"FEGMRQ"`
 	SGZT       string `json:"SGZT"`
 	SGZTMARK   string `json:"SGZTMARK"`
 	SHZT       string `json:"SHZT"`
@@ -84,6 +92,32 @@ type eastMoneyBasicInfo struct {
 	EndNAV     string `json:"ENDNAV"`
 	JJGS       string `json:"JJGS"`
 	JJJL       string `json:"JJJL"`
+}
+
+type eastMoneyDetailResponse struct {
+	Datas   *eastMoneyDetailInfo `json:"Datas"`
+	ErrCode int                  `json:"ErrCode"`
+	Success bool                 `json:"Success"`
+}
+
+type eastMoneyDetailInfo struct {
+	FCode     string `json:"FCODE"`
+	MgrExp    string `json:"MGREXP"`
+	TrustExp  string `json:"TRUSTEXP"`
+	SalesExp  string `json:"SALESEXP"`
+	EstabDate string `json:"ESTABDATE"`
+	FegmRQ    string `json:"FEGMRQ"`
+}
+
+// StaticMeta holds slowly-changing fund metadata (annual fee rates and annualized tracking error)
+// cached for 30 days in SQLite to avoid recurring requests to EastMoney.
+type StaticMeta struct {
+	Code            string
+	ManagementFee   string
+	CustodyFee      string
+	SalesServiceFee string
+	TrackingError   *float64
+	FetchedAt       string
 }
 
 type Snapshot struct {
@@ -101,9 +135,18 @@ type Snapshot struct {
 	NavDate             string   `json:"navDate"`
 	DailyChange         *float64 `json:"dailyChange"`
 	Return1M            *float64 `json:"return1m"`
+	Return6M            *float64 `json:"return6m"`
 	Return1Y            *float64 `json:"return1y"`
+	Return3Y            *float64 `json:"return3y"`
 	ReturnYTD           *float64 `json:"returnYtd"`
+	ReturnSince         *float64 `json:"returnSince"`
+	InceptionDate       string   `json:"inceptionDate"`
 	FundSize            *float64 `json:"fundSize"` // in CNY
+	FundSizeDate        string   `json:"fundSizeDate"`
+	ManagementFee       string   `json:"managementFee"`
+	CustodyFee          string   `json:"custodyFee"`
+	SalesServiceFee     string   `json:"salesServiceFee"`
+	TrackingError       *float64 `json:"trackingError"`
 	FetchedAt           string   `json:"fetchedAt"`
 }
 
@@ -111,6 +154,8 @@ type EastMoneyClient struct {
 	httpClient    *http.Client
 	catalogClient *http.Client
 	baseURL       string
+	detailURL     string
+	tsDataURLFmt  string
 	catalogURL    string
 }
 
@@ -127,6 +172,8 @@ func NewEastMoneyClient() *EastMoneyClient {
 		httpClient:    &http.Client{Timeout: 10 * time.Second, Transport: transport},
 		catalogClient: &http.Client{Timeout: 25 * time.Second, Transport: transport},
 		baseURL:       "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNBasicInformation",
+		detailURL:     defaultDetailURL,
+		tsDataURLFmt:  defaultTsDataURL,
 		catalogURL:    defaultCatalogURL,
 	}
 }
@@ -480,11 +527,182 @@ func NormalizeBasicInfo(raw *eastMoneyBasicInfo, now time.Time) *Snapshot {
 		NavDate:             cleanDash(raw.FSRQ),
 		DailyChange:         parseOptionalFloat(raw.RZDF),
 		Return1M:            parseOptionalFloat(raw.SYL_Y),
+		Return6M:            parseOptionalFloat(raw.SYL_6Y),
 		Return1Y:            parseOptionalFloat(raw.SYL_1N),
+		Return3Y:            parseOptionalFloat(raw.SYL_3N),
 		ReturnYTD:           parseOptionalFloat(raw.SYL_JN),
+		ReturnSince:         parseOptionalFloat(raw.SYL_LN),
+		InceptionDate:       cleanDash(raw.EstabDate),
 		FundSize:            parseOptionalFloat(raw.EndNAV),
+		FundSizeDate:        cleanDash(raw.FegmRQ),
 		FetchedAt:           now.Format(time.RFC3339),
 	}
+}
+
+// ParseTrackingErrorHTML extracts the annualized tracking error percentage from fundf10 tsdata HTML.
+func ParseTrackingErrorHTML(html []byte) *float64 {
+	m := trackingErrorRegex.FindSubmatch(html)
+	if len(m) < 2 {
+		return nil
+	}
+	return parseOptionalFloat(string(m[1]))
+}
+
+// FetchStaticMetaBatch gently fetches annual fee rates (management/custody/sales) and
+// annualized tracking error for funds missing cached static metadata.
+func (c *EastMoneyClient) FetchStaticMetaBatch(ctx context.Context, codes []string) (map[string]*StaticMeta, map[string]error) {
+	results := make(map[string]*StaticMeta, len(codes))
+	errs := make(map[string]error)
+	if len(codes) == 0 {
+		return results, errs
+	}
+
+	shuffled := make([]string, len(codes))
+	copy(shuffled, codes)
+	mathrand.Shuffle(len(shuffled), func(i, j int) {
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	})
+
+	batchCtx, batchCancel := context.WithCancel(ctx)
+	defer batchCancel()
+
+	deviceID := randomDeviceID()
+	userAgent := pickUserAgent()
+
+	jobs := make(chan string, len(shuffled))
+	for _, code := range shuffled {
+		jobs <- code
+	}
+	close(jobs)
+
+	var mu sync.Mutex
+	consecutiveErrs := 0
+	tripped := false
+
+	workerCount := 2
+	if workerCount > len(shuffled) {
+		workerCount = len(shuffled)
+	}
+
+	var wg sync.WaitGroup
+	for w := 0; w < workerCount; w++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			if workerID > 0 {
+				if !sleepWithContext(batchCtx, jitterDuration(180*time.Millisecond, 360*time.Millisecond)) {
+					return
+				}
+			}
+
+			first := true
+			for fc := range jobs {
+				if batchCtx.Err() != nil {
+					return
+				}
+				if !first {
+					if !sleepWithContext(batchCtx, jitterDuration(220*time.Millisecond, 460*time.Millisecond)) {
+						return
+					}
+				}
+				first = false
+
+				meta, err := c.fetchStaticMetaOne(batchCtx, fc, deviceID, userAgent)
+				mu.Lock()
+				if err != nil {
+					errs[fc] = err
+					consecutiveErrs++
+					if errors.Is(err, ErrRateLimited) || consecutiveErrs >= circuitBreakerThreshold {
+						if !tripped {
+							tripped = true
+							log.Printf("[eastmoney-meta] stopping static meta backfill early on %s: %v", fc, err)
+							batchCancel()
+						}
+					}
+				} else {
+					results[fc] = meta
+					consecutiveErrs = 0
+				}
+				mu.Unlock()
+			}
+		}(w)
+	}
+
+	wg.Wait()
+	return results, errs
+}
+
+func (c *EastMoneyClient) fetchStaticMetaOne(ctx context.Context, code, deviceID, userAgent string) (*StaticMeta, error) {
+	detailBase := c.detailURL
+	if detailBase == "" {
+		detailBase = defaultDetailURL
+	}
+	url := fmt.Sprintf("%s?FCODE=%s&deviceid=%s&plat=Android&product=EFund&version=6.5.5", detailBase, code, deviceID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Referer", "https://mpservice.com/516939c37bdb4ba2b1138c50cf69a2e1/release/pages/home/index")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
+		return nil, fmt.Errorf("%w: detail %s status %d", ErrRateLimited, code, resp.StatusCode)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("detail %s status %d", code, resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	if err != nil {
+		return nil, err
+	}
+
+	var parsed eastMoneyDetailResponse
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil, err
+	}
+
+	meta := &StaticMeta{
+		Code:      code,
+		FetchedAt: time.Now().Format(time.RFC3339),
+	}
+	if parsed.Datas != nil {
+		meta.ManagementFee = cleanDash(parsed.Datas.MgrExp)
+		meta.CustodyFee = cleanDash(parsed.Datas.TrustExp)
+		meta.SalesServiceFee = cleanDash(parsed.Datas.SalesExp)
+	}
+
+	// Best-effort tracking error scrape from fundf10 tsdata page (non-fatal if absent).
+	if sleepWithContext(ctx, jitterDuration(100*time.Millisecond, 220*time.Millisecond)) {
+		tsFmt := c.tsDataURLFmt
+		if tsFmt == "" {
+			tsFmt = defaultTsDataURL
+		}
+		tsReq, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf(tsFmt, code), nil)
+		if err == nil {
+			tsReq.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+			tsReq.Header.Set("Referer", "https://fundf10.eastmoney.com/")
+			if tsResp, err := c.httpClient.Do(tsReq); err == nil {
+				defer tsResp.Body.Close()
+				if tsResp.StatusCode == http.StatusTooManyRequests || tsResp.StatusCode == http.StatusForbidden {
+					return nil, fmt.Errorf("%w: tsdata %s status %d", ErrRateLimited, code, tsResp.StatusCode)
+				}
+				if tsResp.StatusCode == http.StatusOK {
+					if html, err := io.ReadAll(io.LimitReader(tsResp.Body, 512*1024)); err == nil {
+						meta.TrackingError = ParseTrackingErrorHTML(html)
+					}
+				}
+			}
+		}
+	}
+
+	return meta, nil
 }
 
 // NormalizePurchaseStatus handles key EastMoney edge cases:
