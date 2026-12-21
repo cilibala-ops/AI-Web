@@ -750,6 +750,11 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 
 	var changeType string
 	var changed bool
+	// If this refresh missed direct-channel limits (e.g. upstream timeout),
+	// still reconcile against the cached direct limit so undisclosed shares do not flap.
+	if err == nil && snap.DirectDailyLimit == nil && prevDirect != nil {
+		ReconcileDirectLimit(snap, prevDirect)
+	}
 	newLimit := snap.EffectiveDailyLimit
 	switch {
 	case err == nil:

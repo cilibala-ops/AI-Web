@@ -163,6 +163,33 @@ func TestDirectLimitEvents(t *testing.T) {
 	}
 }
 
+func TestDirectLimitFetchMissKeepsReconciledSuspension(t *testing.T) {
+	s := testService(t)
+	snap := &Snapshot{Code: "096001", Status: StatusLimited, RawStatus: "限大额"}
+	ReconcileDirectLimit(snap, floatPtr(0))
+	if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a subsequent refresh where direct-limit fetch timed out (DirectDailyLimit == nil).
+	next := &Snapshot{Code: "096001", Status: StatusLimited, RawStatus: "限大额"}
+	if err := s.saveSnapshotAndDetectEvent(next); err != nil {
+		t.Fatal(err)
+	}
+
+	var status string
+	var eff, direct *float64
+	if err := s.db.QueryRow("SELECT status, effective_daily_limit, direct_daily_limit FROM fund_snapshots WHERE code = ?", snap.Code).Scan(&status, &eff, &direct); err != nil {
+		t.Fatal(err)
+	}
+	if status != StatusSuspended || !equalFloatPtr(eff, floatPtr(0)) || !equalFloatPtr(direct, floatPtr(0)) {
+		t.Fatalf("expected reconciled suspension preserved, got status=%s eff=%v direct=%v", status, eff, direct)
+	}
+	if events := s.loadHistoryByCode(10)[snap.Code]; len(events) != 0 {
+		t.Fatalf("expected no false reopen events on direct fetch miss, got %+v", events)
+	}
+}
+
 func TestAddFundRecordsNewFundOnce(t *testing.T) {
 	s := testService(t)
 	s.backoffUntil = time.Now().Add(time.Hour) // Keep asynchronous metadata backfill idle.
