@@ -1,8 +1,8 @@
 <div align="center">
 
-# YELLVEN · Personal Observatory & QDII Quota Radar
+# 靠谱档案 · Personal Observatory & QDII Quota Radar
 
-**多皮肤建筑极简个人网站 · 纳斯达克 100 / 标普 500 场外基金限购雷达 · 星空知识图谱 · 隐藏式 Google OAuth 内容后台**
+**多皮肤个人网站 · 美股 QDII 限购雷达 · 星空知识图谱 · Google OAuth 后台与服务器实时监控**
 
 [![Go](https://img.shields.io/badge/Go-1.24%2B%20Zero--CGO-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![React](https://img.shields.io/badge/React-18%20%2B%20Vite%206-111111?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
@@ -53,6 +53,7 @@ flowchart LR
         subgraph Backend["Go Single Binary (~20MB, Zero-CGO)"]
             API["chi REST Router<br/>/api/bootstrap · /api/funds<br/>/api/notes · /api/admin · /api/auth"]
             Poller["Background Goroutine<br/>Daily Catalog Scan + Smart Poller"]
+            SysMon["Native Linux SysMon<br/>/proc & statfs (3s Ring Buffer)"]
             Cache["Singleflight + 3-Worker Jitter Pool<br/>403/429 Circuit Breaker"]
             SQLite["Pure-Go SQLite (WAL)<br/>data/observatory.db"]
             Content["Markdown / JSON Hot Loader<br/>content/"]
@@ -68,6 +69,7 @@ flowchart LR
     API --> Cache
     API --> SQLite
     API --> Content
+    API --> SysMon
     Poller --> Cache
     Poller --> SQLite
     Cache --> EastMoney
@@ -80,10 +82,10 @@ flowchart LR
 
 | 指标 | 实测数据 | 说明 |
 | :--- | :--- | :--- |
-| **Go 后端常驻内存** | **~20 MB RSS** | 含纯 Go SQLite、全市场 ~102 只 QDII 基金快照与智能防风控巡检器 |
+| **Go 后端常驻内存** | **~20 MB RSS** | 含纯 Go SQLite、全市场 QDII 基金快照、智能防风控巡检器与原生系统监控采集器 |
 | **Nginx 常驻内存** | **~19 MB RSS** | HTTP/2 + Gzip + Keepalive 反向代理 |
-| **后端 Linux 二进制体积** | **12 MB** | `CGO_ENABLED=0` 静态链接单文件，服务器零运行时依赖 |
-| **首页首屏 JS 体积** | **~63 KB gzip** | 路由级代码分割，Markdown / Admin 均按需懒加载 |
+| **后端 Linux 二进制体积** | **~12 MB** | `CGO_ENABLED=0` 静态链接单文件，服务器零运行时依赖 |
+| **首页首屏 JS 体积** | **~75 KB gzip** | 路由级代码分割，Markdown / Funds / Admin 均按需懒加载 |
 | **首页数据加载** | **1 次 `/api/bootstrap`** | 与主 JS 并行预加载 + 客户端 SWR 本地秒开 |
 
 ---
@@ -103,10 +105,11 @@ flowchart LR
 │       ├── funds/               # 东方财富采集、状态归一化、异动检测与定时巡检
 │       └── sysmon/              # 零依赖 Linux /proc & statfs 服务器实时监控采集器
 ├── frontend/                    # React + Vite + Tailwind v4 独立前端
-│   └── src/
-│       ├── components/          # 布局、皮肤切换器、渐进动效原语、GLSL 画布、知识图谱、弹窗
-│       ├── lib/                 # api.ts (SWR 缓存客户端) · theme.tsx (6 套皮肤注册与 Context)
-│       └── pages/               # Home / Funds / Notes / Projects / 隐藏式 Admin CMS
+│   ├── src/
+│   │   ├── components/          # 布局、皮肤切换器、GLSL 画布、知识图谱、后台服务器监控面板
+│   │   ├── lib/                 # api.ts (SWR 缓存客户端) · theme.tsx (6 套皮肤注册与 Context)
+│   │   └── pages/               # Home / Funds (本地收藏) / Notes / Projects / 隐藏式 Admin CMS
+│   └── tests/                   # 前端路由、API 与元信息单测
 ├── content/                     # 站点配置与 Markdown 初始内容（后端热扫描）
 │   ├── site.json
 │   ├── notes/
@@ -118,7 +121,7 @@ flowchart LR
 │   ├── release.sh
 │   ├── verify-prod.mjs
 │   └── docker-compose.yml
-├── .agents/skills/              # 项目级 Antigravity 自动发布 Skill
+├── .agents/                     # 项目级自动化规则与发布 Skill（auto-deploy & deploy-release）
 ├── Makefile                     # dev / test / build-linux / deploy / verify-prod
 └── DEPLOY.md                    # 详细服务器部署手册
 ```
