@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Save,
   ShieldAlert,
-  Star,
   Trash2,
 } from 'lucide-react';
 import {
@@ -1106,34 +1105,6 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-surface-hover"
               >
                 <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const nextStarred = !f.starred;
-                      setFunds((prev) =>
-                        prev.map((item) =>
-                          item.code === f.code ? { ...item, starred: nextStarred } : item
-                        )
-                      );
-                      try {
-                        await api.updateFund(f.code, { starred: nextStarred });
-                        api.invalidateBootstrap();
-                        await loadAllData();
-                      } catch (err) {
-                        setFunds((prev) =>
-                          prev.map((item) =>
-                            item.code === f.code ? { ...item, starred: f.starred } : item
-                          )
-                        );
-                        showToast((err as Error).message || '更新星标失败');
-                      }
-                    }}
-                    className="text-ink-faint hover:text-accent"
-                  >
-                    <Star
-                      className={`h-3.5 w-3.5 ${f.starred ? 'fill-accent text-accent' : ''}`}
-                    />
-                  </button>
                   <span className="font-mono text-ink-muted">{f.code}</span>
                   <span className="text-ink">{f.name}</span>
                 </div>

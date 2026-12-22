@@ -32,6 +32,28 @@ type StatusFilter = 'all' | 'purchasable' | 'open' | 'limited' | 'suspended';
 type ShareFilter = 'STANDARD' | 'A' | 'C' | 'OTHER_CNY' | 'USD' | 'ALL_RAW';
 type SortKey = 'limit_desc' | 'direct_desc' | 'track_asc' | 'return1y_desc' | 'fee_asc';
 
+const LOCAL_WATCHLIST_KEY = 'yellven_watched_funds_v1';
+
+function readLocalWatchlist(): Set<string> {
+  try {
+    const raw = localStorage.getItem(LOCAL_WATCHLIST_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((c): c is string => typeof c === 'string' && c.length > 0));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeLocalWatchlist(codes: Set<string>): void {
+  try {
+    localStorage.setItem(LOCAL_WATCHLIST_KEY, JSON.stringify(Array.from(codes)));
+  } catch {
+    // ignore storage quota or privacy mode errors
+  }
+}
+
 const minLimitPresets = [
   { label: '额度不限', value: 0 },
   { label: '≥ ¥5', value: 5 },
@@ -268,10 +290,34 @@ export function FundsPage() {
   const [shareFilter, setShareFilter] = useState<ShareFilter>('STANDARD');
   const [minLimit, setMinLimit] = useState<number>(0);
   const [starredOnly, setStarredOnly] = useState(false);
+  const [watchedCodes, setWatchedCodes] = useState<Set<string>>(() => readLocalWatchlist());
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('limit_desc');
 
   const [expandedCode, setExpandedCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOCAL_WATCHLIST_KEY) {
+        setWatchedCodes(readLocalWatchlist());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const toggleWatch = useCallback((code: string) => {
+    setWatchedCodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) {
+        next.delete(code);
+      } else {
+        next.add(code);
+      }
+      writeLocalWatchlist(next);
+      return next;
+    });
+  }, []);
 
   const load = useCallback(async () => {
     setError('');
@@ -322,14 +368,34 @@ export function FundsPage() {
         return false;
       }
       if (shareFilter === 'USD' && f.shareClass !== 'USD') return false;
-      if (starredOnly && !f.starred) return false;
+      if (starredOnly && !watchedCodes.has(f.code)) return false;
       if (q) {
         const hay = `${f.code} ${f.name} ${f.company} ${f.note}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [data, shareFilter, starredOnly, query]);
+  }, [data, shareFilter, starredOnly, watchedCodes, query]);
+
+  const watchedInCurrentShareCount = useMemo(() => {
+    const list = data?.funds || [];
+    let count = 0;
+    for (const f of list) {
+      if (!watchedCodes.has(f.code)) continue;
+      if (shareFilter === 'STANDARD' && !isStandardDisplayFund(f)) continue;
+      if (shareFilter === 'A' && (!isStandardDisplayFund(f) || f.shareClass !== 'A')) continue;
+      if (shareFilter === 'C' && (!isStandardDisplayFund(f) || f.shareClass !== 'C')) continue;
+      if (
+        shareFilter === 'OTHER_CNY' &&
+        (!isStandardDisplayFund(f) || f.shareClass === 'A' || f.shareClass === 'C')
+      ) {
+        continue;
+      }
+      if (shareFilter === 'USD' && f.shareClass !== 'USD') continue;
+      count++;
+    }
+    return count;
+  }, [data, shareFilter, watchedCodes]);
 
   const counts = useMemo(() => {
     const idx = { all: shareScoped.length, nasdaq100: 0, sp500: 0, other: 0 };
@@ -397,12 +463,14 @@ export function FundsPage() {
             if (diff !== 0) return diff;
             const dDiff = directNumericRank(b) - directNumericRank(a);
             if (dDiff !== 0) return dDiff;
-            if (a.starred !== b.starred) return a.starred ? -1 : 1;
+            const aWatched = watchedCodes.has(a.code);
+            const bWatched = watchedCodes.has(b.code);
+            if (aWatched !== bWatched) return aWatched ? -1 : 1;
             return a.code.localeCompare(b.code);
           }
         }
       });
-  }, [shareScoped, indexFilter, statusFilter, minLimit, sortKey]);
+  }, [shareScoped, indexFilter, statusFilter, minLimit, sortKey, watchedCodes]);
 
   const filteredQuotaSum = useMemo(() => {
     let agencySum = 0;
@@ -639,14 +707,24 @@ export function FundsPage() {
             <button
               type="button"
               onClick={() => setStarredOnly((v) => !v)}
-              className={`ml-0.5 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs transition-all ${
+              title="仅保存在当前浏览器的本地关注列表"
+              className={`ml-0.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-all ${
                 starredOnly
                   ? 'bg-accent font-semibold text-accent-ink'
                   : 'border border-line bg-bg/70 text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
             >
               <Star className={`h-3 w-3 ${starredOnly ? 'fill-current' : ''}`} />
-              仅关注
+              <span>仅关注</span>
+              {watchedInCurrentShareCount > 0 && (
+                <span
+                  className={`font-mono text-[10px] tabular-nums ${
+                    starredOnly ? 'opacity-80' : 'text-ink-dim'
+                  }`}
+                >
+                  {watchedInCurrentShareCount}
+                </span>
+              )}
             </button>
           </div>
 
@@ -773,7 +851,10 @@ export function FundsPage() {
 
       {/* High-Craft Data Table with Interactive Sortable Headers */}
       <div className="border-b border-line">
-        <div className="hidden items-center gap-3 border-b border-line bg-surface-2/80 px-6 py-3 font-mono text-[11px] text-ink-dim sm:px-10 lg:grid lg:grid-cols-[74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px]">
+        <div className="hidden items-center gap-3 border-b border-line bg-surface-2/80 px-6 py-3 font-mono text-[11px] text-ink-dim sm:px-10 lg:grid lg:grid-cols-[24px_74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px]">
+          <div className="flex justify-center" title="本地关注">
+            <Star className="h-3 w-3 opacity-50" />
+          </div>
           <div>代码</div>
           <div>基金简称</div>
           <div>跟踪标的</div>
@@ -809,8 +890,14 @@ export function FundsPage() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-6 py-20 text-center">
-            <div className="text-sm font-medium text-ink-muted">无匹配基金</div>
-            <p className="mt-1.5 text-xs text-ink-dim">尝试放宽上方筛选条件或清空搜索关键词</p>
+            <div className="text-sm font-medium text-ink-muted">
+              {starredOnly && watchedCodes.size === 0 ? '暂无本地关注的基金' : '无匹配基金'}
+            </div>
+            <p className="mt-1.5 text-xs text-ink-dim">
+              {starredOnly && watchedCodes.size === 0
+                ? '点击任意基金左侧的 ☆ 即可收藏，关注列表仅保存在你的浏览器本地'
+                : '尝试放宽上方筛选条件或清空搜索关键词'}
+            </p>
             {hasCustomFilter && (
               <button
                 type="button"
@@ -826,6 +913,7 @@ export function FundsPage() {
           <div className="divide-y divide-line-subtle">
             {filtered.map((fund, idx) => {
               const isOpen = expandedCode === fund.code;
+              const isWatched = watchedCodes.has(fund.code);
               const isSuspended = fund.status === 'suspended';
               const directUrl = getCompanyDirectUrl(fund.company);
               const holdingsUrl = `https://fundf10.eastmoney.com/ccmx_${fund.code}.html`;
@@ -853,14 +941,42 @@ export function FundsPage() {
                     <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-accent" />
                   )}
 
-                  <button
-                    type="button"
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setExpandedCode(isOpen ? null : fund.code)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setExpandedCode(isOpen ? null : fund.code);
+                      }
+                    }}
                     aria-expanded={isOpen}
-                    className={`group grid w-full grid-cols-1 items-center gap-3 px-6 py-4 text-left transition-colors hover:bg-surface-hover/80 sm:px-10 lg:grid-cols-[74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px] ${
+                    className={`group grid w-full cursor-pointer grid-cols-1 items-center gap-3 px-6 py-4 text-left transition-colors hover:bg-surface-hover/80 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent sm:px-10 lg:grid-cols-[24px_74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px] ${
                       isSuspended && !isOpen ? 'opacity-75 hover:opacity-100' : ''
                     } ${isOpen ? 'bg-surface-hover/70' : ''}`}
                   >
+                    {/* Local Watchlist Star (desktop) */}
+                    <div className="hidden justify-center lg:flex">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleWatch(fund.code);
+                        }}
+                        aria-label={isWatched ? `取消关注 ${fund.name}` : `关注 ${fund.name}`}
+                        aria-pressed={isWatched}
+                        title={isWatched ? '取消本地关注' : '加入本地关注（仅存浏览器）'}
+                        className={`rounded-full p-1 transition-colors ${
+                          isWatched
+                            ? 'text-accent hover:opacity-80'
+                            : 'text-ink-faint hover:text-accent'
+                        }`}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isWatched ? 'fill-current' : ''}`} />
+                      </button>
+                    </div>
+
                     {/* Code (desktop) */}
                     <div className="hidden font-mono text-xs tabular-nums text-ink-dim transition-colors group-hover:text-ink-muted lg:block">
                       {fund.code}
@@ -871,13 +987,27 @@ export function FundsPage() {
                       <div className="flex items-start justify-between gap-3 lg:block">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleWatch(fund.code);
+                              }}
+                              aria-label={isWatched ? `取消关注 ${fund.name}` : `关注 ${fund.name}`}
+                              aria-pressed={isWatched}
+                              title={isWatched ? '取消本地关注' : '加入本地关注（仅存浏览器）'}
+                              className={`shrink-0 rounded-full p-0.5 transition-colors lg:hidden ${
+                                isWatched
+                                  ? 'text-accent'
+                                  : 'text-ink-faint hover:text-accent'
+                              }`}
+                            >
+                              <Star className={`h-3.5 w-3.5 ${isWatched ? 'fill-current' : ''}`} />
+                            </button>
                             <span className="shrink-0 font-mono text-xs text-ink-dim lg:hidden">
                               {fund.code}
                             </span>
                             <span className="truncate">{fund.name}</span>
-                            {fund.starred && (
-                              <Star className="h-3 w-3 shrink-0 fill-accent text-accent" />
-                            )}
                           </div>
                           {fund.statusRemark &&
                             fund.status === 'suspended' &&
@@ -982,7 +1112,7 @@ export function FundsPage() {
                         )}
                       </div>
                     </div>
-                  </button>
+                  </div>
 
                   {/* Expanded Editorial Dossier Drawer */}
                   {isOpen && (
