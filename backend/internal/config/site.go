@@ -22,21 +22,30 @@ type TimelineItem struct {
 	Tags        []string `json:"tags"`
 }
 
+type HomeSections struct {
+	FundsTitle    string `json:"fundsTitle"`
+	FundsSubtitle string `json:"fundsSubtitle"`
+	ProjectsTitle string `json:"projectsTitle"`
+	NotesTitle    string `json:"notesTitle"`
+	ProfileTitle  string `json:"profileTitle"`
+}
+
 type SiteConfig struct {
-	Brand       string         `json:"brand"`
-	BrandSub    string         `json:"brandSub"`
-	OwnerName   string         `json:"ownerName"`
-	Role        string         `json:"role"`
-	Location    string         `json:"location"`
-	Status      string         `json:"status"`
-	Tagline     string         `json:"tagline"`
-	HeroTitle   string         `json:"heroTitle"`
-	HeroDesc    string         `json:"heroDesc"`
-	Bio         string         `json:"bio"`
-	Skills      []string       `json:"skills"`
-	Socials     []SocialLink   `json:"socials"`
-	Timeline    []TimelineItem `json:"timeline"`
-	FooterNote  string         `json:"footerNote"`
+	Brand        string         `json:"brand"`
+	BrandSub     string         `json:"brandSub"`
+	OwnerName    string         `json:"ownerName"`
+	Role         string         `json:"role"`
+	Location     string         `json:"location"`
+	Status       string         `json:"status"`
+	Tagline      string         `json:"tagline"`
+	HeroTitle    string         `json:"heroTitle"`
+	HeroDesc     string         `json:"heroDesc"`
+	Bio          string         `json:"bio"`
+	Skills       []string       `json:"skills"`
+	Socials      []SocialLink   `json:"socials"`
+	Timeline     []TimelineItem `json:"timeline"`
+	HomeSections HomeSections   `json:"homeSections"`
+	FooterNote   string         `json:"footerNote"`
 }
 
 func DefaultSiteConfig() SiteConfig {
@@ -82,6 +91,13 @@ func DefaultSiteConfig() SiteConfig {
 				Description: "深耕现代前端工程化、交互动画与 Web 图形渲染，构建多套高辨识度品牌站点与研发效能工具。",
 				Tags:        []string{"WebGL", "Animation", "Engineering"},
 			},
+		},
+		HomeSections: HomeSections{
+			FundsTitle:    "01 / 美股场外限购雷达",
+			FundsSubtitle: "纳斯达克 100 · 标普 500 场外限购实时概览",
+			ProjectsTitle: "02 / 精选作品",
+			NotesTitle:    "03 / 笔记与文章",
+			ProfileTitle:  "04 / 个人简介",
 		},
 		FooterNote: "Built with React, Three.js & Go + SQLite · Optimized for 2vCPU/2GB",
 	}

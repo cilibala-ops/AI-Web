@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import {
   api,
+  DEFAULT_HOME_SECTIONS,
   formatCurrencyCompact,
   setStoredAdminSecret,
   type AuthMe,
   type FundItem,
+  type HomeSections,
   type NoteMeta,
   type ProjectMeta,
   type SaveNotePayload,
@@ -194,6 +196,10 @@ export function AdminPage() {
       ...siteRes,
       socials: siteRes.socials ?? [],
       timeline: siteRes.timeline ?? [],
+      homeSections: {
+        ...DEFAULT_HOME_SECTIONS,
+        ...(siteRes.homeSections ?? {}),
+      },
     });
     setSkillsText(siteRes.skills.join(', '));
     setFunds(fundsRes.funds);
@@ -1133,6 +1139,43 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           </div>
 
           <ProfileLists site={siteForm} onChange={setSiteForm} />
+
+          <section className="space-y-3 border-t border-line-subtle pt-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-medium text-ink">首页模块标题</h3>
+              <span className="font-mono text-[10px] text-ink-dim">留空将使用默认标题</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ['fundsTitle', '模块 01 标题', DEFAULT_HOME_SECTIONS.fundsTitle],
+                  ['fundsSubtitle', '模块 01 副标题', DEFAULT_HOME_SECTIONS.fundsSubtitle],
+                  ['projectsTitle', '模块 02 标题', DEFAULT_HOME_SECTIONS.projectsTitle],
+                  ['notesTitle', '模块 03 标题', DEFAULT_HOME_SECTIONS.notesTitle],
+                  ['profileTitle', '模块 04 标题', DEFAULT_HOME_SECTIONS.profileTitle],
+                ] as [keyof HomeSections, string, string][]
+              ).map(([field, label, placeholder]) => (
+                <label key={field} className="space-y-1 font-mono text-[10px] text-ink-dim">
+                  <span>{label}</span>
+                  <input
+                    value={siteForm.homeSections?.[field] ?? ''}
+                    placeholder={placeholder}
+                    onChange={(e) =>
+                      setSiteForm({
+                        ...siteForm,
+                        homeSections: {
+                          ...DEFAULT_HOME_SECTIONS,
+                          ...(siteForm.homeSections ?? {}),
+                          [field]: e.target.value,
+                        },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
 
           <div>
             <label className="mb-1 block font-mono text-[10px] text-ink-dim">页脚文字</label>

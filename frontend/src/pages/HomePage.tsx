@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import {
+  DEFAULT_HOME_SECTIONS,
   formatCurrencyCompact,
   formatLimitByStatus,
   type BootstrapPayload,
@@ -10,6 +11,13 @@ import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
 
 export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const site = bootstrap?.site ?? null;
+  const sections = {
+    fundsTitle: site?.homeSections?.fundsTitle?.trim() || DEFAULT_HOME_SECTIONS.fundsTitle,
+    fundsSubtitle: site?.homeSections?.fundsSubtitle?.trim() || DEFAULT_HOME_SECTIONS.fundsSubtitle,
+    projectsTitle: site?.homeSections?.projectsTitle?.trim() || DEFAULT_HOME_SECTIONS.projectsTitle,
+    notesTitle: site?.homeSections?.notesTitle?.trim() || DEFAULT_HOME_SECTIONS.notesTitle,
+    profileTitle: site?.homeSections?.profileTitle?.trim() || DEFAULT_HOME_SECTIONS.profileTitle,
+  };
   const summary = bootstrap?.summary ?? null;
   const topPurchasable = bootstrap?.topPurchasable ?? [];
   const notes = bootstrap?.notes ?? [];
@@ -75,11 +83,11 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-6 py-3.5 sm:px-10">
             <div className="flex items-center gap-3">
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-                01 / 美股场外限购雷达
+                {sections.fundsTitle}
               </span>
               <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
               <span className="font-mono text-[11px] text-ink-muted">
-                纳斯达克 100 · 标普 500 场外限购实时概览
+                {sections.fundsSubtitle}
               </span>
             </div>
             <Link
@@ -181,7 +189,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         <section className="border-b border-line">
           <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
             <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-              02 / 精选作品
+              {sections.projectsTitle}
             </span>
             <Link
               to="/projects"
@@ -244,7 +252,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <div className="lg:col-span-7">
             <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-                03 / 笔记与文章
+                {sections.notesTitle}
               </span>
               <Link
                 to="/notes"
@@ -293,7 +301,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <div className="lg:col-span-5">
             <div className="border-b border-line-subtle px-6 py-4 sm:px-10">
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
-                04 / 个人简介
+                {sections.profileTitle}
               </span>
             </div>
 

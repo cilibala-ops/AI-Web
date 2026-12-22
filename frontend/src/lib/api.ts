@@ -12,6 +12,22 @@ export interface TimelineItem {
   tags: string[];
 }
 
+export interface HomeSections {
+  fundsTitle: string;
+  fundsSubtitle: string;
+  projectsTitle: string;
+  notesTitle: string;
+  profileTitle: string;
+}
+
+export const DEFAULT_HOME_SECTIONS: HomeSections = {
+  fundsTitle: '01 / 美股场外限购雷达',
+  fundsSubtitle: '纳斯达克 100 · 标普 500 场外限购实时概览',
+  projectsTitle: '02 / 精选作品',
+  notesTitle: '03 / 笔记与文章',
+  profileTitle: '04 / 个人简介',
+};
+
 export interface SiteConfig {
   brand: string;
   brandSub: string;
@@ -26,6 +42,7 @@ export interface SiteConfig {
   skills: string[];
   socials: SocialLink[];
   timeline: TimelineItem[];
+  homeSections?: HomeSections;
   footerNote: string;
 }
 
