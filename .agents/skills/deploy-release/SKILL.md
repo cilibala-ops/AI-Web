@@ -3,10 +3,14 @@ name: deploy-release
 description: >-
   Standard test, local Linux cross-compile, GitHub push, zero-compile server hot-update,
   and live HTTPS smoke verification workflow for this personal website (tekaopu.duckdns.org).
-  Use whenever the user asks to release, deploy, publish, or ship changes to production.
+  Trigger automatically after completing and verifying any code/UI/feature change in this repo
+  (unless the user explicitly asks not to deploy), or whenever the user asks to release, deploy,
+  publish, or ship changes to production.
 ---
 
 # Production Release & Zero-Compile Deploy Workflow
+
+> **Auto-Release Policy**: After completing and locally verifying any code/UI/feature change in this workspace, proceed directly to this release pipeline without stopping to ask for publish confirmation (unless the user explicitly says not to deploy yet).
 
 This project runs on a **2vCPU / 2GB Linux x86_64 server** (`ssh tekaopu`, domain `https://tekaopu.duckdns.org`) using:
 - Static React + Vite frontend hosted by Nginx (HTTP/2 + Let's Encrypt HTTPS)

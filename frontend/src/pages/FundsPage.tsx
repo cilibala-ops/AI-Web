@@ -463,14 +463,11 @@ export function FundsPage() {
             if (diff !== 0) return diff;
             const dDiff = directNumericRank(b) - directNumericRank(a);
             if (dDiff !== 0) return dDiff;
-            const aWatched = watchedCodes.has(a.code);
-            const bWatched = watchedCodes.has(b.code);
-            if (aWatched !== bWatched) return aWatched ? -1 : 1;
             return a.code.localeCompare(b.code);
           }
         }
       });
-  }, [shareScoped, indexFilter, statusFilter, minLimit, sortKey, watchedCodes]);
+  }, [shareScoped, indexFilter, statusFilter, minLimit, sortKey]);
 
   const filteredQuotaSum = useMemo(() => {
     let agencySum = 0;
