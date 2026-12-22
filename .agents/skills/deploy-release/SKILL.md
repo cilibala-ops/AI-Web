@@ -2,7 +2,7 @@
 name: deploy-release
 description: >-
   Standard test, local Linux cross-compile, GitHub push, zero-compile server hot-update,
-  and live HTTPS smoke verification workflow for this personal website (tekaopu.duckdns.org).
+  and live HTTPS smoke verification workflow for this personal website (kaopu.yellven.top).
   Trigger automatically after completing and verifying any code/UI/feature change in this repo
   (unless the user explicitly asks not to deploy), or whenever the user asks to release, deploy,
   publish, or ship changes to production.
@@ -12,7 +12,7 @@ description: >-
 
 > **Auto-Release Policy**: After completing and locally verifying any code/UI/feature change in this workspace, proceed directly to this release pipeline without stopping to ask for publish confirmation (unless the user explicitly says not to deploy yet).
 
-This project runs on a **2vCPU / 2GB Linux x86_64 server** (`ssh tekaopu`, domain `https://tekaopu.duckdns.org`) using:
+This project runs on a **2vCPU / 2GB Linux x86_64 server** (`ssh tekaopu`, domain `https://kaopu.yellven.top`) using:
 - Static React + Vite frontend hosted by Nginx (HTTP/2 + Let's Encrypt HTTPS)
 - Zero-CGO Go + pure-Go SQLite standalone binary (`observatory-server`) managed by `systemd`
 - Private GitHub repo (`cilibala-ops/AI-Web`) pulled on the server via a read-only Deploy Key
@@ -37,7 +37,7 @@ make deploy MSG="<concise English or Chinese commit message>"
 2. **Cross-Compile Locally**: builds `frontend/dist` and `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w"` into `release/`
 3. **Sync GitHub**: commits source + prebuilt `release/` bundle and pushes to `origin/main`
 4. **Zero-Compile Server Update**: runs `ssh tekaopu "/opt/AI-Web/update.sh"` (pulls `origin/main`, swaps `observatory-server` & `frontend/`, restarts `observatory`, preserves `data/`, `content/`, `.env`)
-5. **Live HTTPS Smoke Check**: verifies HTTP 200 on `https://tekaopu.duckdns.org/`, `/api/health`, and `/api/bootstrap`
+5. **Live HTTPS Smoke Check**: verifies HTTP 200 on `https://kaopu.yellven.top/`, `/api/health`, and `/api/bootstrap`
 
 ## Quick Diagnostics (When Needed)
 - Public smoke check only: `make verify-prod`

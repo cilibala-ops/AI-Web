@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 
-const siteUrl = (process.env.SITE_URL || 'https://tekaopu.duckdns.org').replace(/\/+$/, '');
+const siteUrl = (process.env.SITE_URL || 'https://kaopu.yellven.top').replace(/\/+$/, '');
 const preDeployTotalRaw = process.env.PRE_DEPLOY_TOTAL_FUNDS;
 const preDeployTotal =
   preDeployTotalRaw !== undefined && preDeployTotalRaw !== '' && Number.isFinite(Number(preDeployTotalRaw))

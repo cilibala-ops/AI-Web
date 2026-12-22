@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Reusable zero-compile release & deploy pipeline for tekaopu.duckdns.org (2vCPU/2GB)
+# Reusable zero-compile release & deploy pipeline for kaopu.yellven.top (2vCPU/2GB)
 # Usage: ./deploy/release.sh "feat: describe your change"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,7 @@ cd "${ROOT_DIR}"
 
 MSG="${1:-chore: release $(date '+%Y-%m-%d %H:%M')}"
 SSH_HOST="${SSH_HOST:-tekaopu}"
-SITE_URL="${SITE_URL:-https://tekaopu.duckdns.org}"
+SITE_URL="${SITE_URL:-https://kaopu.yellven.top}"
 
 echo "========================================"
 echo "  0/5 Checking README.md maintenance"

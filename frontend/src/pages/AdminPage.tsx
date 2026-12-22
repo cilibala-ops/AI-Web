@@ -503,7 +503,7 @@ export function AdminPage() {
               <div className="border border-line bg-bg p-4 font-mono text-[11px] leading-relaxed text-ink-muted">
                 Google OAuth 尚未配置完成。请在服务器 <code className="text-ink">/opt/observatory/.env</code> 填入：
                 <pre className="mt-2 overflow-x-auto text-[10px] text-ink-body">
-{`PUBLIC_BASE_URL=https://tekaopu.duckdns.org
+{`PUBLIC_BASE_URL=https://kaopu.yellven.top
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 ALLOWED_GOOGLE_EMAILS=your@gmail.com`}

@@ -1,7 +1,7 @@
 .PHONY: dev dev-backend dev-frontend test build-local build-linux build-linux-arm64 deploy verify-prod clean
 
 GO_LDFLAGS := -s -w
-SITE_URL := https://tekaopu.duckdns.org
+SITE_URL := https://kaopu.yellven.top
 
 dev:
 	@echo "Starting Go backend (:8080) and Vite frontend (:5173)..."
