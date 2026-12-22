@@ -413,11 +413,37 @@ async function request<T>(path: string, init?: RequestInit & { silent?: boolean 
 }
 
 let bootstrapPromise: Promise<BootstrapPayload> | null = null;
+let bootstrapInFlight: Promise<BootstrapPayload> | null = null;
+let lastBootstrapFetchedAt = 0;
 let bootstrapReqSeq = 0;
 const bootstrapListeners = new Set<(data: BootstrapPayload) => void>();
 
+function fetchBootstrap(silent: boolean) {
+  const seq = ++bootstrapReqSeq;
+  bootstrapInFlight = request<BootstrapPayload>('/api/bootstrap', { cache: 'no-store', silent })
+    .then((data) => {
+      if (seq !== bootstrapReqSeq) return data;
+      lastBootstrapFetchedAt = Date.now();
+      bootstrapPromise = Promise.resolve(data);
+      writeSWRCache('bootstrap', data);
+      bootstrapListeners.forEach((fn) => fn(data));
+      return data;
+    })
+    .finally(() => {
+      if (seq === bootstrapReqSeq) bootstrapInFlight = null;
+    });
+  return bootstrapInFlight;
+}
+
 export function subscribeBootstrap(fn: (data: BootstrapPayload) => void): () => void {
   bootstrapListeners.add(fn);
+  // A remount can reuse the in-memory result even when localStorage is unavailable.
+  const cached = bootstrapPromise;
+  if (cached) {
+    void cached.then((data) => {
+      if (cached === bootstrapPromise && bootstrapListeners.has(fn)) fn(data);
+    });
+  }
   return () => {
     bootstrapListeners.delete(fn);
   };
@@ -425,30 +451,19 @@ export function subscribeBootstrap(fn: (data: BootstrapPayload) => void): () => 
 
 export const api = {
   invalidateBootstrap: () => {
+    ++bootstrapReqSeq;
     bootstrapPromise = null;
+    bootstrapInFlight = null;
+    lastBootstrapFetchedAt = 0;
     clearSWRCache();
     if (bootstrapListeners.size > 0) {
       void api.getBootstrap().catch(() => {});
     }
   },
-  getBootstrap: () => {
-    if (!bootstrapPromise) {
-      const seq = ++bootstrapReqSeq;
-      bootstrapPromise = request<BootstrapPayload>('/api/bootstrap', { cache: 'no-store' })
-        .then((data) => {
-          if (seq !== bootstrapReqSeq) return data;
-          writeSWRCache('bootstrap', data);
-          bootstrapListeners.forEach((fn) => fn(data));
-          return data;
-        })
-        .catch((err) => {
-          if (seq === bootstrapReqSeq) {
-            bootstrapPromise = null;
-          }
-          throw err;
-        });
-    }
-    return bootstrapPromise;
+  getBootstrap: () => bootstrapPromise ?? bootstrapInFlight ?? fetchBootstrap(false),
+  revalidateBootstrap: async (minIntervalMs = 15_000) => {
+    if (bootstrapInFlight || Date.now() - lastBootstrapFetchedAt < minIntervalMs) return;
+    await fetchBootstrap(true).catch(() => {});
   },
   getSite: () => request<SiteConfig>('/api/site'),
   getAuthMe: () =>

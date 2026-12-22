@@ -3,6 +3,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useRef,
   useState,
   type ComponentType,
   type ErrorInfo,
@@ -139,8 +140,16 @@ function resolveDocumentTitle(pathname: string, brand: string, brandSub: string)
 
 function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { pathname } = useLocation();
+  const previousPathname = useRef(pathname);
   const brand = bootstrap?.site?.brand?.trim() || '靠谱档案';
   const brandSub = bootstrap?.site?.brandSub?.trim() || '';
+
+  useEffect(() => {
+    if (pathname === '/' && previousPathname.current !== '/') {
+      void api.revalidateBootstrap();
+    }
+    previousPathname.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     document.title = resolveDocumentTitle(pathname, brand, brandSub);
@@ -173,8 +182,16 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = subscribeBootstrap(setBootstrap);
-    api.getBootstrap().then(setBootstrap).catch(() => {});
-    return unsubscribe;
+    void api.getBootstrap().catch(() => {});
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void api.revalidateBootstrap();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubscribe();
+    };
   }, []);
 
   const site = bootstrap?.site ?? null;
