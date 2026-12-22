@@ -10,6 +10,7 @@ import {
   Save,
   ShieldAlert,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   api,
@@ -85,8 +86,21 @@ export function AdminPage() {
   const [secretErr, setSecretErr] = useState('');
 
   const [tab, setTab] = useState<Tab>('notes');
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{
+    id: number;
+    type: 'ok' | 'error';
+    message: string;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [syncingFunds, setSyncingFunds] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<{
+    tab: 'notes' | 'projects' | 'site';
+    type: 'ok' | 'error';
+    text: string;
+    justSaved: boolean;
+  } | null>(null);
+  const justSavedTimerRef = useRef<number | null>(null);
 
   // Notes state
   const [notes, setNotes] = useState<NoteMeta[]>([]);
@@ -116,10 +130,42 @@ export function AdminPage() {
   const [newFundCode, setNewFundCode] = useState('');
   const [newFundNote, setNewFundNote] = useState('');
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
-  };
+  const showToast = useCallback((message: string, type: 'ok' | 'error' = 'ok') => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    const id = Date.now();
+    setToast({ id, type, message });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast((cur) => (cur?.id === id ? null : cur));
+      toastTimerRef.current = null;
+    }, type === 'error' ? 5000 : 3800);
+  }, []);
+
+  const markSaved = useCallback(
+    (targetTab: 'notes' | 'projects' | 'site', type: 'ok' | 'error', text: string) => {
+      if (justSavedTimerRef.current !== null) {
+        window.clearTimeout(justSavedTimerRef.current);
+      }
+      setSaveFeedback({ tab: targetTab, type, text, justSaved: type === 'ok' });
+      if (type === 'ok') {
+        justSavedTimerRef.current = window.setTimeout(() => {
+          setSaveFeedback((cur) =>
+            cur && cur.tab === targetTab ? { ...cur, justSaved: false } : cur
+          );
+          justSavedTimerRef.current = null;
+        }, 2400);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (justSavedTimerRef.current !== null) window.clearTimeout(justSavedTimerRef.current);
+    };
+  }, []);
 
   const checkAuth = useCallback(async () => {
     setLoadingAuth(true);
@@ -166,11 +212,13 @@ export function AdminPage() {
     setNoteForm(emptyNote());
     setNoteTagsText('');
     setNoteRelatedText('');
+    setSaveFeedback((cur) => (cur?.tab === 'notes' ? null : cur));
   };
 
   const selectNote = async (slug: string) => {
     const requestId = ++noteReqIdRef.current;
     setLoadingNote(true);
+    setSaveFeedback((cur) => (cur?.tab === 'notes' ? null : cur));
     try {
       const { note: n } = await api.getNote(slug);
       if (requestId !== noteReqIdRef.current) return;
@@ -189,7 +237,7 @@ export function AdminPage() {
       setNoteTagsText(n.tags.join(', '));
       setNoteRelatedText(n.related.join(', '));
     } catch (err) {
-      if (requestId === noteReqIdRef.current) showToast((err as Error).message);
+      if (requestId === noteReqIdRef.current) showToast((err as Error).message, 'error');
     } finally {
       if (requestId === noteReqIdRef.current) setLoadingNote(false);
     }
@@ -202,11 +250,13 @@ export function AdminPage() {
     setProjForm(emptyProject());
     setProjTagsText('');
     setProjHighlightsText('');
+    setSaveFeedback((cur) => (cur?.tab === 'projects' ? null : cur));
   };
 
   const selectProject = async (slug: string) => {
     const requestId = ++projReqIdRef.current;
     setLoadingProj(true);
+    setSaveFeedback((cur) => (cur?.tab === 'projects' ? null : cur));
     try {
       const { project: p } = await api.getProject(slug);
       if (requestId !== projReqIdRef.current) return;
@@ -229,7 +279,7 @@ export function AdminPage() {
       setProjTagsText(p.tags.join(', '));
       setProjHighlightsText(p.highlights.join('\n'));
     } catch (err) {
-      if (requestId === projReqIdRef.current) showToast((err as Error).message);
+      if (requestId === projReqIdRef.current) showToast((err as Error).message, 'error');
     } finally {
       if (requestId === projReqIdRef.current) setLoadingProj(false);
     }
@@ -250,9 +300,13 @@ export function AdminPage() {
       setNoteForm((form) => ({ ...form, slug: note.slug }));
       api.invalidateBootstrap();
       await loadAllData();
-      showToast(`笔记「${payload.title}」已保存并立即生效`);
+      const timeStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      markSaved('notes', 'ok', `已保存 (${timeStr})`);
+      showToast(`笔记「${payload.title}」已保存并立即生效`, 'ok');
     } catch (err) {
-      showToast(`保存失败：${(err as Error).message}`);
+      const msg = `保存失败：${(err as Error).message}`;
+      markSaved('notes', 'error', msg);
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -266,9 +320,9 @@ export function AdminPage() {
       api.invalidateBootstrap();
       newNote();
       await loadAllData();
-      showToast(`已删除笔记 ${slug}`);
+      showToast(`已删除笔记 ${slug}`, 'ok');
     } catch (err) {
-      showToast(`删除失败：${(err as Error).message}`);
+      showToast(`删除失败：${(err as Error).message}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -289,9 +343,13 @@ export function AdminPage() {
       setProjForm((form) => ({ ...form, slug: project.slug }));
       api.invalidateBootstrap();
       await loadAllData();
-      showToast(`作品「${payload.title}」已保存`);
+      const timeStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      markSaved('projects', 'ok', `已保存 (${timeStr})`);
+      showToast(`作品「${payload.title}」已保存`, 'ok');
     } catch (err) {
-      showToast(`保存失败：${(err as Error).message}`);
+      const msg = `保存失败：${(err as Error).message}`;
+      markSaved('projects', 'error', msg);
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -305,9 +363,9 @@ export function AdminPage() {
       api.invalidateBootstrap();
       newProject();
       await loadAllData();
-      showToast(`已删除作品 ${slug}`);
+      showToast(`已删除作品 ${slug}`, 'ok');
     } catch (err) {
-      showToast(`删除失败：${(err as Error).message}`);
+      showToast(`删除失败：${(err as Error).message}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -328,9 +386,13 @@ export function AdminPage() {
       await api.adminSaveSite(next);
       api.invalidateBootstrap();
       setSiteForm(next);
-      showToast('站点个人资料已保存并生效');
+      const timeStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      markSaved('site', 'ok', `已保存 (${timeStr})`);
+      showToast('站点个人资料已保存并生效', 'ok');
     } catch (err) {
-      showToast(`保存失败：${(err as Error).message}`);
+      const msg = `保存失败：${(err as Error).message}`;
+      markSaved('site', 'error', msg);
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -339,7 +401,7 @@ export function AdminPage() {
   const handleAddFundQuick = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(newFundCode.trim())) {
-      showToast('请输入 6 位基金代码');
+      showToast('请输入 6 位基金代码', 'error');
       return;
     }
     setSaving(true);
@@ -355,9 +417,9 @@ export function AdminPage() {
       setNewFundNote('');
       api.invalidateBootstrap();
       await loadAllData();
-      showToast('基金已加入监控池');
+      showToast('基金已加入监控池', 'ok');
     } catch (err) {
-      showToast(`添加失败：${(err as Error).message}`);
+      showToast(`添加失败：${(err as Error).message}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -497,12 +559,6 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         </div>
 
         <div className="flex items-center gap-3">
-          {toast && (
-            <span className="inline-flex items-center gap-1.5 border border-ok-border bg-ok-bg px-3 py-1 text-xs text-ok">
-              <Check className="h-3.5 w-3.5" />
-              {toast}
-            </span>
-          )}
           <Link
             to="/"
             className="inline-flex items-center gap-1 border border-line px-3 py-1.5 font-mono text-[11px] text-ink-muted hover:border-accent hover:text-ink"
@@ -688,7 +744,21 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {saveFeedback?.tab === 'notes' && (
+                  <span
+                    className={`inline-flex items-center gap-1 font-mono text-[11px] ${
+                      saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
+                    }`}
+                  >
+                    {saveFeedback.type === 'error' ? (
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                    {saveFeedback.text}
+                  </span>
+                )}
                 {editingNoteSlug && (
                   <button
                     type="button"
@@ -705,8 +775,18 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   onClick={handleSaveNote}
                   className="inline-flex items-center gap-1.5 bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
                 >
-                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                  保存发布
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : saveFeedback?.tab === 'notes' && saveFeedback.justSaved ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  {saving
+                    ? '保存中...'
+                    : saveFeedback?.tab === 'notes' && saveFeedback.justSaved
+                      ? '已保存'
+                      : '保存发布'}
                 </button>
               </div>
             </div>
@@ -892,7 +972,21 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-mono text-[10px] text-ink-dim">项目详情正文</span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {saveFeedback?.tab === 'projects' && (
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono text-[11px] ${
+                        saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
+                      }`}
+                    >
+                      {saveFeedback.type === 'error' ? (
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                      {saveFeedback.text}
+                    </span>
+                  )}
                   {editingProjSlug && (
                     <button
                       type="button"
@@ -909,8 +1003,18 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                     onClick={handleSaveProject}
                     className="inline-flex items-center gap-1.5 bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
                   >
-                    <Save className="h-3.5 w-3.5" />
-                    保存作品
+                    {saving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : saveFeedback?.tab === 'projects' && saveFeedback.justSaved ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    {saving
+                      ? '保存中...'
+                      : saveFeedback?.tab === 'projects' && saveFeedback.justSaved
+                        ? '已保存'
+                        : '保存作品'}
                   </button>
                 </div>
               </div>
@@ -1039,15 +1143,41 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             />
           </div>
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSaveSite}
-            className="inline-flex items-center gap-1.5 bg-accent px-5 py-2.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5" />
-            保存个人资料
-          </button>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSaveSite}
+              className="inline-flex items-center gap-1.5 bg-accent px-5 py-2.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : saveFeedback?.tab === 'site' && saveFeedback.justSaved ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              {saving
+                ? '保存中...'
+                : saveFeedback?.tab === 'site' && saveFeedback.justSaved
+                  ? '已保存'
+                  : '保存个人资料'}
+            </button>
+            {saveFeedback?.tab === 'site' && (
+              <span
+                className={`inline-flex items-center gap-1 font-mono text-xs ${
+                  saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
+                }`}
+              >
+                {saveFeedback.type === 'error' ? (
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                ) : (
+                  <Check className="h-3.5 w-3.5" />
+                )}
+                {saveFeedback.text}
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -1070,14 +1200,20 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink"
+              className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-50"
             >
-              <Plus className="h-3.5 w-3.5" />
-              加入监控
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              {saving ? '添加中...' : '加入监控'}
             </button>
             <button
               type="button"
+              disabled={syncingFunds}
               onClick={async () => {
+                setSyncingFunds(true);
                 try {
                   const res = await api.refreshFunds();
                   api.invalidateBootstrap();
@@ -1085,16 +1221,19 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   showToast(
                     res.skipped
                       ? '刚刚已完成同步（2 分钟冷却期内），已展示最新缓存'
-                      : '已同步全市场 QDII 基金限购数据'
+                      : '已同步全市场 QDII 基金限购数据',
+                    'ok'
                   );
                 } catch (err) {
-                  showToast((err as Error).message || '同步失败');
+                  showToast((err as Error).message || '同步失败', 'error');
+                } finally {
+                  setSyncingFunds(false);
                 }
               }}
-              className="ml-auto inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 hover:border-accent hover:text-ink"
+              className="ml-auto inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 hover:border-accent hover:text-ink disabled:opacity-50"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              立即同步东方财富
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingFunds ? 'animate-spin' : ''}`} />
+              {syncingFunds ? '同步中...' : '立即同步东方财富'}
             </button>
           </form>
 
@@ -1122,10 +1261,14 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                     type="button"
                     onClick={async () => {
                       if (!window.confirm(`移除 ${f.name} (${f.code})？`)) return;
-                      await api.deleteFund(f.code);
-                      api.invalidateBootstrap();
-                      await loadAllData();
-                      showToast(`已移除 ${f.code}`);
+                      try {
+                        await api.deleteFund(f.code);
+                        api.invalidateBootstrap();
+                        await loadAllData();
+                        showToast(`已移除 ${f.code}`, 'ok');
+                      } catch (err) {
+                        showToast(`移除失败：${(err as Error).message}`, 'error');
+                      }
                     }}
                     className="text-ink-faint hover:text-danger"
                   >
@@ -1140,6 +1283,34 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
       {/* TAB 5: SERVER MONITOR */}
       {tab === 'monitor' && <ServerMonitorPanel />}
+
+      {/* Viewport-Fixed Floating Toast (always visible regardless of scroll position) */}
+      {toast && (
+        <div
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+          className={`fixed right-5 bottom-5 z-50 flex max-w-md items-center gap-2.5 border px-4 py-3 text-xs shadow-lg backdrop-blur-sm ${
+            toast.type === 'error'
+              ? 'border-danger-border bg-danger-bg text-danger'
+              : 'border-ok-border bg-ok-bg text-ok'
+          }`}
+        >
+          {toast.type === 'error' ? (
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+          ) : (
+            <Check className="h-4 w-4 shrink-0" />
+          )}
+          <span className="leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            aria-label="关闭提示"
+            onClick={() => setToast(null)}
+            className="ml-1 shrink-0 opacity-70 transition-opacity hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
