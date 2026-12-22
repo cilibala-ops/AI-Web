@@ -34,7 +34,8 @@
   - Markdown 笔记支持目录（TOC）、代码排版、阅读进度条、双链关联与 SQLite 阅读/点赞统计。
 - **隐藏式内容管理后台（`/admin`，Google OAuth 2.0 邮箱白名单）**
   - 前台零公开入口，普通访客自动隐藏编辑控件；
-  - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料与 QDII 基金池。
+  - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料与 QDII 基金池；
+  - 内置**服务器实时监控面板**（`GET /api/admin/server-metrics`，管理员鉴权保护）：直接通过 Linux `/proc` 与 `statfs` 零依赖采集实时公网带宽、CPU 使用率与负载、内存/Swap、系统盘用量、近 3 分钟趋势曲线以及 Go 进程/SQLite 体积状态。
 - **零服务器编译 · 15 秒一键发版**
   - 本地执行 `make deploy MSG="..."` 即可完成：单测（含多数据源故障降级与前端元信息校验）→ 交叉编译 `linux/amd64` 静态单文件 → 推送 GitHub → 免密 SSH 热更新（自动保留线上数据库与在线编辑内容）→ 公网 HTTPS 冒烟与不变量验收（`deploy/verify-prod.mjs`）。
 
@@ -99,7 +100,8 @@ flowchart LR
 │       ├── config/              # site.json 热加载与持久化
 │       ├── content/             # Markdown 解析、TOC 提取、知识图谱构建与写入
 │       ├── db/                  # SQLite WAL 初始化、建表迁移与默认 QDII 基金种子
-│       └── funds/               # 东方财富采集、状态归一化、异动检测与定时巡检
+│       ├── funds/               # 东方财富采集、状态归一化、异动检测与定时巡检
+│       └── sysmon/              # 零依赖 Linux /proc & statfs 服务器实时监控采集器
 ├── frontend/                    # React + Vite + Tailwind v4 独立前端
 │   └── src/
 │       ├── components/          # 布局、皮肤切换器、渐进动效原语、GLSL 画布、知识图谱、弹窗
@@ -155,6 +157,7 @@ make test
 | `DATA_DIR` | 否 | `../data` | SQLite 数据库文件目录（`observatory.db`） |
 | `CONTENT_DIR` | 否 | `../content` | Markdown 笔记、作品集与 `site.json` 目录 |
 | `POLL_INTERVAL_MINUTES` | 否 | `60` | 交易时段（工作日 08:00–16:00 CST）后台巡检 QDII 限购间隔（分钟），非交易时段自动降频至 3 小时 |
+| `SERVER_BANDWIDTH_LIMIT_MBPS` | 否 | `200` | 后台「服务器监控」公网带宽进度条上限参考值（Mbps） |
 | `PUBLIC_BASE_URL` | 推荐 | 自动推导 | 站点公网地址（如 `https://your-domain.com`），用于 Google OAuth 回调 |
 | `GOOGLE_CLIENT_ID` | 开启登录 | — | Google Cloud OAuth 2.0 Web Client ID |
 | `GOOGLE_CLIENT_SECRET` | 开启登录 | — | Google Cloud OAuth 2.0 Client Secret |

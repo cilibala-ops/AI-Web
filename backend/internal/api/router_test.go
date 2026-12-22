@@ -19,17 +19,20 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/db"
 	"observatory/internal/funds"
+	"observatory/internal/sysmon"
 )
 
 func testServer(t *testing.T) *Server {
 	t.Helper()
 	dir := t.TempDir()
-	conn, err := db.Open(filepath.Join(dir, "test.db"))
+	dbPath := filepath.Join(dir, "test.db")
+	conn, err := db.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	return NewServer(conn, nil, content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), "https://Public.Example:443/sub/path")
+	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
+	return NewServer(conn, nil, content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -187,5 +190,33 @@ func TestRefreshErrorStatus(t *testing.T) {
 	}
 	if got := refreshErrorStatus(errors.New("database unavailable")); got != http.StatusInternalServerError {
 		t.Fatalf("DB error returned %d", got)
+	}
+}
+
+func TestAdminServerMetrics(t *testing.T) {
+	h := testServer(t).Router()
+
+	// Unauthorized requests must be rejected
+	r := httptest.NewRequest("GET", "/api/admin/server-metrics", nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth /api/admin/server-metrics: got %d, want 401", w.Code)
+	}
+
+	// Authorized request returns current snapshot and history
+	body := request(t, h, "GET", "/api/admin/server-metrics", "", http.StatusOK)
+	var rep sysmon.Report
+	if err := json.Unmarshal([]byte(body), &rep); err != nil {
+		t.Fatalf("decode report: %v", err)
+	}
+	if rep.Current.CPU.Cores <= 0 {
+		t.Fatalf("expected positive cpu cores, got %+v", rep.Current.CPU)
+	}
+	if rep.Current.Network.BandwidthLimitMbps != 200 {
+		t.Fatalf("expected 200 Mbps limit, got %v", rep.Current.Network.BandwidthLimitMbps)
+	}
+	if len(rep.History) == 0 {
+		t.Fatalf("expected non-empty history")
 	}
 }

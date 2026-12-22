@@ -231,6 +231,82 @@ export interface SaveProjectPayload {
   content: string;
 }
 
+export interface ServerCPUMetrics {
+  cores: number;
+  usagePercent: number;
+  load1: number;
+  load5: number;
+  load15: number;
+  available: boolean;
+}
+
+export interface ServerMemoryMetrics {
+  totalBytes: number;
+  usedBytes: number;
+  availableBytes: number;
+  usagePercent: number;
+  swapTotalBytes: number;
+  swapUsedBytes: number;
+  available: boolean;
+}
+
+export interface ServerDiskMetrics {
+  mount: string;
+  totalBytes: number;
+  usedBytes: number;
+  availableBytes: number;
+  usagePercent: number;
+  available: boolean;
+}
+
+export interface ServerNetworkMetrics {
+  rxMbps: number;
+  txMbps: number;
+  totalMbps: number;
+  peakMbps: number;
+  bandwidthLimitMbps: number;
+  rxTotalBytes: number;
+  txTotalBytes: number;
+  interfaces: string[];
+  available: boolean;
+}
+
+export interface ServerProcessMetrics {
+  pid: number;
+  uptimeSeconds: number;
+  goroutines: number;
+  memAllocBytes: number;
+  memSysBytes: number;
+  dbSizeBytes: number;
+}
+
+export interface ServerMetricsSnapshot {
+  timestamp: string;
+  hostname: string;
+  os: string;
+  arch: string;
+  uptimeSeconds: number;
+  cpu: ServerCPUMetrics;
+  memory: ServerMemoryMetrics;
+  disk: ServerDiskMetrics;
+  network: ServerNetworkMetrics;
+  process: ServerProcessMetrics;
+}
+
+export interface ServerMetricsHistoryPoint {
+  timestamp: string;
+  cpuPercent: number;
+  memPercent: number;
+  rxMbps: number;
+  txMbps: number;
+}
+
+export interface ServerMetricsReport {
+  current: ServerMetricsSnapshot;
+  history: ServerMetricsHistoryPoint[];
+  sampleIntervalSeconds: number;
+}
+
 const ADMIN_KEY_STORAGE = 'aether_admin_secret';
 const CACHE_PREFIX = 'yellven_swr_v1:';
 
@@ -306,9 +382,10 @@ export function setStoredAdminSecret(secret: string): void {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers = new Headers(init?.headers);
-  if (!headers.has('Content-Type') && init?.body) {
+async function request<T>(path: string, init?: RequestInit & { silent?: boolean }): Promise<T> {
+  const { silent, ...fetchInit } = init ?? {};
+  const headers = new Headers(fetchInit.headers);
+  if (!headers.has('Content-Type') && fetchInit.body) {
     headers.set('Content-Type', 'application/json');
   }
   const secret = getStoredAdminSecret();
@@ -316,9 +393,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set('X-Admin-Secret', secret);
   }
 
-  bumpLoading(1);
+  if (!silent) bumpLoading(1);
   try {
-    const res = await fetch(path, { ...init, headers, credentials: 'include' });
+    const res = await fetch(path, { ...fetchInit, headers, credentials: 'include' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || `请求失败 (${res.status})`) as Error & {
@@ -331,7 +408,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     return data as T;
   } finally {
-    bumpLoading(-1);
+    if (!silent) bumpLoading(-1);
   }
 }
 
@@ -408,6 +485,11 @@ export const api = {
     request<{ site: SiteConfig }>('/api/admin/site', {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+  adminGetServerMetrics: (silent = false) =>
+    request<ServerMetricsReport>('/api/admin/server-metrics', {
+      cache: 'no-store',
+      silent,
     }),
 
   getFunds: () => request<FundsDashboard>('/api/funds', { cache: 'no-store' }),

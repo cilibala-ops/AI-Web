@@ -25,8 +25,9 @@ import {
   type SiteConfig,
 } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
+import { ServerMonitorPanel } from '../components/admin/ServerMonitorPanel';
 
-type Tab = 'notes' | 'projects' | 'site' | 'funds';
+type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'monitor';
 
 function errorMessage(code: string | null, email: string | null): string {
   if (!code) return '';
@@ -524,20 +525,21 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-line bg-bg px-6 sm:px-8">
+      <div className="flex overflow-x-auto border-b border-line bg-bg px-6 sm:px-8">
         {(
           [
             ['notes', `笔记 (${notes.length})`],
             ['projects', `作品 (${projects.length})`],
             ['site', '个人资料'],
             ['funds', `QDII 基金池 (${funds.length})`],
+            ['monitor', '服务器监控'],
           ] as const
         ).map(([id, label]) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`relative px-5 py-3.5 text-xs transition-colors ${
+            className={`relative shrink-0 px-5 py-3.5 text-xs transition-colors ${
               tab === id
                 ? 'font-semibold text-ink'
                 : 'text-ink-dim hover:text-ink'
@@ -1164,6 +1166,9 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           </div>
         </div>
       )}
+
+      {/* TAB 5: SERVER MONITOR */}
+      {tab === 'monitor' && <ServerMonitorPanel />}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/db"
 	"observatory/internal/funds"
+	"observatory/internal/sysmon"
 )
 
 func main() {
@@ -57,9 +58,21 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	bandwidthLimitMbps := 200.0
+	if raw := os.Getenv("SERVER_BANDWIDTH_LIMIT_MBPS"); raw != "" {
+		if v, err := strconv.ParseFloat(raw, 64); err == nil && v > 0 {
+			bandwidthLimitMbps = v
+		}
+	}
+	sysMonitor := sysmon.NewMonitor(sysmon.Config{
+		DBPath:             dbPath,
+		BandwidthLimitMbps: bandwidthLimitMbps,
+	})
+	sysMonitor.Start(ctx)
+
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, authMgr, publicBaseURL)
+	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, authMgr, sysMonitor, publicBaseURL)
 	httpServer := &http.Server{
 		Addr:              host + ":" + port,
 		Handler:           srv.Router(),

@@ -18,6 +18,7 @@ import (
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/funds"
+	"observatory/internal/sysmon"
 )
 
 type Server struct {
@@ -26,6 +27,7 @@ type Server struct {
 	content        *content.Loader
 	site           *config.SiteLoader
 	auth           *auth.Manager
+	sysmon         *sysmon.Monitor
 	startedAt      time.Time
 	allowedOrigins map[string]bool
 	metrics        metricCooldown
@@ -37,6 +39,7 @@ func NewServer(
 	contentLoader *content.Loader,
 	siteLoader *config.SiteLoader,
 	authMgr *auth.Manager,
+	sysMonitor *sysmon.Monitor,
 	publicBaseURL string,
 ) *Server {
 	return &Server{
@@ -45,6 +48,7 @@ func NewServer(
 		content:        contentLoader,
 		site:           siteLoader,
 		auth:           authMgr,
+		sysmon:         sysMonitor,
 		startedAt:      time.Now(),
 		allowedOrigins: allowedOrigins(publicBaseURL),
 	}
@@ -94,6 +98,7 @@ func (s *Server) Router() http.Handler {
 			r.Delete("/projects/{slug}", s.handleAdminDeleteProject)
 
 			r.Put("/site", s.handleAdminSaveSite)
+			r.Get("/server-metrics", s.handleAdminServerMetrics)
 		})
 
 		// Knowledge Vault & Projects
