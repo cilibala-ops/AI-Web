@@ -190,6 +190,75 @@ func TestDirectLimitFetchMissKeepsReconciledSuspension(t *testing.T) {
 	}
 }
 
+func TestRefreshAllResilientToUpstreamFailures(t *testing.T) {
+	s := testService(t)
+	if _, err := s.db.Exec("DELETE FROM watchlist_funds"); err != nil {
+		t.Fatal(err)
+	}
+
+	catalog := `var r = [["100001","","标普500A人民币","指数型"],["100002","","标普500D人民币","指数型"]];`
+	directFail := false
+	eastmoneyFailCode := ""
+
+	s.client.catalogClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == s.client.catalogURL {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(catalog))}, nil
+		}
+		if directFail {
+			return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+		}
+		body := `<tr><td>标普500A人民币（100001）</td><td>限额申购</td><td>代销 50元 直销 500元</td></tr>` +
+			`<tr><td>标普500D人民币（100002）</td><td>暂停申购</td><td>—</td></tr>`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	s.client.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		code := r.URL.Query().Get("FCODE")
+		if code == eastmoneyFailCode {
+			return &http.Response{StatusCode: http.StatusInternalServerError, Body: http.NoBody}, nil
+		}
+		if code == "100001" {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"Datas":{"FCODE":"100001","SHORTNAME":"标普500A人民币","SGZT":"限大额","MAXSG":"50"}}`))}, nil
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"Datas":{"FCODE":"100002","SHORTNAME":"标普500D人民币","SGZT":"限大额"}}`))}, nil
+	})
+
+	if _, err := s.SyncCatalog(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RefreshAll(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+
+	assertStable := func(stage string) {
+		t.Helper()
+		dash, err := s.buildDashboardFromDB()
+		if err != nil {
+			t.Fatalf("%s: dashboard: %v", stage, err)
+		}
+		if dash.Summary.TotalFunds != 2 || dash.Summary.LimitedCount != 1 || dash.Summary.SuspendedCount != 1 {
+			t.Fatalf("%s: unexpected summary %+v", stage, dash.Summary)
+		}
+		if len(dash.Events) != 0 {
+			t.Fatalf("%s: unexpected false events %+v", stage, dash.Events)
+		}
+	}
+	assertStable("initial baseline")
+
+	// Degraded mode 1: anxinletech direct-limit source fails with 503.
+	directFail = true
+	if _, err := s.RefreshAll(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	assertStable("direct source 503")
+
+	// Degraded mode 2: EastMoney fails for one fund while direct source is also down.
+	eastmoneyFailCode = "100001"
+	if _, err := s.RefreshAll(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	assertStable("partial eastmoney 500 + direct 503")
+}
+
 func TestAddFundRecordsNewFundOnce(t *testing.T) {
 	s := testService(t)
 	s.backoffUntil = time.Now().Add(time.Hour) // Keep asynchronous metadata backfill idle.

@@ -36,7 +36,7 @@
   - 前台零公开入口，普通访客自动隐藏编辑控件；
   - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料与 QDII 基金池。
 - **零服务器编译 · 15 秒一键发版**
-  - 本地执行 `make deploy MSG="..."` 即可完成：单测 → 交叉编译 `linux/amd64` 静态单文件 → 推送 GitHub → 免密 SSH 热更新（自动保留线上数据库与在线编辑内容）→ 公网 HTTPS 冒烟验收。
+  - 本地执行 `make deploy MSG="..."` 即可完成：单测（含多数据源故障降级与前端元信息校验）→ 交叉编译 `linux/amd64` 静态单文件 → 推送 GitHub → 免密 SSH 热更新（自动保留线上数据库与在线编辑内容）→ 公网 HTTPS 冒烟与不变量验收（`deploy/verify-prod.mjs`）。
 
 ---
 
@@ -114,6 +114,7 @@ flowchart LR
 │   ├── observatory.service
 │   ├── setup-server.sh
 │   ├── release.sh
+│   ├── verify-prod.mjs
 │   └── docker-compose.yml
 ├── .agents/skills/              # 项目级 Antigravity 自动发布 Skill
 ├── Makefile                     # dev / test / build-linux / deploy / verify-prod

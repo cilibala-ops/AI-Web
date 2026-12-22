@@ -57,9 +57,7 @@ deploy:
 
 verify-prod:
 	@echo "Checking $(SITE_URL)..."
-	@curl -sS -o /dev/null -w "HTTPS /           http=%{http_version} status=%{http_code} total=%{time_total}s\n" "$(SITE_URL)/"
-	@curl -sS --compressed "$(SITE_URL)/api/health" && echo ""
-	@curl -sS --compressed "$(SITE_URL)/api/bootstrap" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log('BOOTSTRAP OK:', d.site.brand, '| funds:', d.summary.purchasableCount + '/' + d.summary.totalFunds, '| notes:', d.notes.length, '| projects:', d.projects.length);"
+	@SITE_URL="$(SITE_URL)" node deploy/verify-prod.mjs
 
 clean:
 	rm -rf release frontend/dist backend/observatory-server

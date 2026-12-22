@@ -50,24 +50,14 @@ echo ""
 echo "========================================"
 echo "  4/5 Updating server via Git (zero-compile)"
 echo "========================================"
+PRE_DEPLOY_TOTAL_FUNDS=$(curl -fsS --max-time 8 "${SITE_URL}/api/funds" 2>/dev/null | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(Number.isFinite(d?.summary?.totalFunds)) console.log(d.summary.totalFunds);}catch{}" || true)
 ssh -o BatchMode=yes -o ConnectTimeout=10 "${SSH_HOST}" "/opt/AI-Web/update.sh"
 
 echo ""
 echo "========================================"
-echo "  5/5 Live HTTPS smoke verification"
+echo "  5/5 Live HTTPS smoke & invariant verification"
 echo "========================================"
-HOME_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "${SITE_URL}/")
-HEALTH_JSON=$(curl -fsS --max-time 10 "${SITE_URL}/api/health")
-BOOT_OK=$(curl -fsS --max-time 10 "${SITE_URL}/api/bootstrap" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.site.brand + ' | funds ' + d.summary.purchasableCount + '/' + d.summary.totalFunds + ' | notes ' + d.notes.length);")
-
-echo "HTTPS /          -> ${HOME_STATUS}"
-echo "HTTPS /api/health -> ${HEALTH_JSON}"
-echo "HTTPS /api/boot   -> ${BOOT_OK}"
-
-if [[ "${HOME_STATUS}" != "200" ]]; then
-  echo "ERROR: Homepage returned HTTP ${HOME_STATUS}"
-  exit 1
-fi
+SITE_URL="${SITE_URL}" PRE_DEPLOY_TOTAL_FUNDS="${PRE_DEPLOY_TOTAL_FUNDS}" node "${ROOT_DIR}/deploy/verify-prod.mjs"
 
 echo ""
 echo "✅ Release & production verification succeeded: ${SITE_URL}"
