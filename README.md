@@ -1,14 +1,14 @@
 <div align="center">
 
-# 靠谱档案 · Personal Observatory & QDII Quota Radar
+# 靠谱档案 · 个人空间与美股 QDII 限购监控雷达
 
-**多皮肤个人网站 · 美股 QDII 限购雷达 · 星空知识图谱 · Google OAuth 后台与服务器实时监控**
+**多皮肤个人网站 · 纳斯达克 100 / 标普 500 场外基金限购雷达 · 星空知识图谱 · Google OAuth 后台与服务器实时监控**
 
-[![Go](https://img.shields.io/badge/Go-1.24%2B%20Zero--CGO-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+[![Go](https://img.shields.io/badge/Go-1.24%2B%20零CGO-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![React](https://img.shields.io/badge/React-18%20%2B%20Vite%206-111111?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![SQLite](https://img.shields.io/badge/SQLite-Pure%20Go%20WAL-0F172A?style=flat-square&logo=sqlite&logoColor=white)](https://pkg.go.dev/modernc.org/sqlite)
+[![SQLite](https://img.shields.io/badge/SQLite-纯Go%20WAL-0F172A?style=flat-square&logo=sqlite&logoColor=white)](https://pkg.go.dev/modernc.org/sqlite)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind-v4-09090B?style=flat-square&logo=tailwindcss&logoColor=38BDF8)](https://tailwindcss.com/)
-[![Memory](https://img.shields.io/badge/2C2G%20RAM-~40MB%20Total-16A34A?style=flat-square)](#2核2g-低内存实测表现)
+[![Memory](https://img.shields.io/badge/2核2G内存-总计~40MB-16A34A?style=flat-square)](#2核2g-低内存实测表现)
 
 </div>
 
@@ -45,26 +45,26 @@
 
 ```mermaid
 flowchart LR
-    Browser["Visitor Browser<br/>React SPA · WebGL · SWR Cache"]
+    Browser["访客浏览器<br/>React 单页应用 · WebGL · 本地缓存"]
 
-    subgraph Server["2vCPU / 2GB Linux Server (~40MB RAM)"]
-        Nginx["Nginx (~19MB)<br/>HTTP/2 · Let's Encrypt HTTPS<br/>Static Assets + /api Proxy"]
+    subgraph Server["2核2G Linux 服务器（总内存 ~40MB）"]
+        Nginx["Nginx (~19MB)<br/>HTTP/2 · Let's Encrypt HTTPS<br/>静态资源托管 + /api 反向代理"]
 
-        subgraph Backend["Go Single Binary (~20MB, Zero-CGO)"]
-            API["chi REST Router<br/>/api/bootstrap · /api/funds<br/>/api/notes · /api/admin · /api/auth"]
-            Poller["Background Goroutine<br/>Daily Catalog Scan + Smart Poller"]
-            SysMon["Native Linux SysMon<br/>/proc & statfs (3s Ring Buffer)"]
-            Cache["Singleflight + 3-Worker Jitter Pool<br/>403/429 Circuit Breaker"]
-            SQLite["Pure-Go SQLite (WAL)<br/>data/observatory.db"]
-            Content["Markdown / JSON Hot Loader<br/>content/"]
+        subgraph Backend["Go 单文件后端（~20MB，零 CGO）"]
+            API["chi REST 路由<br/>/api/bootstrap · /api/funds<br/>/api/notes · /api/admin · /api/auth"]
+            Poller["后台定时协程<br/>每日全市场扫描 + 分时段智能巡检"]
+            SysMon["原生 Linux 监控采集<br/>/proc 与 statfs（3 秒环形缓冲）"]
+            Cache["单飞合并 + 3 路防风控并发池<br/>403/429 熔断退避"]
+            SQLite["纯 Go SQLite (WAL)<br/>data/observatory.db"]
+            Content["Markdown / JSON 热加载<br/>content/"]
         end
     end
 
-    EastMoney["EastMoney Public Fund API"]
+    EastMoney["东方财富 / 直销额度数据源"]
     Google["Google OAuth 2.0"]
 
     Browser -->|HTTPS HTTP/2| Nginx
-    Nginx -->|dist/| Browser
+    Nginx -->|静态资源 dist/| Browser
     Nginx -->|/api/*| API
     API --> Cache
     API --> SQLite
@@ -73,7 +73,7 @@ flowchart LR
     Poller --> Cache
     Poller --> SQLite
     Cache --> EastMoney
-    API -.->|Admin Login| Google
+    API -.->|管理员登录| Google
 ```
 
 ---
@@ -191,6 +191,6 @@ make verify-prod
 
 ---
 
-## License
+## 开源协议
 
 MIT
