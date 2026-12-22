@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { api, readSWRCache, type BootstrapPayload } from './lib/api';
+import { api, readSWRCache, subscribeBootstrap, type BootstrapPayload } from './lib/api';
 import { ThemeProvider } from './lib/theme';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
@@ -172,7 +172,9 @@ export default function App() {
   );
 
   useEffect(() => {
+    const unsubscribe = subscribeBootstrap(setBootstrap);
     api.getBootstrap().then(setBootstrap).catch(() => {});
+    return unsubscribe;
   }, []);
 
   const site = bootstrap?.site ?? null;

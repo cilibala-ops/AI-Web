@@ -413,21 +413,38 @@ async function request<T>(path: string, init?: RequestInit & { silent?: boolean 
 }
 
 let bootstrapPromise: Promise<BootstrapPayload> | null = null;
+let bootstrapReqSeq = 0;
+const bootstrapListeners = new Set<(data: BootstrapPayload) => void>();
+
+export function subscribeBootstrap(fn: (data: BootstrapPayload) => void): () => void {
+  bootstrapListeners.add(fn);
+  return () => {
+    bootstrapListeners.delete(fn);
+  };
+}
 
 export const api = {
   invalidateBootstrap: () => {
     bootstrapPromise = null;
     clearSWRCache();
+    if (bootstrapListeners.size > 0) {
+      void api.getBootstrap().catch(() => {});
+    }
   },
   getBootstrap: () => {
     if (!bootstrapPromise) {
-      bootstrapPromise = request<BootstrapPayload>('/api/bootstrap')
+      const seq = ++bootstrapReqSeq;
+      bootstrapPromise = request<BootstrapPayload>('/api/bootstrap', { cache: 'no-store' })
         .then((data) => {
+          if (seq !== bootstrapReqSeq) return data;
           writeSWRCache('bootstrap', data);
+          bootstrapListeners.forEach((fn) => fn(data));
           return data;
         })
         .catch((err) => {
-          bootstrapPromise = null;
+          if (seq === bootstrapReqSeq) {
+            bootstrapPromise = null;
+          }
           throw err;
         });
     }
