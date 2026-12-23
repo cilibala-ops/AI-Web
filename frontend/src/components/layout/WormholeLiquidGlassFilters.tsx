@@ -72,9 +72,15 @@ function buildLiquidDisplacementMap(
   return canvas.toDataURL('image/png');
 }
 
-const NAV_SCALES = [36, 32, 28] as const;
-const CARD_SCALES = [42, 37, 32] as const;
-const POPOVER_SCALES = [34, 30, 26] as const;
+const NAV_SCALES = [40, 35, 30] as const;
+const CARD_SCALES = [46, 40, 34] as const;
+const POPOVER_SCALES = [38, 33, 28] as const;
+
+function detectChromiumOpticalBackdrop(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  return /Chrome|Chromium|Edg\//i.test(ua) && !/Firefox|FxiOS/i.test(ua);
+}
 
 export function WormholeLiquidGlassFilters() {
   const { wormholeGlassTransparency } = useTheme();
@@ -84,11 +90,21 @@ export function WormholeLiquidGlassFilters() {
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (detectChromiumOpticalBackdrop()) {
+      root.dataset.wormholeOptical = '1';
+    }
+    return () => {
+      delete root.dataset.wormholeOptical;
+    };
+  }, []);
+
+  useEffect(() => {
     const updateMaps = () => {
       const vw = Math.min(window.innerWidth * 0.9, 1240);
-      const navUrl = buildLiquidDisplacementMap(Math.min(vw * 0.45, 520), 32, 16, 15);
-      const cardUrl = buildLiquidDisplacementMap(Math.min(vw * 0.32, 420), 260, 11, 14);
-      const popoverUrl = buildLiquidDisplacementMap(182, 210, 12, 14);
+      const navUrl = buildLiquidDisplacementMap(Math.min(vw * 0.5, 560), 34, 17, 16);
+      const cardUrl = buildLiquidDisplacementMap(Math.min(vw * 0.35, 440), 300, 12, 13);
+      const popoverUrl = buildLiquidDisplacementMap(182, 210, 12, 15);
 
       if (navUrl && navMapRef.current) navMapRef.current.setAttribute('href', navUrl);
       if (cardUrl && cardMapRef.current) cardMapRef.current.setAttribute('href', cardUrl);
