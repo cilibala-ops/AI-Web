@@ -15,8 +15,30 @@ echo "========================================"
 echo "  0/5 Checking README.md & changelog maintenance"
 echo "========================================"
 CHANGED_FILES=$(git status --porcelain | awk '{print $2}' || true)
-if echo "${CHANGED_FILES}" | grep -qE '^(backend/|frontend/|deploy/|Makefile)' && ! echo "${CHANGED_FILES}" | grep -qx 'README.md'; then
-  echo "ℹ️  Reminder: code/deploy files changed without updating README.md (skipping if no doc impact)."
+MISSING_README_ITEMS=()
+for dir in backend/internal/*/; do
+  mod="$(basename "${dir}")"
+  if ! grep -q "${mod}/" README.md; then
+    MISSING_README_ITEMS+=("backend/internal/${mod}/")
+  fi
+done
+while IFS= read -r env_var; do
+  [[ -z "${env_var}" ]] && continue
+  if ! grep -q "\`${env_var}\`" README.md; then
+    MISSING_README_ITEMS+=("env:${env_var}")
+  fi
+done < <(grep -rhoE '(os\.Getenv|envOrDefault)\("[A-Z0-9_]+"' backend/cmd backend/internal | sed -E 's/.*"([A-Z0-9_]+)"/\1/' | sort -u)
+
+if [[ ${#MISSING_README_ITEMS[@]} -gt 0 ]]; then
+  if [[ "${SKIP_README_CHECK:-0}" == "1" ]]; then
+    echo "⚠️  Skipping README.md completeness check (SKIP_README_CHECK=1): ${MISSING_README_ITEMS[*]}"
+  else
+    echo "❌ Release blocked: README.md is missing documented items: ${MISSING_README_ITEMS[*]}"
+    echo "   Please sync README.md (目录结构 / 环境变量表) before deploying."
+    exit 1
+  fi
+elif echo "${CHANGED_FILES}" | grep -qE '^(backend/|frontend/|deploy/|Makefile)' && ! echo "${CHANGED_FILES}" | grep -qx 'README.md'; then
+  echo "ℹ️  Reminder: code/deploy files changed without updating README.md (all modules & env vars are listed)."
 else
   echo "✓ README.md check OK"
 fi

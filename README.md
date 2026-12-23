@@ -2,7 +2,7 @@
 
 # 靠谱档案 · 个人空间与美股 QDII 限购监控雷达
 
-**多皮肤个人网站 · 纳斯达克 100 / 标普 500 场外基金限购雷达 · 星空知识图谱 · Google OAuth 后台与服务器实时监控**
+**多皮肤个人网站 · 纳斯达克 100 / 标普 500 场外基金限购雷达与邮箱订阅 · 星空知识图谱 · WebGL 时空虫洞改动日志 · Google OAuth 后台 / 服务器监控 / 访客统计**
 
 [![Go](https://img.shields.io/badge/Go-1.24%2B%20零CGO-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![React](https://img.shields.io/badge/React-18%20%2B%20Vite%206-111111?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
@@ -23,7 +23,7 @@
 - **多皮肤主题工作台（6 套暗色/浅色皮肤实时切换）**
   - 内置 6 套高对比度语义皮肤：**曜石黑（Obsidian）**、**宣纸白（Swiss Paper）**、**深海蓝图（Blueprint）**、**琥珀终端（Amber CRT）**、**静谧松林（Alpine Pine）**、**青瓷晨雾（Porcelain）**，支持顶部预览面板、移动端抽屉、页脚色块及 `Alt+T` 快捷循环切换，并具备首屏防闪烁持久化；
   - 首页内置自研 **WebGL GLSL 自适应等高线流体画布**（随鼠标产生重力透镜与涟漪，切换皮肤时色板实时平滑渐变）；
-  - 全站接入 **Apple 风格渐进式加载**（柔光斜扫骨架、错峰柔焦揭幕、顶部 1px 加载光带与本地 `localStorage` SWR 秒开缓存）。
+  - 全站接入 **Apple 风格渐进式加载**（柔光斜扫骨架、错峰柔焦揭幕、顶部 1px 加载光带与本地 `localStorage` SWR 秒开缓存，返回首页或切回浏览器标签页时静默刷新最新数据）。
 - **纳斯达克 100 & 标普 500 场外 QDII 限购监控雷达（`/funds`）**
   - 每日自动扫描东方财富全市场目录，覆盖跟踪**纳斯达克 100**（含纳斯达克科技联接）与**标普 500**的全部场外 QDII 基金（并同步参考 QDII 额度日报的基金公司直销单日限额），默认口径对齐国内场外人民币可交易基金池（自动排除美元份额、封闭期与无明确额度份额，也可随时切看美元与全市场原始池）；
   - 前台 `/funds` 为**纯只读看板**（所有增删改与手动同步操作完全收敛至隐藏后台 `/admin`），展示**代销限额 + 直销限额 + 年化跟踪误差 + 申购手续费**，支持按 **跟踪标的 / 申购状态 / 份额类别 / 最低单日额度 / 关键词 / 本地关注（纯浏览器 `localStorage` 收藏，不落服务端）** 筛选及多维排序；
@@ -35,11 +35,11 @@
   - Markdown 笔记支持目录（TOC）、代码排版、阅读进度条、双链关联与 SQLite 阅读/点赞统计。
 - **隐藏式内容管理后台（`/admin`，Google OAuth 2.0 邮箱白名单）**
   - 前台零公开入口，普通访客自动隐藏编辑控件；
-  - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料与 QDII 基金池；
+  - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料（含首页各板块标题自定义）、管理 QDII 基金池，并具备固定悬浮提示与保存即时状态反馈；
   - 内置**服务器实时监控面板**（`GET /api/admin/server-metrics`，管理员鉴权保护）：直接通过 Linux `/proc` 与 `statfs` 零依赖采集实时公网带宽、CPU 使用率与负载、内存/Swap、系统盘用量、近 3 分钟趋势曲线以及 Go 进程/SQLite 体积状态；
   - 内置**订阅管理面板**（`/api/admin/subscribers`，强制要求管理员鉴权）：展示 SMTP 状态与订阅统计，支持按邮箱搜索/状态筛选、修改订阅范围与关注基金代码、启停推送、发送测试邮件及二次确认删除；
   - 内置**访客记录面板**（前台轻量路由上报 `POST /api/metrics/visit`，后台查询与清理 `/api/admin/visitors`，强制管理员鉴权）：统计全站总访问次数（PV）、总访客量（独立 IP 数 UV）、今日与近 7 天访问量；自动提取真实 IP 并异步解析国家/省市归属地永久缓存至 SQLite，支持按 IP 汇总、单 IP 访问时间线下钻、按 IP/归属地/路径搜索、时间范围筛选及明细滚动清理；
-  - 内置**改动日志 3D 时间线**（前台公开只读 `/changelog` & `GET /api/changelog`，后台管理 `/api/admin/changelog`）：采用零依赖 Canvas 3D 透视投影打造弯曲蜿蜒的星轨航道，支持拖拽、滚轮、键盘与点击节点前进浏览，区分**里程碑 / 大改动 / 小改动**；前台严格只读，后台保留在线新增、编辑与软删除，且随代码嵌入的 `backend/internal/changelog/entries.json` 在服务启动时自动幂等同步。
+  - 内置**改动日志 3D 时空虫洞时间线**（前台公开只读 `/changelog` & `GET /api/changelog`，后台管理 `/api/admin/changelog`）：采用 WebGL 体积时空虫洞渲染 + 固定深空色板 + 冰白等离子时间脊线与锚定节点卡片，支持拖拽、滚轮、键盘与点击节点前进浏览，区分**里程碑 / 大改动 / 小改动**；前台严格只读，后台保留在线新增、编辑与软删除，且随代码嵌入的 `backend/internal/changelog/entries.json` 在服务启动时自动幂等同步。
 - **零服务器编译 · 15 秒一键发版**
   - 本地执行 `make deploy MSG="..."` 即可完成：单测（含多数据源故障降级与前端元信息校验）→ 交叉编译 `linux/amd64` 静态单文件 → 推送 GitHub → 免密 SSH 热更新（自动保留线上数据库与在线编辑内容）→ 公网 HTTPS 冒烟与不变量验收（`deploy/verify-prod.mjs`）。
 
@@ -55,16 +55,19 @@ flowchart LR
         Nginx["Nginx (~19MB)<br/>HTTP/2 · Let's Encrypt HTTPS<br/>静态资源托管 + /api 反向代理"]
 
         subgraph Backend["Go 单文件后端（~20MB，零 CGO）"]
-            API["chi REST 路由<br/>/api/bootstrap · /api/funds<br/>/api/notes · /api/admin · /api/auth"]
-            Poller["后台定时协程<br/>每日全市场扫描 + 分时段智能巡检"]
+            API["chi REST 路由<br/>/api/bootstrap · /api/funds · /api/notes<br/>/api/changelog · /api/metrics · /api/admin · /api/auth"]
+            Poller["后台定时协程<br/>每日全市场扫描 + 分时段智能巡检 + 异动汇总推送"]
             SysMon["原生 Linux 监控采集<br/>/proc 与 statfs（3 秒环形缓冲）"]
+            Visitors["访客记录与 GeoIP<br/>30s 去重 + 后台限速异步解析 + 90 天明细清理"]
             Cache["单飞合并 + 3 路防风控并发池<br/>403/429 熔断退避"]
             SQLite["纯 Go SQLite (WAL)<br/>data/observatory.db"]
-            Content["Markdown / JSON 热加载<br/>content/"]
+            Content["Markdown / JSON 热加载<br/>content/ & 嵌入式 entries.json"]
         end
     end
 
     EastMoney["东方财富 / 直销额度数据源"]
+    SMTP["外部 SMTP 邮件服务"]
+    GeoIP["GeoIP 归属地双源<br/>ip-api.com / ipwho.is"]
     Google["Google OAuth 2.0"]
 
     Browser -->|HTTPS HTTP/2| Nginx
@@ -74,9 +77,13 @@ flowchart LR
     API --> SQLite
     API --> Content
     API --> SysMon
+    API --> Visitors
     Poller --> Cache
     Poller --> SQLite
+    Poller -.->|限购异动邮件| SMTP
     Cache --> EastMoney
+    Visitors --> SQLite
+    Visitors -.->|新公网 IP 异步查询| GeoIP
     API -.->|管理员登录| Google
 ```
 
@@ -88,7 +95,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Go 后端常驻内存** | **~20 MB RSS** | 含纯 Go SQLite、全市场 QDII 基金快照、智能防风控巡检器与原生系统监控采集器 |
 | **Nginx 常驻内存** | **~19 MB RSS** | HTTP/2 + Gzip + Keepalive 反向代理 |
-| **后端 Linux 二进制体积** | **~12 MB** | `CGO_ENABLED=0` 静态链接单文件，服务器零运行时依赖 |
+| **后端 Linux 二进制体积** | **~14.3 MB** | `CGO_ENABLED=0` 静态链接单文件，服务器零运行时依赖 |
 | **首页首屏 JS 体积** | **~75 KB gzip** | 路由级代码分割，Markdown / Funds / Admin 均按需懒加载 |
 | **首页数据加载** | **1 次 `/api/bootstrap`** | 与主 JS 并行预加载 + 客户端 SWR 本地秒开 |
 
@@ -193,7 +200,7 @@ make test
 # 本地编译 Linux x86_64 产物（生成 ./release/）
 make build-linux
 
-# 一键全流程发版：README 维护检查 -> 单测 -> 交叉编译 -> 推送 GitHub -> SSH 免密热更新 -> 公网 HTTPS 冒烟验收
+# 一键全流程发版：README 结构与环境变量校验 + 改动日志校验 -> 单测 -> 交叉编译 -> 推送 GitHub -> SSH 免密热更新 -> 公网 HTTPS 冒烟验收
 make deploy MSG="feat: your update summary"
 
 # 随时检查线上服务健康与核心接口状态
