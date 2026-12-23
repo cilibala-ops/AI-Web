@@ -14,6 +14,7 @@ import { api, readSWRCache, subscribeBootstrap, type BootstrapPayload } from './
 import { ThemeProvider, useTheme } from './lib/theme';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
+import { WormholeLiquidGlassFilters } from './components/layout/WormholeLiquidGlassFilters';
 import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
 import { HomePage } from './pages/HomePage';
 
@@ -203,7 +204,10 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
         </Suspense>
       )}
       {themeId === 'wormhole' && !isAdminRoute && (
-        <div className="wormhole-top-scrim" aria-hidden="true" />
+        <>
+          <WormholeLiquidGlassFilters />
+          <div className="wormhole-top-scrim" aria-hidden="true" />
+        </>
       )}
       {!isAdminRoute && <Navbar site={site} />}
       <TopProgressBar />

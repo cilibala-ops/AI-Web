@@ -29,10 +29,15 @@
           if (id === 'wormhole') {
             document.querySelector('meta[name="theme-color"]').content = '#030611';
             var prefs = JSON.parse(localStorage.getItem('yellven_wormhole_prefs') || '{}') || {};
+            var wormholeMode = prefs.mode === 'reading' ? 'reading' : 'immersive';
             var brightness = Number.isFinite(prefs.brightness)
               ? Math.min(100, Math.max(10, prefs.brightness)) : 100;
-            el.dataset.wormholeMode = prefs.mode === 'reading' ? 'reading' : 'immersive';
+            var defaultGlass = wormholeMode === 'reading' ? 20 : 78;
+            var glassTransparency = Number.isFinite(prefs.glassTransparency)
+              ? Math.min(95, Math.max(10, prefs.glassTransparency)) : defaultGlass;
+            el.dataset.wormholeMode = wormholeMode;
             el.style.setProperty('--wormhole-atmosphere', String(brightness / 100));
+            el.style.setProperty('--wormhole-glass-transparency', String(glassTransparency / 100));
           }
         } catch (e) {}
       })();

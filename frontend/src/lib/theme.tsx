@@ -27,22 +27,31 @@ function clampBrightness(value: unknown) {
     : 100;
 }
 
+function clampGlassTransparency(value: unknown, fallback = 78) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(95, Math.max(10, value))
+    : fallback;
+}
+
 interface WormholePreferences {
   mode: WormholeMode;
   brightness: number;
+  glassTransparency: number;
   paused: boolean;
 }
 
 function readWormholePrefs(): WormholePreferences {
   try {
     const prefs = JSON.parse(localStorage.getItem(WORMHOLE_PREFS_KEY) || '{}');
+    const mode: WormholeMode = prefs?.mode === 'reading' ? 'reading' : 'immersive';
     return {
-      mode: prefs?.mode === 'reading' ? 'reading' : 'immersive',
+      mode,
       brightness: clampBrightness(prefs?.brightness),
+      glassTransparency: clampGlassTransparency(prefs?.glassTransparency, mode === 'reading' ? 20 : 78),
       paused: prefs?.paused === true,
     };
   } catch {
-    return { mode: 'immersive', brightness: 100, paused: false };
+    return { mode: 'immersive', brightness: 100, glassTransparency: 78, paused: false };
   }
 }
 
@@ -243,9 +252,11 @@ interface ThemeContextValue {
   cycleTheme: () => void;
   wormholeMode: WormholeMode;
   wormholeBrightness: number;
+  wormholeGlassTransparency: number;
   wormholePaused: boolean;
   setWormholeMode: (mode: WormholeMode) => void;
   setWormholeBrightness: (brightness: number) => void;
+  setWormholeGlassTransparency: (transparency: number) => void;
   setWormholePaused: (paused: boolean) => void;
 }
 
@@ -256,14 +267,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme = useMemo(() => getThemeDefinition(themeId), [themeId]);
   const [prefs, setPrefs] = useState(readWormholePrefs);
   const setWormholeMode = useCallback((mode: WormholeMode) => {
-    // Mode buttons apply the mockup's presets. Reselecting keeps a custom brightness.
+    // Mode buttons apply the mockup's presets. Reselecting keeps custom slider values.
     setPrefs((current) => current.mode === mode
       ? current
-      : { mode, brightness: mode === 'reading' ? 30 : 100, paused: false }
+      : {
+          mode,
+          brightness: mode === 'reading' ? 30 : 100,
+          glassTransparency: mode === 'reading' ? 20 : 78,
+          paused: false,
+        }
     );
   }, []);
   const setWormholeBrightness = useCallback((value: number) => {
     setPrefs((current) => ({ ...current, brightness: clampBrightness(value) }));
+  }, []);
+  const setWormholeGlassTransparency = useCallback((value: number) => {
+    setPrefs((current) => ({ ...current, glassTransparency: clampGlassTransparency(value) }));
   }, []);
   const setWormholePaused = useCallback((paused: boolean) => {
     setPrefs((current) => ({ ...current, paused }));
@@ -274,6 +293,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.dataset.wormholeMode = prefs.mode;
     root.style.setProperty('--wormhole-atmosphere', String(prefs.brightness / 100));
+    root.style.setProperty('--wormhole-glass-transparency', String(prefs.glassTransparency / 100));
     try {
       localStorage.setItem(WORMHOLE_PREFS_KEY, JSON.stringify(prefs));
     } catch {
@@ -282,6 +302,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => {
       delete root.dataset.wormholeMode;
       root.style.removeProperty('--wormhole-atmosphere');
+      root.style.removeProperty('--wormhole-glass-transparency');
     };
   }, [themeId, prefs]);
 
@@ -334,10 +355,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       themeId, theme, themes: THEMES, setTheme, cycleTheme,
       wormholeMode: prefs.mode,
       wormholeBrightness: prefs.brightness,
+      wormholeGlassTransparency: prefs.glassTransparency,
       wormholePaused: prefs.paused,
-      setWormholeMode, setWormholeBrightness, setWormholePaused,
+      setWormholeMode, setWormholeBrightness, setWormholeGlassTransparency, setWormholePaused,
     }),
-    [themeId, theme, setTheme, cycleTheme, prefs, setWormholeMode, setWormholeBrightness, setWormholePaused]
+    [
+      themeId, theme, setTheme, cycleTheme, prefs,
+      setWormholeMode, setWormholeBrightness, setWormholeGlassTransparency, setWormholePaused,
+    ]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

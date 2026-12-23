@@ -72,3 +72,14 @@ test('inline wormhole preferences restore reading mode and bound the atmosphere'
   }
   assert.equal(runThemeScript('wormhole', '{').dataset.theme, 'wormhole');
 });
+
+test('inline wormhole glass transparency is clamped and defaults by mode', () => {
+  for (const [glassTransparency, expected] of [[5, '0.1'], [78, '0.78'], [120, '0.95']]) {
+    const root = runThemeScript('wormhole', JSON.stringify({ mode: 'reading', glassTransparency }));
+    assert.equal(root.style['--wormhole-glass-transparency'], expected);
+  }
+  for (const [mode, expected] of [['reading', '0.2'], ['immersive', '0.78']]) {
+    const root = runThemeScript('wormhole', JSON.stringify({ mode }));
+    assert.equal(root.style['--wormhole-glass-transparency'], expected);
+  }
+});

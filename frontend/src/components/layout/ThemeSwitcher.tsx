@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Moon, Orbit, Palette, Sun } from 'lucide-react';
 import { useTheme, type ThemeDefinition } from '../../lib/theme';
 
@@ -8,7 +9,8 @@ function featuredFirst(themes: ThemeDefinition[]) {
 
 function WormholeControls() {
   const {
-    wormholeMode, wormholeBrightness, setWormholeMode, setWormholeBrightness,
+    wormholeMode, wormholeBrightness, wormholeGlassTransparency,
+    setWormholeMode, setWormholeBrightness, setWormholeGlassTransparency,
   } = useTheme();
 
   return (
@@ -36,6 +38,20 @@ function WormholeControls() {
           onChange={(event) => setWormholeBrightness(event.currentTarget.valueAsNumber)}
         />
         <output className="w-9 text-right font-mono text-accent">{wormholeBrightness}%</output>
+      </label>
+      <label className="col-span-2 flex items-center gap-3 text-ink-body">
+        卡片透明度
+        <input
+          className="min-w-0 flex-1 cursor-pointer accent-accent"
+          type="range"
+          min={10}
+          max={95}
+          step={5}
+          value={wormholeGlassTransparency}
+          aria-valuetext={`${wormholeGlassTransparency}%`}
+          onChange={(event) => setWormholeGlassTransparency(event.currentTarget.valueAsNumber)}
+        />
+        <output className="w-9 text-right font-mono text-accent">{wormholeGlassTransparency}%</output>
       </label>
     </div>
   );
@@ -86,21 +102,52 @@ export function ThemeSwitcher() {
   const { themeId, theme, themes, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const positionPopover = () => {
+      const trigger = triggerRef.current;
+      const popover = popoverRef.current;
+      if (!trigger || !popover) return;
+      const { right, bottom } = trigger.getBoundingClientRect();
+      const margin = 12;
+      const top = bottom + (themeId === 'wormhole' ? 22 : 8);
+      const maxRight = document.documentElement.clientWidth - margin;
+      const left = Math.max(margin, Math.min(right, maxRight) - popover.offsetWidth);
+      popover.style.left = `${left}px`;
+      popover.style.top = `${top}px`;
+      popover.style.maxHeight = `calc(100dvh - ${top + margin}px)`;
+    };
+    positionPopover();
+    window.addEventListener('resize', positionPopover);
+    window.addEventListener('scroll', positionPopover, { passive: true });
+    return () => {
+      window.removeEventListener('resize', positionPopover);
+      window.removeEventListener('scroll', positionPopover);
+    };
+  }, [open, themeId]);
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+    popoverRef.current?.focus({ preventScroll: true });
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
         setOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+      }
     };
-    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
@@ -108,10 +155,11 @@ export function ThemeSwitcher() {
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-haspopup="true"
+        aria-haspopup="dialog"
         aria-label="切换站点皮肤"
         title="切换站点皮肤 (Alt+T)"
         className={`skin-trigger flex h-9 items-center gap-2 border px-2.5 text-xs transition-colors ${
@@ -145,67 +193,73 @@ export function ThemeSwitcher() {
         )}
       </button>
 
-      {open && (
+      {/* Escape the navbar's backdrop root so the glass samples the page. */}
+      {open && createPortal(
         <div
+          ref={popoverRef}
           role="dialog"
+          tabIndex={-1}
           aria-label="选择皮肤主题"
-          className="absolute -right-12 top-full z-50 mt-2 max-h-[calc(100dvh-96px)] w-[min(310px,90vw)] overflow-y-auto md:right-0 border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
+          className="theme-switcher-popover fixed z-[60] w-[min(310px,90vw)] max-w-[calc(100%-24px)] border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
         >
-          <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
-            <div className="flex items-center gap-2 text-xs text-ink-dim">
-              <span>主题风格</span>
-              <span>·</span>
-              <span>{themes.length} 套皮肤</span>
+          <div className="max-h-[inherit] overflow-y-auto rounded-[inherit]">
+            <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
+              <div className="flex items-center gap-2 text-xs text-ink-dim">
+                <span>主题风格</span>
+                <span>·</span>
+                <span>{themes.length} 套皮肤</span>
+              </div>
+              <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
+                Alt+T
+              </span>
             </div>
-            <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
-              Alt+T
-            </span>
-          </div>
 
-          {themeId === 'wormhole' && <WormholeControls />}
-          <div className="grid grid-cols-2 gap-2 p-3">
-            {featuredFirst(themes).map((item) => {
-              const active = item.id === themeId;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTheme(item.id)}
-                  aria-pressed={active}
-                  className={`${item.id === 'wormhole' ? 'col-span-2' : ''} group flex min-w-0 flex-col border p-2.5 text-left transition-colors ${
-                    active
-                      ? 'border-accent bg-surface-2'
-                      : 'border-line bg-surface hover:border-line-strong hover:bg-surface-hover'
-                  }`}
-                >
-                  <MiniPreview item={item} />
+            {themeId === 'wormhole' && <WormholeControls />}
+            <div className="grid grid-cols-2 gap-2 p-3">
+              {featuredFirst(themes).map((item) => {
+                const active = item.id === themeId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTheme(item.id)}
+                    aria-pressed={active}
+                    className={`${item.id === 'wormhole' ? 'col-span-2' : ''} group flex min-w-0 flex-col border p-2.5 text-left transition-colors ${
+                      active
+                        ? 'border-accent bg-surface-2'
+                        : 'border-line bg-surface hover:border-line-strong hover:bg-surface-hover'
+                    }`}
+                  >
+                    <MiniPreview item={item} />
 
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-ink">
-                        {item.name}
-                      </span>
-                      {item.mode === 'light' ? (
-                        <Sun className="h-3 w-3 text-ink-faint" />
-                      ) : (
-                        <Moon className="h-3 w-3 text-ink-faint" />
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-semibold text-ink">
+                          {item.name}
+                        </span>
+                        {item.mode === 'light' ? (
+                          <Sun className="h-3 w-3 text-ink-faint" />
+                        ) : (
+                          <Moon className="h-3 w-3 text-ink-faint" />
+                        )}
+                      </div>
+                      {active && (
+                        <span className="flex h-4 w-4 items-center justify-center bg-accent text-accent-ink">
+                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                        </span>
                       )}
                     </div>
-                    {active && (
-                      <span className="flex h-4 w-4 items-center justify-center bg-accent text-accent-ink">
-                        <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
 
-                  <div className="mt-0.5 max-w-full truncate text-xs text-ink-dim">
-                    {item.tagline}
-                  </div>
-                </button>
-              );
-            })}
+                    <div className="mt-0.5 max-w-full truncate text-xs text-ink-dim">
+                      {item.tagline}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

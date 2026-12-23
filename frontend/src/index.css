@@ -385,9 +385,14 @@
   [data-theme="wormhole"] {
     color-scheme: dark;
     --bg: #030611;
-    --bg-header: rgba(5, 15, 34, 0.74);
-    --surface: rgba(6, 19, 41, 0.78);
-    --surface-2: #0b1936;
+    --glass-t: var(--wormhole-glass-transparency, 0.78);
+    --glass-fill: calc(0.84 - var(--glass-t) * 0.78);
+    --glass-header-fill: calc(0.82 - var(--glass-t) * 0.76);
+    --glass-blur: calc(18px - var(--glass-t) * 15.5px);
+    --glass-rim-opacity: calc(0.45 + var(--glass-t) * 0.55);
+    --bg-header: rgb(8 18 38 / var(--glass-header-fill));
+    --surface: rgb(8 20 42 / var(--glass-fill));
+    --surface-2: rgb(14 32 62 / calc(0.08 + var(--glass-fill) * 0.65));
     --surface-hover: #153052;
     --surface-active: #1b4061;
     --overlay: rgba(1, 5, 19, 0.82);
@@ -1051,25 +1056,46 @@ html.theme-switching * {
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
   .wormhole-content > .animate-page-enter > .mx-auto { position: relative; }
 
-  .site-navbar, .site-navbar [role="dialog"], .log-node,
+  /* Gate SVG filters separately so CSS minification preserves the standard blur.
+     WebKit and Gecko can parse URL filters without rendering the SVG backdrop. */
+  .site-navbar, .theme-switcher-popover, .log-node,
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
   .wormhole-content > .animate-page-enter > .mx-auto {
-    border: 1px solid #87caff42;
-    border-radius: 14px;
+    border: 1px solid #a1dcff38;
+    border-radius: 26px;
     background:
-      radial-gradient(ellipse at 4% 0%, #4a9ed61b, transparent 53%),
-      linear-gradient(115deg, #0f274738, transparent 73%), var(--surface);
-    box-shadow: inset 0 -12px 44px #020a1b1f, 0 12px 48px #00051347, 0 0 26px #3885ff09;
-    -webkit-backdrop-filter: blur(18px) saturate(123%);
-    backdrop-filter: blur(18px) saturate(123%);
+      radial-gradient(ellipse at 4% 0%, #b4ecff1a, transparent 54%),
+      linear-gradient(125deg, #77dfff0d, transparent 42% 72%, #ffd27d09),
+      var(--surface);
+    box-shadow:
+      inset 0 1px 0 #ffffff61,
+      inset 1px 0 1px #7be8ff38,
+      inset -1px 0 1px #ffd27d29,
+      inset 0 -2px 5px #9ddfff1c,
+      inset 0 0 24px #69caff12,
+      0 4px 12px #01061733, 0 18px 48px #0005134d;
+    text-shadow: 0 1px 10px rgba(2, 6, 18, 0.62);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+    @supports (backdrop-filter: url(#wormhole-lg-card)) and (not (-moz-appearance: none)) and (not (font: -apple-system-body)) {
+      backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+    }
 
     &::before {
       content: "";
       position: absolute;
+      inset: 0;
+      height: auto;
+      border-radius: inherit;
+      padding: 1.25px;
       pointer-events: none;
-      inset: -1px 6% auto;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, #ffffff88, transparent);
+      opacity: var(--glass-rim-opacity);
+      background: linear-gradient(135deg, #fffffff2, #91edff80 18%, #ceefff1a 42%,
+        #ffffff52 62%, #ffd59699 84%, #ffffffc9);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
     }
   }
 
@@ -1095,8 +1121,14 @@ html.theme-switching * {
   .site-navbar {
     top: 15px;
     margin-top: 18px;
-    background: linear-gradient(107deg, #122b4c87, #050e225c 49%, #0d203f70), var(--bg-header);
-    box-shadow: 0 8px 35px #01061555, inset 0 0 22px #4376be0a;
+    overflow: visible;
+    border-radius: 9999px;
+    background: linear-gradient(107deg, #bdeaff1f, transparent 49%, #7be8ff0d), var(--bg-header);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(190%) brightness(1.12);
+    backdrop-filter: blur(var(--glass-blur)) saturate(190%) brightness(1.12);
+    @supports (backdrop-filter: url(#wormhole-lg-nav)) and (not (-moz-appearance: none)) and (not (font: -apple-system-body)) {
+      backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(190%) brightness(1.12);
+    }
   }
   .site-navbar > div:first-child { height: 64px; padding-inline: 24px; gap: 14px; }
   .site-brand { align-items: center; gap: 9px; letter-spacing: .085em; font-size: 18px; min-width: 0; }
@@ -1122,12 +1154,15 @@ html.theme-switching * {
     background: linear-gradient(100deg, #7be8ff18, #7be8ff09);
   }
   .skin-trigger:hover, .skin-trigger[aria-expanded="true"] { box-shadow: 0 0 21px #7be8ff30; }
-  .site-navbar [role="dialog"] {
-    background: radial-gradient(ellipse at 0 0, #164365a1, transparent 68%), #07152bf5;
-    border-color: #7be8ff65;
-    margin-top: 18px;
+  .theme-switcher-popover {
+    border-radius: 22px;
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+    @supports (backdrop-filter: url(#wormhole-lg-popover)) and (not (-moz-appearance: none)) and (not (font: -apple-system-body)) {
+      backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+    }
   }
-  .site-navbar [role="dialog"] :is(button, .wormhole-preview) { border-radius: 8px; }
+  .theme-switcher-popover :is(button, button > div:first-child) { border-radius: 10px; }
   .site-navbar > div + div { position: absolute; inset: calc(100% + 8px) 0 auto; border-radius: 14px; }
   .site-navbar + .fixed, .wormhole-content .fixed.top-14 { top: 80px; width: var(--wormhole-width); margin-inline: auto; }
   footer { background: var(--surface); }
@@ -1234,6 +1269,14 @@ html.theme-switching * {
   .path-map { width: 100%; height: 100%; overflow: visible; }
   .orbit-track { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .orbit-track.flow { stroke-dasharray: 3 97; animation: wormhole-flow 8s linear infinite; }
+  .log-node {
+    border-radius: 14px;
+    border-color: color-mix(in srgb, var(--signal) 54%, transparent);
+  }
+  .log-node:is([aria-current], :hover, :focus-within) {
+    border-color: var(--signal);
+    outline: 1px solid color-mix(in srgb, var(--signal) 38%, transparent);
+  }
   .wormhole-orbit .log-node {
     --signal: var(--accent);
     position: absolute;
@@ -1246,18 +1289,12 @@ html.theme-switching * {
     flex-direction: column;
     gap: 2px;
     padding: 10px 14px;
-    border-radius: 11px;
     line-height: 1.55;
     white-space: nowrap;
-    border-color: color-mix(in srgb, var(--signal) 54%, transparent);
-    background: linear-gradient(115deg, color-mix(in srgb, var(--signal) 11%, transparent), transparent 85%), #051126db;
-    box-shadow: 0 5px 22px #01061770, 0 0 24px color-mix(in srgb, var(--signal) 10%, transparent);
-    transition: transform .3s, box-shadow .3s, border-color .3s;
+    transition: transform .3s, border-color .3s;
   }
   .wormhole-orbit .log-node:is(:hover, :focus-visible) {
     transform: translateY(-4px);
-    border-color: var(--signal);
-    box-shadow: 0 0 25px color-mix(in srgb, var(--signal) 27%, transparent), 0 9px 25px #01061780;
   }
   .wormhole-orbit .log-node time { color: var(--signal); font: 11px/1.55 ui-monospace, monospace; letter-spacing: .075em; }
   .wormhole-orbit .log-node span { font-size: 13px; display: flex; align-items: center; gap: 10px; }
@@ -1429,6 +1466,9 @@ html.theme-switching * {
   @media (max-width: 670px) {
     --wormhole-width: 90.5%;
     scroll-padding-top: 87px;
+    .site-navbar { border-radius: 20px; }
+    .wormhole-home :is(.home-radar, .home-projects, .home-writing),
+    .wormhole-content > .animate-page-enter > .mx-auto { border-radius: 18px; }
     .site-navbar > div:first-child { padding-inline: 12px; gap: 8px; }
     .site-navbar .skin-trigger { padding-inline: 9px; gap: 5px; font-size: 12px; }
     .site-brand { gap: 6px; }
@@ -1450,18 +1490,11 @@ html.theme-switching * {
 }
 
 [data-theme="wormhole"][data-wormhole-mode="reading"] {
-  --surface: rgba(6, 17, 35, .96);
-  --bg-header: #061123f5;
   --ink-muted: #c9dcef;
   .wormhole-reticle, .path-map, .beacon { opacity: .4; }
   .wormhole-radar-spin, .wormhole-live-dot::after { animation-play-state: paused; }
   .wormhole-copy p { color: #d0e1ef; }
   .wormhole-emphasis { filter: none; }
-  .wormhole-home :is(.home-radar, .home-projects, .home-writing),
-  .wormhole-content > .animate-page-enter > .mx-auto {
-    background: #07152bf5;
-    box-shadow: 0 5px 19px #02071755;
-  }
 }
 @keyframes wormhole-flow { to { stroke-dashoffset: -100; } }
 @keyframes wormhole-radar-sweep { to { transform: rotate(360deg); } }
