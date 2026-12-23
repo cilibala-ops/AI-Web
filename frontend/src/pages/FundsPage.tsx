@@ -1004,6 +1004,7 @@ export function FundsPage() {
                     <div className="hidden justify-center lg:flex">
                       <button
                         type="button"
+                        data-watched={isWatched ? 'true' : undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleWatch(fund.code);
@@ -1011,7 +1012,7 @@ export function FundsPage() {
                         aria-label={isWatched ? `取消关注 ${fund.name}` : `关注 ${fund.name}`}
                         aria-pressed={isWatched}
                         title={isWatched ? '取消本地关注' : '加入本地关注（仅存浏览器）'}
-                        className={`rounded-full p-1 transition-colors ${
+                        className={`wormhole-star rounded-full p-1 transition-colors ${
                           isWatched
                             ? 'text-accent hover:opacity-80'
                             : 'text-ink-faint hover:text-accent'
@@ -1033,6 +1034,7 @@ export function FundsPage() {
                           <div className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
                             <button
                               type="button"
+                              data-watched={isWatched ? 'true' : undefined}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 toggleWatch(fund.code);
@@ -1040,7 +1042,7 @@ export function FundsPage() {
                               aria-label={isWatched ? `取消关注 ${fund.name}` : `关注 ${fund.name}`}
                               aria-pressed={isWatched}
                               title={isWatched ? '取消本地关注' : '加入本地关注（仅存浏览器）'}
-                              className={`shrink-0 rounded-full p-0.5 transition-colors lg:hidden ${
+                              className={`wormhole-star shrink-0 rounded-full p-0.5 transition-colors lg:hidden ${
                                 isWatched
                                   ? 'text-accent'
                                   : 'text-ink-faint hover:text-accent'

@@ -1365,6 +1365,10 @@ html.theme-switching * {
     width: 34px;
     height: 34px;
   }
+  .wormhole-star { color: #7391ac; }
+  .wormhole-star:hover,
+  .wormhole-star[data-watched="true"] { color: var(--gold); }
+  .wormhole-star[data-watched="true"] svg { filter: drop-shadow(0 0 5px #ffd27d88); }
   .wormhole-radar-spin {
     transform-origin: 12px 12px;
     animation: wormhole-radar-sweep 5s linear infinite;
