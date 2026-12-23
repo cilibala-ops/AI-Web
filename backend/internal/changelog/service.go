@@ -152,8 +152,18 @@ func (s *Service) SyncEmbedded() error {
 		if err := e.validate(); err != nil {
 			return fmt.Errorf("%s: %w", e.ID, err)
 		}
-		// The primary key also covers tombstones. Never update an existing release.
+		// The primary key also covers tombstones. Insert new releases, and refresh
+		// unmodified embedded releases (created_at = updated_at) without touching
+		// admin-edited or soft-deleted entries.
 		if _, err := tx.Exec(insert+" ON CONFLICT(id) DO NOTHING", insertArgs(e.ID, "release", e.SaveInput)...); err != nil {
+			return fmt.Errorf("%s: %w", e.ID, err)
+		}
+		if _, err := tx.Exec(`UPDATE site_changelogs
+			SET entry_date=?, sort_order=?, level=?, version=?, title=?, summary=?,
+				details_json=?, tags_json=?, commit_ref=?
+			WHERE id=? AND source='release' AND deleted_at='' AND created_at=updated_at`,
+			e.Date, e.SortOrder, e.Level, e.Version, e.Title, e.Summary,
+			encodeList(e.Details), encodeList(e.Tags), e.CommitRef, e.ID); err != nil {
 			return fmt.Errorf("%s: %w", e.ID, err)
 		}
 	}

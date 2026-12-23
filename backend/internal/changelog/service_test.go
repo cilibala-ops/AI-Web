@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"observatory/internal/db"
@@ -54,6 +55,16 @@ func TestEmbeddedIntegrity(t *testing.T) {
 	}
 	if len(milestones) != 0 {
 		t.Errorf("missing milestones: %v", milestones)
+	}
+	// Guard against leaking internal API paths, hidden admin routes, or CSS selectors in public changelog copy.
+	forbidden := []string{"/api/", "/admin", ".log-"}
+	for _, e := range es {
+		haystack := strings.Join(append([]string{e.Title, e.Summary}, append(e.Details, e.Tags...)...), " ")
+		for _, bad := range forbidden {
+			if strings.Contains(haystack, bad) {
+				t.Errorf("entry %s leaks internal token %q", e.ID, bad)
+			}
+		}
 	}
 }
 
