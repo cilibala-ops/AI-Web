@@ -1045,7 +1045,13 @@ html.theme-switching * {
   /* Remove filter/animation stacking contexts that would isolate the glass from the sky. */
   main:has(.wormhole-home) > .animate-page-enter,
   .wormhole-content > .animate-page-enter { animation: none; }
-  .wormhole-home > .reveal-visible { filter: none; }
+  .wormhole-home > :is(.reveal-hidden, .reveal-visible) {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    will-change: auto;
+    transition: none;
+  }
 
   .site-navbar, .wormhole-home, .wormhole-content > .animate-page-enter > .mx-auto {
     width: var(--wormhole-width);
