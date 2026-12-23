@@ -401,12 +401,12 @@
     --line-subtle: rgba(136, 197, 255, 0.13);
     --line-strong: rgba(145, 213, 255, 0.42);
 
-    --ink: #f4fbff;
-    --ink-2: #e2f4ff;
-    --ink-body: #c9dcef;
-    --ink-muted: #b3c9e3;
-    --ink-dim: #a3bdd9;
-    --ink-faint: #829ebd;
+    --ink: #ffffff;
+    --ink-2: #f4f9ff;
+    --ink-body: #eaf4ff;
+    --ink-muted: #dcebff;
+    --ink-dim: #cfe4ff;
+    --ink-faint: #bdd8f6;
 
     --accent: #7be8ff;
     --accent-ink: #032035;
@@ -1073,7 +1073,7 @@ html.theme-switching * {
       inset 0 -10px 22px -14px rgba(123, 232, 255, 0.22),
       0 24px 60px -16px rgba(0, 4, 18, 0.54),
       0 2px 12px rgba(0, 6, 22, 0.22);
-    text-shadow: 0 1px 10px rgba(2, 6, 18, 0.72), 0 0 2px rgba(2, 6, 18, 0.48);
+    text-shadow: 0 1px 6px rgba(1, 5, 16, 0.88), 0 0 14px rgba(1, 5, 16, 0.58);
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
     backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
 
