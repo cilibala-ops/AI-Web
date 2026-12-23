@@ -103,14 +103,14 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
       {active ? (
         <Flight entries={entries} index={index} open={open} go={go} paused={(!readOnly && !!editor) || busy}>
           {open && (
-            <aside key={active.id} aria-label="改动详情" className="log-inspector" data-level={active.level}>
-              <div className="flex items-center gap-3 border-b border-line pb-3 font-mono text-xs text-ink-muted">
+            <article aria-label="改动详情" className="log-detail">
+              <header className="flex items-center gap-3 border-b border-line font-mono tabular-nums text-xs text-ink-2">
                 <span className="log-badge">{levels[active.level]}</span>
                 <time>{active.date}</time>
                 <button aria-label="关闭详情" className="ml-auto p-1 hover:text-ink" onClick={() => go(index, false)}><X size={16} /></button>
-              </div>
-              <div className="log-body">
-                <h3 className="text-lg font-semibold leading-snug">{active.version && <b className="mr-2 font-mono">{active.version}</b>}{active.title}</h3>
+              </header>
+              <div className="log-body" tabIndex={0}>
+                <h3 className="text-lg font-semibold leading-snug">{active.title}</h3>
                 {(!readOnly || active.commitRef) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-muted">
                     {!readOnly && <span className="border border-line px-1.5 py-0.5">{active.source === 'release' ? '内置发布' : '手动记录'}</span>}
@@ -125,7 +125,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
                   {active.tags.map((tag, i) => <span key={i}>#{tag}</span>)}
                 </div>
               </div>
-              <footer className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+              <footer className="flex flex-wrap items-center gap-3 border-t border-line">
                 {readOnly ? (
                   <>
                     <button className="log-action" disabled={index === 0} onClick={() => go(index - 1)}>← 上一节点</button>
@@ -141,7 +141,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
                   <button className="log-action ml-auto text-accent" disabled={busy || index === entries.length - 1} onClick={() => go(index + 1)}>前往下一节点 →</button>
                 </>}
               </footer>
-            </aside>
+            </article>
           )}
         </Flight>
       ) : (
@@ -187,11 +187,12 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
       if (e.key === 'Escape') go(index, false);
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      if (e.target instanceof HTMLElement && e.target.matches('.log-body') && e.target.scrollHeight > e.target.clientHeight) return;
       e.preventDefault();
       if (!orbit.current?.dragging) go(index + (e.key === 'ArrowDown' ? 1 : -1));
     }
     function scroll(e: WheelEvent) {
-      if (e.ctrlKey || (e.target as Element).closest('aside') || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      if (e.ctrlKey || (e.target as Element).closest('.log-detail') || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
       if (orbit.current?.dragging) { e.preventDefault(); return; }
       const state = wheel.current;
       const now = performance.now();
@@ -216,7 +217,7 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
   }, [entries, index, go, paused]);
 
   return (
-    <div ref={stage} className="log-stage" data-inspecting={open}>
+    <div ref={stage} className="log-stage">
       <canvas aria-hidden="true" data-draggable={!paused && entries.length > 1} />
       <div className="log-hud font-mono" aria-hidden="true">
         <span>{index === 0 ? '起点' : index === entries.length - 1 ? '终点' : '航点'}　{entries[index].date}</span>
@@ -229,14 +230,16 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
       </div>
       <div className="log-nodes">
         {entries.map((e, i) => (
-          <button key={e.id} data-level={e.level} aria-current={i === index ? 'step' : undefined}
-            title={e.title} onClick={() => go(i, true)}>
-            {e.version && <b className="font-mono">{e.version}</b>}
-            <span>{e.title}</span>
-          </button>
+          <div key={e.id} className="log-node" data-level={e.level}
+            aria-current={i === index ? 'step' : undefined} data-expanded={open && i === index}>
+            <button className="log-tag" title={e.title} aria-expanded={open && i === index} onClick={() => go(i, true)}>
+              <time className="font-mono tabular-nums">{e.date}</time>
+              <span>{e.title}</span>
+            </button>
+            {open && i === index && children}
+          </div>
         ))}
       </div>
-      {children}
     </div>
   );
 }

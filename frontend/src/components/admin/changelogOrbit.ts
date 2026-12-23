@@ -2,7 +2,7 @@ import type { ChangelogEntry } from '../../lib/api';
 
 const tau = Math.PI * 2;
 const clamp = (x: number, min = 0, max = 1) => Math.max(min, Math.min(max, x));
-const bend = (t: number) => -Math.cos(t * 1.92 + 0.53) + 0.09 * Math.sin(t * 3);
+const bend = (t: number) => Math.sin(t * 0.89 - 0.62);
 type Point = { x: number; y: number; scale: number };
 
 function palette() {
@@ -23,26 +23,37 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
   const hud = stage.querySelector<HTMLElement>('.log-position')!;
   const ruler = stage.querySelector<HTMLElement>('.log-scale')!;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const stars = Array.from({ length: 360 }, () => ({
-    x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() * 4, size: Math.random(),
-  }));
+  const stars = Array.from({ length: 420 }, () => {
+    const angle = Math.random() * tau;
+    const radius = 0.77 + 0.32 * Math.random();
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, z: Math.random() * 10, size: Math.random() };
+  });
   let colors = palette();
   let entries: ChangelogEntry[] = [];
-  let tags: HTMLButtonElement[] = [];
+  let tags: HTMLElement[] = [];
   let widths: number[] = [];
   let w = 0, h = 0, frame = 0, lastTime = 0, time = 0;
-  let focus = 0, position = 0, velocity = 0, framing = 0;
+  let focus = 0, position = 0, velocity = 0, expansion = 0;
   let inspecting = false, paused = false, visible = true;
   let pointer: { id: number; x: number; y: number; time: number; speed: number } | null = null;
   // Keep this set through the click browsers can dispatch after pointerup.
   let dragged = false;
-  let cx = 0, horizon = 0, span = 0, height = 0, bank = 0, cameraX = 0, cameraZ = 0;
+  let cx = 0, horizon = 0, span = 0, bank = 0, cameraX = 0, cameraZ = 0;
+
+  // Each section is a camera-facing ellipse. The track snakes along its lower wall.
+  function section(t: number): Point {
+    const scale = 1 / (1 + (t - cameraZ) * 0.36);
+    const curve = Math.min(1, scale * 1.8);
+    const dx = span * (bend(t) * curve - cameraX) * scale;
+    const dy = h * (0.095 + 0.045 * curve * Math.sin(t * 0.82)) * scale;
+    return { x: cx + dx - bank * dy, y: horizon + dy + bank * dx, scale };
+  }
 
   function project(t: number): Point {
-    const scale = 1 / (1 + (t - cameraZ) * 0.36);
-    const dx = span * (bend(t) - cameraX) * scale;
-    const dy = height * (0.656 + 0.016 * Math.sin(t * 2.7)) * scale;
-    return { x: cx + dx - bank * dy, y: horizon + dy + bank * dx, scale };
+    const p = section(t);
+    const dx = span * 1.55 * (-Math.cos(t * 1.92 + 0.53) + 0.09 * Math.sin(t * 3)) * p.scale;
+    const dy = h * (0.43 - 0.036 * Math.sin(t * 0.82) + 0.012 * Math.sin(t * 2.7)) * p.scale;
+    return { x: p.x + dx - bank * dy, y: p.y + dy + bank * dx, scale: p.scale };
   }
 
   function line(x: number, y: number, x2: number, y2: number, color: string, alpha: number, width = 1) {
@@ -70,59 +81,84 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     ctx.scale(1, ratio);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
     g.addColorStop(0, color);
-    g.addColorStop(1, 'transparent');
+    g.addColorStop(1, color + '00');
     ctx.fillStyle = g;
     ctx.globalAlpha = alpha;
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
     ctx.restore();
   }
 
-  function atmosphere() {
-    const { ink, accent, beam, light } = colors;
-    const flare = light ? 0.12 : 0.24;
-    glow(cx, horizon, w * 0.65, height / w * 0.8, accent, flare * 0.48);
-    glow(cx, horizon, w * 0.55, height / w * 0.32, beam, flare);
-    glow(cx, horizon, w * 0.42, 0.035, beam, flare);
-    line(0, horizon, w, horizon, beam, 0.18);
-    // Concentric range marks, with perspective spacing on the ground plane.
-    ctx.save();
-    ctx.translate(cx, horizon);
-    ctx.rotate(bank);
-    for (let i = -18; i <= 18; i++) {
-      const x = (i / 8 - cameraX * 0.36) * w;
-      line(0, 0, x, h, beam, i % 4 === 0 ? 0.12 : 0.053);
-    }
-    for (let i = 0; i < 30; i++) {
-      const y = height / (1 + (i - cameraZ % 1) * 0.24);
-      line(-w, y, w, y, beam, 0.025 + y / h * 0.09);
-    }
-    ctx.setLineDash([2, 6]);
-    for (let r = 1; r <= 6; r++) ring(-cameraX * span * 0.4, height * 0.46, r * span * 0.44, 0.31, ink, 0.11);
-    ctx.setLineDash([]);
-    const radius = Math.min(w * 0.31, height * 0.39);
-    for (let i = 0; i < 100; i++) {
-      const a = (i / 100) * tau + position * 0.05;
-      const outer = radius + (i % 5 ? 3 : 9);
-      line(Math.cos(a) * radius, Math.sin(a) * radius, Math.cos(a) * outer, Math.sin(a) * outer, ink, 0.18);
-    }
-    ctx.restore();
+  const meridians = Array.from({ length: 8 }, (_, k) => {
+    const angle = (k + 0.5) * tau / 8;
+    return { x: Math.cos(angle), y: Math.sin(angle) };
+  });
 
-    // Wrap distant motes behind the near plane. Their streaks lengthen with camera speed.
+  function atmosphere() {
+    const { ink, beam, light, milestone } = colors;
+    const rx = w * 0.49, ry = h * 0.575;
+    const flare = light ? 0.12 : 0.28;
+    glow(cx, horizon, w * 0.66, h / w * 0.85, beam, flare * 0.65);
+    glow(cx, horizon, w * 0.25, h / w * 0.62, beam, flare);
+    glow(cx, horizon, w * 0.24, 0.045, beam, flare);
+    glow(cx, horizon, 24, 0.7, ink, flare);
+
+    // Stroke all eight meridians in short depth bands so they fade into the flare.
+    let p = section(cameraZ - 1.5);
+    ctx.strokeStyle = beam;
+    for (let band = 0; band < 16; band++) {
+      ctx.beginPath();
+      for (let j = 1; j <= 8; j++) {
+        const q = section(cameraZ - 1.5 + band + j / 8);
+        for (const m of meridians) {
+          const dx = m.x * rx - bank * m.y * ry, dy = m.y * ry + bank * m.x * rx;
+          ctx.moveTo(p.x + dx * p.scale, p.y + dy * p.scale);
+          ctx.lineTo(q.x + dx * q.scale, q.y + dy * q.scale);
+        }
+        p = q;
+      }
+      const alpha = clamp((p.scale - 0.15) * 1.8);
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = 0.045 * alpha;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = (light ? 0.24 : 0.35) * alpha;
+      ctx.stroke();
+    }
+    // Ribs stay fixed in world space as the camera passes through them.
+    const near = Math.floor(cameraZ * 2) / 2 - 1.5;
+    for (let t = near; t <= cameraZ + 16; t += 0.5) {
+      const { x, y, scale } = section(t);
+      const gate = Number.isInteger(t) && entries[t]?.level === 'milestone';
+      const color = gate ? milestone : beam;
+      const r = rx * scale;
+      const alpha = clamp((scale - 0.15) * 1.65) * (light ? 0.86 : 1);
+      ring(x, y, r, ry / rx, color, alpha * (gate ? 0.85 : Number.isInteger(t) ? 0.35 : 0.21), gate ? 1.6 : 1);
+      ring(x, y, r, ry / rx, color, alpha * (gate ? 0.14 : 0.035), gate ? 14 : 6);
+      if (gate) {
+        ring(x, y, r * 0.955, ry / rx, color, alpha * 0.52);
+        ctx.setLineDash([32 * scale, 11 * scale, 4 * scale, 10 * scale]);
+        ctx.lineDashOffset = -time * 19 * scale;
+        ring(x, y, r * 0.98, ry / rx, color, alpha * 0.92, 3 * scale);
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+      }
+    }
+    // Radial trails hug the walls and grow longer during a flight or flick.
     for (const star of stars) {
-      const z = 0.38 + ((star.z - cameraZ * 0.24 - time * 0.022) % 4 + 4) % 4;
-      const dx = (star.x * w - cameraX * span * 0.15) / z;
-      const dy = star.y * h / z;
-      const x = cx + dx, y = horizon + dy;
+      const depth = ((star.z - cameraZ - time * 0.12) % 10 + 10) % 10;
+      const p = section(cameraZ + depth - 1.5);
+      const dx = star.x * rx * p.scale, dy = star.y * ry * p.scale;
+      const x = p.x + dx - bank * dy, y = p.y + dy + bank * dx;
       if (x < 0 || x > w || y < 0 || y > h) continue;
-      const size = 0.45 + star.size * 1.35 / Math.sqrt(z);
-      const alpha = (0.2 + 0.6 * star.size) * clamp(1.35 - z / 4);
+      const size = 0.5 + star.size * 1.4 * p.scale;
+      const alpha = (0.24 + 0.63 * star.size) * clamp(1.35 - depth / 7.4);
       const color = star.size > 0.72 ? beam : ink;
-      const streak = Math.min(0.08, Math.abs(velocity) * 0.006 / z);
-      if (streak > 0.002) line(x, y, x - dx * streak, y - dy * streak, color, alpha * 0.6, size);
+      const streak = Math.min(0.13, (0.013 + Math.abs(velocity) * 0.012) * p.scale * star.size);
+      line(x, y, x - dx * streak, y - dy * streak, color, alpha * 0.65, size * 0.65);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = color;
       ctx.fillRect(x, y, size, size);
-      if (star.size > 0.96) glow(x, y, size * 5, 1, color, alpha * 0.45);
+      if (star.size > 0.96) glow(x, y, size * 5, 1, color, alpha * 0.5);
     }
   }
 
@@ -139,7 +175,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
       const p = project(t);
       const q = project(t + 0.001);
       const dx = q.x - p.x, dy = q.y - p.y;
-      const width = Math.min(16, span * 0.053) * p.scale / Math.hypot(dx, dy);
+      const width = Math.min(14, span * 0.105) * p.scale / Math.hypot(dx, dy);
       const nx = dy * width, ny = -dx * width * 0.58;
       spine.lineTo(p.x, p.y);
       left.lineTo(p.x + nx, p.y + ny);
@@ -148,8 +184,8 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
       edge.push({ x: p.x - nx, y: p.y - ny });
     }
     for (let i = count; i >= 0; i--) ribbon.lineTo(edge[i].x, edge[i].y);
-    const fade = ctx.createLinearGradient(0, horizon, 0, horizon + height * 0.66);
-    fade.addColorStop(0, 'transparent');
+    const fade = ctx.createLinearGradient(0, horizon, 0, horizon + h * 0.54);
+    fade.addColorStop(0, beam + '00');
     fade.addColorStop(0.6, beam);
     fade.addColorStop(1, colors.light ? accent : colors.major);
     ctx.fillStyle = fade;
@@ -201,7 +237,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     if (level === 'milestone' || i === focus) {
       const r = size * 6 + 9;
       const column = ctx.createLinearGradient(x, y - r * 3, x, y);
-      column.addColorStop(0, 'transparent');
+      column.addColorStop(0, color + '00');
       column.addColorStop(1, color);
       ctx.fillStyle = column;
       ctx.globalAlpha = 0.17 * alpha;
@@ -231,60 +267,90 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     ctx.fill();
   }
 
-  let visibleTags = new Set<number>();
+  type Offset = { x: number; y: number };
+  let visibleTags = new Map<number, Offset>();
+  const activeGap = 40;
+  let compactHeight = 0, detailWidth = 0, detailHeight = 0;
+  let origin: Offset | undefined;
+
+  function measure() {
+    const buttons = Array.from(stage.querySelectorAll<HTMLElement>('.log-tag'));
+    widths = buttons.map(button => button.offsetWidth);
+    compactHeight = buttons[0]?.offsetHeight ?? 0;
+    const detail = stage.querySelector<HTMLElement>('.log-detail');
+    if (detail) {
+      detailWidth = detail.offsetWidth;
+      const body = detail.querySelector<HTMLElement>('.log-body')!;
+      detailHeight = body.scrollHeight + detail.querySelector('header')!.offsetHeight
+        + detail.querySelector('footer')!.offsetHeight + 2;
+    }
+  }
+
   function placeTags(start: number, end: number) {
-    const boxes: { left: number; right: number; top: number }[] = [];
-    const maxX = 2 * cx - 12;
-    const shown = new Set<number>();
-    // Reserve space for the selected node first, then fit nearer labels before distant ones.
+    const boxes: { left: number; right: number; top: number; bottom: number }[] = [];
+    const shown = new Map<number, Offset>();
     function place(i: number) {
       const p = project(i);
-      const width = widths[i];
-      if (p.scale < 0.38 || p.y > height - 4 || p.x < 5 || p.x > maxX + 7) return;
-      const top = p.y - (i === focus || entries[i].level === 'milestone' ? 69 : 50);
-      if (top < 42) return;
-      // Lead labels away from the next bend, leaving the energy spine unobstructed.
-      const ahead = project(i + 0.38);
-      const outside = ahead.x > p.x ? -width - 18 : 18;
-      const center = -width / 2;
-      const offsets = i === focus ? [center, outside, -width - outside] : [outside, center, -width - outside];
+      const selected = i === focus;
+      const amount = selected ? expansion * expansion * (3 - 2 * expansion) : 0;
+      if (p.scale < 0.38 || p.y > h - 4 || p.x < 5 || p.x > w - 5) return;
+      const width = Math.min(w - 32, widths[i] + (detailWidth - widths[i]) * amount);
+      const gap = selected || entries[i].level === 'milestone' ? activeGap : 26;
+      // Keep the bottom edge above the beacon even while flying in from the distance.
+      const maxHeight = Math.max(compactHeight, p.y - gap - 56);
+      const height = compactHeight + (Math.min(detailHeight, maxHeight) - compactHeight) * amount;
+      const side = p.x < cx ? -1 : 1;
+      const outside = side * (width / 2 + 18);
+      const offsets = selected ? [0] : [outside, -outside, 0];
       for (const offset of offsets) {
-        const left = clamp(p.x + offset, 12, maxX - width);
+        // Morph from the actual clicked tag, including its offset from the beacon.
+        const dx = selected && inspecting && origin ? origin.x * (1 - amount) : offset;
+        const dy = selected && inspecting && origin ? origin.y * (1 - amount) : 0;
+        const left = clamp(p.x + dx - width / 2, 16, w - width - 16);
         const right = left + width;
-        if (i < end && offset !== offsets[2]) {
+        let top = clamp(p.y - gap - height + dy, 56, h - height - 16);
+        if (!selected && i + 1 <= end) {
           const next = project(i + 1);
-          if (next.x > left - 12 && next.x < right + 12 && Math.abs(next.y - top - 16) < 28) continue;
+          if (next.x > left - 12 && next.x < right + 12 && next.y > top - 12 && next.y < top + height + 12) {
+            // On narrow stages lift the nearer tag rather than skipping straight to distant nodes.
+            if (w >= 480) continue;
+            top = Math.max(56, next.y - height - 16);
+          }
         }
-        if (boxes.some(b => Math.abs(top - b.top) < 39 && right + 9 > b.left && left - 9 < b.right)) continue;
-        boxes.push({ left, right, top });
+        const bottom = top + height;
+        if (boxes.some(b => bottom + 8 > b.top && top - 8 < b.bottom && right + 9 > b.left && left - 9 < b.right)) continue;
+        boxes.push({ left, right, top, bottom });
         const tag = tags[i];
-        tag.style.transform = `translate3d(${left.toFixed(1)}px,${top.toFixed(1)}px,0)`;
-        tag.style.opacity = String(clamp(p.scale * 2.1, 0.82));
+        tag.style.transform = `translate3d(${left.toFixed(2)}px,${top.toFixed(2)}px,0)`;
+        tag.style.width = width + 'px';
+        tag.style.height = height + 'px';
+        tag.style.opacity = String(selected ? 1 : clamp(p.scale * 2.1, 0.83) * (inspecting ? 0.74 : 1));
         tag.style.visibility = 'visible';
-        shown.add(i);
-        line(p.x, p.y - 8, clamp(p.x, left + 8, right - 8), top + 31, colors[entries[i].level], 0.72);
+        shown.set(i, { x: left + width / 2 - p.x, y: bottom + activeGap - p.y });
+        const x = clamp(p.x, left + 9, right - 9);
+        const color = colors[entries[i].level];
+        line(p.x, p.y, x, bottom, color, selected ? 0.19 : 0.1, selected ? 6 : 3);
+        line(p.x, p.y, x, bottom, color, selected ? 1 : 0.78, selected ? 1.6 : 1);
+        if (selected) glow(x, bottom, 11, 1, color, 0.8);
         return;
       }
     }
     if (focus >= start && focus <= end) place(focus);
     for (let i = Math.ceil(start); i <= Math.floor(end); i++) if (i !== focus) place(i);
-    for (const i of visibleTags) if (!shown.has(i)) tags[i].style.visibility = 'hidden';
+    for (const i of visibleTags.keys()) if (!shown.has(i)) tags[i].style.visibility = 'hidden';
     visibleTags = shown;
   }
 
   function draw() {
     if (!entries.length || !w || !h) return;
     const last = entries.length - 1;
-    const compact = w < 780;
-    const reserved = compact ? 0 : Math.min(390, w * 0.41);
-    cx = (w - reserved * framing) / 2;
-    height = h * (1 - (compact ? 0.52 * framing : 0));
-    horizon = height * 0.124;
-    span = cx * (cx < 240 ? 0.57 : 0.71);
-    // Ease off on the final approach while still moving forward on every step.
-    const approach = Math.min(3, last);
-    cameraZ = position - Math.max(0, position - (last - approach)) * 0.58;
-    cameraX = bend(position) * 0.48;
+    cx = w / 2;
+    horizon = h * 0.29;
+    span = w * 0.117;
+    // Keep the penultimate node in view when arriving at the destination.
+    const approach = Math.min(2, last);
+    cameraZ = position - Math.max(0, position - (last - approach)) * 0.55;
+    cameraX = bend(position) * 0.7;
     bank = Math.sin(position * 1.92) * clamp(velocity * 0.014, -0.055, 0.055);
     const start = Math.max(0, cameraZ - 1.48);
     const end = Math.min(last, cameraZ + 16);
@@ -357,12 +423,12 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     lastTime = now;
     if (motion.matches) {
       if (!pointer || !dragged) position = focus;
-      framing = Number(inspecting);
+      expansion = Number(inspecting);
       velocity = 0;
     } else if (!paused) {
       time += dt;
       const decay = Math.exp(-9 * dt);
-      framing += (Number(inspecting) - framing) * (1 - decay);
+      expansion = clamp(expansion + (inspecting ? 1 : -1) * dt * 3.5);
       if (pointer && dragged) {
         // Fade streaks and banking when the pointer comes to rest.
         velocity = pointer.speed * Math.exp(-Math.max(0, now - pointer.time) / 45);
@@ -393,13 +459,13 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    widths = tags.map(tag => tag.offsetWidth);
-    schedule();
+    measure();
+    draw();
   }
 
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(stage);
-  const themes = new MutationObserver(() => { colors = palette(); schedule(); });
+  const themes = new MutationObserver(() => { colors = palette(); measure(); schedule(); });
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const visibility = new IntersectionObserver(([item]) => { visible = item.isIntersecting; schedule(); });
   visibility.observe(stage);
@@ -422,17 +488,20 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
         velocity = 0;
       }
       if (entries !== data) {
-        for (const i of visibleTags) tags[i].style.visibility = 'hidden';
+        for (const i of visibleTags.keys()) tags[i].style.visibility = 'hidden';
         visibleTags.clear();
         entries = data;
-        tags = Array.from(stage.querySelectorAll<HTMLButtonElement>('.log-nodes button'));
-        widths = tags.map(tag => tag.offsetWidth);
+        tags = Array.from(stage.querySelectorAll<HTMLElement>('.log-node'));
       }
-      if (focus !== index) {
-        // Minor tags change type size when they become the current step.
-        if (tags[focus]) widths[focus] = tags[focus].offsetWidth;
-        widths[index] = tags[index].offsetWidth;
+      if (index !== focus) expansion = 0;
+      if (open && (!inspecting || focus !== index)) {
+        stage.querySelector<HTMLElement>('.log-detail header button')?.focus({ preventScroll: true });
+        origin = visibleTags.get(index);
       }
+      if (inspecting && !open && focus === index && !dragged) {
+        tags[index].querySelector<HTMLElement>('.log-tag')?.focus({ preventScroll: true });
+      }
+      measure();
       focus = index;
       inspecting = open;
       paused = freeze;

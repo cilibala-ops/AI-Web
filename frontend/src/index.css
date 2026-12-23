@@ -703,7 +703,7 @@ html.theme-switching * {
   background: var(--scroll-thumb-hover);
 }
 
-/* Admin changelog flight deck */
+/* Changelog flight deck */
 .change-log {
   --orbit-beam: color-mix(in srgb, var(--status-open) 42%, var(--accent));
   --orbit-glass: color-mix(in srgb, var(--bg) 84%, transparent);
@@ -741,6 +741,7 @@ html.theme-switching * {
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
 }
 .log-stage {
+  container-type: size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -801,76 +802,82 @@ html.theme-switching * {
   mask: repeating-linear-gradient(to right, black 0 1px, transparent 1px 24px),
     repeating-linear-gradient(to right, black 0 1px, transparent 1px 6px) bottom / 100% 5px no-repeat;
 }
-.log-nodes button {
+.log-node {
   position: absolute;
   left: 0;
   top: 0;
   visibility: hidden;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(60vw, 237px);
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--signal) 44%, transparent);
-  border-left: 2px solid var(--signal);
-  background: linear-gradient(112deg, color-mix(in srgb, var(--signal) 10%, transparent), transparent 60%), var(--orbit-glass);
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--bg) 50%, transparent);
-  color: var(--ink);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
+  overflow: clip;
   z-index: 1;
+  color: var(--ink);
+  background: linear-gradient(112deg, color-mix(in srgb, var(--signal) 10%, transparent), transparent 60%), var(--orbit-glass);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 50%, transparent),
+    0 4px 18px color-mix(in srgb, var(--bg) 50%, transparent);
 }
-.log-nodes button[data-level="minor"]:not([aria-current]) {
-  font-size: 11px;
-  color: var(--ink-2);
-  border-color: var(--line-strong);
-  border-left-width: 1px;
-}
-.log-nodes button[aria-current], .log-nodes button:is(:hover, :focus-visible) {
-  background-color: var(--surface);
-  border-color: var(--signal);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--signal) 24%, transparent);
-  opacity: 1 !important;
-}
-.log-nodes button::after {
+.log-node::before, .log-node::after {
   content: "";
   position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 7px;
-  height: 6px;
-  border-top: 2px solid var(--signal);
-  border-right: 2px solid var(--signal);
+  pointer-events: none;
+  background: var(--signal);
 }
-.log-nodes :is(span, b) { overflow: hidden; text-overflow: ellipsis; }
-.log-nodes b { flex: none; max-width: 38%; color: var(--signal); }
-.log-inspector {
+.log-node::before { width: 2px; inset: 0 auto 0 0; }
+.log-node::after { width: 9px; height: 2px; right: 0; top: 0; }
+.log-node[aria-current], .log-node:is(:hover, :focus-within) {
+  opacity: 1 !important;
+  box-shadow: inset 0 0 0 1px var(--signal), 0 0 20px color-mix(in srgb, var(--signal) 22%, transparent);
+}
+.log-tag {
   position: absolute;
-  z-index: 2;
-  border: 1px solid var(--line-strong);
-  background: var(--orbit-glass);
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: min(260px, 71cqw, 100cqw - 32px);
+  padding: 7px 13px;
+  text-align: left;
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.log-tag time {
+  color: color-mix(in srgb, var(--signal) 80%, var(--ink));
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  line-height: 14px;
+}
+.log-tag span { overflow: hidden; text-overflow: ellipsis; }
+.change-log .log-tag:focus-visible { outline-offset: -3px; }
+.log-node[data-expanded="true"] {
+  z-index: 3;
   backdrop-filter: blur(18px);
-  right: 25px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(365px, calc(41% - 25px));
-  max-height: calc(100% - 118px);
+  box-shadow: inset 0 0 0 1px var(--signal), 0 0 26px color-mix(in srgb, var(--signal) 16%, transparent),
+    0 16px 48px color-mix(in srgb, var(--bg) 65%, transparent);
+}
+.log-node[data-expanded="true"] .log-tag { visibility: hidden; }
+.log-detail {
+  position: absolute;
+  inset: 1px auto 1px 0;
+  width: min(380px, 100cqw - 32px);
   display: flex;
   flex-direction: column;
-  padding: 18px 20px 12px;
-  border-top: 2px solid var(--signal);
-  box-shadow: 0 15px 60px color-mix(in srgb, var(--bg) 65%, transparent);
+  padding-inline: 19px;
   overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.log-detail header, .log-detail footer { flex: none; padding-block: 10px; }
+.log-detail footer { margin-top: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .log-detail { animation: log-reveal 280ms ease-out; }
+  @keyframes log-reveal { from { opacity: 0; } to { opacity: 1; } }
 }
 .log-badge {
-  color: var(--signal);
+  color: color-mix(in srgb, var(--signal) 80%, var(--ink));
   padding: 3px 7px;
   background: color-mix(in srgb, var(--signal) 10%, transparent);
 }
-.log-body { overflow-y: auto; overscroll-behavior: contain; padding: 18px 5px 18px 0; }
-.log-body b, .log-body li::before { color: var(--signal); }
+.log-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 5px 18px 0; }
+.log-body li::before { color: var(--signal); }
 .log-body li { position: relative; padding-left: 14px; }
 .log-body li::before { content: "›"; position: absolute; left: 0; }
 .log-editor {
@@ -900,17 +907,15 @@ html.theme-switching * {
 
 @media (max-width: 779px) {
   .log-stage { height: clamp(580px, 74svh, 720px); }
-  .log-inspector {
-    inset: auto 12px 14px;
-    width: auto;
-    max-height: calc(52% - 14px);
-    transform: none;
-    padding: 10px 14px 6px;
-  }
-  .log-body { padding-block: 10px; }
-  .log-inspector footer { padding-top: 5px; gap: 8px; }
   .log-scale { display: none; }
   .log-hud { inset: 10px; font-size: 9px; }
   .log-editor { padding: 16px; }
-  .log-nodes button { max-width: min(59vw, 210px); padding-inline: 8px; }
+}
+
+@container (max-width: 480px) {
+  .log-detail { padding-inline: 13px; }
+  .log-body { padding-block: 12px; }
+  .log-detail footer { gap: 6px; padding-block: 6px; }
+  .log-detail .log-action { font-size: 11px; gap: 3px; }
+  .log-tag { padding-inline: 10px; max-width: min(71cqw, 210px); }
 }
