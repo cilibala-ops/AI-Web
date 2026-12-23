@@ -386,13 +386,13 @@
     color-scheme: dark;
     --bg: #030611;
     --glass-t: var(--wormhole-glass-transparency, 0.78);
-    --glass-fill: calc(0.84 - var(--glass-t) * 0.78);
-    --glass-header-fill: calc(0.82 - var(--glass-t) * 0.76);
-    --glass-blur: calc(18px - var(--glass-t) * 15.5px);
+    --glass-fill: calc(0.84 - var(--glass-t) * 0.84);
+    --glass-header-fill: calc(0.82 - var(--glass-t) * 0.78);
+    --glass-blur: calc(16px - var(--glass-t) * 15px);
     --glass-rim-opacity: calc(0.45 + var(--glass-t) * 0.55);
     --bg-header: rgb(8 18 38 / var(--glass-header-fill));
     --surface: rgb(8 20 42 / var(--glass-fill));
-    --surface-2: rgb(14 32 62 / calc(0.08 + var(--glass-fill) * 0.65));
+    --surface-2: rgb(14 32 62 / calc(0.04 + var(--glass-fill) * 0.45));
     --surface-hover: rgb(123 232 255 / 0.09);
     --surface-active: rgb(123 232 255 / 0.16);
     --overlay: rgba(1, 5, 19, 0.82);
@@ -1059,24 +1059,23 @@ html.theme-switching * {
   .site-navbar, .theme-switcher-popover, .log-node,
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
   .wormhole-content > .animate-page-enter > .mx-auto {
-    border: 1px solid rgba(210, 242, 255, 0.22);
+    border: 1px solid rgba(215, 245, 255, 0.24);
     border-radius: 26px;
     background:
-      radial-gradient(ellipse 80% 24% at 22% 0%, rgba(255, 255, 255, 0.16), transparent 64%),
-      linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(210, 242, 255, 0.03) 22%, transparent 52%, rgba(123, 232, 255, 0.05) 85%, rgba(255, 224, 170, 0.08) 100%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.015) 6%, transparent 18%, transparent 88%, rgba(123, 232, 255, 0.05) 100%),
       var(--surface);
     box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
-      inset 1.5px 0 1.5px rgba(190, 240, 255, 0.26),
-      inset -1.5px 0 1.5px rgba(255, 224, 170, 0.26),
-      inset 0 -1.5px 2px rgba(155, 230, 255, 0.34),
-      inset 0 12px 28px -14px rgba(255, 255, 255, 0.24),
-      inset 0 -14px 30px -16px rgba(123, 232, 255, 0.18),
-      0 24px 60px -16px rgba(0, 4, 18, 0.58),
-      0 2px 12px rgba(0, 6, 22, 0.24);
-    text-shadow: 0 1px 10px rgba(2, 6, 18, 0.68), 0 0 2px rgba(2, 6, 18, 0.45);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.10);
-    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.68),
+      inset 1.5px 0 1.5px rgba(190, 240, 255, 0.28),
+      inset -1.5px 0 1.5px rgba(255, 224, 170, 0.28),
+      inset 0 -1.5px 2px rgba(155, 230, 255, 0.38),
+      inset 0 6px 14px -8px rgba(255, 255, 255, 0.28),
+      inset 0 -10px 22px -14px rgba(123, 232, 255, 0.22),
+      0 24px 60px -16px rgba(0, 4, 18, 0.54),
+      0 2px 12px rgba(0, 6, 22, 0.22);
+    text-shadow: 0 1px 10px rgba(2, 6, 18, 0.72), 0 0 2px rgba(2, 6, 18, 0.48);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
+    backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
 
     &::before {
       content: "";

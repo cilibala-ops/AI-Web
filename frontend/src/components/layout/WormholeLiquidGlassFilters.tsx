@@ -93,16 +93,16 @@ const OPTICAL_INLINE_CSS = `
 [data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-home :is(.home-radar, .home-projects, .home-writing),
 [data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-content > .animate-page-enter > .mx-auto,
 [data-theme="wormhole"][data-wormhole-optical="1"] .log-node {
-  -webkit-backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
-  backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+  -webkit-backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
+  backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
 }
 [data-theme="wormhole"][data-wormhole-optical="1"] .site-navbar {
-  -webkit-backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(190%) brightness(1.12);
-  backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(190%) brightness(1.12);
+  -webkit-backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(195%) brightness(1.14);
+  backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(195%) brightness(1.14);
 }
 [data-theme="wormhole"][data-wormhole-optical="1"] .theme-switcher-popover {
-  -webkit-backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
-  backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+  -webkit-backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(200%) brightness(1.14);
+  backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(200%) brightness(1.14);
 }
 `;
 
