@@ -1342,6 +1342,10 @@ html.theme-switching * {
     overflow: visible;
     filter: drop-shadow(0 0 6px #7be8ff65);
   }
+  .wormhole-radar-emblem-lg {
+    width: 34px;
+    height: 34px;
+  }
   .wormhole-radar-spin {
     transform-origin: 12px 12px;
     animation: wormhole-radar-sweep 5s linear infinite;

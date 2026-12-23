@@ -28,6 +28,7 @@ import {
 } from '../lib/api';
 import { SubscribeModal } from '../components/funds/SubscribeModal';
 import { Skeleton } from '../components/layout/MotionPrimitives';
+import { useTheme } from '../lib/theme';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
 type StatusFilter = 'all' | 'purchasable' | 'open' | 'limited' | 'suspended';
@@ -279,6 +280,8 @@ function formatDateOnly(iso: string | undefined) {
 }
 
 export function FundsPage() {
+  const { themeId } = useTheme();
+  const wormhole = themeId === 'wormhole';
   const [data, setData] = useState<FundsDashboard | null>(() =>
     readSWRCache<FundsDashboard>('funds', 1000 * 60 * 15)
   );
@@ -539,11 +542,31 @@ export function FundsPage() {
         <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-xs uppercase tracking-[0.18em] text-ink-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
+              <span className={wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'} />
               场外 QDII 雷达 · 纳斯达克 100 &amp; 标普 500
             </div>
-            <h1 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
-              场外美股基金限购监控
+            <h1 className="mt-4 flex items-center gap-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
+              {wormhole && (
+                <svg
+                  className="wormhole-radar-emblem wormhole-radar-emblem-lg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9.5" opacity=".85" />
+                  <circle cx="12" cy="12" r="5.6" opacity=".55" />
+                  <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+                  <g className="wormhole-radar-spin">
+                    <path d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z" fill="#7be8ff" fillOpacity=".18" stroke="none" />
+                    <path d="M12 12h9.5" strokeWidth="1.5" />
+                  </g>
+                  <circle cx="8" cy="17" r="1" fill="currentColor" />
+                  <circle cx="16" cy="8" r="1" fill="currentColor" />
+                </svg>
+              )}
+              <span>场外美股基金限购监控</span>
             </h1>
             <p className="mt-2.5 max-w-2xl text-xs leading-relaxed text-ink-muted sm:text-[13px]">
               每日自动扫描全市场跟踪纳斯达克 100 与标普 500 的场外人民币 QDII 基金，同步第三方代销与基金公司直销单日累计限额、持仓费率及年化跟踪误差。
