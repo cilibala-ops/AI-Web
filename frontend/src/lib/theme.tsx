@@ -67,7 +67,7 @@ export interface ThemeDefinition {
 }
 
 export const THEME_STORAGE_KEY = 'yellven_theme';
-export const DEFAULT_THEME_ID: ThemeId = 'obsidian';
+export const DEFAULT_THEME_ID: ThemeId = 'wormhole';
 
 export const THEMES: ThemeDefinition[] = [
   {

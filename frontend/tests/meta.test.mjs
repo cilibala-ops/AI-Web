@@ -51,7 +51,7 @@ test('inline theme whitelist matches the React registry and its color modes', ()
   vm.runInNewContext(outputText, { exports: registry, require: createRequire(import.meta.url) });
   const themes = Object.fromEntries(registry.THEMES.map(({ id, mode }) => [id, mode]));
   assert.equal(themes.wormhole, 'dark');
-  assert.equal(registry.DEFAULT_THEME_ID, 'obsidian');
+  assert.equal(registry.DEFAULT_THEME_ID, 'wormhole');
   const html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8');
   const whitelist = html.match(/var valid\s*=\s*({[^}]+})/)?.[1];
   assert.ok(whitelist);
