@@ -1,59 +1,49 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeGraph as GraphData } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
-import { pseudo, type Scene } from '../three/wormholeScene';
 import milkyWaySky from '../../assets/milky-way-sky.jpg';
 
-// Keep the throat above the frame. Only the outer plasma and dust cross the sky.
-// A fixed, cover-cropped texture avoids regenerating the field on resize or drag.
-const sky: Scene = {
-  width: 1152, height: 520, ratio: 1.6,
-  cx: 910, cy: -416, unit: 650,
-  mobile: true,
-};
-
 function WormholeSky() {
-  const fieldRef = useRef<HTMLCanvasElement>(null);
-  const starsRef = useRef<HTMLCanvasElement>(null);
+  const skyRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const field = fieldRef.current!;
-    const backdrop = field.getContext('2d', { alpha: false });
-    const stars = starsRef.current!.getContext('2d');
-    if (!backdrop || !stars) return;
+    const canvas = skyRef.current!;
+    const bitmap = canvas.getContext('bitmaprenderer');
+    const context = bitmap ? null : canvas.getContext('2d', { alpha: false });
+    if (!bitmap && !context) return;
 
-    const random = pseudo(7821);
-    stars.setTransform(2, 0, 0, 2, 0, 0);
-    stars.clearRect(0, 0, sky.width, sky.height);
-    for (let i = 0; i < 3600; i++) {
-      const size = 0.28 + random() ** 4 * 0.95;
-      stars.globalAlpha = 0.2 + random() * 0.66;
-      stars.fillStyle = random() < 0.1 ? '#ffdb9d' : '#c9e6ff';
-      stars.fillRect(random() * sky.width, random() * sky.height, size, size);
-    }
+    let worker: Worker | undefined;
+    let timer: number;
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const { width, height } = contentRect;
+      window.clearTimeout(timer);
+      if (!width || !height) return;
 
-    const worker = new Worker(new URL('../three/wormholeField.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
-      field.width = data.width;
-      field.height = data.height;
-      backdrop.putImageData(data, 0, 0);
+      // Keep the last exposure visible while the layout settles.
+      timer = window.setTimeout(() => {
+        worker?.terminate();
+        worker = new Worker(new URL('./wormholeSky.worker.ts', import.meta.url));
+        worker.onmessage = ({ data }: MessageEvent<ImageBitmap>) => {
+          canvas.width = data.width;
+          canvas.height = data.height;
+          if (bitmap) bitmap.transferFromImageBitmap(data);
+          else {
+            context!.drawImage(data, 0, 0);
+            data.close();
+          }
+        };
+        worker.postMessage({ width, height, ratio: window.devicePixelRatio || 1 });
+      }, worker ? 160 : 0);
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      worker?.terminate();
     };
-    worker.postMessage(sky);
-    return () => worker.terminate();
   }, []);
 
-  return (
-    <>
-      <canvas ref={fieldRef} className="absolute inset-0 h-full w-full object-cover opacity-65" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_closest-side,#030611a6,transparent)]" />
-      <canvas
-        ref={starsRef}
-        width={sky.width * 2}
-        height={sky.height * 2}
-        className="absolute inset-0 h-full w-full object-cover"
-      />
-    </>
-  );
+  return <canvas ref={skyRef} className="absolute inset-0 h-full w-full object-cover" />;
 }
 
 interface SimNode {
