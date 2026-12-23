@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"observatory/internal/auth"
+	"observatory/internal/changelog"
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/funds"
@@ -25,6 +26,7 @@ type Server struct {
 	db             *sql.DB
 	fundService    *funds.Service
 	subSvc         *funds.SubscriptionService
+	changelog      *changelog.Service
 	content        *content.Loader
 	site           *config.SiteLoader
 	auth           *auth.Manager
@@ -38,6 +40,7 @@ func NewServer(
 	conn *sql.DB,
 	fundSvc *funds.Service,
 	subSvc *funds.SubscriptionService,
+	logSvc *changelog.Service,
 	contentLoader *content.Loader,
 	siteLoader *config.SiteLoader,
 	authMgr *auth.Manager,
@@ -48,6 +51,7 @@ func NewServer(
 		db:             conn,
 		fundService:    fundSvc,
 		subSvc:         subSvc,
+		changelog:      logSvc,
 		content:        contentLoader,
 		site:           siteLoader,
 		auth:           authMgr,
@@ -118,6 +122,7 @@ func (s *Server) Router() http.Handler {
 
 			r.Put("/site", s.handleAdminSaveSite)
 			r.Get("/server-metrics", s.handleAdminServerMetrics)
+			r.Route("/changelog", s.changelogRoutes)
 			r.Route("/subscribers", func(r chi.Router) {
 				r.Use(s.requireSubscriberAuth)
 				r.Get("/", s.handleSubscribers)

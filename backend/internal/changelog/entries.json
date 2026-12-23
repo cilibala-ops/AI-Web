@@ -1,0 +1,90 @@
+[
+  {
+    "id": "release-architecture",
+    "date": "2026-12-21", "sortOrder": 10, "level": "milestone", "version": "v0.1",
+    "title": "初代架构与隐藏管理后台诞生",
+    "summary": "观测站从首个提交起步，笔记、作品和基金数据有了统一入口。",
+    "details": ["用 Go 和 SQLite 提供数据，React 负责页面与交互。", "首屏通过 /api/bootstrap 预载内容，按路由拆分前端资源。", "隐藏的 /admin 接入 Google OAuth 账号白名单。"],
+    "tags": ["Go", "SQLite", "CMS"], "commitRef": "4a92dc8"
+  },
+  {
+    "id": "release-constellation",
+    "date": "2026-12-21", "sortOrder": 20, "level": "major", "version": "",
+    "title": "星空知识图谱与零编译发布流水线",
+    "summary": "笔记的关联在银河背景中流动，发布时服务器可以直接运行预构建产物。",
+    "details": ["图谱预先稳定节点位置，加入轨道、连线脉冲和多层星尘视差。", "发布流程复用本地构建的前端与 Linux 后端，省去服务器编译步骤。"],
+    "tags": ["知识图谱", "发布"], "commitRef": "ae4d3d1"
+  },
+  {
+    "id": "release-radar",
+    "date": "2026-12-21", "sortOrder": 30, "level": "milestone", "version": "v0.5",
+    "title": "全市场 QDII 限购雷达与 6 套主题皮肤成型",
+    "summary": "雷达扩展到全市场扫描，读者能对照代销和直销额度，也能切换全站主题。",
+    "details": ["分批采集基金数据，在详情抽屉中展示概况与历史。", "补充直销每日限额，公开页面只读，手动刷新收归后台。", "主题工作室提供曜石黑、宣纸白等六套配色。"],
+    "tags": ["QDII", "主题"], "commitRef": "5f9cdcb"
+  },
+  {
+    "id": "release-localization",
+    "date": "2026-12-21", "sortOrder": 40, "level": "minor", "version": "",
+    "title": "全站中文化与安全加固",
+    "summary": "统一界面用语，收紧服务默认监听范围和跨域访问。",
+    "details": ["补齐中文标签，去掉导航的数字前缀。", "后端默认监听回环地址，写请求校验来源。"],
+    "tags": ["中文化", "CORS"], "commitRef": "b0fe50d"
+  },
+  {
+    "id": "release-limit-events",
+    "date": "2026-12-21", "sortOrder": 50, "level": "minor", "version": "",
+    "title": "直销额度变动有迹可查",
+    "summary": "新基金和直销限额的变化开始进入事件日志。",
+    "details": ["记录额度调整前后的值和发现时间。", "直销数据同步失败时，使用缓存额度核对申购状态。"],
+    "tags": ["基金", "事件日志"], "commitRef": "844e98b"
+  },
+  {
+    "id": "release-watchlist",
+    "date": "2026-12-22", "sortOrder": 60, "level": "minor", "version": "",
+    "title": "基金本地自选与排序稳定",
+    "summary": "每个浏览器都能保存自己的关注列表，点星时当前行留在原位。",
+    "details": ["用 localStorage 保存本地自选，移除旧的后台星标。", "将星标状态与表格排序分开，避免操作后列表跳动。"],
+    "tags": ["自选", "排序"], "commitRef": "2282997"
+  },
+  {
+    "id": "release-home",
+    "date": "2026-12-22", "sortOrder": 70, "level": "major", "version": "",
+    "title": "前台 SWR 静默刷新与首页栏目自定义",
+    "summary": "返回首页时先显示缓存内容，后台保存的栏目标题也能及时同步到前台。",
+    "details": ["返回首页或重新聚焦标签页时静默校验数据。", "个人资料面板支持修改首页各栏目的标题，保存后更新应用状态。"],
+    "tags": ["SWR", "首页"], "commitRef": "1ea7a1c"
+  },
+  {
+    "id": "release-domain",
+    "date": "2026-12-22", "sortOrder": 80, "level": "milestone", "version": "v0.8",
+    "title": "切换主域名 kaopu.yellven.top 与服务器实时监控完备",
+    "summary": "站点迁至新主域名，管理员可以在后台查看服务器资源变化。",
+    "details": ["接入 Linux 原生指标，展示 CPU、内存、磁盘和网络使用情况。", "完成微信域名验证文件接入，将主域名切换至 kaopu.yellven.top。"],
+    "tags": ["域名", "服务器监控"], "commitRef": "cbfc4e8"
+  },
+  {
+    "id": "release-mail",
+    "date": "2026-12-23", "sortOrder": 90, "level": "milestone", "version": "v1.0",
+    "title": "邮件订阅与限购变动通知闭环上线",
+    "summary": "读者验证邮箱并选择关注范围后，可以通过邮件收到合并的限购变动提醒。",
+    "details": ["用一次性验证码确认邮箱，支持全市场或指定基金订阅。", "合并同次刷新产生的变动，提供邮件退订入口。", "管理员可以维护订阅状态并发送测试邮件。"],
+    "tags": ["邮件", "订阅", "QDII"], "commitRef": "f2575ec"
+  },
+  {
+    "id": "release-admin-polish",
+    "date": "2026-12-23", "sortOrder": 100, "level": "minor", "version": "",
+    "title": "后台头像去灰度与订阅入口精调",
+    "summary": "后台恢复彩色头像，基金页的邮件订阅入口与栏目标题对齐。",
+    "details": ["调整邮件订阅按钮的样式与位置。", "移除管理栏头像的灰度滤镜。"],
+    "tags": ["界面", "后台"], "commitRef": "5ae74c6"
+  },
+  {
+    "id": "release-changelog",
+    "date": "2026-12-23", "sortOrder": 110, "level": "major", "version": "",
+    "title": "后台 3D 蜿蜒改动日志时间线",
+    "summary": "从起点沿轨道回顾每次改动，点击节点查看详情或直接维护记录。",
+    "details": ["以透视投影绘制双轨与里程碑信标，适配六套主题和减少动态效果偏好。", "服务启动时按 ID 补入新发布记录，保留管理员的编辑和删除。"],
+    "tags": ["Canvas", "后台", "改动日志"], "commitRef": ""
+  }
+]

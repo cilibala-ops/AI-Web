@@ -19,13 +19,14 @@ This project runs on a **2vCPU / 2GB Linux x86_64 server** (`ssh tekaopu`, domai
 
 ## Hard Rules (Never Violate)
 1. **ALWAYS check and maintain `README.md` before committing/deploying** — inspect `git diff` / `git status` for any new features, UI/UX changes, API endpoints, environment variables, directory changes, or workflow updates, and update `README.md` first so documentation never drifts (keep all secrets, IPs, and personal emails out of `README.md`).
-2. **NEVER compile Go or Node/Vite on the 2vCPU/2GB server** — always cross-compile locally on macOS via `make build-linux`.
-3. **NEVER overwrite `/opt/observatory/data/`, `/opt/observatory/content/`, or `/opt/observatory/.env`** on the server during code deploys — online edits made in `/admin` and SQLite limit-change logs live there.
-4. **NEVER hardcode or echo SSH passwords, Google OAuth secrets, or `.env` contents** in commands, commits, or replies. Use the passwordless SSH alias `tekaopu` (`~/.ssh/tekaopu_ed25519`).
+2. **ALWAYS record user-facing/meaningful site changes in `backend/internal/changelog/entries.json` before committing/deploying** — append a new chronological entry with a unique `id`, `date` (`YYYY-MM-DD`), increasing `sortOrder`, and appropriate `level` (`milestone` for major version milestones, `major` for new features/significant refactors, `minor` for UI polish/bug fixes), so the new release automatically syncs into `/admin`「改动日志」on server startup.
+3. **NEVER compile Go or Node/Vite on the 2vCPU/2GB server** — always cross-compile locally on macOS via `make build-linux`.
+4. **NEVER overwrite `/opt/observatory/data/`, `/opt/observatory/content/`, or `/opt/observatory/.env`** on the server during code deploys — online edits made in `/admin` and SQLite limit-change logs live there.
+5. **NEVER hardcode or echo SSH passwords, Google OAuth secrets, or `.env` contents** in commands, commits, or replies. Use the passwordless SSH alias `tekaopu` (`~/.ssh/tekaopu_ed25519`).
 
 ## Standard Release Procedure
 
-1. **Maintain `README.md` first**: Review pending changes (`git status` / `git diff --stat`) and update [README.md](file:///Users/yellven/AI-Web/README.md) whenever features, architecture, env vars, or commands changed.
+1. **Maintain `README.md` & changelog first**: Review pending changes (`git status` / `git diff --stat`), update [README.md](file:///Users/yellven/AI-Web/README.md) when features/architecture/commands changed, and append the release record to [entries.json](file:///Users/yellven/AI-Web/backend/internal/changelog/entries.json) (`milestone` / `major` / `minor`).
 2. **Run the unified release pipeline** from `/Users/yellven/AI-Web`:
 
 ```bash

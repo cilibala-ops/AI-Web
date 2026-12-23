@@ -13,6 +13,7 @@ import (
 
 	"observatory/internal/api"
 	"observatory/internal/auth"
+	"observatory/internal/changelog"
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/db"
@@ -40,6 +41,11 @@ func main() {
 		log.Fatalf("failed to initialize sqlite at %s: %v", dbPath, err)
 	}
 	defer conn.Close()
+
+	logSvc := changelog.NewService(conn)
+	if err := logSvc.SyncEmbedded(); err != nil {
+		log.Fatalf("sync embedded changelog: %v", err)
+	}
 
 	emClient := funds.NewEastMoneyClient()
 	fundSvc := funds.NewService(conn, emClient)
@@ -76,7 +82,7 @@ func main() {
 
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, subSvc, contentLoader, siteLoader, authMgr, sysMonitor, publicBaseURL)
+	srv := api.NewServer(conn, fundSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, publicBaseURL)
 	httpServer := &http.Server{
 		Addr:              host + ":" + port,
 		Handler:           srv.Router(),

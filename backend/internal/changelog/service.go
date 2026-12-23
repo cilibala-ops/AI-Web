@@ -1,0 +1,186 @@
+package changelog
+
+import (
+	"crypto/rand"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+//go:embed entries.json
+var embedded []byte
+
+type SaveInput struct {
+	Date      string   `json:"date"`
+	SortOrder int      `json:"sortOrder"`
+	Level     string   `json:"level"`
+	Version   string   `json:"version"`
+	Title     string   `json:"title"`
+	Summary   string   `json:"summary"`
+	Details   []string `json:"details"`
+	Tags      []string `json:"tags"`
+	CommitRef string   `json:"commitRef"`
+}
+
+type Entry struct {
+	SaveInput
+	ID        string `json:"id"`
+	Source    string `json:"source"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+type Summary struct {
+	Total          int `json:"total"`
+	MilestoneCount int `json:"milestoneCount"`
+	MajorCount     int `json:"majorCount"`
+	MinorCount     int `json:"minorCount"`
+}
+
+type ListResult struct {
+	Entries []Entry `json:"entries"`
+	Summary Summary `json:"summary"`
+}
+
+type Service struct{ db *sql.DB }
+
+func NewService(conn *sql.DB) *Service { return &Service{db: conn} }
+
+var ErrInvalid = errors.New("改动记录无效")
+
+func (in *SaveInput) validate() error {
+	in.Title = strings.TrimSpace(in.Title)
+	if in.Title == "" {
+		return fmt.Errorf("%w，请填写标题", ErrInvalid)
+	}
+	if _, err := time.Parse(time.DateOnly, in.Date); err != nil {
+		return fmt.Errorf("%w，请填写有效日期（YYYY-MM-DD）", ErrInvalid)
+	}
+	switch in.Level {
+	case "milestone", "major", "minor":
+		return nil
+	default:
+		return fmt.Errorf("%w，请选择改动级别", ErrInvalid)
+	}
+}
+
+func encodeList(items []string) string {
+	if items == nil {
+		return "[]"
+	}
+	data, _ := json.Marshal(items) // []string is always JSON-encodable.
+	return string(data)
+}
+
+const columns = `id, entry_date, sort_order, level, version, title, summary,
+	details_json, tags_json, commit_ref, source, created_at, updated_at`
+
+func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
+	var e Entry
+	var details, tags string
+	if err := row.Scan(&e.ID, &e.Date, &e.SortOrder, &e.Level, &e.Version, &e.Title,
+		&e.Summary, &details, &tags, &e.CommitRef, &e.Source, &e.CreatedAt, &e.UpdatedAt); err != nil {
+		return Entry{}, err
+	}
+	if err := json.Unmarshal([]byte(details), &e.Details); err != nil {
+		return Entry{}, err
+	}
+	if err := json.Unmarshal([]byte(tags), &e.Tags); err != nil {
+		return Entry{}, err
+	}
+	return e, nil
+}
+
+func (s *Service) List() (ListResult, error) {
+	out := ListResult{Entries: []Entry{}}
+	rows, err := s.db.Query(`SELECT ` + columns + ` FROM site_changelogs WHERE deleted_at=''
+		ORDER BY entry_date ASC, sort_order ASC, created_at ASC, id ASC`)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return out, err
+		}
+		out.Entries = append(out.Entries, e)
+		switch e.Level {
+		case "milestone":
+			out.Summary.MilestoneCount++
+		case "major":
+			out.Summary.MajorCount++
+		case "minor":
+			out.Summary.MinorCount++
+		}
+	}
+	out.Summary.Total = len(out.Entries)
+	return out, rows.Err()
+}
+
+// Use fixed-width UTC timestamps so text ordering preserves creation order.
+func now() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z") }
+
+const insert = `INSERT INTO site_changelogs (` + columns + `) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+
+func insertArgs(id, source string, in SaveInput) []any {
+	stamp := now()
+	return []any{id, in.Date, in.SortOrder, in.Level, in.Version, in.Title, in.Summary,
+		encodeList(in.Details), encodeList(in.Tags), in.CommitRef, source, stamp, stamp}
+}
+
+func (s *Service) SyncEmbedded() error {
+	var entries []Entry
+	if err := json.Unmarshal(embedded, &entries); err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	seen := make(map[string]bool)
+	for _, e := range entries {
+		if strings.TrimSpace(e.ID) == "" || seen[e.ID] {
+			return fmt.Errorf("empty or duplicate changelog id %q", e.ID)
+		}
+		seen[e.ID] = true
+		if err := e.validate(); err != nil {
+			return fmt.Errorf("%s: %w", e.ID, err)
+		}
+		// The primary key also covers tombstones. Never update an existing release.
+		if _, err := tx.Exec(insert+" ON CONFLICT(id) DO NOTHING", insertArgs(e.ID, "release", e.SaveInput)...); err != nil {
+			return fmt.Errorf("%s: %w", e.ID, err)
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Service) Create(in SaveInput) (Entry, error) {
+	if err := in.validate(); err != nil {
+		return Entry{}, err
+	}
+	return scanEntry(s.db.QueryRow(insert+" RETURNING "+columns, insertArgs(rand.Text(), "manual", in)...))
+}
+
+func (s *Service) Update(id string, in SaveInput) (Entry, error) {
+	if err := in.validate(); err != nil {
+		return Entry{}, err
+	}
+	return scanEntry(s.db.QueryRow(`UPDATE site_changelogs SET entry_date=?, sort_order=?, level=?,
+		version=?, title=?, summary=?, details_json=?, tags_json=?, commit_ref=?, updated_at=?
+		WHERE id=? AND deleted_at='' RETURNING `+columns,
+		in.Date, in.SortOrder, in.Level, in.Version, in.Title, in.Summary, encodeList(in.Details),
+		encodeList(in.Tags), in.CommitRef, now(), id))
+}
+
+func (s *Service) Delete(id string) error {
+	stamp := now()
+	var deleted string
+	return s.db.QueryRow(`UPDATE site_changelogs SET deleted_at=?, updated_at=?
+		WHERE id=? AND deleted_at='' RETURNING id`, stamp, stamp, id).Scan(&deleted)
+}

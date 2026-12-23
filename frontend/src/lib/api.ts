@@ -46,6 +46,39 @@ export interface SiteConfig {
   footerNote: string;
 }
 
+export type ChangelogLevel = 'milestone' | 'major' | 'minor';
+
+export interface SaveChangelogPayload {
+  date: string;
+  sortOrder: number;
+  level: ChangelogLevel;
+  version: string;
+  title: string;
+  summary: string;
+  details: string[];
+  tags: string[];
+  commitRef: string;
+}
+
+export interface ChangelogEntry extends SaveChangelogPayload {
+  id: string;
+  source: 'release' | 'manual';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChangelogSummary {
+  total: number;
+  milestoneCount: number;
+  majorCount: number;
+  minorCount: number;
+}
+
+export interface ChangelogPayload {
+  entries: ChangelogEntry[];
+  summary: ChangelogSummary;
+}
+
 export interface FundItem {
   code: string;
   indexType: 'nasdaq100' | 'sp500' | 'other' | string;
@@ -569,6 +602,17 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+  adminGetChangelog: () =>
+    request<ChangelogPayload>('/api/admin/changelog', { cache: 'no-store' }),
+  adminCreateChangelog: (payload: SaveChangelogPayload) =>
+    request<ChangelogEntry>('/api/admin/changelog', { method: 'POST', body: JSON.stringify(payload) }),
+  adminUpdateChangelog: (id: string, payload: SaveChangelogPayload) =>
+    request<ChangelogEntry>(`/api/admin/changelog/${encodeURIComponent(id)}`, {
+      method: 'PUT', body: JSON.stringify(payload),
+    }),
+  adminDeleteChangelog: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/changelog/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
   adminGetServerMetrics: (silent = false) =>
     request<ServerMetricsReport>('/api/admin/server-metrics', {
       cache: 'no-store',

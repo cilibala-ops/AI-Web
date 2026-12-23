@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"observatory/internal/auth"
+	"observatory/internal/changelog"
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/db"
@@ -35,7 +36,7 @@ func testServer(t *testing.T) *Server {
 	}
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
-	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -350,4 +351,42 @@ func TestSubscriberAdminRoutes(t *testing.T) {
 	}
 	s.auth = auth.NewManager(auth.Config{})
 	request(t, h, "GET", path, "", 403)
+}
+
+func TestAdminChangelog(t *testing.T) {
+	const path = "/api/admin/changelog"
+	s := testServer(t)
+	h := s.Router()
+	for _, method := range []string{"GET", "POST", "PUT", "DELETE"} {
+		url := path
+		if method == "PUT" || method == "DELETE" {
+			url += "/some-id"
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, url, nil))
+		if w.Code != 401 {
+			t.Errorf("%s unauthorized: %d", method, w.Code)
+		}
+	}
+	request(t, h, "POST", path, `{"title":"bad"}`, 400)
+	body := request(t, h, "POST", path, `{"date":"2026-12-21","title":"first","level":"major","source":"release","id":"spoof"}`, 200)
+	var entry changelog.Entry
+	if err := json.Unmarshal([]byte(body), &entry); err != nil || entry.Source != "manual" || entry.ID == "" || entry.ID == "spoof" {
+		t.Fatal(body, err)
+	}
+	url := path + "/" + entry.ID
+	request(t, h, "PUT", url, `{"date":"2026-02-30","level":"minor","title":"edited"}`, 400)
+	request(t, h, "PUT", url, `{"date":"2026-12-22","level":"minor","title":"edited"}`, 200)
+	var result changelog.ListResult
+	body = request(t, h, "GET", path, "", 200)
+	if err := json.Unmarshal([]byte(body), &result); err != nil || result.Summary.MinorCount != 1 || len(result.Entries) != 1 || result.Entries[0].Title != "edited" {
+		t.Fatal(body, err)
+	}
+	request(t, h, "DELETE", url, "", 200)
+	request(t, h, "DELETE", url, "", 404)
+	if body := request(t, h, "GET", path, "", 200); !strings.Contains(body, `"entries":[]`) {
+		t.Fatal(body)
+	}
+	s.auth = auth.NewManager(auth.Config{})
+	request(t, h, "GET", path, "", 401)
 }

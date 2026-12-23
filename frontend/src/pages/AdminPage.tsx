@@ -27,10 +27,11 @@ import {
   type SiteConfig,
 } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
+import { ChangelogPanel } from '../components/admin/ChangelogPanel';
 import { SubscribersPanel } from '../components/admin/SubscribersPanel';
 import { ServerMonitorPanel } from '../components/admin/ServerMonitorPanel';
 
-type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'subscribers' | 'monitor';
+type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'subscribers' | 'monitor' | 'changelog';
 
 function errorMessage(code: string | null, email: string | null): string {
   if (!code) return '';
@@ -596,6 +597,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             ['funds', `QDII 基金池 (${funds.length})`],
             ['subscribers', '订阅管理'],
             ['monitor', '服务器监控'],
+            ['changelog', '改动日志'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1326,9 +1328,9 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         </div>
       )}
 
-      {/* TAB 5: SERVER MONITOR */}
       {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
       {tab === 'monitor' && <ServerMonitorPanel />}
+      {tab === 'changelog' && <ChangelogPanel showToast={showToast} />}
 
       {/* Viewport-Fixed Floating Toast (always visible regardless of scroll position) */}
       {toast && (

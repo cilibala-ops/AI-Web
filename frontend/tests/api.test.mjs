@@ -124,3 +124,23 @@ test('fund subscription requests preserve leading zeroes and use the protected m
     ['DELETE', '/api/admin/subscribers/12', undefined],
   ]);
 });
+
+test('changelog CRUD uses the private routes, uncached reads and encoded entry IDs', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const entry = { title: '新改动', level: 'major', date: '2026-12-23', sortOrder: 20, details: ['说明'], tags: [] };
+  const update = { ...entry, title: '已编辑' };
+  await api.adminGetChangelog();
+  await api.adminCreateChangelog(entry);
+  await api.adminUpdateChangelog('id ?#', update);
+  await api.adminDeleteChangelog('id ?#');
+  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
+    assert.equal(init.credentials, 'include');
+    if (!init.method) assert.equal(init.cache, 'no-store');
+    return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
+  }), [
+    ['GET', '/api/admin/changelog', undefined],
+    ['POST', '/api/admin/changelog', entry],
+    ['PUT', '/api/admin/changelog/id%20%3F%23', update],
+    ['DELETE', '/api/admin/changelog/id%20%3F%23', undefined],
+  ]);
+});

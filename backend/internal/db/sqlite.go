@@ -118,6 +118,25 @@ CREATE TABLE IF NOT EXISTS fund_subscribers (
 CREATE INDEX IF NOT EXISTS idx_fund_subscribers_active
 	ON fund_subscribers(active);
 
+CREATE TABLE IF NOT EXISTS site_changelogs (
+	id TEXT PRIMARY KEY,
+	entry_date TEXT NOT NULL,
+	sort_order INTEGER NOT NULL DEFAULT 0,
+	level TEXT NOT NULL DEFAULT 'minor',
+	version TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL,
+	summary TEXT NOT NULL DEFAULT '',
+	details_json TEXT NOT NULL DEFAULT '[]',
+	tags_json TEXT NOT NULL DEFAULT '[]',
+	commit_ref TEXT NOT NULL DEFAULT '',
+	source TEXT NOT NULL DEFAULT 'manual',
+	deleted_at TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_site_changelogs_order
+	ON site_changelogs(entry_date ASC, sort_order ASC, created_at ASC);
+
 CREATE TABLE IF NOT EXISTS content_metrics (
 	content_type TEXT NOT NULL,
 	slug TEXT NOT NULL,

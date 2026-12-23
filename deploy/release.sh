@@ -12,13 +12,18 @@ SSH_HOST="${SSH_HOST:-tekaopu}"
 SITE_URL="${SITE_URL:-https://kaopu.yellven.top}"
 
 echo "========================================"
-echo "  0/5 Checking README.md maintenance"
+echo "  0/5 Checking README.md & changelog maintenance"
 echo "========================================"
 CHANGED_FILES=$(git status --porcelain | awk '{print $2}' || true)
 if echo "${CHANGED_FILES}" | grep -qE '^(backend/|frontend/|deploy/|Makefile)' && ! echo "${CHANGED_FILES}" | grep -qx 'README.md'; then
   echo "ℹ️  Reminder: code/deploy files changed without updating README.md (skipping if no doc impact)."
 else
   echo "✓ README.md check OK"
+fi
+if echo "${CHANGED_FILES}" | grep -qE '^(backend/|frontend/)' && ! echo "${CHANGED_FILES}" | grep -qx 'backend/internal/changelog/entries.json'; then
+  echo "ℹ️  Reminder: app code changed without updating backend/internal/changelog/entries.json (skipping if not a logged change)."
+else
+  echo "✓ Changelog entries.json check OK"
 fi
 
 echo ""
