@@ -21,7 +21,14 @@ else
   echo "✓ README.md check OK"
 fi
 if echo "${CHANGED_FILES}" | grep -qE '^(backend/|frontend/)' && ! echo "${CHANGED_FILES}" | grep -qx 'backend/internal/changelog/entries.json'; then
-  echo "ℹ️  Reminder: app code changed without updating backend/internal/changelog/entries.json (skipping if not a logged change)."
+  if [[ "${SKIP_CHANGELOG_CHECK:-0}" == "1" ]]; then
+    echo "⚠️  Skipping changelog check (SKIP_CHANGELOG_CHECK=1)"
+  else
+    echo "❌ Release blocked: backend/ or frontend/ changed without updating backend/internal/changelog/entries.json"
+    echo "   Please append this release to backend/internal/changelog/entries.json (level: milestone | major | minor) before deploying."
+    echo "   (Override only when truly not needed: SKIP_CHANGELOG_CHECK=1 make deploy MSG=\"...\")"
+    exit 1
+  fi
 else
   echo "✓ Changelog entries.json check OK"
 fi
