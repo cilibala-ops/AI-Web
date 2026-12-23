@@ -2,49 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeGraph as GraphData } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 import milkyWaySky from '../../assets/milky-way-sky.jpg';
-
-function WormholeSky() {
-  const skyRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const canvas = skyRef.current!;
-    const bitmap = canvas.getContext('bitmaprenderer');
-    const context = bitmap ? null : canvas.getContext('2d', { alpha: false });
-    if (!bitmap && !context) return;
-
-    let worker: Worker | undefined;
-    let timer: number;
-    const observer = new ResizeObserver(([{ contentRect }]) => {
-      const { width, height } = contentRect;
-      window.clearTimeout(timer);
-      if (!width || !height) return;
-
-      // Keep the last exposure visible while the layout settles.
-      timer = window.setTimeout(() => {
-        worker?.terminate();
-        worker = new Worker(new URL('./wormholeSky.worker.ts', import.meta.url));
-        worker.onmessage = ({ data }: MessageEvent<ImageBitmap>) => {
-          canvas.width = data.width;
-          canvas.height = data.height;
-          if (bitmap) bitmap.transferFromImageBitmap(data);
-          else {
-            context!.drawImage(data, 0, 0);
-            data.close();
-          }
-        };
-        worker.postMessage({ width, height, ratio: window.devicePixelRatio || 1 });
-      }, worker ? 160 : 0);
-    });
-    observer.observe(canvas);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
-      worker?.terminate();
-    };
-  }, []);
-
-  return <canvas ref={skyRef} className="absolute inset-0 h-full w-full object-cover" />;
-}
+import wormholeSky from '../../assets/wormhole-sky.jpg';
 
 interface SimNode {
   id: string;
@@ -581,37 +539,56 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.stroke();
       }
 
-      // Multi-depth drifting foreground stardust motes + optical flares for true 3D depth over the Milky Way
+      // Multi-depth drifting foreground stardust motes + occasional soft breathing glow
       const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 32 : 0;
       const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 22 : 0;
-      for (let i = 95; i < dust.length; i++) {
+      for (let i = 40; i < dust.length; i++) {
         const m = dust[i];
         if (!reducedMotion) {
-          m.x = (m.x + m.vx * 2.4 + 1) % 1;
-          m.y = (m.y + m.vy * 2.4 + 1) % 1;
+          m.x = (m.x + m.vx * 4.2 + 1) % 1;
+          m.y = (m.y + m.vy * 3.8 + 1) % 1;
         }
-        const mx = m.x * width - pxOffset * m.depth;
-        const my = m.y * height - pyOffset * m.depth;
-        const twinkle = reducedMotion
-          ? 0.85
-          : 0.35 + 0.65 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
-        const a = m.alpha * twinkle;
+        const swayX = reducedMotion ? 0 : Math.sin(elapsedSec * 0.35 + m.twinklePhase) * 2.2 * m.depth;
+        const swayY = reducedMotion ? 0 : Math.cos(elapsedSec * 0.28 + m.twinklePhase * 1.3) * 1.8 * m.depth;
+        const mx = m.x * width - pxOffset * m.depth + swayX;
+        const my = m.y * height - pyOffset * m.depth + swayY;
 
-        ctx.fillStyle = `rgba(${m.rgb}, ${a * 0.85})`;
+        // Calm baseline shimmer + occasional slow inhale/exhale breathing pulse
+        const breathWave = reducedMotion
+          ? 0
+          : Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * (0.24 + (i % 7) * 0.055) + m.twinklePhase * 1.9), 6);
+        const twinkle = reducedMotion
+          ? 0.8
+          : 0.28 + 0.36 * (0.5 + 0.5 * Math.sin(elapsedSec * m.twinkleSpeed * 0.7 + m.twinklePhase)) + breathWave * 0.72;
+        const a = Math.min(1, m.alpha * twinkle);
+        const radius = m.r * (1 + breathWave * 0.45);
+
+        if (breathWave > 0.18) {
+          const breathR = radius * (4.2 + breathWave * 3.8);
+          const breathHalo = ctx.createRadialGradient(mx, my, 0.2, mx, my, breathR);
+          breathHalo.addColorStop(0, `rgba(${m.rgb}, ${a * 0.42 * breathWave})`);
+          breathHalo.addColorStop(1, `rgba(${m.rgb}, 0)`);
+          ctx.fillStyle = breathHalo;
+          ctx.beginPath();
+          ctx.arc(mx, my, breathR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = `rgba(${m.rgb}, ${a * 0.9})`;
         ctx.beginPath();
-        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+        ctx.arc(mx, my, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        if (m.flare && a > 0.36) {
-          const halo = ctx.createRadialGradient(mx, my, 0.5, mx, my, 7);
-          halo.addColorStop(0, `rgba(${m.rgb}, ${a * 0.45})`);
+        if (m.flare && a > 0.38) {
+          const halo = ctx.createRadialGradient(mx, my, 0.5, mx, my, 7.5);
+          halo.addColorStop(0, `rgba(${m.rgb}, ${a * 0.48})`);
           halo.addColorStop(1, `rgba(${m.rgb}, 0)`);
           ctx.fillStyle = halo;
           ctx.beginPath();
-          ctx.arc(mx, my, 7, 0, Math.PI * 2);
+          ctx.arc(mx, my, 7.5, 0, Math.PI * 2);
           ctx.fill();
 
-          const arm = 4.5 + twinkle * 5.5;
+          const arm = 4.5 + (twinkle * 0.65 + breathWave * 0.5) * 5.5;
           ctx.strokeStyle = `rgba(${m.rgb}, ${a * 0.52})`;
           ctx.lineWidth = 0.8;
           ctx.beginPath();
@@ -914,14 +891,15 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         </div>
       </div>
       <div className={`relative h-[440px] w-full overflow-hidden sm:h-[520px] ${wormhole ? 'bg-[#030611]' : 'bg-[#040814]'}`}>
-        {/* Wormhole nebula sky under wormhole skin, Milky Way photo under other skins */}
+        {/* Wormhole deep-space sky under wormhole skin, Milky Way photo under other skins */}
         <div
           ref={bgLayerRef}
           aria-hidden="true"
           style={
             wormhole
               ? {
-                  opacity: reading ? 0.35 + brightness * 0.25 : 0.35 + brightness * 0.65,
+                  backgroundImage: `url(${wormholeSky})`,
+                  opacity: reading ? 0.42 + brightness * 0.25 : 0.42 + brightness * 0.58,
                   transform: 'translate3d(0, 0, 0) scale(1.07)',
                 }
               : {
@@ -930,15 +908,13 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
                 }
           }
           className="pointer-events-none absolute inset-0 bg-cover bg-center will-change-transform"
-        >
-          {wormhole && <WormholeSky />}
-        </div>
+        />
         {/* Subtle observatory vignette for crisp foreground contrast & seamless dark border blend */}
         <div
           aria-hidden="true"
           style={{
             background: wormhole
-              ? 'radial-gradient(ellipse at center, transparent 55%, rgba(3, 6, 17, 0.62) 100%)'
+              ? 'radial-gradient(ellipse at center, transparent 55%, rgba(3, 6, 17, 0.58) 100%)'
               : 'radial-gradient(ellipse at center, rgba(4, 9, 20, 0.18) 25%, rgba(4, 7, 14, 0.68) 100%)',
           }}
           className="pointer-events-none absolute inset-0"
