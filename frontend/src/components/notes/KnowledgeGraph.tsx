@@ -445,6 +445,7 @@ function GraphCanvas({
     }
     kineticEnergy = 0;
     let skyLabels = wormhole ? layoutSkyLabels(ctx, simNodes, width, height) : null;
+    let labelsDirty = false;
 
     const mountStart = performance.now();
     const reducedMotion = wormhole ? still : window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -658,7 +659,10 @@ function GraphCanvas({
       if (dragging || kineticEnergy > 0.015) {
         if (still) kineticEnergy = 0;
         else tickPhysics(0.84);
-        if (wormhole) skyLabels = layoutSkyLabels(ctx, simNodes, width, height);
+        if (wormhole) labelsDirty = true;
+      } else if (wormhole && labelsDirty) {
+        skyLabels = layoutSkyLabels(ctx, simNodes, width, height);
+        labelsDirty = false;
       }
 
       ctx.clearRect(0, 0, width, height);
