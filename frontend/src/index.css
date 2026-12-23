@@ -1040,6 +1040,7 @@ html.theme-switching * {
 
   /* Remove filter/animation stacking contexts that would isolate the glass from the sky. */
   main:has(.wormhole-home) > .animate-page-enter,
+  main:has(.wormhole-admin) > .animate-page-enter,
   .wormhole-content > .animate-page-enter { animation: none; }
   .wormhole-home > :is(.reveal-hidden, .reveal-visible) {
     opacity: 1;
@@ -1058,46 +1059,62 @@ html.theme-switching * {
   .wormhole-content > .animate-page-enter > .mx-auto:has(.change-log) { overflow: clip; }
   .wormhole-admin {
     background: transparent;
+    text-shadow: 0 1px 6px rgba(1, 5, 16, 0.82);
   }
   .wormhole-admin aside,
   .wormhole-admin > header,
   .wormhole-admin > div > header {
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 18%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, transparent 18%),
       var(--surface);
-    border-color: rgba(215, 245, 255, 0.20);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.06);
-    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.06);
+    border-color: rgba(215, 245, 255, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
+    backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
   }
   .wormhole-admin .max-w-md.bg-surface {
     border-radius: 24px;
-    border-color: rgba(215, 245, 255, 0.24);
+    border-color: rgba(215, 245, 255, 0.26);
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, transparent 22%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, transparent 18%),
       var(--surface);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.08);
-    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.08);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(200%) brightness(1.12);
+    backdrop-filter: blur(var(--glass-blur)) saturate(200%) brightness(1.12);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
       0 20px 54px -10px rgba(0, 6, 22, 0.52);
   }
   .wormhole-admin .min-w-0.flex-1 > div {
-    background: rgba(6, 16, 36, 0.36);
-    -webkit-backdrop-filter: blur(18px) saturate(155%);
-    backdrop-filter: blur(18px) saturate(155%);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 12%),
+      var(--surface);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
+    backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
+  }
+  .wormhole-admin .bg-bg:not(input):not(textarea):not(select) {
+    background: rgba(10, 24, 50, 0.32);
+    border-color: rgba(205, 238, 255, 0.18);
+  }
+  .wormhole-admin select option {
+    background: #07142b;
+    color: #f4f9ff;
   }
   .wormhole-admin aside .bg-accent {
     box-shadow: 0 0 10px rgba(123, 232, 255, 0.85);
   }
   .wormhole-admin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
-    border-radius: 10px;
-    background: rgba(8, 20, 44, 0.42);
-    border-color: rgba(210, 242, 255, 0.22);
+    border-radius: 12px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+      rgba(8, 20, 44, 0.30);
+    border-color: rgba(210, 242, 255, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
     color: var(--ink);
   }
   .wormhole-admin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):focus {
-    border-color: rgba(123, 232, 255, 0.56);
-    box-shadow: 0 0 0 1px rgba(123, 232, 255, 0.25);
+    background: rgba(10, 24, 52, 0.42);
+    border-color: rgba(123, 232, 255, 0.62);
+    box-shadow: 0 0 0 1px rgba(123, 232, 255, 0.28), 0 0 14px rgba(123, 232, 255, 0.18);
   }
   .wormhole-admin button.bg-accent.text-accent-ink {
     border-radius: 9999px;
