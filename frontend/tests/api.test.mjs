@@ -146,3 +146,142 @@ test('changelog CRUD uses the private routes, uncached reads and encoded entry I
     ['DELETE', '/api/admin/changelog/id%20%3F%23', undefined],
   ]);
 });
+
+function changelogPayload(id) {
+  return {
+    entries: [{
+      id, title: id, level: 'major', date: '2026-12-23', sortOrder: 10, details: ['detail'], tags: [],
+      version: '', summary: '', commitRef: '', createdAt: '', updatedAt: '', source: 'manual',
+    }],
+    summary: { total: 1, majorCount: 1, minorCount: 0, milestoneCount: 0 },
+  };
+}
+
+test('changelog intent and navigation share silent GETs, with separate fresh snapshots', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const { api, subscribeLoading, readSWRCache } = await import('../src/lib/api.ts?dedup');
+  const writes = t.mock.method(localStorage, 'setItem');
+  const loading = [];
+  t.after(subscribeLoading(n => loading.push(n)));
+  const clock = t.mock.method(Date, 'now', () => 1_000_000);
+  fetchMock.mock.mockImplementation(async (path, init) => {
+    assert.equal(init.cache, 'no-store');
+    return Response.json(changelogPayload(path));
+  });
+  const [, , pub, admin] = await Promise.all([
+    api.prefetchChangelog(), api.prefetchAdminChangelog(), api.getChangelog(), api.adminGetChangelog(),
+  ]);
+  assert.deepEqual(loading, [0]);
+  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.deepEqual(pub, changelogPayload('/api/changelog'));
+  assert.deepEqual(admin, changelogPayload('/api/admin/changelog'));
+  assert.equal(api.readCachedChangelog(), pub);
+  assert.equal(api.readCachedAdminChangelog(), admin);
+  assert.equal(await api.getChangelog(), pub);
+  assert.equal(await api.adminGetChangelog(), admin);
+  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(writes.mock.callCount(), 1);
+  assert.deepEqual(readSWRCache('changelog'), pub);
+
+  clock.mock.mockImplementation(() => 1_060_000);
+  await Promise.all([api.getChangelog({ silent: true }), api.adminGetChangelog({ silent: true })]);
+  assert.equal(fetchMock.mock.callCount(), 4);
+  assert.deepEqual(loading, [0]);
+  await api.adminGetChangelog({ force: true });
+  assert.deepEqual(loading, [0, 1, 0]);
+  assert.equal(fetchMock.mock.callCount(), 5);
+});
+
+test('only valid public SWR snapshots hydrate, and a failed prefetch permits retry', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const { api, writeSWRCache, readSWRCache } = await import('../src/lib/api.ts?swr');
+  writeSWRCache('changelog', { entries: [{}], summary: { total: 1 } });
+  assert.equal(api.readCachedChangelog(), null);
+  const malformed = changelogPayload('invalid');
+  malformed.entries[0].details = [{}];
+  writeSWRCache('changelog', malformed);
+  assert.equal(api.readCachedChangelog(), null);
+  const stored = changelogPayload('stored');
+  writeSWRCache('changelog', stored);
+  assert.deepEqual(api.readCachedChangelog(), stored);
+  assert.equal(api.readCachedAdminChangelog(), null);
+  fetchMock.mock.mockImplementationOnce(async () => Response.json({}, { status: 500 }));
+  await api.prefetchChangelog();
+  assert.deepEqual(api.readCachedChangelog(), stored);
+  fetchMock.mock.mockImplementation(async () => Response.json(changelogPayload('live')));
+  assert.deepEqual(await api.getChangelog(), changelogPayload('live'));
+  assert.deepEqual(readSWRCache('changelog'), changelogPayload('live'));
+  assert.equal(fetchMock.mock.callCount(), 2);
+});
+
+test('changelog writes and logout invalidate both snapshots and supersede pending reads', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const { api, readSWRCache } = await import('../src/lib/api.ts?invalidate');
+  const payload = changelogPayload('current');
+  const entry = payload.entries[0];
+  fetchMock.mock.mockImplementation(async () => Response.json(payload));
+  assert.equal(api.logout, api.adminLogout);
+  for (const mutate of [
+    () => api.adminCreateChangelog(entry),
+    () => api.adminUpdateChangelog(entry.id, entry),
+    () => api.adminDeleteChangelog(entry.id),
+    () => api.logout(),
+  ]) {
+    await Promise.all([api.getChangelog(), api.adminGetChangelog()]);
+    assert.deepEqual(api.readCachedChangelog(), payload);
+    assert.deepEqual(api.readCachedAdminChangelog(), payload);
+    const stale = Promise.withResolvers();
+    const first = fetchMock.mock.callCount();
+    for (const index of [first, first + 1]) {
+      fetchMock.mock.mockImplementationOnce(() => stale.promise.then(() => Response.json(payload)), index);
+    }
+    const reads = [api.getChangelog({ force: true }), api.adminGetChangelog({ force: true })];
+    const write = mutate();
+    assert.equal(api.readCachedChangelog(), null);
+    assert.equal(api.readCachedAdminChangelog(), null);
+    assert.equal(readSWRCache('changelog'), null);
+    await write;
+    stale.resolve();
+    await Promise.all(reads);
+    assert.equal(api.readCachedChangelog(), null);
+    assert.equal(api.readCachedAdminChangelog(), null);
+    assert.equal(readSWRCache('changelog'), null);
+  }
+});
+
+test('forced changelog refresh wins even when an older request finishes last', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const { api, readSWRCache } = await import('../src/lib/api.ts?force');
+  const slow = Promise.withResolvers();
+  fetchMock.mock.mockImplementation(async () => Response.json(changelogPayload('new')));
+  fetchMock.mock.mockImplementationOnce(() => slow.promise);
+  const old = api.prefetchChangelog();
+  const fresh = await api.getChangelog({ force: true });
+  slow.resolve(Response.json(changelogPayload('old')));
+  await old;
+  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(api.readCachedChangelog(), fresh);
+  assert.deepEqual(readSWRCache('changelog'), changelogPayload('new'));
+});
+
+test('a read started during a write cannot clear or overwrite the post-save request', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const { api } = await import('../src/lib/api.ts?overlap');
+  const write = Promise.withResolvers();
+  const during = Promise.withResolvers();
+  const after = Promise.withResolvers();
+  const requests = [write, during, after];
+  fetchMock.mock.mockImplementation(() => requests.shift().promise);
+  const saving = api.adminDeleteChangelog('old');
+  const speculative = api.prefetchAdminChangelog();
+  write.resolve(Response.json({ ok: true }));
+  await saving;
+  const refresh = api.adminGetChangelog();
+  during.resolve(Response.json(changelogPayload('old')));
+  await speculative;
+  assert.equal(api.readCachedAdminChangelog(), null);
+  assert.equal(api.adminGetChangelog(), refresh);
+  after.resolve(Response.json(changelogPayload('new')));
+  assert.deepEqual(await refresh, changelogPayload('new'));
+  assert.equal(fetchMock.mock.callCount(), 3);
+});

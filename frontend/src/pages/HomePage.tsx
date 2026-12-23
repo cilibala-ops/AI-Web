@@ -7,6 +7,7 @@ import {
   type BootstrapPayload,
 } from '../lib/api';
 import { useTheme, useWormholeMotion } from '../lib/theme';
+import { changelogIntent } from '../lib/changelogRoute';
 import { MonochromeField } from '../components/three/MonochromeField';
 import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
 
@@ -74,7 +75,7 @@ function WormholeOrbit() {
           <time dateTime="2026-12-21">2026-12-21</time>
           <span>全市场 QDII 限购雷达 <ArrowUpRight /></span>
         </Link>
-        <Link to="/changelog" className="log-node cyan">
+        <Link to="/changelog" {...changelogIntent} className="log-node cyan">
           <time dateTime="2026-12-23">2026-12-23</time>
           <span>时空虫洞上线 <ArrowUpRight /></span>
         </Link>
@@ -85,7 +86,7 @@ function WormholeOrbit() {
         <button type="button" title={label} aria-label={label} disabled={reduced} onClick={toggle}>
           {playing ? <Pause /> : <Play />}
         </button>
-        <Link to="/changelog" title="沉浸浏览改动日志" aria-label="沉浸浏览改动日志">
+        <Link to="/changelog" {...changelogIntent} title="沉浸浏览改动日志" aria-label="沉浸浏览改动日志">
           <Expand />
         </Link>
       </div>

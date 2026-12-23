@@ -11,9 +11,19 @@ type Props = {
   showToast?: (message: string, type?: 'ok' | 'error') => void;
 };
 
+function sameEntries(a: ChangelogEntry[], b: ChangelogEntry[]) {
+  return a === b || (a.length === b.length && JSON.stringify(a) === JSON.stringify(b));
+}
+
 export function ChangelogPanel({ readOnly = false, showToast }: Props) {
-  const [entries, setEntries] = useState<ChangelogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(() =>
+    (readOnly ? api.readCachedChangelog() : api.readCachedAdminChangelog())?.entries
+  );
+  const [entries, setEntries] = useState<ChangelogEntry[]>(initial ?? []);
+  const [loading, setLoading] = useState(!initial);
+  const [pending, setPending] = useState<ChangelogEntry[] | null>(null);
+  const orbit = useRef<ReturnType<typeof createOrbit>>();
+  const readVersion = useRef(0);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [index, setIndex] = useState(0);
@@ -25,15 +35,41 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
   const active = entries[index];
 
   useEffect(() => {
-    let live = true;
-    setLoading(true);
+    const version = ++readVersion.current;
+    const silent = !!initial && !attempt;
+    setLoading(!silent);
     setLoadError('');
-    (readOnly ? api.getChangelog() : api.adminGetChangelog())
-      .then(data => { if (live) setEntries(data.entries); })
-      .catch(error => { if (live) setLoadError(error.message); })
-      .finally(() => { if (live) setLoading(false); });
-    return () => { live = false; };
-  }, [attempt, readOnly]);
+    const get = readOnly ? api.getChangelog : api.adminGetChangelog;
+    get({ silent, force: attempt > 0 })
+      .then(({ entries: next }) => {
+        if (version !== readVersion.current || sameEntries(entries, next)) return;
+        if (silent && entries.length) setPending(next);
+        else setEntries(next);
+      })
+      .catch(error => {
+        if (version === readVersion.current && !silent) setLoadError(error.message);
+      })
+      .finally(() => { if (version === readVersion.current) setLoading(false); });
+    return () => { ++readVersion.current; };
+  }, [attempt, readOnly, initial]);
+
+  // A changed snapshot must not replace the active card or release pointer capture.
+  useEffect(() => {
+    if (!pending || open || editor || busy) return;
+    let frame = 0;
+    function apply(next: ChangelogEntry[]) {
+      if (orbit.current?.hasPointer) {
+        frame = requestAnimationFrame(() => apply(next));
+        return;
+      }
+      const target = index ? next.findIndex(e => e.id === active?.id) : 0;
+      setIndex(target >= 0 ? target : Math.max(0, Math.min(index, next.length - 1)));
+      setEntries(next);
+      setPending(null);
+    }
+    apply(pending);
+    return () => cancelAnimationFrame(frame);
+  }, [pending, open, editor, busy, index, active]);
 
   function go(to: number, inspect = open) {
     if (busy || editor || !entries[to]) return;
@@ -44,6 +80,8 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
 
   async function mutate(input?: SaveChangelogPayload) {
     if (readOnly || busy) return;
+    ++readVersion.current;
+    setPending(null);
     setBusy(true);
     setSaveError('');
     try {
@@ -58,7 +96,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
       // A failed read after a successful POST must not invite a duplicate submission.
       let next: ChangelogEntry[];
       try {
-        next = (await api.adminGetChangelog()).entries;
+        next = (await api.adminGetChangelog({ force: true })).entries;
         showToast?.(saved ? '改动记录已保存' : '改动记录已删除');
       } catch {
         next = entries.filter(e => e.id !== (saved?.id ?? active.id));
@@ -67,7 +105,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
         showToast?.('操作已生效，暂时无法刷新完整日志', 'error');
       }
       const target = next.findIndex(e => e.id === saved?.id);
-      setEntries(next);
+      if (!sameEntries(entries, next)) setEntries(next);
       setIndex(target >= 0 ? target : Math.max(0, Math.min(index, next.length - 1)));
       setOpen(target >= 0);
     } catch (error) {
@@ -101,7 +139,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
         </div>
       </header>
       {active ? (
-        <Flight entries={entries} index={index} open={open} go={go} paused={(!readOnly && !!editor) || busy}>
+        <Flight orbit={orbit} entries={entries} index={index} open={open} go={go} paused={(!readOnly && !!editor) || busy}>
           {open && (
             <article aria-label="改动详情" className="log-detail">
               <header className="flex items-center gap-3 border-b border-line font-mono tabular-nums text-xs text-ink-2">
@@ -157,6 +195,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
 }
 
 type FlightProps = {
+  orbit: React.MutableRefObject<ReturnType<typeof createOrbit> | undefined>;
   entries: ChangelogEntry[];
   index: number;
   open: boolean;
@@ -165,17 +204,19 @@ type FlightProps = {
   children: React.ReactNode;
 };
 
-function Flight({ entries, index, open, paused, go, children }: FlightProps) {
+function Flight({ orbit, entries, index, open, paused, go, children }: FlightProps) {
   const stage = useRef<HTMLDivElement>(null);
-  const orbit = useRef<ReturnType<typeof createOrbit>>();
   const goRef = useRef(go);
   const wheel = useRef({ delta: 0, last: 0, lock: 0 });
   useLayoutEffect(() => { goRef.current = go; }, [go]);
   useLayoutEffect(() => {
     const scene = createOrbit(stage.current!, (to, inspect = false) => goRef.current(to, inspect));
     orbit.current = scene;
-    return () => scene.destroy();
-  }, []);
+    return () => {
+      orbit.current = undefined;
+      scene.destroy();
+    };
+  }, [orbit]);
   useLayoutEffect(() => {
     orbit.current?.setView(entries, index, open, paused);
   }, [entries, index, open, paused]);

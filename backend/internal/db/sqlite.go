@@ -136,6 +136,8 @@ CREATE TABLE IF NOT EXISTS site_changelogs (
 );
 CREATE INDEX IF NOT EXISTS idx_site_changelogs_order
 	ON site_changelogs(entry_date ASC, sort_order ASC, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_site_changelogs_active_order
+	ON site_changelogs(entry_date DESC, sort_order DESC, created_at DESC, id DESC) WHERE deleted_at = '';
 
 CREATE TABLE IF NOT EXISTS content_metrics (
 	content_type TEXT NOT NULL,

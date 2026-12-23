@@ -31,6 +31,55 @@ func list(t *testing.T, s *Service) ListResult {
 	return result
 }
 
+func TestListSnapshotIsolationAndInvalidation(t *testing.T) {
+	s := testService(t)
+	if got := list(t, s); got.Entries == nil || got.Summary.Total != 0 {
+		t.Fatal(got)
+	}
+	in := SaveInput{Date: "2026-12-23", Level: "minor", Title: "first", Details: []string{"detail"}, Tags: []string{"tag"}}
+	entry, err := s.Create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := list(t, s)
+	if first.Summary.Total != 1 {
+		t.Fatal(first)
+	}
+	// Bypass the service to distinguish a cache hit from another database read.
+	if _, err := s.db.Exec("UPDATE site_changelogs SET title='uncached' WHERE id=?", entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		first.Entries[0].Title = "modified"
+		first.Entries[0].Details[0] = "modified"
+		first.Entries[0].Tags[0] = "modified"
+		first.Summary.Total = 0
+		first = list(t, s)
+		if first.Summary.Total != 1 || !reflect.DeepEqual(first.Entries[0], entry) {
+			t.Fatal(first)
+		}
+	}
+	in.Title = "updated"
+	if _, err := s.Update(entry.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, s); got.Entries[0].Title != in.Title {
+		t.Fatal(got)
+	}
+	if err := s.Delete(entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, s); got.Summary.Total != 0 || len(got.Entries) != 0 {
+		t.Fatal(got)
+	}
+	if err := s.SyncEmbedded(); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, s); got.Summary.Total == 0 {
+		t.Fatal("sync left the empty snapshot cached")
+	}
+}
+
 func TestEmbeddedIntegrity(t *testing.T) {
 	var es []Entry
 	if err := json.Unmarshal(embedded, &es); err != nil {

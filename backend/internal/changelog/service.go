@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -46,7 +48,29 @@ type ListResult struct {
 	Summary Summary `json:"summary"`
 }
 
-type Service struct{ db *sql.DB }
+func (r ListResult) clone() ListResult {
+	r.Entries = slices.Clone(r.Entries)
+	for i := range r.Entries {
+		e := &r.Entries[i]
+		e.Details = slices.Clone(e.Details)
+		e.Tags = slices.Clone(e.Tags)
+	}
+	return r
+}
+
+type Service struct {
+	db         *sql.DB
+	mu         sync.RWMutex
+	generation uint64
+	snapshot   *ListResult
+}
+
+func (s *Service) invalidate() {
+	s.mu.Lock()
+	s.generation++
+	s.snapshot = nil
+	s.mu.Unlock()
+}
 
 func NewService(conn *sql.DB) *Service { return &Service{db: conn} }
 
@@ -96,6 +120,14 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 }
 
 func (s *Service) List() (ListResult, error) {
+	s.mu.RLock()
+	snapshot, generation := s.snapshot, s.generation
+	s.mu.RUnlock()
+	// Published snapshots are immutable, including the nested string slices.
+	if snapshot != nil {
+		return snapshot.clone(), nil
+	}
+
 	out := ListResult{Entries: []Entry{}}
 	rows, err := s.db.Query(`SELECT ` + columns + ` FROM site_changelogs WHERE deleted_at=''
 		ORDER BY entry_date DESC, sort_order DESC, created_at DESC, id DESC`)
@@ -119,7 +151,15 @@ func (s *Service) List() (ListResult, error) {
 		}
 	}
 	out.Summary.Total = len(out.Entries)
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	s.mu.Lock()
+	if s.generation == generation {
+		s.snapshot = &out
+	}
+	s.mu.Unlock()
+	return out.clone(), nil
 }
 
 // Use fixed-width UTC timestamps so text ordering preserves creation order.
@@ -167,13 +207,18 @@ func (s *Service) SyncEmbedded() error {
 			return fmt.Errorf("%s: %w", e.ID, err)
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.invalidate()
+	return nil
 }
 
 func (s *Service) Create(in SaveInput) (Entry, error) {
 	if err := in.validate(); err != nil {
 		return Entry{}, err
 	}
+	defer s.invalidate()
 	return scanEntry(s.db.QueryRow(insert+" RETURNING "+columns, insertArgs(rand.Text(), "manual", in)...))
 }
 
@@ -181,6 +226,7 @@ func (s *Service) Update(id string, in SaveInput) (Entry, error) {
 	if err := in.validate(); err != nil {
 		return Entry{}, err
 	}
+	defer s.invalidate()
 	return scanEntry(s.db.QueryRow(`UPDATE site_changelogs SET entry_date=?, sort_order=?, level=?,
 		version=?, title=?, summary=?, details_json=?, tags_json=?, commit_ref=?, updated_at=?
 		WHERE id=? AND deleted_at='' RETURNING `+columns,
@@ -189,6 +235,7 @@ func (s *Service) Update(id string, in SaveInput) (Entry, error) {
 }
 
 func (s *Service) Delete(id string) error {
+	defer s.invalidate()
 	stamp := now()
 	var deleted string
 	return s.db.QueryRow(`UPDATE site_changelogs SET deleted_at=?, updated_at=?

@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { prefetchAdminChangelog } from '../../lib/changelogRoute';
 
 export type AdminTab =
   | 'notes'
@@ -232,6 +233,8 @@ export function AdminSidebar({
                           tabIndex={isOpen ? 0 : -1}
                           title={isCollapsed ? `${item.label}${count !== undefined ? ` (${count})` : ''}` : undefined}
                           aria-current={active ? 'page' : undefined}
+                          onPointerEnter={item.id === 'changelog' ? prefetchAdminChangelog : undefined}
+                          onFocus={item.id === 'changelog' ? prefetchAdminChangelog : undefined}
                           onClick={() => {
                             onSelectTab(item.id);
                             if (closeAfterSelect) onCloseMobile();

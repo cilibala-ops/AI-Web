@@ -198,6 +198,21 @@ type Frame = {
   milestones: Float32Array;
 };
 
+let noisePixels: Uint8Array | undefined;
+function getNoisePixels() {
+  if (noisePixels) return noisePixels;
+  // Seeded, repeating noise. Hardware bilinear filtering supplies value noise
+  // without evaluating a hash per octave per fragment.
+  const pixels = new Uint8Array(256 * 256 * 4);
+  let seed = 42;
+  for (let i = 0; i < pixels.length; ++i) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    pixels[i] = seed >>> 24;
+  }
+  noisePixels = pixels;
+  return pixels;
+}
+
 function initGL(gl: WebGLRenderingContext) {
   const program = gl.createProgram();
   if (!program) return;
@@ -213,12 +228,7 @@ function initGL(gl: WebGLRenderingContext) {
     gl.deleteShader(shader);
   }
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.warn('Wormhole shader unavailable', gl.getProgramInfoLog(program));
-    gl.deleteProgram(program);
-    return;
-  }
-  gl.useProgram(program);
+  // Upload independent resources before waiting for the linker.
   const triangle = gl.createBuffer();
   const noise = gl.createTexture();
   function destroy() {
@@ -233,21 +243,18 @@ function initGL(gl: WebGLRenderingContext) {
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, triangle);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.bindTexture(gl.TEXTURE_2D, noise);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, getNoisePixels());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.warn('Wormhole shader unavailable', gl.getProgramInfoLog(program));
+    destroy();
+    return;
+  }
+  gl.useProgram(program);
   const position = gl.getAttribLocation(program, 'position');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-  // Seeded, repeating noise. Hardware bilinear filtering supplies value noise
-  // without evaluating a hash per octave per fragment.
-  const pixels = new Uint8Array(256 * 256 * 4);
-  let seed = 42;
-  for (let i = 0; i < pixels.length; ++i) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    pixels[i] = seed >>> 24;
-  }
-  gl.bindTexture(gl.TEXTURE_2D, noise);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
   const resolution = uniform('uResolution'), clock = uniform('uTime'), speed = uniform('uVelocity');
   const x = uniform('uCameraX'), y = uniform('uCameraY'), z = uniform('uCameraZ'), bank = uniform('uBank');
@@ -342,8 +349,9 @@ export function createWormhole(canvas: HTMLCanvasElement, schedule: () => void) 
   return {
     resize(w: number, h: number, dpr: number) {
       const ratio = Math.min(dpr, Math.sqrt(1600000 / Math.max(1, w * h)));
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(h * ratio);
+      const width = Math.round(w * ratio), height = Math.round(h * ratio);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
     },
     draw(frame: Frame) {
       if (renderer) return renderer.draw(frame);

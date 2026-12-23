@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
 import type { SiteConfig } from '../../lib/api';
+import { changelogIntent } from '../../lib/changelogRoute';
 import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
 
 const navItems = [
@@ -134,6 +135,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
               <Link
                 key={item.to}
                 to={item.to}
+                {...(item.to === '/changelog' && changelogIntent)}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-full items-center border-l border-line-subtle px-5 text-sm transition-colors ${
                   active
@@ -177,6 +179,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
               <Link
                 key={item.to}
                 to={item.to}
+                {...(item.to === '/changelog' && changelogIntent)}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setOpen(false)}
                 className={`flex items-center justify-between border-b border-line-subtle px-5 py-3.5 text-sm ${

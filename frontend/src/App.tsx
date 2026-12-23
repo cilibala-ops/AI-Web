@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { api, readSWRCache, subscribeBootstrap, type BootstrapPayload } from './lib/api';
+import { loadChangelogPage } from './lib/changelogRoute';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
@@ -20,7 +21,15 @@ import { HomePage } from './pages/HomePage';
 
 const CHUNK_RELOAD_KEY = 'yellven_chunk_reload_ts';
 
+// Let Vite reject the import. Only lazyWithRetry should reload for a failed
+// navigation, while a speculative import can catch the same error silently.
+const preloadErrors = new WeakSet<Error>();
+window.addEventListener('vite:preloadError', event => {
+  preloadErrors.add(event.payload);
+});
+
 function isChunkLoadError(err: unknown): boolean {
+  if (err instanceof Error && preloadErrors.has(err)) return true;
   const msg = err instanceof Error ? err.message : String(err || '');
   return (
     msg.includes('Failed to fetch dynamically imported module') ||
@@ -128,9 +137,10 @@ const ProjectsPage = lazyWithRetry(() =>
 const ProjectDetailPage = lazyWithRetry(() =>
   import('./pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage }))
 );
-const ChangelogPage = lazyWithRetry(() =>
-  import('./pages/ChangelogPage').then((m) => ({ default: m.ChangelogPage }))
-);
+const ChangelogPage = lazyWithRetry(() => {
+  void api.prefetchChangelog();
+  return loadChangelogPage();
+});
 const AdminPage = lazyWithRetry(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );

@@ -585,6 +585,83 @@ export function subscribeBootstrap(fn: (data: BootstrapPayload) => void): () => 
   };
 }
 
+type ChangelogOptions = { silent?: boolean; force?: boolean };
+const CHANGELOG_FRESH_MS = 15_000;
+
+function validChangelog(data: ChangelogPayload | null): data is ChangelogPayload {
+  const strings = (items: unknown) => Array.isArray(items) && items.every(item => typeof item === 'string');
+  return Array.isArray(data?.entries) && data.summary?.total === data.entries.length &&
+    data.entries.every(e => e && typeof e.id === 'string' && typeof e.title === 'string' &&
+      typeof e.date === 'string' && ['milestone', 'major', 'minor'].includes(e.level) &&
+      typeof e.summary === 'string' && typeof e.commitRef === 'string' &&
+      strings(e.details) && strings(e.tags));
+}
+
+function createChangelogCache(path: string, storageKey?: string) {
+  let snapshot: ChangelogPayload | null = null;
+  let fetchedAt = 0;
+  let generation = 0;
+  let inFlight: Promise<ChangelogPayload> | null = null;
+
+  function read() {
+    if (snapshot || !storageKey) return snapshot;
+    // A persisted snapshot can hydrate the panel, but never satisfies a live GET.
+    const stored = readSWRCache<ChangelogPayload>(storageKey);
+    return validChangelog(stored) ? stored : null;
+  }
+
+  function get({ silent, force }: ChangelogOptions = {}) {
+    if (!force) {
+      if (inFlight) return inFlight;
+      if (snapshot && Date.now() - fetchedAt < CHANGELOG_FRESH_MS) return Promise.resolve(snapshot);
+    }
+    const current = ++generation;
+    inFlight = request<ChangelogPayload>(path, { cache: 'no-store', silent })
+      .then(data => {
+        if (generation === current && validChangelog(data)) {
+          snapshot = data;
+          fetchedAt = Date.now();
+          if (storageKey) writeSWRCache(storageKey, data);
+        }
+        return data;
+      })
+      .finally(() => {
+        if (generation === current) inFlight = null;
+      });
+    return inFlight;
+  }
+
+  function invalidate() {
+    ++generation;
+    snapshot = null;
+    inFlight = null;
+    if (storageKey) clearSWRCache(storageKey);
+  }
+
+  return { read, get, invalidate, prefetch: () => get({ silent: true }).catch(() => {}) };
+}
+
+const publicChangelog = createChangelogCache('/api/changelog', 'changelog');
+const adminChangelog = createChangelogCache('/api/admin/changelog');
+
+function invalidateChangelog() {
+  publicChangelog.invalidate();
+  adminChangelog.invalidate();
+}
+
+function changelogMutation<T>(path: string, init: RequestInit) {
+  // Also discard any reads started while the write was pending.
+  invalidateChangelog();
+  return request<T>(path, init).finally(invalidateChangelog);
+}
+
+function adminLogout() {
+  return changelogMutation<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }).then(res => {
+    clearSWRCache('auth_me');
+    return res;
+  });
+}
+
 export const api = {
   invalidateBootstrap: () => {
     ++bootstrapReqSeq;
@@ -613,13 +690,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ secret }),
     }),
-  logout: () =>
-    request<{ ok: boolean }>('/api/auth/logout', {
-      method: 'POST',
-    }).then((res) => {
-      clearSWRCache('auth_me');
-      return res;
-    }),
+  logout: adminLogout,
+  adminLogout,
 
   adminCreateNote: (payload: SaveNotePayload) =>
     request<{ note: NoteDetail }>('/api/admin/notes', {
@@ -654,16 +726,17 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  adminGetChangelog: () =>
-    request<ChangelogPayload>('/api/admin/changelog', { cache: 'no-store' }),
+  adminGetChangelog: adminChangelog.get,
+  prefetchAdminChangelog: adminChangelog.prefetch,
+  readCachedAdminChangelog: adminChangelog.read,
   adminCreateChangelog: (payload: SaveChangelogPayload) =>
-    request<ChangelogEntry>('/api/admin/changelog', { method: 'POST', body: JSON.stringify(payload) }),
+    changelogMutation<ChangelogEntry>('/api/admin/changelog', { method: 'POST', body: JSON.stringify(payload) }),
   adminUpdateChangelog: (id: string, payload: SaveChangelogPayload) =>
-    request<ChangelogEntry>(`/api/admin/changelog/${encodeURIComponent(id)}`, {
+    changelogMutation<ChangelogEntry>(`/api/admin/changelog/${encodeURIComponent(id)}`, {
       method: 'PUT', body: JSON.stringify(payload),
     }),
   adminDeleteChangelog: (id: string) =>
-    request<{ ok: boolean }>(`/api/admin/changelog/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    changelogMutation<{ ok: boolean }>(`/api/admin/changelog/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   adminGetServerMetrics: (silent = false) =>
     request<ServerMetricsReport>('/api/admin/server-metrics', {
@@ -766,8 +839,9 @@ export const api = {
   getProjects: () => request<{ projects: ProjectMeta[] }>('/api/projects'),
   getProject: (slug: string) =>
     request<{ project: ProjectDetail }>(`/api/projects/${encodeURIComponent(slug)}`),
-  getChangelog: () =>
-    request<ChangelogPayload>('/api/changelog', { cache: 'no-store' }),
+  getChangelog: publicChangelog.get,
+  prefetchChangelog: publicChangelog.prefetch,
+  readCachedChangelog: publicChangelog.read,
 
   bumpView: (type: ContentType, slug: string) =>
     request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`, {
