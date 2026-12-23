@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 @theme inline {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+
   --color-bg: var(--bg);
   --color-bg-header: var(--bg-header);
   --color-surface: var(--surface);
@@ -57,12 +60,12 @@
     --line-subtle: #1c1c1c;
     --line-strong: #3d3d3d;
 
-    --ink: #f3f3ef;
-    --ink-2: #d6d6d0;
-    --ink-body: #b5b5af;
-    --ink-muted: #8a8a85;
-    --ink-dim: #6e6e6a;
-    --ink-faint: #555550;
+    --ink: #f5f5f2;
+    --ink-2: #deded8;
+    --ink-body: #c6c6c0;
+    --ink-muted: #a3a39d;
+    --ink-dim: #8c8c86;
+    --ink-faint: #70706a;
 
     --accent: #f3f3ef;
     --accent-ink: #080808;
@@ -114,11 +117,11 @@
     --line-strong: #9f9686;
 
     --ink: #181715;
-    --ink-2: #35322d;
-    --ink-body: #47433c;
-    --ink-muted: #655f55;
-    --ink-dim: #7b7468;
-    --ink-faint: #989082;
+    --ink-2: #302d28;
+    --ink-body: #423e38;
+    --ink-muted: #5c564d;
+    --ink-dim: #686156;
+    --ink-faint: #7d7568;
 
     --accent: #c24124;
     --accent-ink: #faf8f4;
@@ -169,12 +172,12 @@
     --line-subtle: #132842;
     --line-strong: #325e8f;
 
-    --ink: #e8f3ff;
-    --ink-2: #c4dcf4;
-    --ink-body: #a6c4e2;
-    --ink-muted: #7da0c4;
-    --ink-dim: #5e82a8;
-    --ink-faint: #426488;
+    --ink: #edf6ff;
+    --ink-2: #cfe2f7;
+    --ink-body: #b5cfe9;
+    --ink-muted: #93b5d7;
+    --ink-dim: #7da1c6;
+    --ink-faint: #6286ab;
 
     --accent: #38bdf8;
     --accent-ink: #04101d;
@@ -225,12 +228,12 @@
     --line-subtle: #221c13;
     --line-strong: #57462d;
 
-    --ink: #f7ead2;
-    --ink-2: #dec9a4;
-    --ink-body: #c4ae88;
-    --ink-muted: #9e8968;
-    --ink-dim: #7f6c4f;
-    --ink-faint: #5e4f39;
+    --ink: #faf0dc;
+    --ink-2: #e5d2b0;
+    --ink-body: #d0bc98;
+    --ink-muted: #b59f7d;
+    --ink-dim: #9c8767;
+    --ink-faint: #7f6d51;
 
     --accent: #f59e0b;
     --accent-ink: #0c0a07;
@@ -281,12 +284,12 @@
     --line-subtle: #162b24;
     --line-strong: #355e50;
 
-    --ink: #edf4ee;
-    --ink-2: #cce0d2;
-    --ink-body: #aec7b7;
-    --ink-muted: #82a092;
-    --ink-dim: #628273;
-    --ink-faint: #476457;
+    --ink: #f1f7f2;
+    --ink-2: #d4e6da;
+    --ink-body: #bbd2c4;
+    --ink-muted: #98b7a8;
+    --ink-dim: #80a090;
+    --ink-faint: #648475;
 
     --accent: #6ee7b7;
     --accent-ink: #06130e;
@@ -338,11 +341,11 @@
     --line-strong: #94a3b8;
 
     --ink: #0f172a;
-    --ink-2: #334155;
-    --ink-body: #475569;
-    --ink-muted: #64748b;
-    --ink-dim: #64748b;
-    --ink-faint: #94a3b8;
+    --ink-2: #28364b;
+    --ink-body: #3e4e65;
+    --ink-muted: #52627a;
+    --ink-dim: #52627a;
+    --ink-faint: #6e7f96;
 
     --accent: #2563eb;
     --accent-ink: #ffffff;
@@ -378,9 +381,12 @@
 
   html {
     scroll-behavior: smooth;
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
     background-color: var(--bg);
     color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   h1, .font-display {
@@ -388,7 +394,7 @@
   }
 
   code, pre, .font-mono {
-    font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+    font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', monospace;
   }
 }
 

@@ -846,7 +846,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
   return (
     <div className="border border-[#232323] bg-[#040814]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-[11px] text-[#777772]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-xs text-[#777772]">
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#F3F3EF]" />

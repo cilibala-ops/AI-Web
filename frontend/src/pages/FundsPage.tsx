@@ -125,7 +125,7 @@ function indexLabel(t: string) {
 function statusPill(status: string) {
   if (status === 'open') {
     return (
-      <span className="pill-status-open inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium">
+      <span className="pill-status-open inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium">
         <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
         开放申购
       </span>
@@ -133,14 +133,14 @@ function statusPill(status: string) {
   }
   if (status === 'limited') {
     return (
-      <span className="pill-status-limited inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium">
+      <span className="pill-status-limited inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium">
         <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
         限大额申购
       </span>
     );
   }
   return (
-    <span className="pill-status-suspended inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px]">
+    <span className="pill-status-suspended inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs">
       <span className="h-1.5 w-1.5 rounded-full bg-status-suspended opacity-70" />
       暂停申购
     </span>
@@ -538,7 +538,7 @@ export function FundsPage() {
         />
         <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-muted">
+            <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-xs uppercase tracking-[0.18em] text-ink-muted">
               <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
               场外 QDII 雷达 · 纳斯达克 100 &amp; 标普 500
             </div>
@@ -560,7 +560,7 @@ export function FundsPage() {
                 <Bell className="h-3.5 w-3.5" />
               </span>
               <span className="flex flex-col gap-0.5">
-                <span className="font-mono text-[10px] tracking-[0.12em] text-ink-dim">
+                <span className="font-mono text-xs tracking-[0.12em] text-ink-dim">
                   邮件推送 · 限购异动
                 </span>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition-colors group-hover:text-accent">
@@ -570,7 +570,7 @@ export function FundsPage() {
               </span>
             </button>
             <div className="flex shrink-0 flex-col justify-center gap-1 rounded-xl border border-line bg-surface/80 px-4 py-2.5 sm:items-end">
-              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
+              <span className="font-mono text-xs uppercase tracking-[0.16em] text-ink-dim">
                 最近同步 · 后台自动巡检
               </span>
               <span className="font-mono text-xs font-medium tabular-nums text-ink">
@@ -588,11 +588,11 @@ export function FundsPage() {
         {/* KPI 1: Universe */}
         <div className="flex flex-col justify-between p-6 sm:px-8">
           <div>
-            <div className="font-mono text-[11px] text-ink-dim">跟踪基金总数（人民币）</div>
+            <div className="font-mono text-xs text-ink-dim">跟踪基金总数（人民币）</div>
             <div className="mt-2.5 font-mono text-3xl font-semibold tracking-tight tabular-nums text-ink">
               {summary?.totalFunds ?? '--'}
             </div>
-            <div className="mt-1.5 font-mono text-[11px] text-ink-muted">
+            <div className="mt-1.5 font-mono text-xs text-ink-muted">
               纳指 {summary?.nasdaqTotal ?? '-'} · 标普 {summary?.sp500Total ?? '-'}
             </div>
           </div>
@@ -608,8 +608,8 @@ export function FundsPage() {
         <div className="flex flex-col justify-between p-6 sm:px-8">
           <div>
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] text-ink-dim">今日可申购</span>
-              <span className="font-mono text-[10px] text-status-open tabular-nums">
+              <span className="font-mono text-xs text-ink-dim">今日可申购</span>
+              <span className="font-mono text-xs text-status-open tabular-nums">
                 {purchasablePct}% 可买
               </span>
             </div>
@@ -619,7 +619,7 @@ export function FundsPage() {
                 开放 {summary?.openCount ?? 0} / 限额 {summary?.limitedCount ?? 0}
               </span>
             </div>
-            <div className="mt-1.5 font-mono text-[11px] text-ink-muted">
+            <div className="mt-1.5 font-mono text-xs text-ink-muted">
               纳指可买 {summary?.nasdaqPurchasable ?? '-'} · 标普可买{' '}
               {summary?.sp500Purchasable ?? '-'}
             </div>
@@ -635,7 +635,7 @@ export function FundsPage() {
         {/* KPI 3: Daily Quota */}
         <div className="flex flex-col justify-between p-6 sm:px-8">
           <div>
-            <div className="font-mono text-[11px] text-ink-dim">今日理论可买总额</div>
+            <div className="font-mono text-xs text-ink-dim">今日理论可买总额</div>
             <div className="mt-2.5 flex flex-wrap items-baseline gap-2 font-mono text-3xl font-semibold tracking-tight tabular-nums text-ink">
               <span>
                 {summary
@@ -643,19 +643,19 @@ export function FundsPage() {
                   : '--'}
               </span>
               {summary && summary.totalDirectQuota > summary.totalDailyQuota && (
-                <span className="pill-accent-soft rounded-full border px-2 py-0.5 text-[10px] font-medium">
+                <span className="pill-accent-soft rounded-full border px-2 py-0.5 text-xs font-medium">
                   含直销 {formatCurrencyCompact(summary.totalDirectQuota)}
                 </span>
               )}
             </div>
-            <div className="mt-1.5 font-mono text-[11px] text-ink-muted">
+            <div className="mt-1.5 font-mono text-xs text-ink-muted">
               当前筛选：代销 {formatCurrencyCompact(filteredQuotaSum.agencySum)}
               {filteredQuotaSum.directSum > filteredQuotaSum.agencySum
                 ? ` · 含直销 ${formatCurrencyCompact(filteredQuotaSum.directSum)}`
                 : ''}
             </div>
           </div>
-          <div className="mt-4 font-mono text-[10px] text-ink-faint">
+          <div className="mt-4 font-mono text-xs text-ink-faint">
             单日各标的买满一次理论合计（共 {filteredQuotaSum.purchasable} 只可买）
           </div>
         </div>
@@ -664,15 +664,15 @@ export function FundsPage() {
         <div className="flex flex-col justify-between p-6 sm:px-8">
           <div>
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] text-ink-dim">暂停申购</span>
-              <span className="font-mono text-[10px] text-ink-dim tabular-nums">
+              <span className="font-mono text-xs text-ink-dim">暂停申购</span>
+              <span className="text-xs font-medium text-ink-muted tabular-nums">
                 {totalFunds > 0 ? 100 - purchasablePct : 0}% 暂停
               </span>
             </div>
             <div className="mt-2.5 font-mono text-3xl font-semibold tracking-tight tabular-nums text-ink-muted">
               {summary?.suspendedCount ?? '--'}
             </div>
-            <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
+            <div className="mt-1.5 font-mono text-xs text-ink-dim">
               更新于{' '}
               {summary?.lastUpdated
                 ? new Date(summary.lastUpdated).toLocaleTimeString('zh-CN', { hour12: false })
@@ -692,7 +692,7 @@ export function FundsPage() {
       <div className="space-y-3.5 border-b border-line bg-surface/85 px-6 py-5 sm:px-10">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 font-mono text-[11px] text-ink-dim">跟踪标的</span>
+            <span className="mr-1 font-mono text-xs text-ink-dim">跟踪标的</span>
             {(
               [
                 ['all', '全部', counts.idx.all],
@@ -715,7 +715,7 @@ export function FundsPage() {
                 >
                   <span>{label}</span>
                   <span
-                    className={`font-mono text-[10px] tabular-nums ${
+                    className={`font-mono text-xs tabular-nums ${
                       active ? 'opacity-80' : 'text-ink-dim'
                     }`}
                   >
@@ -739,7 +739,7 @@ export function FundsPage() {
               <span>仅关注</span>
               {watchedInCurrentShareCount > 0 && (
                 <span
-                  className={`font-mono text-[10px] tabular-nums ${
+                  className={`font-mono text-xs tabular-nums ${
                     starredOnly ? 'opacity-80' : 'text-ink-dim'
                   }`}
                 >
@@ -772,7 +772,7 @@ export function FundsPage() {
 
         <div className="flex flex-wrap items-center gap-2.5 border-t border-line-subtle pt-3.5 text-xs">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 font-mono text-[11px] text-ink-dim">申购状态</span>
+            <span className="mr-1 font-mono text-xs text-ink-dim">申购状态</span>
             {(
               [
                 ['all', '全部', counts.st.all],
@@ -795,7 +795,7 @@ export function FundsPage() {
                   }`}
                 >
                   <span>{label}</span>
-                  <span className={`font-mono text-[10px] tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}>
+                  <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}>
                     {cnt}
                   </span>
                 </button>
@@ -805,7 +805,7 @@ export function FundsPage() {
 
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] text-ink-dim">份额</span>
+              <span className="font-mono text-xs text-ink-dim">份额</span>
               <select
                 value={shareFilter}
                 onChange={(e) => setShareFilter(e.target.value as ShareFilter)}
@@ -821,7 +821,7 @@ export function FundsPage() {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] text-ink-dim">门槛</span>
+              <span className="font-mono text-xs text-ink-dim">门槛</span>
               <select
                 value={minLimit}
                 onChange={(e) => setMinLimit(Number(e.target.value))}
@@ -836,7 +836,7 @@ export function FundsPage() {
             </div>
 
             <div className="flex items-center gap-1.5 lg:hidden">
-              <span className="font-mono text-[11px] text-ink-dim">排序</span>
+              <span className="font-mono text-xs text-ink-dim">排序</span>
               <select
                 value={sortKey}
                 onChange={(e) => setSortKey(e.target.value as SortKey)}
@@ -854,7 +854,7 @@ export function FundsPage() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 font-mono text-[11px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 font-mono text-xs text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
               >
                 <RotateCcw className="h-3 w-3" />
                 重置
@@ -872,7 +872,7 @@ export function FundsPage() {
 
       {/* High-Craft Data Table with Interactive Sortable Headers */}
       <div className="border-b border-line">
-        <div className="hidden items-center gap-3 border-b border-line bg-surface-2/80 px-6 py-3 font-mono text-[11px] text-ink-dim sm:px-10 lg:grid lg:grid-cols-[24px_74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px]">
+        <div className="hidden items-center gap-3 border-b border-line bg-surface-2/80 px-6 py-3 font-mono text-xs text-ink-dim sm:px-10 lg:grid lg:grid-cols-[24px_74px_minmax(0,1.8fr)_118px_118px_120px_138px_88px_72px]">
           <div className="flex justify-center" title="本地关注">
             <Star className="h-3 w-3 opacity-50" />
           </div>
@@ -1033,7 +1033,7 @@ export function FundsPage() {
                           {fund.statusRemark &&
                             fund.status === 'suspended' &&
                             fund.statusRemark.includes('定投') && (
-                              <div className="mt-1 inline-flex items-center gap-1 font-mono text-[10px] text-status-limited">
+                              <div className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-status-limited">
                                 {fund.statusRemark}
                               </div>
                             )}
@@ -1044,7 +1044,7 @@ export function FundsPage() {
 
                     {/* Index Tag */}
                     <div className="flex items-center">
-                      <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-[11px] text-ink-2">
+                      <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-xs text-ink-2">
                         {indexLabel(fund.indexType)}
                       </span>
                     </div>
@@ -1095,15 +1095,15 @@ export function FundsPage() {
                     </div>
 
                     {/* Mobile / Tablet Compact Stat Grid */}
-                    <div className="grid grid-cols-4 gap-2 rounded-lg border border-line-subtle bg-surface/70 px-3 py-2 font-mono text-[11px] tabular-nums lg:hidden">
+                    <div className="grid grid-cols-4 gap-2 rounded-lg border border-line-subtle bg-surface/70 px-3 py-2 font-mono text-xs tabular-nums lg:hidden">
                       <div>
-                        <div className="text-[10px] text-ink-dim">代销限额</div>
+                        <div className="text-xs text-ink-dim">代销限额</div>
                         <div className="mt-0.5 font-medium text-ink">
                           {formatAgencyLimitCell(fund.status, fund.effectiveDailyLimit)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-ink-dim">直销限额</div>
+                        <div className="text-xs text-ink-dim">直销限额</div>
                         <div className="mt-0.5 flex items-center gap-1 font-medium text-ink">
                           <span>{formatDirectLimitCell(fund.status, fund.directDailyLimit)}</span>
                           {advBadge && (
@@ -1112,7 +1112,7 @@ export function FundsPage() {
                         </div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-ink-dim">跟踪误差</div>
+                        <div className="text-xs text-ink-dim">跟踪误差</div>
                         <div className="mt-0.5 text-ink-body">
                           {fund.trackingError !== null && fund.trackingError !== undefined
                             ? `${fund.trackingError.toFixed(2)}%`
@@ -1121,7 +1121,7 @@ export function FundsPage() {
                       </div>
                       <div className="flex items-center justify-between">
                         <div>
-                          <div className="text-[10px] text-ink-dim">手续费</div>
+                          <div className="text-xs text-ink-dim">手续费</div>
                           <div className={`mt-0.5 ${zeroFee ? 'font-medium text-status-open' : 'text-ink-body'}`}>
                             {formatFeeCell(fund.feeRate)}
                           </div>
@@ -1140,10 +1140,10 @@ export function FundsPage() {
                     <div className="animate-drawer-open border-t border-line-subtle bg-surface px-6 py-6 sm:px-10 sm:py-7">
                       {/* SECTION 1: OVERVIEW · 基金概况 */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-dim">
+                        <div className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-ink-dim">
                           基金概况
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-ink-dim">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-ink-dim">
                           <span>最新净值 {fund.nav?.toFixed(4) ?? '--'}</span>
                           {fund.navDate && <span>净值日 {fund.navDate}</span>}
                           {fund.minSubscribe && <span>起购 ¥{fund.minSubscribe}</span>}
@@ -1158,7 +1158,7 @@ export function FundsPage() {
                             key={r.label}
                             className="rounded-xl border border-line-subtle bg-bg/75 px-4 py-3"
                           >
-                            <div className="text-[11px] text-ink-dim">{r.label}</div>
+                            <div className="text-xs text-ink-dim">{r.label}</div>
                             <div
                               className={`mt-1.5 font-mono text-base font-semibold tabular-nums ${pctColor(
                                 r.value
@@ -1173,18 +1173,18 @@ export function FundsPage() {
                       {/* 4-Column Profile & Fee Tiles */}
                       <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                         <div className="rounded-xl border border-line-subtle bg-bg/50 px-4 py-3">
-                          <div className="text-[11px] text-ink-dim">成立日</div>
+                          <div className="text-xs text-ink-dim">成立日</div>
                           <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink">
                             {fund.inceptionDate || '--'}
                           </div>
                         </div>
 
                         <div className="rounded-xl border border-line-subtle bg-bg/50 px-4 py-3">
-                          <div className="text-[11px] text-ink-dim">基金规模</div>
+                          <div className="text-xs text-ink-dim">基金规模</div>
                           <div className="mt-1 flex flex-wrap items-baseline gap-1.5 font-mono text-sm font-semibold tabular-nums text-ink">
                             <span>{formatFundSize(fund.fundSize)}</span>
                             {fund.fundSizeDate && (
-                              <span className="text-[10px] font-normal text-ink-dim">
+                              <span className="text-xs font-normal text-ink-dim">
                                 截至 {fund.fundSizeDate}
                               </span>
                             )}
@@ -1192,18 +1192,18 @@ export function FundsPage() {
                         </div>
 
                         <div className="rounded-xl border border-line-subtle bg-bg/50 px-4 py-3">
-                          <div className="text-[11px] text-ink-dim">管理费率 / 年</div>
+                          <div className="text-xs text-ink-dim">管理费率 / 年</div>
                           <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink">
                             {fund.managementFee || '--'}
                           </div>
                         </div>
 
                         <div className="rounded-xl border border-line-subtle bg-bg/50 px-4 py-3">
-                          <div className="text-[11px] text-ink-dim">托管费率 / 年</div>
+                          <div className="text-xs text-ink-dim">托管费率 / 年</div>
                           <div className="mt-1 flex flex-wrap items-baseline gap-1.5 font-mono text-sm font-semibold tabular-nums text-ink">
                             <span>{fund.custodyFee || '--'}</span>
                             {fund.salesServiceFee && parseFeeRate(fund.salesServiceFee) > 0 && (
-                              <span className="text-[10px] font-normal text-ink-dim">
+                              <span className="text-xs font-normal text-ink-dim">
                                 销售费 {fund.salesServiceFee}
                               </span>
                             )}
@@ -1218,7 +1218,7 @@ export function FundsPage() {
                             <Store className="h-3.5 w-3.5" />
                           </span>
                           <div className="min-w-0">
-                            <div className="text-[10px] text-ink-dim">代销渠道</div>
+                            <div className="text-xs text-ink-dim">代销渠道</div>
                             <div className="mt-0.5 truncate text-xs font-medium text-ink-2">
                               天天基金、支付宝等第三方平台
                             </div>
@@ -1237,7 +1237,7 @@ export function FundsPage() {
                                 <Building2 className="h-3.5 w-3.5" />
                               </span>
                               <div className="min-w-0">
-                                <div className="text-[10px] text-ink-dim">直销渠道</div>
+                                <div className="text-xs text-ink-dim">直销渠道</div>
                                 <div className="mt-0.5 truncate text-xs font-medium text-ink group-hover/link:text-accent">
                                   {fund.company || '基金公司'}官网 / APP
                                 </div>
@@ -1251,7 +1251,7 @@ export function FundsPage() {
                               <Building2 className="h-3.5 w-3.5" />
                             </span>
                             <div className="min-w-0">
-                              <div className="text-[10px] text-ink-dim">直销渠道</div>
+                              <div className="text-xs text-ink-dim">直销渠道</div>
                               <div className="mt-0.5 truncate text-xs font-medium text-ink-2">
                                 {fund.company ? `${fund.company}官网 / APP` : '--'}
                               </div>
@@ -1270,7 +1270,7 @@ export function FundsPage() {
                               <PieChart className="h-3.5 w-3.5" />
                             </span>
                             <div className="min-w-0">
-                              <div className="text-[10px] text-ink-dim">持仓明细</div>
+                              <div className="text-xs text-ink-dim">持仓明细</div>
                               <div className="mt-0.5 truncate text-xs font-medium text-ink group-hover/link:text-accent">
                                 基金重仓与资产分布
                               </div>
@@ -1281,21 +1281,21 @@ export function FundsPage() {
                       </div>
 
                       {fund.statusRemark && (
-                        <div className="mt-3 rounded-lg border border-line-subtle bg-bg/30 px-3.5 py-2 font-mono text-[11px] text-ink-muted">
+                        <div className="mt-3 rounded-lg border border-line-subtle bg-bg/30 px-3.5 py-2 font-mono text-xs text-ink-muted">
                           官方说明：{fund.statusRemark}
                         </div>
                       )}
 
                       {/* SECTION 2: HISTORY · 变化节点 */}
                       <div className="mt-6 border-t border-line-subtle pt-5">
-                        <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-dim">
+                        <div className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-ink-dim">
                           历史变化节点
                         </div>
 
                         <div className="mt-3 overflow-x-auto rounded-xl border border-line-subtle bg-bg/50 px-4 py-2">
                           <table className="w-full min-w-[520px] text-left text-xs">
                             <thead>
-                              <tr className="border-b border-line-subtle font-mono text-[10px] text-ink-dim">
+                              <tr className="border-b border-line-subtle text-xs font-medium text-ink-muted">
                                 <th className="py-2 pr-4 font-normal">日期</th>
                                 <th className="py-2 pr-4 font-normal">申购状态</th>
                                 <th className="py-2 pr-4 font-normal">代销额度</th>
@@ -1320,7 +1320,7 @@ export function FundsPage() {
                                   {formatDirectLimitCell(fund.status, fund.directDailyLimit)}
                                 </td>
                                 <td className="py-3">
-                                  <span className="pill-accent-soft rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium">
+                                  <span className="pill-accent-soft rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium">
                                     当前
                                   </span>
                                 </td>
@@ -1347,11 +1347,11 @@ export function FundsPage() {
                                     </td>
                                     <td className="py-2.5">
                                       <span
-                                        className={`mr-2 inline-block rounded-full border px-2 py-0.5 font-mono text-[10px] ${badge.cls}`}
+                                        className={`mr-2 inline-block rounded-full border px-2 py-0.5 font-mono text-xs ${badge.cls}`}
                                       >
                                         {badge.text}
                                       </span>
-                                      <span className="font-mono text-[11px] text-ink-dim">
+                                      <span className="font-mono text-xs text-ink-dim">
                                         {formatEventDetail(ev)}
                                       </span>
                                     </td>
@@ -1363,7 +1363,7 @@ export function FundsPage() {
                         </div>
 
                         {historyList.length === 0 && (
-                          <div className="mt-2.5 font-mono text-[11px] text-ink-faint">
+                          <div className="mt-2.5 font-mono text-xs text-ink-faint">
                             后台巡检持续追踪中，后续发生限额或申购状态变更时将自动追加历史变化节点。
                           </div>
                         )}
@@ -1380,10 +1380,10 @@ export function FundsPage() {
       {/* Global Limit Change Event Log & Attribution */}
       <div className="px-6 py-8 sm:px-10">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-ink-muted">
             全市场限购异动记录
           </h2>
-          <span className="font-mono text-[11px] text-ink-faint">
+          <span className="font-mono text-xs text-ink-faint">
             数据来源：天天基金（东方财富） · 直销额度参考{' '}
             <a
               href="https://anxinletech.com/instrument-qdii.html"
@@ -1410,7 +1410,7 @@ export function FundsPage() {
                   className="flex flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3 text-xs transition-colors hover:bg-surface-hover"
                 >
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${badge.cls}`}>
+                    <span className={`rounded-full border px-2.5 py-0.5 font-mono text-xs ${badge.cls}`}>
                       {badge.text}
                     </span>
                     <span className="font-mono text-ink-muted">{ev.code}</span>
@@ -1419,7 +1419,7 @@ export function FundsPage() {
                       {formatEventDetail(ev)}
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] tabular-nums text-ink-faint">
+                  <span className="font-mono text-xs tabular-nums text-ink-faint">
                     {new Date(ev.detectedAt).toLocaleString('zh-CN', { hour12: false })}
                   </span>
                 </div>

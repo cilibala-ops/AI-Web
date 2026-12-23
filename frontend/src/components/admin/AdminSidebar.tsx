@@ -194,7 +194,7 @@ export function AdminSidebar({
                   type="button"
                   onClick={() => toggleGroup(group.key)}
                   aria-expanded={isOpen}
-                  className="mx-2 mb-1 flex w-[calc(100%-1rem)] items-center justify-between rounded-sm px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim transition-colors hover:bg-surface-hover hover:text-ink"
+                  className="mx-2 mb-1 flex w-[calc(100%-1rem)] items-center justify-between rounded-sm px-2.5 py-2 text-xs font-medium tracking-wide text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
                 >
                   <span className="flex items-center gap-2">
                     <span>{group.label}</span>
@@ -257,10 +257,10 @@ export function AdminSidebar({
                           />
                           {!isCollapsed && (
                             <>
-                              <span className="truncate text-xs">{item.label}</span>
+                              <span className="truncate text-sm">{item.label}</span>
                               {count !== undefined && (
                                 <span
-                                  className={`ml-auto shrink-0 border px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
+                                  className={`ml-auto shrink-0 border px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums ${
                                     active
                                       ? 'border-line-strong bg-bg text-ink'
                                       : 'border-line-subtle bg-bg text-ink-dim'
@@ -311,10 +311,10 @@ export function AdminSidebar({
             </span>
             {!collapsed && (
               <div className="min-w-0">
-                <div className="truncate text-xs font-semibold tracking-[0.12em] text-ink">
+                <div className="truncate text-sm font-semibold tracking-[0.08em] text-ink">
                   {brand}
                 </div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
+                <div className="text-xs text-ink-dim">
                   管理后台
                 </div>
               </div>
@@ -330,7 +330,7 @@ export function AdminSidebar({
             onClick={onToggleCollapse}
             title={collapsed ? '展开侧边栏' : '收起侧边栏'}
             aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
-            className={`flex w-full items-center rounded-sm py-2 text-xs text-ink-dim transition-colors hover:bg-surface-hover hover:text-ink ${
+            className={`flex w-full items-center rounded-sm py-2 text-sm text-ink-dim transition-colors hover:bg-surface-hover hover:text-ink ${
               collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
             }`}
           >
@@ -361,10 +361,10 @@ export function AdminSidebar({
                   {brand.slice(0, 1).toUpperCase()}
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold tracking-[0.12em] text-ink">
+                  <div className="truncate text-sm font-semibold tracking-[0.08em] text-ink">
                     {brand}
                   </div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
+                  <div className="text-xs text-ink-dim">
                     管理后台
                   </div>
                 </div>

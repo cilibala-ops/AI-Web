@@ -108,7 +108,7 @@ function ProjectPageContent({ slug }: { slug: string }) {
 
       <article className="px-6 py-10 sm:px-10 lg:py-14">
         <div className="max-w-[74ch]">
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-ink-dim">
+          <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-dim">
             <span className="border border-line px-2 py-0.5 text-ink-2">
               {formatProjectStatus(project.status)}
             </span>
@@ -171,7 +171,7 @@ function ProjectPageContent({ slug }: { slug: string }) {
 
           {project.highlights.length > 0 && (
             <div className="mt-8 border border-line bg-surface p-5">
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-dim">
+              <div className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
                 核心亮点
               </div>
               <ul className="mt-3 space-y-2 text-xs text-ink-2">

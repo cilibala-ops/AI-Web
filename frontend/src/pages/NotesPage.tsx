@@ -67,7 +67,7 @@ export function NotesPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-6 border-b border-line px-6 py-10 sm:flex-row sm:items-end sm:px-10">
         <div>
-          <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
+          <div className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
             写作与知识星图
           </div>
           <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
@@ -153,7 +153,7 @@ export function NotesPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 border-t border-line-subtle pt-3">
-              <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-ink-faint">
+              <span className="mr-1 font-mono text-xs uppercase tracking-wider text-ink-faint">
                 标签：
               </span>
               {allTags.map(([tag, count]) => (
@@ -161,7 +161,7 @@ export function NotesPage() {
                   key={tag}
                   type="button"
                   onClick={() => setSelectedTag((cur) => (cur === tag ? '' : tag))}
-                  className={`px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                  className={`px-2 py-0.5 font-mono text-xs transition-colors ${
                     selectedTag === tag
                       ? 'bg-accent font-semibold text-accent-ink'
                       : 'border border-line text-ink-muted hover:border-line-strong hover:text-ink'
@@ -174,7 +174,7 @@ export function NotesPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedTag('')}
-                  className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 text-[11px] text-ink-body hover:text-ink"
+                  className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 text-xs text-ink-body hover:text-ink"
                 >
                   <X className="h-3 w-3" />
                   清除
@@ -207,7 +207,7 @@ export function NotesPage() {
                   >
                     <div className="font-mono text-xs text-ink-dim md:col-span-2">
                       <div>{note.date}</div>
-                      <div className="mt-1 text-[11px] text-ink-faint">{note.category}</div>
+                      <div className="mt-1 text-xs text-ink-faint">{note.category}</div>
                     </div>
                     <div className="md:col-span-7">
                       <h2 className="text-lg font-medium text-ink transition-transform duration-200 group-hover:translate-x-1">
@@ -218,13 +218,13 @@ export function NotesPage() {
                       </p>
                       <div className="mt-3 flex flex-wrap gap-2">
                         {note.tags.map((t) => (
-                          <span key={t} className="font-mono text-[11px] text-ink-dim">
+                          <span key={t} className="font-mono text-xs text-ink-dim">
                             #{t}
                           </span>
                         ))}
                       </div>
                     </div>
-                    <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-ink-dim md:col-span-3 md:justify-end md:gap-4">
+                    <div className="flex items-center justify-between font-mono text-xs tabular-nums text-ink-dim md:col-span-3 md:justify-end md:gap-4">
                       <span>约 {note.readingTime} 分钟</span>
                       <span>{note.views} 次阅读</span>
                       <ArrowUpRight className="h-4 w-4 text-ink-faint transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />

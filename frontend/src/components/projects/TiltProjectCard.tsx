@@ -17,7 +17,7 @@ export function TiltProjectCard({
       className="group relative flex h-full flex-col justify-between border border-line bg-surface p-6 transition-colors duration-200 hover:border-line-strong hover:bg-surface-hover"
     >
       <div>
-        <div className="flex items-center justify-between border-b border-line-subtle pb-3 font-mono text-[11px] text-ink-dim">
+        <div className="flex items-center justify-between border-b border-line-subtle pb-3 font-mono text-xs text-ink-dim">
           <span>{num}</span>
           <div className="flex items-center gap-3">
             <span>{formatProjectStatus(project.status)}</span>
@@ -57,13 +57,13 @@ export function TiltProjectCard({
           {project.tags.slice(0, 4).map((t) => (
             <span
               key={t}
-              className="border border-line px-2 py-0.5 font-mono text-[10px] text-ink-muted"
+              className="border border-line px-2 py-0.5 font-mono text-xs text-ink-muted"
             >
               {t}
             </span>
           ))}
         </div>
-        <span className="font-mono text-[10px] tabular-nums text-ink-faint">
+        <span className="font-mono text-xs tabular-nums text-ink-faint">
           {project.views} 次浏览
         </span>
       </div>

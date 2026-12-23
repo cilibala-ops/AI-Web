@@ -87,9 +87,9 @@ const emptyProject = (): SaveProjectPayload => ({
 });
 
 const inputCls =
-  'w-full border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none';
+  'w-full border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none';
 const monoInputCls =
-  'w-full border border-line bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-accent focus:outline-none';
+  'w-full border border-line bg-surface px-3 py-2 font-mono text-sm text-ink focus:border-accent focus:outline-none';
 
 export function AdminPage({ site }: { site?: SiteConfig | null }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -525,7 +525,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
         <header className="flex h-14 items-center justify-between border-b border-line bg-bg-header px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-semibold tracking-[0.14em] text-ink">{brand}</span>
-            <span className="border-l border-line pl-2.5 font-mono text-[11px] text-ink-dim">
+            <span className="border-l border-line pl-2.5 font-mono text-xs text-ink-dim">
               管理后台
             </span>
           </div>
@@ -533,7 +533,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
             <ThemeSwitcher />
             <Link
               to="/"
-              className="inline-flex h-9 items-center gap-1 border border-line px-3 font-mono text-[11px] text-ink-muted hover:border-accent hover:text-ink"
+              className="inline-flex h-9 items-center gap-1 border border-line px-3 font-mono text-xs text-ink-muted hover:border-accent hover:text-ink"
             >
               前台
               <ArrowUpRight className="h-3 w-3" />
@@ -558,7 +558,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
         <header className="flex h-14 items-center justify-between border-b border-line bg-bg-header px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-semibold tracking-[0.14em] text-ink">{brand}</span>
-            <span className="border-l border-line pl-2.5 font-mono text-[11px] text-ink-dim">
+            <span className="border-l border-line pl-2.5 font-mono text-xs text-ink-dim">
               管理后台
             </span>
           </div>
@@ -566,7 +566,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
             <ThemeSwitcher />
             <Link
               to="/"
-              className="inline-flex h-9 items-center gap-1 border border-line px-3 font-mono text-[11px] text-ink-muted hover:border-accent hover:text-ink"
+              className="inline-flex h-9 items-center gap-1 border border-line px-3 font-mono text-xs text-ink-muted hover:border-accent hover:text-ink"
             >
               前台
               <ArrowUpRight className="h-3 w-3" />
@@ -575,7 +575,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
         </header>
         <div className="flex flex-1 items-center justify-center px-4 py-16">
           <div className="w-full max-w-md border border-line-strong bg-surface p-8">
-          <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-dim">
+          <div className="font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
             受限访问
           </div>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">
@@ -607,9 +607,9 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                 使用 Google 账号登录
               </a>
             ) : (
-              <div className="border border-line bg-bg p-4 font-mono text-[11px] leading-relaxed text-ink-muted">
+              <div className="border border-line bg-bg p-4 font-mono text-xs leading-relaxed text-ink-muted">
                 Google OAuth 尚未配置完成。请在服务器 <code className="text-ink">/opt/observatory/.env</code> 填入：
-                <pre className="mt-2 overflow-x-auto text-[10px] text-ink-body">
+                <pre className="mt-2 overflow-x-auto text-xs text-ink-body">
 {`PUBLIC_BASE_URL=https://kaopu.yellven.top
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
@@ -623,7 +623,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 onSubmit={handleSecretLogin}
                 className="space-y-3 border-t border-line-subtle pt-4"
               >
-                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+                <div className="font-mono text-xs uppercase tracking-wider text-ink-dim">
                   备用管理口令
                 </div>
                 <input
@@ -679,8 +679,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="flex min-w-0 items-center gap-2 text-xs">
-              <span className="hidden font-mono text-[11px] text-ink-dim sm:inline">
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+              <span className="hidden text-xs text-ink-dim sm:inline">
                 {activeTabMeta.groupLabel}
               </span>
               <span className="hidden text-ink-faint sm:inline">/</span>
@@ -700,7 +700,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                     className="h-5 w-5 rounded-full object-cover ring-1 ring-line"
                   />
                 )}
-                <span className="max-w-[180px] truncate font-mono text-[11px] text-ink-2">
+                <span className="max-w-[180px] truncate font-mono text-xs text-ink-2">
                   {auth.user.email}
                 </span>
               </div>
@@ -708,7 +708,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
             <Link
               to="/"
-              className="inline-flex h-9 items-center gap-1 border border-line bg-surface px-3 font-mono text-[11px] text-ink-muted transition-colors hover:border-accent hover:text-ink"
+              className="inline-flex h-9 items-center gap-1 border border-line bg-surface px-3 font-mono text-xs text-ink-muted transition-colors hover:border-accent hover:text-ink"
             >
               前台
               <ArrowUpRight className="h-3 w-3" />
@@ -718,7 +718,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex h-9 items-center gap-1.5 border border-line bg-surface px-3 font-mono text-[11px] text-ink-muted transition-colors hover:border-danger-border hover:text-danger"
+                className="inline-flex h-9 items-center gap-1.5 border border-line bg-surface px-3 font-mono text-xs text-ink-muted transition-colors hover:border-danger-border hover:text-danger"
               >
                 <LogOut className="h-3 w-3" />
                 <span className="hidden sm:inline">退出</span>
@@ -734,12 +734,12 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
           <div className="w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
-              <span className="font-mono text-[11px] text-ink-dim">笔记列表 ({notes.length})</span>
+              <span className="font-mono text-xs text-ink-dim">笔记列表 ({notes.length})</span>
               <button
                 type="button"
                 disabled={saving}
                 onClick={newNote}
-                className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink"
+                className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink"
               >
                 <Plus className="h-3 w-3" />
                 新建
@@ -756,8 +756,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                     editingNoteSlug === n.slug ? 'bg-surface-2' : ''
                   }`}
                 >
-                  <div className="truncate text-xs font-medium text-ink">{n.title}</div>
-                  <div className="mt-1 flex justify-between font-mono text-[10px] text-ink-dim">
+                  <div className="truncate text-sm font-medium text-ink">{n.title}</div>
+                  <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
                     <span>{n.category}</span>
                     <span>{n.date}</span>
                   </div>
@@ -769,7 +769,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           <fieldset disabled={saving || loadingNote} className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
                   网址标识（如 my-note）*
                 </label>
                 <input
@@ -782,7 +782,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">标题 *</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">标题 *</label>
                 <input
                   value={noteForm.title}
                   onChange={(e) => setNoteForm({ ...noteForm, title: e.target.value })}
@@ -791,7 +791,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">日期</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">日期</label>
                 <input
                   value={noteForm.date}
                   onChange={(e) => setNoteForm({ ...noteForm, date: e.target.value })}
@@ -799,7 +799,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">分类</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">分类</label>
                 <input
                   value={noteForm.category}
                   onChange={(e) => setNoteForm({ ...noteForm, category: e.target.value })}
@@ -807,7 +807,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
                   标签（逗号分隔）
                 </label>
                 <input
@@ -821,7 +821,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">摘要</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">摘要</label>
                 <input
                   value={noteForm.summary}
                   onChange={(e) => setNoteForm({ ...noteForm, summary: e.target.value })}
@@ -830,7 +830,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
                   关联笔记 Slug（逗号分隔）
                 </label>
                 <input
@@ -853,7 +853,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             </label>
 
             <div className="flex items-center justify-between border-y border-line-subtle py-2">
-              <div className="flex gap-1 font-mono text-[11px]">
+              <div className="flex gap-1 font-mono text-xs">
                 {(['edit', 'split', 'preview'] as const).map((m) => (
                   <button
                     key={m}
@@ -870,7 +870,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               <div className="flex flex-wrap items-center gap-2">
                 {saveFeedback?.tab === 'notes' && (
                   <span
-                    className={`inline-flex items-center gap-1 font-mono text-[11px] ${
+                    className={`inline-flex items-center gap-1 font-mono text-xs ${
                       saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
                     }`}
                   >
@@ -920,7 +920,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   value={noteForm.content}
                   onChange={(e) => setNoteForm({ ...noteForm, content: e.target.value })}
                   rows={18}
-                  className="w-full border border-line bg-surface p-4 font-mono text-xs leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
+                  className="w-full border border-line bg-surface p-4 font-mono text-sm leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
                 />
               )}
               {notePreview !== 'edit' && (
@@ -938,12 +938,12 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
           <div className="w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
-              <span className="font-mono text-[11px] text-ink-dim">作品列表 ({projects.length})</span>
+              <span className="font-mono text-xs text-ink-dim">作品列表 ({projects.length})</span>
               <button
                 type="button"
                 disabled={saving}
                 onClick={newProject}
-                className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink"
+                className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink"
               >
                 <Plus className="h-3 w-3" />
                 新建
@@ -960,8 +960,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                     editingProjSlug === p.slug ? 'bg-surface-2' : ''
                   }`}
                 >
-                  <div className="truncate text-xs font-medium text-ink">{p.title}</div>
-                  <div className="mt-1 flex justify-between font-mono text-[10px] text-ink-dim">
+                  <div className="truncate text-sm font-medium text-ink">{p.title}</div>
+                  <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
                     <span>{p.status}</span>
                     <span>{p.date}</span>
                   </div>
@@ -973,7 +973,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           <fieldset disabled={saving || loadingProj} className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">网址标识 *</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">网址标识 *</label>
                 <input
                   value={projForm.slug}
                   onChange={(e) =>
@@ -984,7 +984,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">作品名称 *</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">作品名称 *</label>
                 <input
                   value={projForm.title}
                   onChange={(e) => setProjForm({ ...projForm, title: e.target.value })}
@@ -992,7 +992,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">副标题</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">副标题</label>
                 <input
                   value={projForm.subtitle}
                   onChange={(e) => setProjForm({ ...projForm, subtitle: e.target.value })}
@@ -1000,7 +1000,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">状态</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">状态</label>
                 <input
                   value={projForm.status}
                   onChange={(e) => setProjForm({ ...projForm, status: e.target.value })}
@@ -1008,7 +1008,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   className={monoInputCls}
                 />
               </div>
-              <label className="font-mono text-[10px] text-ink-dim">
+              <label className="text-xs font-medium text-ink-muted">
                 日期
                 <input
                   type="date"
@@ -1017,7 +1017,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   className={monoInputCls + ' mt-1'}
                 />
               </label>
-              <label className="font-mono text-[10px] text-ink-dim">
+              <label className="text-xs font-medium text-ink-muted">
                 强调色
                 <input
                   list="project-accents"
@@ -1041,7 +1041,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 设为精选
               </label>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">演示链接</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">演示链接</label>
                 <input
                   value={projForm.demoUrl}
                   onChange={(e) => setProjForm({ ...projForm, demoUrl: e.target.value })}
@@ -1050,7 +1050,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">源码链接</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">源码链接</label>
                 <input
                   value={projForm.repoUrl}
                   onChange={(e) => setProjForm({ ...projForm, repoUrl: e.target.value })}
@@ -1058,7 +1058,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
                   技术标签（逗号分隔）
                 </label>
                 <input
@@ -1071,34 +1071,34 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">简介摘要</label>
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">简介摘要</label>
                 <textarea
                   value={projForm.summary}
                   onChange={(e) => setProjForm({ ...projForm, summary: e.target.value })}
                   rows={3}
-                  className="w-full border border-line bg-surface p-3 text-xs text-ink focus:border-accent focus:outline-none"
+                  className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] text-ink-dim">
+                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
                   核心亮点（每行一条）
                 </label>
                 <textarea
                   value={projHighlightsText}
                   onChange={(e) => setProjHighlightsText(e.target.value)}
                   rows={3}
-                  className="w-full border border-line bg-surface p-3 text-xs text-ink focus:border-accent focus:outline-none"
+                  className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <span className="font-mono text-[10px] text-ink-dim">项目详情正文</span>
+                <span className="text-xs font-medium text-ink-muted">项目详情正文</span>
                 <div className="flex flex-wrap items-center gap-2">
                   {saveFeedback?.tab === 'projects' && (
                     <span
-                      className={`inline-flex items-center gap-1 font-mono text-[11px] ${
+                      className={`inline-flex items-center gap-1 font-mono text-xs ${
                         saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
                       }`}
                     >
@@ -1145,7 +1145,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 value={projForm.content}
                 onChange={(e) => setProjForm({ ...projForm, content: e.target.value })}
                 rows={12}
-                className="w-full border border-line bg-surface p-4 font-mono text-xs leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
+                className="w-full border border-line bg-surface p-4 font-mono text-sm leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
               />
             </div>
           </fieldset>
@@ -1157,7 +1157,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         <div className="max-w-3xl space-y-5 p-6 sm:p-10">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block font-mono text-[10px] text-ink-dim">品牌 / 站点标识</label>
+              <label className="mb-1.5 block text-xs font-medium text-ink-muted">品牌 / 站点标识</label>
               <input
                 value={siteForm.brand}
                 onChange={(e) => setSiteForm({ ...siteForm, brand: e.target.value })}
@@ -1165,7 +1165,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               />
             </div>
             <div>
-              <label className="mb-1 block font-mono text-[10px] text-ink-dim">副标识</label>
+              <label className="mb-1.5 block text-xs font-medium text-ink-muted">副标识</label>
               <input
                 value={siteForm.brandSub}
                 onChange={(e) => setSiteForm({ ...siteForm, brandSub: e.target.value })}
@@ -1173,7 +1173,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               />
             </div>
             <div>
-              <label className="mb-1 block font-mono text-[10px] text-ink-dim">个人称呼</label>
+              <label className="mb-1.5 block text-xs font-medium text-ink-muted">个人称呼</label>
               <input
                 value={siteForm.ownerName}
                 onChange={(e) => setSiteForm({ ...siteForm, ownerName: e.target.value })}
@@ -1181,14 +1181,14 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               />
             </div>
             <div>
-              <label className="mb-1 block font-mono text-[10px] text-ink-dim">所在城市</label>
+              <label className="mb-1.5 block text-xs font-medium text-ink-muted">所在城市</label>
               <input
                 value={siteForm.location}
                 onChange={(e) => setSiteForm({ ...siteForm, location: e.target.value })}
                 className={inputCls}
               />
             </div>
-            <label className="font-mono text-[10px] text-ink-dim">
+            <label className="text-xs font-medium text-ink-muted">
               当前状态
               <input
                 value={siteForm.status}
@@ -1196,7 +1196,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 className={inputCls + ' mt-1'}
               />
             </label>
-            <label className="font-mono text-[10px] text-ink-dim">
+            <label className="text-xs font-medium text-ink-muted">
               站点标语
               <input
                 value={siteForm.tagline}
@@ -1207,7 +1207,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           </div>
 
           <div>
-            <label className="mb-1 block font-mono text-[10px] text-ink-dim">职业头衔</label>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">职业头衔</label>
             <input
               value={siteForm.role}
               onChange={(e) => setSiteForm({ ...siteForm, role: e.target.value })}
@@ -1216,7 +1216,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           </div>
 
           <div>
-            <label className="mb-1 block font-mono text-[10px] text-ink-dim">首页主标题</label>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">首页主标题</label>
             <input
               value={siteForm.heroTitle}
               onChange={(e) => setSiteForm({ ...siteForm, heroTitle: e.target.value })}
@@ -1225,27 +1225,27 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           </div>
 
           <div>
-            <label className="mb-1 block font-mono text-[10px] text-ink-dim">首页介绍文案</label>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">首页介绍文案</label>
             <textarea
               value={siteForm.heroDesc}
               onChange={(e) => setSiteForm({ ...siteForm, heroDesc: e.target.value })}
               rows={3}
-              className="w-full border border-line bg-surface p-3 text-xs text-ink focus:border-accent focus:outline-none"
+              className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1 block font-mono text-[10px] text-ink-dim">关于我简介</label>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">关于我简介</label>
             <textarea
               value={siteForm.bio}
               onChange={(e) => setSiteForm({ ...siteForm, bio: e.target.value })}
               rows={3}
-              className="w-full border border-line bg-surface p-3 text-xs text-ink focus:border-accent focus:outline-none"
+              className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1 block font-mono text-[10px] text-ink-dim">
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">
               技能标签（逗号分隔）
             </label>
             <input
@@ -1259,8 +1259,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
           <section className="space-y-3 border-t border-line-subtle pt-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-medium text-ink">首页模块标题</h3>
-              <span className="font-mono text-[10px] text-ink-dim">留空将使用默认标题</span>
+              <h3 className="text-sm font-semibold text-ink">首页模块标题</h3>
+              <span className="text-xs text-ink-dim">留空将使用默认标题</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {(
@@ -1272,7 +1272,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   ['profileTitle', '模块 04 标题', DEFAULT_HOME_SECTIONS.profileTitle],
                 ] as [keyof HomeSections, string, string][]
               ).map(([field, label, placeholder]) => (
-                <label key={field} className="space-y-1 font-mono text-[10px] text-ink-dim">
+                <label key={field} className="space-y-1 text-xs font-medium text-ink-muted">
                   <span>{label}</span>
                   <input
                     value={siteForm.homeSections?.[field] ?? ''}
@@ -1295,7 +1295,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
           </section>
 
           <div>
-            <label className="mb-1 block font-mono text-[10px] text-ink-dim">页脚文字</label>
+            <label className="mb-1.5 block text-xs font-medium text-ink-muted">页脚文字</label>
             <input
               value={siteForm.footerNote}
               onChange={(e) => setSiteForm({ ...siteForm, footerNote: e.target.value })}
@@ -1483,13 +1483,13 @@ function ProfileLists({ site, onChange }: { site: SiteConfig; onChange: (site: S
   const { socials, timeline } = site;
   const addCls = 'inline-flex items-center gap-1 border border-line px-2 py-1 text-xs hover:border-accent';
   const removeCls = 'inline-flex items-center gap-1 text-xs text-ink-muted hover:text-danger';
-  const labelCls = 'space-y-1 font-mono text-[10px] text-ink-dim';
+  const labelCls = 'space-y-1.5 text-xs font-medium text-ink-muted';
 
   return (
     <>
       <section className="space-y-3 border-t border-line-subtle pt-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-medium text-ink">社交链接</h3>
+          <h3 className="text-sm font-semibold text-ink">社交链接</h3>
           <button
             type="button"
             className={addCls}
@@ -1525,7 +1525,7 @@ function ProfileLists({ site, onChange }: { site: SiteConfig; onChange: (site: S
       </section>
       <section className="space-y-3 border-t border-line-subtle pt-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-medium text-ink">经历时间线</h3>
+          <h3 className="text-sm font-semibold text-ink">经历时间线</h3>
           <button
             type="button"
             className={addCls}

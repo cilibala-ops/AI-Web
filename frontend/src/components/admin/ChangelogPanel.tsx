@@ -90,7 +90,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
     <section className="change-log" aria-label="改动日志">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 sm:px-8">
         <h2 className="flex items-center gap-2 text-sm font-semibold"><Orbit size={16} />改动日志</h2>
-        <div className="flex gap-4 text-[11px] text-ink-muted">
+        <div className="flex gap-4 text-xs text-ink-muted">
           {Object.entries(levels).map(([key, label]) => <span key={key} data-level={key}><i className="log-dot" />{label}</span>)}
         </div>
         <div className="ml-auto flex gap-3">
@@ -112,7 +112,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
               <div className="log-body" tabIndex={0}>
                 <h3 className="text-lg font-semibold leading-snug">{active.title}</h3>
                 {(!readOnly || active.commitRef) && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-muted">
+                  <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-muted">
                     {!readOnly && <span className="border border-line px-1.5 py-0.5">{active.source === 'release' ? '内置发布' : '手动记录'}</span>}
                     {active.commitRef ? <><GitCommitHorizontal size={15} />{active.commitRef}</> : !readOnly && <><GitCommitHorizontal size={15} />未关联提交</>}
                   </div>

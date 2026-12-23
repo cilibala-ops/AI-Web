@@ -129,7 +129,7 @@ function NotePageContent({ slug }: { slug: string }) {
         <div className="grid lg:grid-cols-12">
           <article className="px-6 py-10 sm:px-10 lg:col-span-9 lg:border-r lg:border-line lg:py-14">
             <div className="max-w-[70ch]">
-              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-ink-dim">
+              <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-dim">
                 <span className="border border-line px-2 py-0.5 text-ink-2">
                   {note.category}
                 </span>
@@ -180,7 +180,7 @@ function NotePageContent({ slug }: { slug: string }) {
 
           <aside className="hidden lg:col-span-3 lg:block">
             <div className="sticky top-20 p-8">
-              <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-dim">
+              <div className="font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
                 文章目录
               </div>
               <nav className="mt-4 space-y-2.5 border-l border-line pl-4 text-xs">
@@ -192,7 +192,7 @@ function NotePageContent({ slug }: { slug: string }) {
                       key={item.id}
                       href={`#${item.id}`}
                       className={`block leading-relaxed text-ink-muted transition-colors hover:text-accent ${
-                        item.level === 3 ? 'pl-3 text-[11px] text-ink-dim' : ''
+                        item.level === 3 ? 'pl-3 text-xs text-ink-dim' : ''
                       }`}
                     >
                       {item.text}
@@ -206,7 +206,7 @@ function NotePageContent({ slug }: { slug: string }) {
 
         {related.length > 0 && (
           <div className="border-t border-line">
-            <div className="border-b border-line-subtle px-6 py-3.5 font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim sm:px-10">
+            <div className="border-b border-line-subtle px-6 py-3.5 font-mono text-xs uppercase tracking-[0.18em] text-ink-dim sm:px-10">
               相关笔记推荐
             </div>
             <div className="grid divide-y divide-line-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
@@ -216,7 +216,7 @@ function NotePageContent({ slug }: { slug: string }) {
                   to={`/notes/${r.slug}`}
                   className="block p-6 transition-colors hover:bg-surface-hover sm:px-8"
                 >
-                  <div className="font-mono text-[11px] text-ink-dim">{r.date}</div>
+                  <div className="font-mono text-xs text-ink-dim">{r.date}</div>
                   <div className="mt-2 text-sm font-medium text-ink">{r.title}</div>
                   <p className="mt-1.5 line-clamp-2 text-xs text-ink-muted">{r.summary}</p>
                 </Link>

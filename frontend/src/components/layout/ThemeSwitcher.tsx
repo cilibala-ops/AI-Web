@@ -83,7 +83,7 @@ export function ThemeSwitcher() {
             style={{ backgroundColor: theme.swatches[2] }}
           />
         </span>
-        <span className="hidden text-[11px] font-medium text-ink sm:inline">
+        <span className="hidden text-xs font-medium text-ink sm:inline">
           {theme.name}
         </span>
         <Palette className="h-3.5 w-3.5 text-ink-dim" />
@@ -96,12 +96,12 @@ export function ThemeSwitcher() {
           className="absolute right-0 top-full z-50 mt-2 w-[310px] border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
         >
           <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
-            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
+            <div className="flex items-center gap-2 text-xs text-ink-dim">
               <span>主题风格</span>
               <span>·</span>
               <span>{themes.length} 套皮肤</span>
             </div>
-            <span className="border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
+            <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
               Alt+T
             </span>
           </div>
@@ -124,7 +124,7 @@ export function ThemeSwitcher() {
 
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-ink">
+                      <span className="text-sm font-semibold text-ink">
                         {item.name}
                       </span>
                       {item.mode === 'light' ? (
@@ -140,7 +140,7 @@ export function ThemeSwitcher() {
                     )}
                   </div>
 
-                  <div className="mt-0.5 truncate text-[10px] text-ink-dim">
+                  <div className="mt-0.5 truncate text-xs text-ink-dim">
                     {item.tagline}
                   </div>
                 </button>
@@ -158,7 +158,7 @@ export function ThemeSwitcherMobile({ onSelected }: { onSelected?: () => void })
 
   return (
     <div className="border-t border-line bg-surface px-5 py-4">
-      <div className="mb-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
+      <div className="mb-2.5 flex items-center justify-between text-xs text-ink-dim">
         <span>皮肤切换</span>
         <span>{themes.length} 套</span>
       </div>

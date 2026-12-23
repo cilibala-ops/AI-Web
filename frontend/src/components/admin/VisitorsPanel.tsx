@@ -178,7 +178,7 @@ export function VisitorsPanel({ showToast }: Props) {
       <div className="flex flex-wrap items-center gap-3">
         <Eye className="h-4 w-4 text-ink-dim" />
         <h2 className="text-sm font-semibold text-ink">访客记录</h2>
-        <span className="border border-line bg-surface px-2.5 py-1 font-mono text-[11px] text-ink-muted">
+        <span className="border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted">
           前台页面访问 · 自动排除后台
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -241,21 +241,21 @@ export function VisitorsPanel({ showToast }: Props) {
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.totalVisits.toLocaleString('zh-CN')}
               </div>
-              <div className="mt-1 font-mono text-[10px] text-ink-dim">累计 PV</div>
+              <div className="mt-1 text-xs font-medium text-ink-muted">累计 PV</div>
             </div>
             <div className="border border-line bg-surface p-3.5 sm:p-5">
               <span className="text-xs text-ink-muted">网站总访客量</span>
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.uniqueIps.toLocaleString('zh-CN')}
               </div>
-              <div className="mt-1 font-mono text-[10px] text-ink-dim">按独立 IP 统计</div>
+              <div className="mt-1 text-xs font-medium text-ink-muted">按独立 IP 统计</div>
             </div>
             <div className="border border-line bg-surface p-3.5 sm:p-5">
               <span className="text-xs text-ink-muted">今日访问</span>
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.todayVisits.toLocaleString('zh-CN')}
               </div>
-              <div className="mt-1 font-mono text-[10px] text-ink-dim">
+              <div className="mt-1 text-xs font-medium text-ink-muted">
                 今日独立 IP {data.summary.todayUniqueIps.toLocaleString('zh-CN')}
               </div>
             </div>
@@ -264,7 +264,7 @@ export function VisitorsPanel({ showToast }: Props) {
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.last7dVisits.toLocaleString('zh-CN')}
               </div>
-              <div className="mt-1 font-mono text-[10px] text-ink-dim">近 7 日累计 PV</div>
+              <div className="mt-1 text-xs font-medium text-ink-muted">近 7 日累计 PV</div>
             </div>
           </div>
 
@@ -348,7 +348,7 @@ export function VisitorsPanel({ showToast }: Props) {
               </select>
             )}
 
-            <span className="font-mono text-[11px] text-ink-dim">
+            <span className="font-mono text-xs text-ink-dim">
               共 {data.total.toLocaleString('zh-CN')} 条
             </span>
           </div>
@@ -422,20 +422,20 @@ export function VisitorsPanel({ showToast }: Props) {
                         <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold tabular-nums text-ink">
                           {row.visitCount.toLocaleString('zh-CN')}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px]">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs">
                           {formatTime(row.lastSeenAt)}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-ink-muted">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-ink-muted">
                           {formatTime(row.firstSeenAt)}
                         </td>
                         <td
-                          className="max-w-44 truncate px-4 py-3.5 font-mono text-[11px]"
+                          className="max-w-44 truncate px-4 py-3.5 font-mono text-xs"
                           title={row.lastPath}
                         >
                           {row.lastPath}
                         </td>
                         <td
-                          className="whitespace-nowrap px-4 py-3.5 text-[11px] text-ink-muted"
+                          className="whitespace-nowrap px-4 py-3.5 text-xs text-ink-muted"
                           title={row.lastUserAgent}
                         >
                           {summarizeUA(row.lastUserAgent)}
@@ -512,7 +512,7 @@ export function VisitorsPanel({ showToast }: Props) {
                   ) : (
                     data.logs.map((log) => (
                       <tr key={log.id} className="hover:bg-surface/60">
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-ink">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-ink">
                           {formatTime(log.visitedAt)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 font-mono font-medium text-ink">
@@ -531,13 +531,13 @@ export function VisitorsPanel({ showToast }: Props) {
                           </span>
                         </td>
                         <td
-                          className="max-w-52 truncate px-4 py-3.5 font-mono text-[11px] text-ink"
+                          className="max-w-52 truncate px-4 py-3.5 font-mono text-xs text-ink"
                           title={log.path}
                         >
                           {log.path}
                         </td>
                         <td
-                          className="max-w-44 truncate px-4 py-3.5 text-[11px] text-ink-muted"
+                          className="max-w-44 truncate px-4 py-3.5 text-xs text-ink-muted"
                           title={log.referrer || '直接访问'}
                         >
                           <span className="inline-flex items-center gap-1">
@@ -546,7 +546,7 @@ export function VisitorsPanel({ showToast }: Props) {
                           </span>
                         </td>
                         <td
-                          className="whitespace-nowrap px-4 py-3.5 text-[11px] text-ink-muted"
+                          className="whitespace-nowrap px-4 py-3.5 text-xs text-ink-muted"
                           title={log.userAgent}
                         >
                           {summarizeUA(log.userAgent)}
@@ -562,7 +562,7 @@ export function VisitorsPanel({ showToast }: Props) {
           {/* Pagination */}
           {totalPages > 1 && (
             <div className="flex items-center justify-between border-t border-line-subtle pt-4 text-xs">
-              <span className="font-mono text-[11px] text-ink-dim">
+              <span className="font-mono text-xs text-ink-dim">
                 第 {data.page} / {totalPages} 页
               </span>
               <div className="flex items-center gap-2">

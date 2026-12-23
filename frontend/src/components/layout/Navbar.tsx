@@ -47,10 +47,10 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
       <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 sm:px-8">
         <Link
           to="/"
-          className="group flex items-baseline gap-3 text-sm font-semibold tracking-[0.14em] text-ink"
+          className="group flex items-baseline gap-3 text-base font-semibold tracking-[0.12em] text-ink"
         >
           <span>{site?.brand || 'YELLVEN'}</span>
-          <span className="hidden font-mono text-[10px] font-normal tracking-widest text-ink-dim sm:inline">
+          <span className="hidden text-xs font-normal tracking-wider text-ink-dim sm:inline">
             {site?.brandSub || '个人主页与归档'}
           </span>
         </Link>
@@ -62,7 +62,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`relative flex h-full items-center border-l border-line-subtle px-5 text-xs transition-colors ${
+                className={`relative flex h-full items-center border-l border-line-subtle px-5 text-sm transition-colors ${
                   active
                     ? 'bg-surface-2 font-medium text-ink'
                     : 'text-ink-muted hover:bg-surface hover:text-ink'
@@ -80,7 +80,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         <div className="flex items-center gap-3">
           <ThemeSwitcher />
 
-          <div className="hidden items-center gap-4 border-l border-line-subtle pl-4 font-mono text-[11px] tabular-nums text-ink-dim lg:flex">
+          <div className="hidden items-center gap-4 border-l border-line-subtle pl-4 font-mono text-xs tabular-nums text-ink-dim lg:flex">
             <span>{site?.location || '上海'}</span>
             <LiveClock />
           </div>

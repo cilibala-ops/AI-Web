@@ -151,7 +151,7 @@ export function SubscribeModal({ watchedCodes, onClose }: Props) {
                   );
                 })}
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-ink-dim">
+              <p className="mt-2 text-xs leading-relaxed text-ink-dim">
                 {!watchedCodes.size ? '先在基金列表中点亮星标，即可订阅关注列表。'
                   : !canWatch ? '关注列表最多可订阅 200 只基金。'
                   : '关注列表以本次订阅为准。修改星标后，请重新验证以更新订阅。'}

@@ -30,7 +30,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
       <section className="grid border-b border-line lg:grid-cols-12">
         <div className="flex flex-col justify-between p-6 sm:p-10 lg:col-span-7 lg:border-r lg:border-line lg:p-14">
           <div>
-            <div className="animate-fade-up font-mono text-[11px] uppercase tracking-[0.2em] text-ink-dim">
+            <div className="animate-fade-up font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
               {site?.role || '软件工程师 · 独立开发者'}
             </div>
 
@@ -70,7 +70,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         {/* Interactive Adaptive Topographic Shader Field */}
         <div className="relative h-[300px] border-t border-line sm:h-[380px] lg:col-span-5 lg:h-auto lg:min-h-[460px] lg:border-t-0">
           <MonochromeField />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line-subtle bg-bg-header px-4 py-2 font-mono text-[10px] tracking-wider text-ink-dim">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line-subtle bg-bg-header px-4 py-2 font-mono text-xs tracking-wider text-ink-dim">
             <span>交互等高线画布</span>
             <span>移动鼠标体验</span>
           </div>
@@ -82,17 +82,17 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         <section className="border-b border-line">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-6 py-3.5 sm:px-10">
             <div className="flex items-center gap-3">
-              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
+              <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
                 {sections.fundsTitle}
               </span>
               <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
-              <span className="font-mono text-[11px] text-ink-muted">
+              <span className="font-mono text-xs text-ink-muted">
                 {sections.fundsSubtitle}
               </span>
             </div>
             <Link
               to="/funds"
-              className="inline-flex items-center gap-1 font-mono text-[11px] text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent hover:decoration-accent"
+              className="inline-flex items-center gap-1 font-mono text-xs text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent hover:decoration-accent"
             >
               打开完整筛选终端
               <ArrowUpRight className="h-3 w-3" />
@@ -101,7 +101,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
 
           <div className="grid divide-y divide-line-subtle sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
             <div className="p-6 sm:px-8">
-              <div className="font-mono text-[11px] text-ink-dim">可申购 / 监控池</div>
+              <div className="font-mono text-xs text-ink-dim">可申购 / 监控池</div>
               {loading ? (
                 <div className="mt-3 space-y-2.5">
                   <Skeleton className="h-8 w-24" />
@@ -118,7 +118,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                       / {summary ? summary.totalFunds : '--'}
                     </span>
                   </div>
-                  <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
+                  <div className="mt-1.5 font-mono text-xs text-ink-dim">
                     纳指可买 {summary?.nasdaqPurchasable ?? '-'} · 标普可买{' '}
                     {summary?.sp500Purchasable ?? '-'}
                   </div>
@@ -127,7 +127,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
             </div>
 
             <div className="p-6 sm:px-8">
-              <div className="font-mono text-[11px] text-ink-dim">今日理论可买总额</div>
+              <div className="font-mono text-xs text-ink-dim">今日理论可买总额</div>
               {loading ? (
                 <div className="mt-3 space-y-2.5">
                   <Skeleton className="h-8 w-28" />
@@ -142,7 +142,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                         }`
                       : '--'}
                   </div>
-                  <div className="mt-1.5 font-mono text-[11px] text-ink-dim">
+                  <div className="mt-1.5 font-mono text-xs text-ink-dim">
                     当前可买基金各买满一次合计
                   </div>
                 </div>
@@ -170,7 +170,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                     className="animate-fade-up flex items-center justify-between gap-4 px-6 py-3 text-xs transition-colors hover:bg-surface-hover sm:px-8"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="font-mono text-[11px] text-ink-dim">{f.code}</span>
+                      <span className="font-mono text-xs text-ink-dim">{f.code}</span>
                       <span className="truncate text-ink-2">{f.name}</span>
                     </div>
                     <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-status-limited">
@@ -188,12 +188,12 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
       <Reveal delay={60}>
         <section className="border-b border-line">
           <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
-            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
+            <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
               {sections.projectsTitle}
             </span>
             <Link
               to="/projects"
-              className="font-mono text-[11px] text-ink-muted transition-colors hover:text-ink"
+              className="font-mono text-xs text-ink-muted transition-colors hover:text-ink"
             >
               全部作品 ({projects.length}) ↗
             </Link>
@@ -237,7 +237,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                       <p className="line-clamp-2">{p.summary}</p>
                     </div>
                     <div className="flex items-center justify-between gap-3 md:col-span-2 md:justify-end">
-                      <span className="font-mono text-[11px] text-ink-dim">{p.date}</span>
+                      <span className="font-mono text-xs text-ink-dim">{p.date}</span>
                       <ArrowUpRight className="h-4 w-4 text-ink-faint transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
                     </div>
                   </Link>
@@ -251,12 +251,12 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         <section className="grid divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0">
           <div className="lg:col-span-7">
             <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
-              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
+              <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
                 {sections.notesTitle}
               </span>
               <Link
                 to="/notes"
-                className="font-mono text-[11px] text-ink-muted transition-colors hover:text-ink"
+                className="font-mono text-xs text-ink-muted transition-colors hover:text-ink"
               >
                 图谱与归档 ↗
               </Link>
@@ -281,7 +281,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                       style={{ animationDelay: `${idx * 45}ms` }}
                       className="animate-fade-up group block px-6 py-5 transition-colors hover:bg-surface-hover sm:px-10"
                     >
-                      <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-ink-dim">
+                      <div className="flex items-center justify-between gap-2 font-mono text-xs text-ink-dim">
                         <span>{note.category}</span>
                         <span>
                           {note.date} · 约 {note.readingTime} 分钟
@@ -300,7 +300,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
 
           <div className="lg:col-span-5">
             <div className="border-b border-line-subtle px-6 py-4 sm:px-10">
-              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim">
+              <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
                 {sections.profileTitle}
               </span>
             </div>
@@ -324,7 +324,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                     {(site?.skills || []).map((skill) => (
                       <span
                         key={skill}
-                        className="border border-line px-2.5 py-1 font-mono text-[11px] text-ink-body"
+                        className="border border-line px-2.5 py-1 font-mono text-xs text-ink-body"
                       >
                         {skill}
                       </span>
@@ -338,7 +338,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                           <span className="text-xs font-medium text-ink">
                             {item.role} · {item.org}
                           </span>
-                          <span className="font-mono text-[10px] text-ink-dim">
+                          <span className="text-xs font-medium text-ink-muted">
                             {item.period}
                           </span>
                         </div>

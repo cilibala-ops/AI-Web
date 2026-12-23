@@ -106,7 +106,7 @@ function TrendChart({
     <div className="border border-line bg-surface p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-ink">{title}</span>
-        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
           {series.map((s) => (
             <span key={s.label} className="inline-flex items-center gap-1.5 text-ink-2">
               <span
@@ -282,7 +282,7 @@ export function ServerMonitorPanel() {
             <h2 className="text-sm font-semibold text-ink">服务器监控</h2>
           </div>
           {cur && (
-            <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-0.5 font-mono text-[11px] text-ink-muted">
+            <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-0.5 font-mono text-xs text-ink-muted">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   autoRefresh ? 'bg-status-open animate-pulse' : 'bg-ink-dim'
@@ -298,7 +298,7 @@ export function ServerMonitorPanel() {
           <button
             type="button"
             onClick={() => setAutoRefresh((v) => !v)}
-            className="inline-flex items-center gap-1.5 border border-line bg-surface px-3 py-1.5 font-mono text-[11px] text-ink-2 hover:border-accent hover:text-ink"
+            className="inline-flex items-center gap-1.5 border border-line bg-surface px-3 py-1.5 font-mono text-xs text-ink-2 hover:border-accent hover:text-ink"
           >
             {autoRefresh ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
             {autoRefresh ? '暂停刷新' : '开启自动刷新'}
@@ -307,7 +307,7 @@ export function ServerMonitorPanel() {
             type="button"
             disabled={refreshing}
             onClick={() => fetchMetrics(false)}
-            className="inline-flex items-center gap-1.5 border border-line bg-surface px-3 py-1.5 font-mono text-[11px] text-ink-2 hover:border-accent hover:text-ink disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 border border-line bg-surface px-3 py-1.5 font-mono text-xs text-ink-2 hover:border-accent hover:text-ink disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} />
             立即刷新
@@ -345,7 +345,7 @@ export function ServerMonitorPanel() {
                   style={{ width: `${Math.max(bwPct, cur.network.totalMbps > 0 ? 1.5 : 0)}%` }}
                 />
               </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-1 font-mono text-[11px] text-ink-dim">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-ink-dim">
                 <span>
                   ↓ {cur.network.rxMbps.toFixed(2)} · ↑ {cur.network.txMbps.toFixed(2)} Mbps
                 </span>
@@ -371,7 +371,7 @@ export function ServerMonitorPanel() {
                   style={{ width: `${Math.max(cpuPct, cpuPct > 0 ? 1.5 : 0)}%` }}
                 />
               </div>
-              <div className="mt-3 flex items-center justify-between font-mono text-[11px] text-ink-dim">
+              <div className="mt-3 flex items-center justify-between font-mono text-xs text-ink-dim">
                 <span>
                   负载 {cur.cpu.load1.toFixed(2)} / {cur.cpu.load5.toFixed(2)} /{' '}
                   {cur.cpu.load15.toFixed(2)}
@@ -406,7 +406,7 @@ export function ServerMonitorPanel() {
                   style={{ width: `${memPct}%` }}
                 />
               </div>
-              <div className="mt-3 flex items-center justify-between font-mono text-[11px] text-ink-dim">
+              <div className="mt-3 flex items-center justify-between font-mono text-xs text-ink-dim">
                 <span>
                   可用 {cur.memory.available ? formatBytesAuto(cur.memory.availableBytes) : '--'}
                 </span>
@@ -446,7 +446,7 @@ export function ServerMonitorPanel() {
                   style={{ width: `${diskPct}%` }}
                 />
               </div>
-              <div className="mt-3 flex items-center justify-between font-mono text-[11px] text-ink-dim">
+              <div className="mt-3 flex items-center justify-between font-mono text-xs text-ink-dim">
                 <span>
                   剩余可用 {cur.disk.available ? formatBytesAuto(cur.disk.availableBytes) : '--'}
                 </span>
@@ -508,78 +508,78 @@ export function ServerMonitorPanel() {
             </div>
             <div className="grid divide-y divide-line-subtle sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
               <div className="space-y-1 border-line-subtle p-4 sm:border-r sm:border-b lg:border-b">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+                <div className="font-mono text-xs uppercase tracking-wider text-ink-dim">
                   主机 / 系统
                 </div>
                 <div className="truncate font-mono text-xs text-ink">{cur.hostname}</div>
-                <div className="truncate font-mono text-[11px] text-ink-muted">
+                <div className="truncate font-mono text-xs text-ink-muted">
                   {cur.os} ({cur.arch})
                 </div>
               </div>
 
               <div className="space-y-1 border-line-subtle p-4 sm:border-b lg:border-r lg:border-b">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+                <div className="font-mono text-xs uppercase tracking-wider text-ink-dim">
                   系统连续运行
                 </div>
                 <div className="font-mono text-xs text-ink">
                   {formatDuration(cur.uptimeSeconds)}
                 </div>
-                <div className="font-mono text-[11px] text-ink-muted">
+                <div className="font-mono text-xs text-ink-muted">
                   后端已运行 {formatDuration(cur.process.uptimeSeconds)}
                 </div>
               </div>
 
               <div className="space-y-1 border-line-subtle p-4 sm:border-r lg:border-r-0 lg:border-b">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+                <div className="font-mono text-xs uppercase tracking-wider text-ink-dim">
                   累计公网流量
                 </div>
                 <div className="font-mono text-xs text-ink">
                   ↓ {formatBytesAuto(cur.network.rxTotalBytes)} · ↑{' '}
                   {formatBytesAuto(cur.network.txTotalBytes)}
                 </div>
-                <div className="truncate font-mono text-[11px] text-ink-muted">
+                <div className="truncate font-mono text-xs text-ink-muted">
                   网卡：{cur.network.interfaces.length > 0 ? cur.network.interfaces.join(', ') : '--'}
                 </div>
               </div>
 
               <div className="space-y-1 border-line-subtle p-4 sm:border-t lg:border-r lg:border-t-0">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+                <div className="font-mono text-xs uppercase tracking-wider text-ink-dim">
                   Go 进程 (PID {cur.process.pid})
                 </div>
                 <div className="font-mono text-xs text-ink">
                   Goroutines：{cur.process.goroutines}
                 </div>
-                <div className="font-mono text-[11px] text-ink-muted">
+                <div className="font-mono text-xs text-ink-muted">
                   常驻服务内存上限 128 MiB
                 </div>
               </div>
 
               <div className="space-y-1 border-line-subtle p-4 sm:border-t sm:border-r lg:border-t-0">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+                <div className="font-mono text-xs uppercase tracking-wider text-ink-dim">
                   Go 运行时内存
                 </div>
                 <div className="font-mono text-xs text-ink">
                   堆分配 {formatBytesAuto(cur.process.memAllocBytes)}
                 </div>
-                <div className="font-mono text-[11px] text-ink-muted">
+                <div className="font-mono text-xs text-ink-muted">
                   系统保留 {formatBytesAuto(cur.process.memSysBytes)}
                 </div>
               </div>
 
               <div className="space-y-1 border-line-subtle p-4 sm:border-t lg:border-t-0">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+                <div className="font-mono text-xs uppercase tracking-wider text-ink-dim">
                   SQLite 数据库
                 </div>
                 <div className="font-mono text-xs text-ink">
                   {formatBytesAuto(cur.process.dbSizeBytes)}
                 </div>
-                <div className="font-mono text-[11px] text-ink-muted">observatory.db</div>
+                <div className="font-mono text-xs text-ink-muted">observatory.db</div>
               </div>
             </div>
           </div>
 
           {!cur.cpu.available && (
-            <div className="font-mono text-[11px] text-ink-dim">
+            <div className="font-mono text-xs text-ink-dim">
               提示：当前运行在非 Linux 本地环境（{cur.os}），CPU / 内存 / 网卡实时采集在部署到 Linux 服务器后自动生效。
             </div>
           )}

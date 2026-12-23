@@ -85,7 +85,7 @@ export function SubscribersPanel({ showToast }: Props) {
         <Mail className="h-4 w-4 text-ink-dim" />
         <h2 className="text-sm font-semibold text-ink">订阅管理</h2>
         {data && (
-          <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-1 font-mono text-[11px] text-ink-muted">
+          <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted">
             <span className={`h-1.5 w-1.5 rounded-full ${data.smtpEnabled ? 'bg-status-open' : 'bg-ink-dim'}`} />
             SMTP {data.smtpEnabled ? '已启用' : '未启用'}
           </span>
@@ -119,7 +119,7 @@ export function SubscribersPanel({ showToast }: Props) {
               <option value="active">活跃</option>
               <option value="inactive">已停用</option>
             </select>
-            <span className="font-mono text-[11px] text-ink-dim">{rows.length} 条</span>
+            <span className="font-mono text-xs text-ink-dim">{rows.length} 条</span>
           </div>
           <div className="overflow-x-auto border border-line">
             <table className="w-full text-left text-xs text-ink-2">
@@ -154,7 +154,7 @@ export function SubscribersPanel({ showToast }: Props) {
                         </form>
                       ) : sub.scope === 'watched' && (
                         <button type="button" disabled={locked} title={sub.fundCodes.join(', ')}
-                          className="mt-2 block font-mono text-[11px] text-ink-muted hover:text-accent"
+                          className="mt-2 block font-mono text-xs text-ink-muted hover:text-accent"
                           onClick={() => selectScope(sub, 'watched')}>
                           {sub.fundCodes.slice(0, 2).join(' · ')}{sub.fundCodes.length > 2 && '…'}<br />
                           共 {sub.fundCodes.length} 只 · 编辑
@@ -162,12 +162,12 @@ export function SubscribersPanel({ showToast }: Props) {
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-4">
-                      <span className={`rounded-full px-2 py-1 text-[11px] ${sub.active ? 'bg-ok-bg text-ok' : 'bg-surface-2 text-ink-dim'}`}>
+                      <span className={`rounded-full px-2 py-1 text-xs ${sub.active ? 'bg-ok-bg text-ok' : 'bg-surface-2 text-ink-dim'}`}>
                         {sub.active ? '活跃' : '已停用'}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 font-mono text-[11px]">{formatTime(sub.createdAt)}</td>
-                    <td className="whitespace-nowrap px-4 py-4 font-mono text-[11px]">{formatTime(sub.lastNotifiedAt)}</td>
+                    <td className="whitespace-nowrap px-4 py-4 font-mono text-xs">{formatTime(sub.createdAt)}</td>
+                    <td className="whitespace-nowrap px-4 py-4 font-mono text-xs">{formatTime(sub.lastNotifiedAt)}</td>
                     <td className="px-4 py-4">
                       {deleting === sub.id ? (
                         <div className="min-w-40 space-y-2">
