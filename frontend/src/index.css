@@ -757,7 +757,7 @@ html.theme-switching * {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  height: clamp(540px, 73svh, 820px);
+  height: clamp(540px, calc(100svh - 140px), 940px);
   border-block: 1px solid var(--line);
   background: radial-gradient(ellipse at 50% 35%, #09162e, var(--bg));
 }

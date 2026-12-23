@@ -1,10 +1,14 @@
-// World XY is measured in fractions of the stage, Z in timeline intervals.
+// World XY is measured in uniform stage units (aspect-independent), Z in timeline intervals.
 // Generate the shader's centerline from the same coefficients as the CPU projection.
-const amplitude = [0.176, 0.086];
+const amplitude = [0.29, 0.086];
 const frequency = [0.46, 0.58];
 const phase = [-0.92, 0.35];
 const horizon = 0.355, perspective = 0.39;
-const radius = [0.414, 0.61];
+const radius = [0.7, 0.59];
+
+export function stageUnit(w: number, h: number) {
+  return Math.min(w * 0.85, h);
+}
 
 export function bend(t: number) {
   return {
@@ -17,9 +21,10 @@ export type Camera = { x: number; y: number; z: number; bank: number };
 
 export function projectPoint(camera: Camera, w: number, h: number, t: number, x: number, y: number) {
   const center = bend(t);
+  const unit = stageUnit(w, h);
   const scale = 1 / (1 + (t - camera.z) * perspective);
-  const dx = (center.x + x - camera.x) * scale * w;
-  const dy = (center.y + y - camera.y) * scale * h;
+  const dx = (center.x + x - camera.x) * scale * unit;
+  const dy = (center.y + y - camera.y) * scale * unit;
   const c = Math.cos(camera.bank), s = Math.sin(camera.bank);
   return { x: w * 0.5 + c * dx - s * dy, y: h * horizon + s * dx + c * dy, scale };
 }
@@ -113,9 +118,11 @@ vec3 streaks(float angle, float z, float time, float speed, float lanes) {
 }
 
 void main() {
-  vec2 screen = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y) / uResolution;
+  vec2 screenPx = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
+  vec2 screen = screenPx / uResolution;
+  float unit = min(uResolution.x * 0.85, uResolution.y);
   float c = cos(uBank), s = sin(uBank);
-  vec2 ray = mat2(c,-s,s,c) * ((screen - vec2(0.5, ${horizon})) * uResolution) / uResolution;
+  vec2 ray = (mat2(c,-s,s,c) * (screenPx - vec2(uResolution.x * 0.5, uResolution.y * ${horizon}))) / unit;
   float time = uTime * (1.0 - uReducedMotion);
   float speed = min(1.0, abs(uVelocity) * 0.22) * (1.0 - uReducedMotion);
 
@@ -271,7 +278,8 @@ function initFallback(canvas: HTMLCanvasElement) {
   });
   return ({ camera, time, milestones, velocity }: Frame) => {
     const w = canvas.width, h = canvas.height;
-    const sky = ctx.createRadialGradient(w / 2, h * horizon, 0, w / 2, h * horizon, w * 0.62);
+    const unit = stageUnit(w, h);
+    const sky = ctx.createRadialGradient(w / 2, h * horizon, 0, w / 2, h * horizon, Math.max(w, h) * 0.62);
     sky.addColorStop(0, '#030611');
     sky.addColorStop(0.4, '#102753');
     sky.addColorStop(1, '#030611');
@@ -283,7 +291,7 @@ function initFallback(canvas: HTMLCanvasElement) {
       const p = projectPoint(camera, w, h, i, 0, 0);
       const gate = milestones.includes(i);
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y, radius[0] * w * p.scale * 0.92, radius[1] * h * p.scale * 0.92, camera.bank, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y, radius[0] * unit * p.scale * 0.92, radius[1] * unit * p.scale * 0.92, camera.bank, 0, Math.PI * 2);
       ctx.strokeStyle = gate ? '#ffb347' : '#4c75ff';
       for (const width of [62, 21, 4]) {
         ctx.globalAlpha = Math.min(1, p.scale) * (gate ? 1 : 0.6) * (width === 4 ? 0.84 : 0.14);

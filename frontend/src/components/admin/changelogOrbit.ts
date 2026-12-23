@@ -28,8 +28,8 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
   let dragged = false;
 
   function project(t: number): Point {
-    const x = 0.19 * (-Math.cos(t * 1.92 + 0.53) + 0.09 * Math.sin(t * 3));
-    const y = 0.465 + 0.012 * Math.sin(t * 2.7);
+    const x = 0.31 * (-Math.cos(t * 1.92 + 0.53) + 0.09 * Math.sin(t * 3));
+    const y = 0.455 + 0.012 * Math.sin(t * 2.7);
     return projectPoint(camera, w, h, t, x, y);
   }
 
