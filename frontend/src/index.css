@@ -1259,6 +1259,30 @@ html.theme-switching * {
     background: rgba(255, 255, 255, 0.10);
     border-color: rgba(220, 246, 255, 0.34);
   }
+  .wormhole-content :is(input[type="text"], input[type="search"], input:not([type]), select) {
+    border-radius: 9999px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02)),
+      rgba(8, 20, 44, 0.26);
+    border-color: rgba(205, 238, 255, 0.26);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      inset 0 2px 8px rgba(0, 4, 18, 0.28);
+    color: #ffffff;
+  }
+  .wormhole-content :is(input[type="text"], input[type="search"], input:not([type]), select):focus {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)),
+      rgba(10, 24, 52, 0.38);
+    border-color: rgba(123, 232, 255, 0.65);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 0 16px rgba(123, 232, 255, 0.22);
+  }
+  .wormhole-content select option {
+    background: #07142b;
+    color: #f4f9ff;
+  }
   .site-navbar .skin-trigger {
     white-space: nowrap;
     border-radius: 22px;
