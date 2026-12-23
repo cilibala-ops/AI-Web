@@ -1601,23 +1601,6 @@ html.theme-switching * {
   }
 }
 
-[data-theme="wormhole"][data-wormhole-optical="1"] {
-  .wormhole-home :is(.home-radar, .home-projects, .home-writing),
-  .wormhole-content > .animate-page-enter > .mx-auto,
-  .log-node {
-    -webkit-backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
-    backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
-  }
-  .site-navbar {
-    -webkit-backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(190%) brightness(1.12);
-    backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(190%) brightness(1.12);
-  }
-  .theme-switcher-popover {
-    -webkit-backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
-    backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
-  }
-}
-
 [data-theme="wormhole"][data-wormhole-mode="reading"] {
   --ink-muted: #c9dcef;
   .wormhole-reticle, .path-map, .beacon { opacity: .4; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTheme } from '../../lib/theme';
 
 /**
@@ -82,16 +82,45 @@ function detectChromiumOpticalBackdrop(): boolean {
   return /Chrome|Chromium|Edg\//i.test(ua) && !/Firefox|FxiOS/i.test(ua);
 }
 
+/**
+ * In production builds, Vite extracts CSS into `/assets/index-*.css`, where
+ * relative `url(#id)` references resolve against the stylesheet URL instead of
+ * the HTML document. Injecting the SVG `backdrop-filter: url(#...)` rules via
+ * an inline `<style>` tag guarantees `#wormhole-lg-*` resolves in both dev and
+ * production builds.
+ */
+const OPTICAL_INLINE_CSS = `
+[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-home :is(.home-radar, .home-projects, .home-writing),
+[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-content > .animate-page-enter > .mx-auto,
+[data-theme="wormhole"][data-wormhole-optical="1"] .log-node {
+  -webkit-backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+  backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+}
+[data-theme="wormhole"][data-wormhole-optical="1"] .site-navbar {
+  -webkit-backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(190%) brightness(1.12);
+  backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(190%) brightness(1.12);
+}
+[data-theme="wormhole"][data-wormhole-optical="1"] .theme-switcher-popover {
+  -webkit-backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+  backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(185%) brightness(1.10);
+}
+`;
+
 export function WormholeLiquidGlassFilters() {
   const { wormholeGlassTransparency } = useTheme();
-  const navMapRef = useRef<SVGFEImageElement>(null);
-  const cardMapRef = useRef<SVGFEImageElement>(null);
-  const popoverMapRef = useRef<SVGFEImageElement>(null);
+  const [maps, setMaps] = useState<{ nav: string; card: string; popover: string }>({
+    nav: '',
+    card: '',
+    popover: '',
+  });
+  const [opticalEnabled, setOpticalEnabled] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
+    const enabled = detectChromiumOpticalBackdrop();
+    setOpticalEnabled(enabled);
     const root = document.documentElement;
-    if (detectChromiumOpticalBackdrop()) {
+    if (enabled) {
       root.dataset.wormholeOptical = '1';
     }
     return () => {
@@ -102,13 +131,11 @@ export function WormholeLiquidGlassFilters() {
   useEffect(() => {
     const updateMaps = () => {
       const vw = Math.min(window.innerWidth * 0.9, 1240);
-      const navUrl = buildLiquidDisplacementMap(Math.min(vw * 0.5, 560), 34, 17, 16);
-      const cardUrl = buildLiquidDisplacementMap(Math.min(vw * 0.35, 440), 300, 12, 13);
-      const popoverUrl = buildLiquidDisplacementMap(182, 210, 12, 15);
-
-      if (navUrl && navMapRef.current) navMapRef.current.setAttribute('href', navUrl);
-      if (cardUrl && cardMapRef.current) cardMapRef.current.setAttribute('href', cardUrl);
-      if (popoverUrl && popoverMapRef.current) popoverMapRef.current.setAttribute('href', popoverUrl);
+      setMaps({
+        nav: buildLiquidDisplacementMap(Math.min(vw * 0.5, 560), 34, 17, 16),
+        card: buildLiquidDisplacementMap(Math.min(vw * 0.35, 440), 300, 12, 13),
+        popover: buildLiquidDisplacementMap(182, 210, 12, 15),
+      });
     };
 
     updateMaps();
@@ -124,70 +151,59 @@ export function WormholeLiquidGlassFilters() {
     };
   }, []);
 
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    // Scale optical edge refraction smoothly with transparency (calmer when tinted, vivid when clear)
-    const factor = 0.25 + (wormholeGlassTransparency / 100) * 0.95;
-
-    const applyScales = (id: string, bases: readonly number[]) => {
-      const nodes = svg.querySelectorAll(`#${id} feDisplacementMap`);
-      bases.forEach((base, i) => {
-        const el = nodes[i];
-        if (el) el.setAttribute('scale', (base * factor).toFixed(1));
-      });
-    };
-
-    applyScales('wormhole-lg-nav', NAV_SCALES);
-    applyScales('wormhole-lg-card', CARD_SCALES);
-    applyScales('wormhole-lg-popover', POPOVER_SCALES);
-  }, [wormholeGlassTransparency]);
+  const factor = 0.25 + (wormholeGlassTransparency / 100) * 0.95;
+  const navS = NAV_SCALES.map((s) => Number((s * factor).toFixed(1)));
+  const cardS = CARD_SCALES.map((s) => Number((s * factor).toFixed(1)));
+  const popS = POPOVER_SCALES.map((s) => Number((s * factor).toFixed(1)));
 
   return (
-    <svg
-      ref={svgRef}
-      width="0"
-      height="0"
-      style={{ position: 'fixed', pointerEvents: 'none', width: 0, height: 0 }}
-      aria-hidden="true"
-    >
-      <defs>
-        <filter id="wormhole-lg-nav" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-          <feImage ref={navMapRef} result="dispMap" preserveAspectRatio="none" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="36" xChannelSelector="R" yChannelSelector="G" result="dispR" />
-          <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="32" xChannelSelector="R" yChannelSelector="G" result="dispG" />
-          <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="28" xChannelSelector="R" yChannelSelector="G" result="dispB" />
-          <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
-          <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
-          <feBlend in="rg" in2="blueCh" mode="screen" />
-        </filter>
+    <>
+      {opticalEnabled && maps.nav && <style>{OPTICAL_INLINE_CSS}</style>}
+      <svg
+        ref={svgRef}
+        width="0"
+        height="0"
+        style={{ position: 'fixed', pointerEvents: 'none', width: 0, height: 0 }}
+        aria-hidden="true"
+      >
+        <defs>
+          <filter id="wormhole-lg-nav" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feImage href={maps.nav || undefined} result="dispMap" preserveAspectRatio="none" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={navS[0]} xChannelSelector="R" yChannelSelector="G" result="dispR" />
+            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={navS[1]} xChannelSelector="R" yChannelSelector="G" result="dispG" />
+            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={navS[2]} xChannelSelector="R" yChannelSelector="G" result="dispB" />
+            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
+            <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
+            <feBlend in="rg" in2="blueCh" mode="screen" />
+          </filter>
 
-        <filter id="wormhole-lg-card" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-          <feImage ref={cardMapRef} result="dispMap" preserveAspectRatio="none" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="42" xChannelSelector="R" yChannelSelector="G" result="dispR" />
-          <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="37" xChannelSelector="R" yChannelSelector="G" result="dispG" />
-          <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="32" xChannelSelector="R" yChannelSelector="G" result="dispB" />
-          <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
-          <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
-          <feBlend in="rg" in2="blueCh" mode="screen" />
-        </filter>
+          <filter id="wormhole-lg-card" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feImage href={maps.card || undefined} result="dispMap" preserveAspectRatio="none" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={cardS[0]} xChannelSelector="R" yChannelSelector="G" result="dispR" />
+            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={cardS[1]} xChannelSelector="R" yChannelSelector="G" result="dispG" />
+            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={cardS[2]} xChannelSelector="R" yChannelSelector="G" result="dispB" />
+            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
+            <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
+            <feBlend in="rg" in2="blueCh" mode="screen" />
+          </filter>
 
-        <filter id="wormhole-lg-popover" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-          <feImage ref={popoverMapRef} result="dispMap" preserveAspectRatio="none" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="34" xChannelSelector="R" yChannelSelector="G" result="dispR" />
-          <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="30" xChannelSelector="R" yChannelSelector="G" result="dispG" />
-          <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
-          <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="26" xChannelSelector="R" yChannelSelector="G" result="dispB" />
-          <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
-          <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
-          <feBlend in="rg" in2="blueCh" mode="screen" />
-        </filter>
-      </defs>
-    </svg>
+          <filter id="wormhole-lg-popover" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feImage href={maps.popover || undefined} result="dispMap" preserveAspectRatio="none" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={popS[0]} xChannelSelector="R" yChannelSelector="G" result="dispR" />
+            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={popS[1]} xChannelSelector="R" yChannelSelector="G" result="dispG" />
+            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={popS[2]} xChannelSelector="R" yChannelSelector="G" result="dispB" />
+            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
+            <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
+            <feBlend in="rg" in2="blueCh" mode="screen" />
+          </filter>
+        </defs>
+      </svg>
+    </>
   );
 }
