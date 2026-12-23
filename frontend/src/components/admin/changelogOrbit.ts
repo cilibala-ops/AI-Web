@@ -75,50 +75,39 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
       else path.lineTo(p.x, p.y);
     }
 
-    const grad = ctx.createLinearGradient(0, h * 0.35, 0, h * 0.92);
-    grad.addColorStop(0, '#7be8ff');
-    grad.addColorStop(0.55, '#ffd27d');
-    grad.addColorStop(1, '#ffb347');
-
     ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // Subtle dark backing separates the timeline cleanly from bright nebula ribbons.
-    ctx.strokeStyle = '#030611';
-    ctx.globalAlpha = 0.52;
-    ctx.lineWidth = 11;
+    // Layered additive plasma filament matching the wormhole's native ice-blue/white energy.
+    ctx.strokeStyle = '#3898ff';
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 9;
     ctx.stroke(path);
-    // Warm-cool luminous outer aura.
-    ctx.strokeStyle = grad;
-    ctx.globalAlpha = 0.32;
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#7be8ff';
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 3.2;
     ctx.stroke(path);
-    // Crisp primary timeline spine.
-    ctx.strokeStyle = grad;
-    ctx.globalAlpha = 0.94;
-    ctx.lineWidth = 2.8;
-    ctx.stroke(path);
-    // Razor-sharp bright white core.
-    ctx.strokeStyle = colors.ink;
+    ctx.strokeStyle = '#eefaff';
     ctx.globalAlpha = 0.88;
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.15;
     ctx.stroke(path);
 
-    // Forward-flowing tapered comets from origin toward destination along the spine.
-    const spacing = 1.85;
-    const phase = (time * 0.56) % spacing;
-    for (let head = Math.floor(start / spacing) * spacing + phase; head < end + 0.3; head += spacing) {
-      for (let i = 1; i <= 10; ++i) {
-        const t = head - (10 - i) * 0.022;
+    // Subtle luminous plasma pulses flowing forward from origin to destination.
+    const spacing = 2.0;
+    const phase = (time * 0.54) % spacing;
+    for (let head = Math.floor(start / spacing) * spacing + phase; head < end + 0.25; head += spacing) {
+      for (let i = 1; i <= 8; ++i) {
+        const t = head - (8 - i) * 0.02;
         if (t < start || t > end) continue;
-        const p = project(Math.max(start, t - 0.024));
+        const p = project(Math.max(start, t - 0.022));
         const q = project(t);
-        line(p.x, p.y, q.x, q.y, '#ffd27d', (i / 10) ** 2 * 0.95, Math.max(1.2, q.scale * i * 0.42));
+        line(p.x, p.y, q.x, q.y, '#dff6ff', (i / 8) ** 2 * 0.8, Math.max(0.9, q.scale * i * 0.3));
       }
       if (head >= start && head <= end) {
         const p = project(head);
-        glow(p.x, p.y, 18 * p.scale, 1, '#ffd27d', 0.72);
-        glow(p.x, p.y, 5.5 * p.scale, 1, colors.ink, 1);
+        glow(p.x, p.y, 14 * p.scale, 1, '#7be8ff', 0.65);
+        glow(p.x, p.y, 4.2 * p.scale, 1, colors.ink, 0.95);
       }
     }
     ctx.restore();
@@ -128,21 +117,15 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     const { x, y, scale } = p;
     const level = entries[i].level;
     const color = colors[level];
-    const alpha = clamp(scale * 1.7, 0.25);
+    const alpha = clamp(scale * 1.7, 0.22);
     const pulse = (time * 0.47 + i * 0.3) % 1;
-    const size = Math.max(2.5, scale * (level === 'minor' ? 4.5 : 7.5));
+    const size = Math.max(2.2, scale * (level === 'minor' ? 4.2 : 7.2));
     if (level === 'milestone' || i === focus) {
-      glow(x, y, size * 8, 0.38, color, alpha * 0.45);
-      ring(x, y, size * (2.4 + pulse), 1, color, 0.76 * (1 - pulse) * alpha);
+      glow(x, y, size * 8, 0.38, color, alpha * 0.44);
+      ring(x, y, size * (2.4 + pulse), 1, color, 0.74 * (1 - pulse) * alpha);
     }
-    // Dark contrast collar keeps every beacon crisp over bright wormhole ribbons.
-    ctx.beginPath();
-    ctx.arc(x, y, size + 2.2, 0, tau);
-    ctx.fillStyle = '#030611';
-    ctx.globalAlpha = 0.65 * alpha;
-    ctx.fill();
-    glow(x, y, size * 4.8, 1, color, 0.68 * alpha);
-    if (level !== 'minor' || i === focus) ring(x, y, size * 1.75, 1, color, alpha, 1.4);
+    glow(x, y, size * 5, 1, color, 0.66 * alpha);
+    if (level !== 'minor' || i === focus) ring(x, y, size * 1.75, 1, color, alpha, 1.3);
     ctx.beginPath();
     ctx.arc(x, y, size, 0, tau);
     ctx.fillStyle = color;
