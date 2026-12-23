@@ -1059,40 +1059,100 @@ html.theme-switching * {
   .wormhole-content > .animate-page-enter > .mx-auto:has(.change-log) { overflow: clip; }
   .wormhole-admin {
     background: transparent;
+    padding: 12px;
+    gap: 12px;
     text-shadow: 0 1px 6px rgba(1, 5, 16, 0.82);
   }
-  .wormhole-admin aside,
+  .wormhole-admin > aside,
+  .wormhole-admin > header,
+  .wormhole-admin > div > header,
+  .wormhole-admin .max-w-md.bg-surface,
+  .wormhole-admin .min-w-0.flex-1 > div {
+    position: relative;
+    border: 1px solid rgba(215, 245, 255, 0.24);
+    border-radius: 24px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.015) 6%, transparent 18%, transparent 88%, rgba(123, 232, 255, 0.05) 100%),
+      var(--surface);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.66),
+      inset 1.5px 0 1.5px rgba(190, 240, 255, 0.28),
+      inset -1.5px 0 1.5px rgba(255, 224, 170, 0.26),
+      inset 0 -1.5px 2px rgba(155, 230, 255, 0.36),
+      inset 0 6px 14px -8px rgba(255, 255, 255, 0.26),
+      inset 0 -10px 22px -14px rgba(123, 232, 255, 0.20),
+      0 20px 54px -14px rgba(0, 4, 18, 0.56),
+      0 2px 12px rgba(0, 6, 22, 0.22);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
+    backdrop-filter: blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1.25px;
+      pointer-events: none;
+      opacity: var(--glass-rim-opacity);
+      background: linear-gradient(
+        132deg,
+        rgba(255, 255, 255, 0.85) 0%,
+        rgba(175, 242, 255, 0.48) 16%,
+        rgba(135, 202, 255, 0.10) 44%,
+        rgba(123, 232, 255, 0.26) 72%,
+        rgba(255, 226, 172, 0.62) 92%,
+        rgba(255, 255, 255, 0.72) 100%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+    }
+  }
+  .wormhole-admin > aside {
+    position: sticky;
+    top: 12px;
+    height: calc(100vh - 24px);
+    overflow: hidden;
+  }
   .wormhole-admin > header,
   .wormhole-admin > div > header {
+    position: sticky;
+    top: 12px;
+    margin-bottom: 12px;
+    border-radius: 9999px;
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, transparent 18%),
-      var(--surface);
-    border-color: rgba(215, 245, 255, 0.22);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
-    backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
-  }
-  .wormhole-admin .max-w-md.bg-surface {
-    border-radius: 24px;
-    border-color: rgba(215, 245, 255, 0.26);
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, transparent 18%),
-      var(--surface);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(200%) brightness(1.12);
-    backdrop-filter: blur(var(--glass-blur)) saturate(200%) brightness(1.12);
+      linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(255, 255, 255, 0) 62%, rgba(160, 235, 255, 0.08) 100%),
+      var(--bg-header);
     box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
-      0 20px 54px -10px rgba(0, 6, 22, 0.52);
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+      inset 1.5px 0 1.5px rgba(210, 245, 255, 0.30),
+      inset -1.5px 0 1.5px rgba(255, 224, 175, 0.28),
+      inset 0 -1.5px 2px rgba(155, 230, 255, 0.36),
+      inset 0 8px 20px -8px rgba(255, 255, 255, 0.22),
+      inset 0 -8px 18px -10px rgba(123, 232, 255, 0.24),
+      0 18px 42px -12px rgba(0, 4, 18, 0.52),
+      0 2px 10px rgba(0, 0, 0, 0.22);
   }
   .wormhole-admin .min-w-0.flex-1 > div {
+    border-radius: 26px;
+    overflow: clip;
+  }
+  .wormhole-admin aside button[aria-current="page"] {
+    border-radius: 14px;
+    margin-inline: 8px;
+    width: calc(100% - 16px);
+    border: 1px solid rgba(255, 255, 255, 0.42);
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 12%),
-      var(--surface);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
-    backdrop-filter: blur(var(--glass-blur)) saturate(195%) brightness(1.10);
+      linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(195, 240, 255, 0.12) 55%, rgba(123, 232, 255, 0.18) 100%);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+      inset 0 -1px 1px rgba(123, 232, 255, 0.40),
+      0 4px 14px -3px rgba(0, 6, 22, 0.42);
+    color: #ffffff;
   }
   .wormhole-admin .bg-bg:not(input):not(textarea):not(select) {
-    background: rgba(10, 24, 50, 0.32);
+    background: rgba(10, 24, 50, 0.30);
     border-color: rgba(205, 238, 255, 0.18);
   }
   .wormhole-admin select option {
