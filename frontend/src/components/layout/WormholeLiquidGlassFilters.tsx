@@ -100,7 +100,8 @@ const OPTICAL_INLINE_CSS = `
   -webkit-backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(195%) brightness(1.14);
   backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(195%) brightness(1.14);
 }
-[data-theme="wormhole"][data-wormhole-optical="1"] .theme-switcher-popover {
+[data-theme="wormhole"][data-wormhole-optical="1"] .theme-switcher-popover,
+[data-theme="wormhole"][data-wormhole-optical="1"] dialog[aria-labelledby="subscription-title"] {
   -webkit-backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(200%) brightness(1.14);
   backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(200%) brightness(1.14);
 }

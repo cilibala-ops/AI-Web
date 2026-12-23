@@ -428,11 +428,11 @@
     --shimmer-a: #0a1830;
     --shimmer-b: #10284b;
     --shimmer-c: #204363;
-    --md-text: #d0e1ef;
-    --md-code-bg: #11294b;
-    --md-pre-bg: #050e20;
-    --md-quote-bg: #0b203b;
-    --md-th-bg: #122b48;
+    --md-text: #eef6ff;
+    --md-code-bg: rgb(16 38 72 / 0.52);
+    --md-pre-bg: rgb(6 16 36 / 0.56);
+    --md-quote-bg: rgb(12 30 60 / 0.44);
+    --md-th-bg: rgb(16 36 68 / 0.52);
     --scroll-thumb: #345475;
     --scroll-thumb-hover: #6196ba;
     --wormhole-width: min(87.4%, 1240px);
@@ -1057,6 +1057,7 @@ html.theme-switching * {
   .wormhole-content > .animate-page-enter > .mx-auto { position: relative; }
 
   .site-navbar, .theme-switcher-popover, .log-node,
+  dialog[aria-labelledby="subscription-title"],
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
   .wormhole-content > .animate-page-enter > .mx-auto {
     border: 1px solid rgba(215, 245, 255, 0.24);
@@ -1259,7 +1260,8 @@ html.theme-switching * {
     background: rgba(255, 255, 255, 0.10);
     border-color: rgba(220, 246, 255, 0.34);
   }
-  .wormhole-content :is(input[type="text"], input[type="search"], input:not([type]), select) {
+  .wormhole-content :is(input[type="text"], input[type="search"], input[type="email"], input:not([type]), select),
+  dialog[aria-labelledby="subscription-title"] :is(input[type="text"], input[type="search"], input[type="email"], input:not([type]), select) {
     border-radius: 9999px;
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02)),
@@ -1270,7 +1272,8 @@ html.theme-switching * {
       inset 0 2px 8px rgba(0, 4, 18, 0.28);
     color: #ffffff;
   }
-  .wormhole-content :is(input[type="text"], input[type="search"], input:not([type]), select):focus {
+  .wormhole-content :is(input[type="text"], input[type="search"], input[type="email"], input:not([type]), select):focus,
+  dialog[aria-labelledby="subscription-title"] :is(input[type="text"], input[type="search"], input[type="email"], input:not([type]), select):focus {
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)),
       rgba(10, 24, 52, 0.38);
@@ -1282,6 +1285,24 @@ html.theme-switching * {
   .wormhole-content select option {
     background: #07142b;
     color: #f4f9ff;
+  }
+  /* Expanded fund detail sub-cards & subscribe modal summary box */
+  .wormhole-content .animate-drawer-open :is(.bg-bg\/75, .bg-bg\/50, .bg-bg\/40, .bg-bg\/30),
+  dialog[aria-labelledby="subscription-title"] .bg-bg {
+    background: rgba(10, 24, 50, 0.32);
+    border-color: rgba(205, 238, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  .wormhole-content .bg-bg:not(input):not(select) {
+    background: rgba(10, 24, 50, 0.36);
+  }
+  dialog[aria-labelledby="subscription-title"] {
+    border-radius: 24px;
+  }
+  dialog[aria-labelledby="subscription-title"]::backdrop {
+    background: rgba(2, 6, 18, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
   }
   .site-navbar .skin-trigger {
     white-space: nowrap;
@@ -1298,9 +1319,30 @@ html.theme-switching * {
     backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.10);
   }
   .theme-switcher-popover :is(button, button > div:first-child) { border-radius: 10px; }
-  .site-navbar > div + div { position: absolute; inset: calc(100% + 8px) 0 auto; border-radius: 14px; }
+  .site-navbar > div + div {
+    position: absolute;
+    inset: calc(100% + 10px) 0 auto;
+    border-radius: 20px;
+    border: 1px solid rgba(215, 245, 255, 0.24);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, transparent 18%),
+      rgb(8 20 42 / max(var(--glass-fill), 0.56));
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.45),
+      0 20px 50px rgba(0, 4, 18, 0.62);
+    -webkit-backdrop-filter: blur(20px) saturate(185%);
+    backdrop-filter: blur(20px) saturate(185%);
+  }
+  .site-navbar > div + div .bg-bg {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+  }
   .site-navbar + .fixed, .wormhole-content .fixed.top-14 { top: 80px; width: var(--wormhole-width); margin-inline: auto; }
-  footer { background: var(--surface); }
+  footer {
+    background: var(--surface);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.08);
+    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.08);
+  }
 
   .wormhole-hero {
     position: relative;
