@@ -728,7 +728,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
         </header>
 
         {/* Main Workspace */}
-        <div className="min-w-0 flex-1">
+        <div className="wormhole-admin-stage min-w-0 flex-1">
       {/* TAB 1: NOTES CMS */}
       {tab === 'notes' && (
         <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
