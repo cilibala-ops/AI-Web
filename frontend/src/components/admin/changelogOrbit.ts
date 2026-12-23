@@ -68,36 +68,81 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
   function pulseTrack(start: number, end: number) {
     if (end <= start) return;
     const path = new Path2D();
-    const steps = Math.ceil((end - start) * 32);
+    const steps = Math.ceil((end - start) * 36);
     for (let i = 0; i <= steps; ++i) {
       const p = project(start + i * (end - start) / steps);
-      path.lineTo(p.x, p.y);
+      if (i === 0) path.moveTo(p.x, p.y);
+      else path.lineTo(p.x, p.y);
     }
-    ctx.strokeStyle = colors.major;
-    ctx.globalAlpha = 0.36;
-    ctx.lineWidth = 1.25;
+
+    const grad = ctx.createLinearGradient(0, h * 0.35, 0, h * 0.92);
+    grad.addColorStop(0, '#7be8ff');
+    grad.addColorStop(0.55, '#ffd27d');
+    grad.addColorStop(1, '#ffb347');
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Subtle dark backing separates the timeline cleanly from bright nebula ribbons.
+    ctx.strokeStyle = '#030611';
+    ctx.globalAlpha = 0.52;
+    ctx.lineWidth = 11;
     ctx.stroke(path);
-    for (let t = Math.floor(start / 2) * 2 + (time * 0.52) % 2; t < end; t += 2) {
-      if (t < start) continue;
-      const p = project(t);
-      glow(p.x, p.y, 14 * p.scale, 1, colors.major, 0.55);
-      glow(p.x, p.y, 4 * p.scale, 1, colors.ink, 1);
+    // Warm-cool luminous outer aura.
+    ctx.strokeStyle = grad;
+    ctx.globalAlpha = 0.32;
+    ctx.lineWidth = 7;
+    ctx.stroke(path);
+    // Crisp primary timeline spine.
+    ctx.strokeStyle = grad;
+    ctx.globalAlpha = 0.94;
+    ctx.lineWidth = 2.8;
+    ctx.stroke(path);
+    // Razor-sharp bright white core.
+    ctx.strokeStyle = colors.ink;
+    ctx.globalAlpha = 0.88;
+    ctx.lineWidth = 1.1;
+    ctx.stroke(path);
+
+    // Forward-flowing tapered comets from origin toward destination along the spine.
+    const spacing = 1.85;
+    const phase = (time * 0.56) % spacing;
+    for (let head = Math.floor(start / spacing) * spacing + phase; head < end + 0.3; head += spacing) {
+      for (let i = 1; i <= 10; ++i) {
+        const t = head - (10 - i) * 0.022;
+        if (t < start || t > end) continue;
+        const p = project(Math.max(start, t - 0.024));
+        const q = project(t);
+        line(p.x, p.y, q.x, q.y, '#ffd27d', (i / 10) ** 2 * 0.95, Math.max(1.2, q.scale * i * 0.42));
+      }
+      if (head >= start && head <= end) {
+        const p = project(head);
+        glow(p.x, p.y, 18 * p.scale, 1, '#ffd27d', 0.72);
+        glow(p.x, p.y, 5.5 * p.scale, 1, colors.ink, 1);
+      }
     }
+    ctx.restore();
   }
 
   function beacon(i: number, p: Point) {
     const { x, y, scale } = p;
     const level = entries[i].level;
     const color = colors[level];
-    const alpha = clamp(scale * 1.7, 0.2);
+    const alpha = clamp(scale * 1.7, 0.25);
     const pulse = (time * 0.47 + i * 0.3) % 1;
-    const size = Math.max(2, scale * (level === 'minor' ? 4 : 7));
+    const size = Math.max(2.5, scale * (level === 'minor' ? 4.5 : 7.5));
     if (level === 'milestone' || i === focus) {
-      glow(x, y, size * 8, 0.38, color, alpha * 0.4);
-      ring(x, y, size * (2.4 + pulse), 1, color, 0.72 * (1 - pulse) * alpha);
+      glow(x, y, size * 8, 0.38, color, alpha * 0.45);
+      ring(x, y, size * (2.4 + pulse), 1, color, 0.76 * (1 - pulse) * alpha);
     }
-    glow(x, y, size * 4.8, 1, color, 0.62 * alpha);
-    if (level !== 'minor' || i === focus) ring(x, y, size * 1.7, 1, color, alpha, 1.3);
+    // Dark contrast collar keeps every beacon crisp over bright wormhole ribbons.
+    ctx.beginPath();
+    ctx.arc(x, y, size + 2.2, 0, tau);
+    ctx.fillStyle = '#030611';
+    ctx.globalAlpha = 0.65 * alpha;
+    ctx.fill();
+    glow(x, y, size * 4.8, 1, color, 0.68 * alpha);
+    if (level !== 'minor' || i === focus) ring(x, y, size * 1.75, 1, color, alpha, 1.4);
     ctx.beginPath();
     ctx.arc(x, y, size, 0, tau);
     ctx.fillStyle = color;
@@ -105,7 +150,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     ctx.fill();
     ctx.fillStyle = colors.ink;
     ctx.beginPath();
-    ctx.arc(x, y, size * 0.46, 0, tau);
+    ctx.arc(x, y, size * 0.48, 0, tau);
     ctx.fill();
   }
 
