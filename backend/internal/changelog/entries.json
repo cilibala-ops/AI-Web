@@ -101,6 +101,14 @@
     "title": "改动日志 3D 时间线开放至前台只读浏览",
     "summary": "访客可直接从顶部导航进入 /changelog，沿 3D 蜿蜒航道浏览站点演进历史。",
     "details": ["新增公开只读接口 /api/changelog 与独立前台路由 /changelog。", "前台彻底隐藏新增、编辑与删除权限，完整保留 3D 拖拽、滚轮与节点浏览体验。"],
-    "tags": ["前台", "改动日志", "只读"], "commitRef": ""
+    "tags": ["前台", "改动日志", "只读"], "commitRef": "4152c77"
+  },
+  {
+    "id": "release-changelog-clean-hud",
+    "date": "2026-12-23", "sortOrder": 140, "level": "minor", "version": "",
+    "title": "精简改动日志 3D 舞台，移除左下角步进按钮",
+    "summary": "去掉左下角前进/后退按钮，聚焦拖拽、滚轮、键盘与节点点击导航体验。",
+    "details": ["移除 .log-stepper 悬浮控件，减少画面遮挡。", "优化移动端详情面板底部留白。"],
+    "tags": ["界面精简", "改动日志"], "commitRef": ""
   }
 ]

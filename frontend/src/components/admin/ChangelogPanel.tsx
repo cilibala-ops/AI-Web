@@ -236,11 +236,6 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
           </button>
         ))}
       </div>
-      <nav className="log-stepper font-mono" aria-label="时间线导航">
-        <button disabled={index === 0 || paused} onClick={() => go(index - 1)}>← 后退</button>
-        <span aria-live="polite"><b>{pad(index + 1)}</b> / {pad(entries.length)}</span>
-        <button disabled={index === entries.length - 1 || paused} onClick={() => go(index + 1)}>前进 →</button>
-      </nav>
       {children}
     </div>
   );

@@ -846,25 +846,12 @@ html.theme-switching * {
 }
 .log-nodes :is(span, b) { overflow: hidden; text-overflow: ellipsis; }
 .log-nodes b { flex: none; max-width: 38%; color: var(--signal); }
-.log-stepper, .log-inspector {
+.log-inspector {
   position: absolute;
   z-index: 2;
   border: 1px solid var(--line-strong);
   background: var(--orbit-glass);
   backdrop-filter: blur(18px);
-}
-.log-stepper {
-  bottom: 29px;
-  left: 30px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-}
-.log-stepper span { color: var(--ink-muted); }
-.log-stepper b, .log-stepper button:hover:enabled { color: var(--orbit-beam); }
-.log-stepper button { padding: 11px 13px; }
-.log-inspector {
   right: 25px;
   top: 50%;
   transform: translateY(-50%);
@@ -914,16 +901,15 @@ html.theme-switching * {
 @media (max-width: 779px) {
   .log-stage { height: clamp(580px, 74svh, 720px); }
   .log-inspector {
-    inset: auto 12px 78px;
+    inset: auto 12px 14px;
     width: auto;
-    max-height: calc(52% - 78px);
+    max-height: calc(52% - 14px);
     transform: none;
     padding: 10px 14px 6px;
   }
   .log-body { padding-block: 10px; }
   .log-inspector footer { padding-top: 5px; gap: 8px; }
   .log-scale { display: none; }
-  .log-stepper { bottom: 24px; left: 23px; }
   .log-hud { inset: 10px; font-size: 9px; }
   .log-editor { padding: 16px; }
   .log-nodes button { max-width: min(59vw, 210px); padding-inline: 8px; }
