@@ -18,13 +18,22 @@
             terminal: 'dark',
             pine: 'dark',
             porcelain: 'light',
+            wormhole: 'dark',
           };
-          var id = saved && valid[saved] ? saved : 'obsidian';
+          var id = Object.prototype.hasOwnProperty.call(valid, saved) ? saved : 'obsidian';
           var mode = valid[id];
           var el = document.documentElement;
           el.dataset.theme = id;
           el.classList.toggle('dark', mode === 'dark');
           el.classList.toggle('light', mode === 'light');
+          if (id === 'wormhole') {
+            document.querySelector('meta[name="theme-color"]').content = '#030611';
+            var prefs = JSON.parse(localStorage.getItem('yellven_wormhole_prefs') || '{}') || {};
+            var brightness = Number.isFinite(prefs.brightness)
+              ? Math.min(100, Math.max(10, prefs.brightness)) : 100;
+            el.dataset.wormholeMode = prefs.mode === 'reading' ? 'reading' : 'immersive';
+            el.style.setProperty('--wormhole-atmosphere', String(brightness / 100));
+          }
         } catch (e) {}
       })();
     </script>

@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { api, readSWRCache, subscribeBootstrap, type BootstrapPayload } from './lib/api';
-import { ThemeProvider } from './lib/theme';
+import { ThemeProvider, useTheme } from './lib/theme';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
@@ -111,6 +111,7 @@ class RouteErrorBoundary extends Component<
   }
 }
 
+const WormholeBackdrop = lazyWithRetry(() => import('./components/three/WormholeBackdrop'));
 const FundsPage = lazyWithRetry(() =>
   import('./pages/FundsPage').then((m) => ({ default: m.FundsPage }))
 );
@@ -189,14 +190,21 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
 
 function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { pathname } = useLocation();
+  const { themeId } = useTheme();
   const isAdminRoute = pathname.startsWith('/admin');
+  const showWormhole = themeId === 'wormhole' && !isAdminRoute && !pathname.startsWith('/changelog');
   const site = bootstrap?.site ?? null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg text-ink">
+    <div className={`flex min-h-screen flex-col text-ink ${showWormhole ? 'isolate bg-transparent' : 'bg-bg'}`}>
+      {showWormhole && (
+        <Suspense fallback={null}>
+          <WormholeBackdrop />
+        </Suspense>
+      )}
       {!isAdminRoute && <Navbar site={site} />}
       <TopProgressBar />
-      <main className="flex-1">
+      <main className={showWormhole && pathname !== '/' ? 'wormhole-content flex-1' : 'flex-1'}>
         <AnimatedRoutes bootstrap={bootstrap} />
       </main>
       {!isAdminRoute && <Footer site={site} />}

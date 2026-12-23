@@ -1,16 +1,103 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookOpen, Expand, Pause, Play, Radar } from 'lucide-react';
 import {
   DEFAULT_HOME_SECTIONS,
   formatCurrencyCompact,
   formatLimitByStatus,
   type BootstrapPayload,
 } from '../lib/api';
+import { useTheme, useWormholeMotion } from '../lib/theme';
 import { MonochromeField } from '../components/three/MonochromeField';
 import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
 
+function WormholeTitle({ title }: { title: string }) {
+  // Keep custom titles intact, accenting the second clause when present.
+  const parts = title.match(/^(.+)(与|和)([^与和。！？]+)([。！？]?)$/u);
+  if (!parts) return <span className="wormhole-emphasis">{title}</span>;
+  return (
+    <>
+      {parts[1]}<br />
+      {parts[2]}<span className="wormhole-emphasis">{parts[3]}</span>
+      <span className="text-status-limited">{parts[4]}</span>
+    </>
+  );
+}
+
+function WormholeOrbit() {
+  const { wormholeMode, setWormholeMode, setWormholePaused } = useTheme();
+  const { reduced, playing } = useWormholeMotion();
+  const label = reduced ? '已遵循系统减少动态效果设置' : playing ? '暂停星空动效' : '播放星空动效';
+
+  const toggle = () => {
+    if (wormholeMode === 'reading') setWormholeMode('immersive');
+    else setWormholePaused(playing);
+  };
+
+  return (
+    <>
+      <div className="wormhole-reticle" aria-hidden="true" />
+      <div className="wormhole-orbit" data-still={!playing}>
+        <span data-wormhole-focus />
+        <svg className="path-map" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
+              <stop stopColor="#84e9ff" stopOpacity="0"/>
+              <stop offset=".30" stopColor="#84e9ff" stopOpacity=".7"/>
+              <stop offset=".62" stopColor="#baf5ff"/>
+              <stop offset=".93" stopColor="#93eaff"/>
+              <stop offset="1" stopColor="#d8fbff" stopOpacity=".27"/>
+            </linearGradient>
+            <filter id="trailBlur" x="-35%" y="-70%" width="170%" height="240%">
+              <feGaussianBlur stdDeviation="4"/>
+            </filter>
+            <filter id="lineGlow" x="-20%" y="-50%" width="140%" height="200%">
+              <feGaussianBlur stdDeviation="1.25"/>
+            </filter>
+            <path id="trajectory" pathLength="100" d="M321 514C499 458 600 423 766 395S1006 371 1058 337C1121 295 896 282 871 264C855 252 903 250 921 251"/>
+          </defs>
+          <use href="#trajectory" className="orbit-track" stroke="url(#trail)" strokeWidth="7" opacity=".56" filter="url(#trailBlur)"/>
+          <use href="#trajectory" className="orbit-track" stroke="url(#trail)" strokeWidth="3" opacity=".85" filter="url(#lineGlow)"/>
+          <use href="#trajectory" className="orbit-track" stroke="url(#trail)" strokeWidth="1.15"/>
+          <use href="#trajectory" className="orbit-track flow" stroke="#ffffff" strokeWidth="2.4" opacity=".86" filter="url(#lineGlow)"/>
+          <use href="#trajectory" className="orbit-track flow" stroke="#e0fcff" strokeWidth="1.6"/>
+          <path id="leaderGold" d="M766 395 715 353" className="orbit-track" stroke="#ffdb8b" strokeWidth="1" opacity=".9"/>
+          <path id="leaderCyan" d="M1058 337 1114 212" className="orbit-track" stroke="#9beaff" strokeWidth="1" opacity=".85"/>
+          <circle cx="885" cy="264" r="2" fill="white" opacity=".9"/>
+          <circle cx="992" cy="286" r="1.9" fill="white"/>
+          <circle cx="922" cy="374" r="2.1" fill="#c3faff"/>
+          <circle cx="559" cy="439" r="1.5" fill="#fff8d5"/>
+        </svg>
+        <span className="beacon one" aria-hidden="true"></span>
+        <span className="beacon two" aria-hidden="true"></span>
+        <span className="beacon far" aria-hidden="true"></span>
+        <Link to="/funds" className="log-node gold">
+          <time dateTime="2026-12-21">2026-12-21</time>
+          <span>全市场 QDII 限购雷达 <ArrowUpRight /></span>
+        </Link>
+        <Link to="/changelog" className="log-node cyan">
+          <time dateTime="2026-12-23">2026-12-23</time>
+          <span>时空虫洞上线 <ArrowUpRight /></span>
+        </Link>
+      </div>
+      <div className="wormhole-hud">
+        <span className="font-mono" data-wormhole-z aria-hidden="true">Z 00.00</span>
+        <span className="wormhole-scale" aria-hidden="true" />
+        <button type="button" title={label} aria-label={label} disabled={reduced} onClick={toggle}>
+          {playing ? <Pause /> : <Play />}
+        </button>
+        <Link to="/changelog" title="沉浸浏览改动日志" aria-label="沉浸浏览改动日志">
+          <Expand />
+        </Link>
+      </div>
+    </>
+  );
+}
+
 export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
+  const { themeId } = useTheme();
+  const wormhole = themeId === 'wormhole';
   const site = bootstrap?.site ?? null;
+  const title = site?.heroTitle || '工程、市场数据与长期笔记。';
   const sections = {
     fundsTitle: site?.homeSections?.fundsTitle?.trim() || DEFAULT_HOME_SECTIONS.fundsTitle,
     fundsSubtitle: site?.homeSections?.fundsSubtitle?.trim() || DEFAULT_HOME_SECTIONS.fundsSubtitle,
@@ -25,17 +112,16 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
   const loading = bootstrap === null;
 
   return (
-    <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
-      {/* HERO: Asymmetric Architectural Split + Adaptive GLSL Topographic Field */}
-      <section className="grid border-b border-line lg:grid-cols-12">
-        <div className="flex flex-col justify-between p-6 sm:p-10 lg:col-span-7 lg:border-r lg:border-line lg:p-14">
+    <div className={wormhole ? 'wormhole-home' : 'mx-auto max-w-[1280px] border-x border-line-subtle'}>
+      <section className={wormhole ? 'wormhole-hero' : 'grid border-b border-line lg:grid-cols-12'}>
+        <div className={wormhole ? 'wormhole-copy' : 'flex flex-col justify-between p-6 sm:p-10 lg:col-span-7 lg:border-r lg:border-line lg:p-14'}>
           <div>
             <div className="animate-fade-up font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
               {site?.role || '软件工程师 · 独立开发者'}
             </div>
 
             <h1 className="animate-fade-up mt-6 text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-ink [animation-delay:70ms] sm:text-5xl lg:text-[3.5rem]">
-              {site?.heroTitle || '工程、市场数据与长期笔记。'}
+              {wormhole ? <WormholeTitle title={title} /> : title}
             </h1>
 
             <p className="animate-fade-up mt-6 max-w-xl text-sm leading-[1.85] text-ink-muted [animation-delay:140ms] sm:text-base">
@@ -49,6 +135,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
               to="/funds"
               className="group inline-flex items-center gap-2 bg-accent px-5 py-2.5 text-xs font-semibold tracking-wide text-accent-ink transition-opacity hover:opacity-90"
             >
+              {wormhole && <Radar className="h-4 w-4" />}
               <span>查看 QDII 限购监控</span>
               <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
             </Link>
@@ -56,6 +143,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
               to="/notes"
               className="inline-flex items-center gap-2 border border-line-strong px-5 py-2.5 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-ink"
             >
+              {wormhole && <BookOpen className="h-4 w-4" />}
               阅读笔记归档
             </Link>
             <Link
@@ -67,19 +155,22 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           </div>
         </div>
 
-        {/* Interactive Adaptive Topographic Shader Field */}
-        <div className="relative h-[300px] border-t border-line sm:h-[380px] lg:col-span-5 lg:h-auto lg:min-h-[460px] lg:border-t-0">
-          <MonochromeField />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line-subtle bg-bg-header px-4 py-2 font-mono text-xs tracking-wider text-ink-dim">
-            <span>交互等高线画布</span>
-            <span>移动鼠标体验</span>
+        {wormhole ? (
+          <WormholeOrbit />
+        ) : (
+          <div className="relative h-[300px] border-t border-line sm:h-[380px] lg:col-span-5 lg:h-auto lg:min-h-[460px] lg:border-t-0">
+            <MonochromeField />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line-subtle bg-bg-header px-4 py-2 font-mono text-xs tracking-wider text-ink-dim">
+              <span>交互等高线画布</span>
+              <span>移动鼠标体验</span>
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* LIVE QDII QUOTA STRIP */}
       <Reveal>
-        <section className="border-b border-line">
+        <section className="home-radar border-b border-line">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-6 py-3.5 sm:px-10">
             <div className="flex items-center gap-3">
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
@@ -186,7 +277,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
 
       {/* SELECTED PROJECTS */}
       <Reveal delay={60}>
-        <section className="border-b border-line">
+        <section className="home-projects border-b border-line">
           <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
             <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
               {sections.projectsTitle}
@@ -248,7 +339,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
 
       {/* WRITING & PROFILE */}
       <Reveal delay={80}>
-        <section className="grid divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+        <section className="home-writing grid divide-y divide-line lg:grid-cols-12 lg:divide-x lg:divide-y-0">
           <div className="lg:col-span-7">
             <div className="flex items-center justify-between border-b border-line-subtle px-6 py-4 sm:px-10">
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">

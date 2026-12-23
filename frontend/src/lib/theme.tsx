@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -14,7 +15,36 @@ export type ThemeId =
   | 'blueprint'
   | 'terminal'
   | 'pine'
-  | 'porcelain';
+  | 'porcelain'
+  | 'wormhole';
+
+export type WormholeMode = 'immersive' | 'reading';
+const WORMHOLE_PREFS_KEY = 'yellven_wormhole_prefs';
+
+function clampBrightness(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(100, Math.max(10, value))
+    : 100;
+}
+
+interface WormholePreferences {
+  mode: WormholeMode;
+  brightness: number;
+  paused: boolean;
+}
+
+function readWormholePrefs(): WormholePreferences {
+  try {
+    const prefs = JSON.parse(localStorage.getItem(WORMHOLE_PREFS_KEY) || '{}');
+    return {
+      mode: prefs?.mode === 'reading' ? 'reading' : 'immersive',
+      brightness: clampBrightness(prefs?.brightness),
+      paused: prefs?.paused === true,
+    };
+  } catch {
+    return { mode: 'immersive', brightness: 100, paused: false };
+  }
+}
 
 export interface ThemeShaderPalette {
   bg: [number, number, number];
@@ -136,6 +166,22 @@ export const THEMES: ThemeDefinition[] = [
       isLight: 1,
     },
   },
+  {
+    id: 'wormhole',
+    name: '时空虫洞',
+    enName: 'WORMHOLE',
+    tagline: '星云隧道 · 冰蓝琥珀',
+    mode: 'dark',
+    metaColor: '#030611',
+    swatches: ['#030611', '#0b1936', '#7be8ff', '#ffd27d'],
+    shader: {
+      bg: [0.012, 0.024, 0.067],
+      shade: [0.043, 0.098, 0.212],
+      line: [0.482, 0.91, 1],
+      accent: [1, 0.824, 0.49],
+      isLight: 0,
+    },
+  },
 ];
 
 const THEME_MAP: Record<ThemeId, ThemeDefinition> = THEMES.reduce(
@@ -147,7 +193,7 @@ const THEME_MAP: Record<ThemeId, ThemeDefinition> = THEMES.reduce(
 );
 
 export function isValidThemeId(val: unknown): val is ThemeId {
-  return typeof val === 'string' && val in THEME_MAP;
+  return typeof val === 'string' && Object.prototype.hasOwnProperty.call(THEME_MAP, val);
 }
 
 export function getThemeDefinition(id: ThemeId): ThemeDefinition {
@@ -195,6 +241,12 @@ interface ThemeContextValue {
   themes: ThemeDefinition[];
   setTheme: (id: ThemeId) => void;
   cycleTheme: () => void;
+  wormholeMode: WormholeMode;
+  wormholeBrightness: number;
+  wormholePaused: boolean;
+  setWormholeMode: (mode: WormholeMode) => void;
+  setWormholeBrightness: (brightness: number) => void;
+  setWormholePaused: (paused: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -202,6 +254,36 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeId, setThemeId] = useState<ThemeId>(readInitialTheme);
   const theme = useMemo(() => getThemeDefinition(themeId), [themeId]);
+  const [prefs, setPrefs] = useState(readWormholePrefs);
+  const setWormholeMode = useCallback((mode: WormholeMode) => {
+    // Mode buttons apply the mockup's presets. Reselecting keeps a custom brightness.
+    setPrefs((current) => current.mode === mode
+      ? current
+      : { mode, brightness: mode === 'reading' ? 30 : 100, paused: false }
+    );
+  }, []);
+  const setWormholeBrightness = useCallback((value: number) => {
+    setPrefs((current) => ({ ...current, brightness: clampBrightness(value) }));
+  }, []);
+  const setWormholePaused = useCallback((paused: boolean) => {
+    setPrefs((current) => ({ ...current, paused }));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (themeId !== 'wormhole') return;
+    const root = document.documentElement;
+    root.dataset.wormholeMode = prefs.mode;
+    root.style.setProperty('--wormhole-atmosphere', String(prefs.brightness / 100));
+    try {
+      localStorage.setItem(WORMHOLE_PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // Storage may be disabled. Keep the controls usable for this session.
+    }
+    return () => {
+      delete root.dataset.wormholeMode;
+      root.style.removeProperty('--wormhole-atmosphere');
+    };
+  }, [themeId, prefs]);
 
   useEffect(() => {
     applyThemeToDocument(theme, false);
@@ -248,8 +330,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [cycleTheme]);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ themeId, theme, themes: THEMES, setTheme, cycleTheme }),
-    [themeId, theme, setTheme, cycleTheme]
+    () => ({
+      themeId, theme, themes: THEMES, setTheme, cycleTheme,
+      wormholeMode: prefs.mode,
+      wormholeBrightness: prefs.brightness,
+      wormholePaused: prefs.paused,
+      setWormholeMode, setWormholeBrightness, setWormholePaused,
+    }),
+    [themeId, theme, setTheme, cycleTheme, prefs, setWormholeMode, setWormholeBrightness, setWormholePaused]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -261,4 +349,22 @@ export function useTheme(): ThemeContextValue {
     throw new Error('useTheme must be used within a ThemeProvider');
   }
   return ctx;
+}
+
+/** OS motion preferences override playback without changing the saved choice. */
+export function useWormholeMotion() {
+  const { wormholeMode, wormholePaused } = useTheme();
+  const [reduced, setReduced] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  return { reduced, playing: !reduced && !wormholePaused && wormholeMode === 'immersive' };
 }
