@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeGraph as GraphData } from '../../lib/api';
-import { useTheme, useWormholeMotion } from '../../lib/theme';
+import { useTheme } from '../../lib/theme';
 import { pseudo, type Scene } from '../three/wormholeScene';
 import milkyWaySky from '../../assets/milky-way-sky.jpg';
-
-const ICE = '123, 232, 255';
-const GOLD = '255, 210, 125';
 
 // Keep the throat above the frame. Only the outer plasma and dust cross the sky.
 // A fixed, cover-cropped texture avoids regenerating the field on resize or drag.
 const sky: Scene = {
   width: 1152, height: 520, ratio: 1.6,
   cx: 910, cy: -416, unit: 650,
-  mobile: true, // Use the full field without the desktop hero's left-hand text shade.
+  mobile: true,
 };
 
 function WormholeSky() {
@@ -25,7 +22,6 @@ function WormholeSky() {
     const stars = starsRef.current!.getContext('2d');
     if (!backdrop || !stars) return;
 
-    // Pinpoint stars stay sharp over both the worker preview and the final nebula.
     const random = pseudo(7821);
     stars.setTransform(2, 0, 0, 2, 0, 0);
     stars.clearRect(0, 0, sky.width, sky.height);
@@ -48,7 +44,7 @@ function WormholeSky() {
 
   return (
     <>
-      <canvas ref={fieldRef} className="absolute inset-0 h-full w-full object-cover opacity-60" />
+      <canvas ref={fieldRef} className="absolute inset-0 h-full w-full object-cover opacity-65" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_closest-side,#030611a6,transparent)]" />
       <canvas
         ref={starsRef}
@@ -77,49 +73,6 @@ interface SimNode {
   freqY: number;
   orbitAngle: number;
   orbitSpeed: number;
-}
-
-const noteFont = '500 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-const tagFont = '400 10.5px ui-monospace, "SF Mono", Menlo, monospace';
-
-// Reserve space for the hubs and note titles first. Use the physics positions
-// so the small idle drift never makes a label jump from one side to the other.
-function layoutSkyLabels(ctx: CanvasRenderingContext2D, nodes: SimNode[], width: number, height: number) {
-  const occupied = nodes.map(({ x, y, radius }) => ({ x, y, w: radius, h: radius }));
-  const labels = new Map<string, { text: string; dx: number; dy: number; w: number; h: number }>();
-  for (const n of nodes) {
-    const note = n.type === 'note';
-    ctx.font = note ? noteFont : tagFont;
-    const h = note ? 11 : 8.5;
-    const gap = note ? 34 : 21;
-    // Shorten crowded titles before letting them cover neighboring nodes.
-    const maxLength = width < 280 ? 7 : width < 600 ? 9 : 18;
-    for (const limit of [maxLength, note ? 6 : 4]) {
-      const text = n.label.length > limit ? n.label.slice(0, limit - 1) + '…' : n.label;
-      const w = ctx.measureText(text).width / 2 + (note ? 9 : 5);
-      const side = w + (note ? 23 : 12);
-      const clampX = (dx: number) => Math.max(w + 4, Math.min(width - w - 4, n.x + dx));
-      const choices = [[0, gap], [0, -gap], [side, 0], [-side, 0]];
-      for (const y of [gap, -gap, gap + 12, -gap - 12, h, -h]) {
-        for (const x of [w / 2, w, side]) choices.push([x, y], [-x, y]);
-        if (Math.abs(y) > gap) choices.push([0, y]);
-      }
-      const fits = (padding: number) => choices.find(([dx, dy]) => {
-        const x = clampX(dx);
-        const y = n.y + dy;
-        return y > h + 4 && y < height - h - 4 &&
-          !occupied.some(b => Math.abs(b.x - x) < b.w + w + padding && Math.abs(b.y - y) < b.h + h + padding);
-      });
-      const offset = fits(6) ?? fits(0);
-      if (!offset && limit === maxLength) continue;
-      const [dx, dy] = offset ?? choices[0];
-      const x = clampX(dx);
-      occupied.push({ x, y: n.y + dy, w, h });
-      labels.set(n.id, { text, dx: x - n.x, dy, w, h });
-      break;
-    }
-  }
-  return labels;
 }
 
 interface Pulse {
@@ -167,28 +120,11 @@ interface Props {
   onSelectTag?: (tag: string) => void;
 }
 
-export function KnowledgeGraph(props: Props) {
-  const { themeId } = useTheme();
-  return themeId === 'wormhole' ? <WormholeGraph {...props} /> : <GraphCanvas {...props} />;
-}
-
-function WormholeGraph(props: Props) {
-  const { wormholeMode, wormholeBrightness } = useTheme();
-  const { playing } = useWormholeMotion();
-  return (
-    <GraphCanvas
-      {...props}
-      wormhole
-      reading={wormholeMode === 'reading'}
-      still={!playing}
-      brightness={wormholeBrightness / 100}
-    />
-  );
-}
-
-function GraphCanvas({
-  graph, onSelectNote, onSelectTag, wormhole = false, reading = false, still = false, brightness = 1,
-}: Props & { wormhole?: boolean; reading?: boolean; still?: boolean; brightness?: number }) {
+export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
+  const { themeId, wormholeMode, wormholeBrightness } = useTheme();
+  const wormhole = themeId === 'wormhole';
+  const reading = wormhole && wormholeMode === 'reading';
+  const brightness = wormholeBrightness / 100;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgLayerRef = useRef<HTMLDivElement>(null);
   const [hoveredLabel, setHoveredLabel] = useState<string>('');
@@ -323,7 +259,7 @@ function GraphCanvas({
     }));
 
     // Realistic astronomical spectral star colors (blue-white, diamond white, pale gold, soft sapphire)
-    const starSpectrum = wormhole ? [ICE, '228, 245, 255', GOLD, '166, 177, 255', '191, 224, 255'] : [
+    const starSpectrum = [
       '207, 228, 255',
       '248, 250, 255',
       '255, 232, 188',
@@ -408,7 +344,6 @@ function GraphCanvas({
         e.target.vy -= fy;
       }
 
-      const margin = wormhole ? Math.min(76, width * 0.13) : 76;
       let energy = 0;
       for (const n of simNodes) {
         if (n === dragging) continue;
@@ -423,13 +358,8 @@ function GraphCanvas({
           n.vx = (n.vx / speed) * 10;
           n.vy = (n.vy / speed) * 10;
         }
-        n.x = Math.max(margin, Math.min(width - margin, n.x + n.vx));
+        n.x = Math.max(76, Math.min(width - 76, n.x + n.vx));
         n.y = Math.max(52, Math.min(height - 54, n.y + n.vy));
-        // Nodes pressing against the bounds should not keep label layout running.
-        if (wormhole) {
-          if (n.x === margin || n.x === width - margin) n.vx = 0;
-          if (n.y === 52 || n.y === height - 54) n.vy = 0;
-        }
         energy += n.vx * n.vx + n.vy * n.vy;
       }
       kineticEnergy = energy;
@@ -444,20 +374,9 @@ function GraphCanvas({
       n.vy = 0;
     }
     kineticEnergy = 0;
-    let skyLabels = wormhole ? layoutSkyLabels(ctx, simNodes, width, height) : null;
-    let labelsDirty = false;
 
     const mountStart = performance.now();
-    const reducedMotion = wormhole ? still : window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const signal = wormhole ? ICE : '243, 243, 239';
-    const highlight = wormhole ? GOLD : '255, 255, 255';
-    const glowStrength = reading ? 0.55 : 1;
-
-    // Reading, paused and reduced-motion skies only repaint on interaction.
-    let rafId = 0;
-    const requestDraw = () => {
-      if (!rafId) rafId = requestAnimationFrame(drawFrame);
-    };
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const getRenderPos = (n: SimNode, elapsedSec: number) => {
       const bloomT = reducedMotion ? 1 : Math.min(1, elapsedSec / 0.78);
@@ -468,7 +387,7 @@ function GraphCanvas({
       let ry = height / 2 + (n.y - height / 2) * scale;
 
       if (!reducedMotion && n !== dragging) {
-        const amp = wormhole && width < 600 ? 2 : n.type === 'note' ? 4.5 : 5.8;
+        const amp = n.type === 'note' ? 4.5 : 5.8;
         rx += Math.sin(elapsedSec * n.freqX + n.phaseX) * amp;
         ry += Math.cos(elapsedSec * n.freqY + n.phaseY) * amp;
       }
@@ -494,7 +413,6 @@ function GraphCanvas({
     };
 
     const spawnRipple = (x: number, y: number, maxR = 68) => {
-      if (still) return;
       ripples.push({ x, y, r: 8, maxR, alpha: 0.55 });
     };
 
@@ -551,7 +469,6 @@ function GraphCanvas({
         dragging.vx = 0;
         dragging.vy = 0;
         kineticEnergy = 6;
-        requestDraw();
         canvas.style.cursor = 'grabbing';
         return;
       }
@@ -559,7 +476,6 @@ function GraphCanvas({
       const hit = hitTest(p.x, p.y, elapsedSec);
       if (hit !== hovered) {
         hovered = hit;
-        requestDraw();
         if (hit) {
           const rpos = getRenderPos(hit, elapsedSec);
           spawnRipple(rpos.x, rpos.y, hit.type === 'note' ? 66 : 40);
@@ -583,7 +499,6 @@ function GraphCanvas({
       if (hovered) {
         hovered = null;
         setHoveredLabel('');
-        requestDraw();
       }
     };
 
@@ -608,11 +523,7 @@ function GraphCanvas({
 
     const onResize = () => {
       resize();
-      if (still) {
-        for (let i = 0; i < 120; i++) tickPhysics(0.78);
-      }
       kineticEnergy = 2;
-      requestDraw();
     };
 
     canvas.addEventListener('pointerdown', onPointerDown);
@@ -639,15 +550,15 @@ function GraphCanvas({
     };
 
     let lastFrameTime = performance.now();
+    let rafId = 0;
     const smoothPar = { x: 0, y: 0 };
 
     const drawFrame = (now: number) => {
-      rafId = 0;
       const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
       lastFrameTime = now;
       const elapsedSec = (now - mountStart) / 1000;
 
-      // Smooth GPU parallax on the sky, independent of graph coordinates.
+      // Smooth GPU parallax on real Milky Way astrophotography layer
       if (bgLayerRef.current && !reducedMotion) {
         const targetX = (0.5 - mouseNormRef.current.x) * 22 + Math.sin(elapsedSec * 0.14) * 5;
         const targetY = (mouseNormRef.current.y - 0.5) * 16 + Math.cos(elapsedSec * 0.11) * 4;
@@ -657,18 +568,14 @@ function GraphCanvas({
       }
 
       if (dragging || kineticEnergy > 0.015) {
-        if (still) kineticEnergy = 0;
-        else tickPhysics(0.84);
-        if (wormhole) labelsDirty = true;
-      } else if (wormhole && labelsDirty) {
-        skyLabels = layoutSkyLabels(ctx, simNodes, width, height);
-        labelsDirty = false;
+        tickPhysics(0.84);
       }
 
+      // Clear transparent foreground layer so WebGL Milky Way astrophotography shines through
       ctx.clearRect(0, 0, width, height);
 
       // Faint celestial astrolabe coordinate rings
-      ctx.strokeStyle = wormhole ? `rgba(${ICE}, ${0.12 * glowStrength})` : 'rgba(215, 232, 255, 0.055)';
+      ctx.strokeStyle = 'rgba(215, 232, 255, 0.055)';
       ctx.lineWidth = 1;
       for (const ratio of [0.22, 0.38, 0.54]) {
         ctx.beginPath();
@@ -684,10 +591,10 @@ function GraphCanvas({
         ctx.stroke();
       }
 
-      // Multi-depth drifting foreground stardust and optical flares.
-      const pxOffset = pointerPos && !still ? (pointerPos.x / width - 0.5) * 32 : 0;
-      const pyOffset = pointerPos && !still ? (pointerPos.y / height - 0.5) * 22 : 0;
-      for (let i = wormhole ? 0 : 95; i < dust.length; i++) {
+      // Multi-depth drifting foreground stardust motes + optical flares for true 3D depth over the Milky Way
+      const pxOffset = pointerPos ? (pointerPos.x / width - 0.5) * 32 : 0;
+      const pyOffset = pointerPos ? (pointerPos.y / height - 0.5) * 22 : 0;
+      for (let i = 95; i < dust.length; i++) {
         const m = dust[i];
         if (!reducedMotion) {
           m.x = (m.x + m.vx * 2.4 + 1) % 1;
@@ -698,7 +605,7 @@ function GraphCanvas({
         const twinkle = reducedMotion
           ? 0.85
           : 0.35 + 0.65 * Math.sin(elapsedSec * m.twinkleSpeed + m.twinklePhase);
-        const a = m.alpha * twinkle * glowStrength;
+        const a = m.alpha * twinkle;
 
         ctx.fillStyle = `rgba(${m.rgb}, ${a * 0.85})`;
         ctx.beginPath();
@@ -772,7 +679,7 @@ function GraphCanvas({
       }
 
       // 4. Delicate magnetic cursor filaments to nearest stars
-      if (pointerPos && !dragging && !still) {
+      if (pointerPos && !dragging) {
         for (const n of simNodes) {
           const pos = rendered.get(n.id)!;
           const d = Math.hypot(pos.x - pointerPos.x, pos.y - pointerPos.y);
@@ -781,7 +688,7 @@ function GraphCanvas({
             ctx.beginPath();
             ctx.moveTo(pointerPos.x, pointerPos.y);
             ctx.lineTo(pos.x, pos.y);
-            ctx.strokeStyle = `rgba(${signal}, ${strength})`;
+            ctx.strokeStyle = `rgba(243, 243, 239, ${strength})`;
             ctx.lineWidth = 0.7;
             ctx.stroke();
           }
@@ -815,26 +722,18 @@ function GraphCanvas({
         ctx.beginPath();
         ctx.moveTo(ps.x, ps.y);
         ctx.quadraticCurveTo(cxp, cyp, pt.x, pt.y);
-        const linkColor = wormhole && hovered ? GOLD : signal;
         if (e.kind === 'related') {
           ctx.setLineDash([5, 5]);
           ctx.strokeStyle = focused
-            ? `rgba(${linkColor}, ${wormhole && !reading ? 0.62 : 0.45})`
+            ? 'rgba(243, 243, 239, 0.45)'
             : 'rgba(255, 255, 255, 0.05)';
           ctx.lineWidth = focused ? 1.15 : 0.7;
         } else {
           ctx.setLineDash([]);
           ctx.strokeStyle = focused
-            ? `rgba(${linkColor}, ${wormhole && !reading ? 0.32 : 0.20})`
+            ? 'rgba(243, 243, 239, 0.20)'
             : 'rgba(255, 255, 255, 0.04)';
           ctx.lineWidth = focused ? 0.95 : 0.6;
-        }
-        if (wormhole && focused && !reading) {
-          ctx.save();
-          ctx.globalAlpha = 0.14;
-          ctx.lineWidth = 4;
-          ctx.stroke();
-          ctx.restore();
         }
         ctx.stroke();
       }
@@ -854,17 +753,16 @@ function GraphCanvas({
           const pt = quadPoint(ec.x0, ec.y0, ec.cxp, ec.cyp, ec.x1, ec.y1, p.t);
           const edgeFade = Math.sin(p.t * Math.PI); // softly fade in/out near terminals
           const alpha = (hovered ? 0.9 : 0.55) * edgeFade;
-          const pulse = wormhole && !hovered && simEdges[p.edgeIdx].kind === 'related' ? ICE : highlight;
 
           const glow = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, 6);
-          glow.addColorStop(0, `rgba(${pulse}, ${alpha})`);
-          glow.addColorStop(1, `rgba(${pulse}, 0)`);
+          glow.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
           ctx.fillStyle = glow;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = `rgba(${pulse}, ${Math.min(1, alpha * 1.4)})`;
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha * 1.4)})`;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
           ctx.fill();
@@ -882,7 +780,7 @@ function GraphCanvas({
         }
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(${signal}, ${rp.alpha})`;
+        ctx.strokeStyle = `rgba(243, 243, 239, ${rp.alpha})`;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -903,17 +801,14 @@ function GraphCanvas({
         if (n.type === 'note') {
           const heartbeat = reducedMotion ? 0 : Math.sin(elapsedSec * 1.6 + n.phaseX) * 1.6;
 
-          // Atmospheric corona
+          // Subtle starlight blue-silver atmospheric corona
           const auraR = n.radius * 4.0 + heartbeat;
           const aura = ctx.createRadialGradient(pos.x, pos.y, 1, pos.x, pos.y, auraR);
-          const core = n === hovered ? highlight : signal;
           aura.addColorStop(
             0,
-            wormhole
-              ? `rgba(${core}, ${(n === hovered ? 0.64 : 0.42) * glowStrength * alpha})`
-              : n === hovered
-                ? 'rgba(218, 236, 255, 0.45)'
-                : `rgba(186, 214, 255, ${0.24 * alpha})`
+            n === hovered
+              ? 'rgba(218, 236, 255, 0.45)'
+              : `rgba(186, 214, 255, ${0.24 * alpha})`
           );
           aura.addColorStop(1, 'rgba(130, 175, 255, 0)');
           ctx.fillStyle = aura;
@@ -931,22 +826,24 @@ function GraphCanvas({
           ctx.beginPath();
           ctx.setLineDash([3, 4]);
           ctx.arc(0, 0, n.radius + 7 + (n === hovered ? 3 : heartbeat * 0.4), 0, Math.PI * 2);
-          const orbitAlpha = n === hovered ? 0.72 : (wormhole ? 0.52 : 0.26) * alpha;
-          ctx.strokeStyle = `rgba(${core}, ${orbitAlpha})`;
+          ctx.strokeStyle =
+            n === hovered
+              ? 'rgba(255, 255, 255, 0.72)'
+              : `rgba(243, 243, 239, ${0.26 * alpha})`;
           ctx.lineWidth = 1;
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.restore();
 
-          // Crisp core and inset pinpoint
+          // Crisp ivory core + bright pinpoint
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, n.radius, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${core}, ${n === hovered ? 1 : 0.95 * alpha})`;
+          ctx.fillStyle = n === hovered ? '#FFFFFF' : `rgba(243, 243, 239, ${0.95 * alpha})`;
           ctx.fill();
 
           ctx.beginPath();
           ctx.arc(pos.x, pos.y, n.radius * 0.36, 0, Math.PI * 2);
-          ctx.fillStyle = wormhole ? `rgba(6, 19, 41, ${0.9 * alpha})` : `rgba(12, 12, 12, ${0.55 * alpha})`;
+          ctx.fillStyle = `rgba(12, 12, 12, ${0.55 * alpha})`;
           ctx.fill();
         } else {
           // Diamond-rotated tag star
@@ -954,46 +851,24 @@ function GraphCanvas({
           ctx.save();
           ctx.translate(pos.x, pos.y);
           ctx.rotate(Math.PI / 4);
-          if (wormhole) {
-            ctx.fillStyle = n === hovered ? '#fff1cd' : `rgba(${GOLD}, ${0.95 * alpha})`;
-            ctx.shadowColor = '#ffd27d';
-            ctx.shadowBlur = (n === hovered ? 12 : 6) * glowStrength * alpha;
-          } else {
-            ctx.fillStyle = n === hovered
+          ctx.fillStyle =
+            n === hovered
               ? '#FFFFFF'
               : focused && hovered
                 ? 'rgba(243, 243, 239, 0.85)'
                 : `rgba(138, 138, 133, ${0.82 * alpha})`;
-          }
           ctx.fillRect(-s, -s, s * 2, s * 2);
           ctx.restore();
         }
 
         // Crisp labels with subtle matte pill backdrop
-        ctx.font = n.type === 'note' ? noteFont : tagFont;
+        const shortLabel = n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label;
+        ctx.font =
+          n.type === 'note'
+            ? '500 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
+            : '400 10.5px ui-monospace, "SF Mono", Menlo, monospace';
         ctx.textAlign = 'center';
 
-        if (skyLabels) {
-          const note = n.type === 'note';
-          const active = hovered === n;
-          const { text, dx, dy, w, h } = skyLabels.get(n.id)!;
-          const x = Math.max(w + 3, Math.min(width - w - 3, pos.x + dx));
-          const y = Math.max(h + 3, Math.min(height - h - 3, pos.y + dy));
-          // Keep even de-emphasized labels legible against flares and bright links.
-          ctx.beginPath();
-          ctx.roundRect(x - w, y - h, w * 2, h * 2, note ? 11 : 5);
-          ctx.fillStyle = 'rgba(6, 19, 41, 0.94)';
-          ctx.fill();
-          if (note || active) {
-            ctx.strokeStyle = active ? '#ffd27d' : `rgba(${ICE}, ${focused ? 0.46 : 0.16})`;
-            ctx.lineWidth = 1;
-            ctx.stroke();
-          }
-          ctx.fillStyle = !focused ? '#9fb6ce' : active ? '#ffd27d' : note ? '#f4fbff' : '#ffdf9f';
-          ctx.fillText(text, x, y + 4);
-          continue;
-        }
-        const shortLabel = n.label.length > 18 ? `${n.label.slice(0, 17)}…` : n.label;
         const labelY = pos.y + n.radius + (n.type === 'note' ? 22 : 16);
         if (n.type === 'note' && focused) {
           const tw = ctx.measureText(shortLabel).width;
@@ -1012,10 +887,10 @@ function GraphCanvas({
         ctx.fillText(shortLabel, pos.x, labelY);
       }
 
-      if (!still) requestDraw();
+      rafId = requestAnimationFrame(drawFrame);
     };
 
-    requestDraw();
+    rafId = requestAnimationFrame(drawFrame);
 
     return () => {
       cancelAnimationFrame(rafId);
@@ -1025,42 +900,45 @@ function GraphCanvas({
       canvas.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', onResize);
     };
-  }, [graphSignature, wormhole, still, reading]);
+  }, [graphSignature]);
 
   return (
-    <div className={wormhole
-      ? 'overflow-hidden rounded-[14px] border border-line-strong bg-[#061329]/85 shadow-[0_8px_32px_#00051347] backdrop-blur-xl'
-      : 'border border-[#232323] bg-[#040814]'}>
-      <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 font-mono text-xs ${
-        wormhole ? 'border-line bg-gradient-to-r from-accent-soft to-transparent text-ink-2' : 'border-[#232323] text-[#777772]'
-      }`}>
+    <div className="border border-[#232323] bg-[#040814]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232323] px-4 py-2.5 font-mono text-xs text-[#777772]">
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-1.5">
-            <span className={`h-2 w-2 rounded-full ${wormhole ? 'bg-accent shadow-[0_0_9px_#7be8ff]' : 'bg-[#F3F3EF]'}`} />
+            <span className="h-2 w-2 rounded-full bg-[#F3F3EF]" />
             笔记节点
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className={`h-2 w-2 rotate-45 ${wormhole ? 'bg-(--gold) shadow-[0_0_8px_#ffd27d99]' : 'bg-[#8A8A85]'}`} />
+            <span className="h-2 w-2 rotate-45 bg-[#8A8A85]" />
             标签节点
           </span>
           <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className={`h-0 w-4 border-t border-dashed ${wormhole ? 'border-accent' : 'border-[#8A8A85]'}`} />
+            <span className="h-0 w-4 border-t border-dashed border-[#8A8A85]" />
             关联连线
           </span>
         </div>
-        <div className={wormhole ? `truncate ${hoveredLabel ? 'text-(--gold)' : 'text-accent'}` : 'text-[#F3F3EF]'}>
+        <div className="text-[#F3F3EF]">
           {hoveredLabel || '滑动 · 拖拽 · 点击节点探索'}
         </div>
       </div>
-      <div className={`relative h-[440px] w-full overflow-hidden sm:h-[520px] ${wormhole ? 'bg-bg' : 'bg-[#040814]'}`}>
+      <div className={`relative h-[440px] w-full overflow-hidden sm:h-[520px] ${wormhole ? 'bg-[#030611]' : 'bg-[#040814]'}`}>
+        {/* Wormhole nebula sky under wormhole skin, Milky Way photo under other skins */}
         <div
           ref={bgLayerRef}
           aria-hidden="true"
-          style={{
-            backgroundImage: wormhole ? undefined : `url(${milkyWaySky})`,
-            opacity: wormhole ? 0.35 + brightness * (reading ? 0.25 : 0.65) : undefined,
-            transform: still ? 'none' : 'translate3d(0, 0, 0) scale(1.07)',
-          }}
+          style={
+            wormhole
+              ? {
+                  opacity: reading ? 0.35 + brightness * 0.25 : 0.35 + brightness * 0.65,
+                  transform: 'translate3d(0, 0, 0) scale(1.07)',
+                }
+              : {
+                  backgroundImage: `url(${milkyWaySky})`,
+                  transform: 'translate3d(0, 0, 0) scale(1.07)',
+                }
+          }
           className="pointer-events-none absolute inset-0 bg-cover bg-center will-change-transform"
         >
           {wormhole && <WormholeSky />}
@@ -1070,7 +948,7 @@ function GraphCanvas({
           aria-hidden="true"
           style={{
             background: wormhole
-              ? 'radial-gradient(ellipse at center, transparent 58%, #03061180 100%)'
+              ? 'radial-gradient(ellipse at center, transparent 55%, rgba(3, 6, 17, 0.62) 100%)'
               : 'radial-gradient(ellipse at center, rgba(4, 9, 20, 0.18) 25%, rgba(4, 7, 14, 0.68) 100%)',
           }}
           className="pointer-events-none absolute inset-0"
