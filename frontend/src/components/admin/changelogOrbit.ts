@@ -17,7 +17,7 @@ function palette() {
 }
 
 // All depth coordinates (including the camera position) are measured in node intervals.
-export function createOrbit(stage: HTMLElement) {
+export function createOrbit(stage: HTMLElement, navigate: (index: number) => void) {
   const canvas = stage.querySelector('canvas')!;
   const ctx = canvas.getContext('2d')!;
   const hud = stage.querySelector<HTMLElement>('.log-position')!;
@@ -33,6 +33,9 @@ export function createOrbit(stage: HTMLElement) {
   let w = 0, h = 0, frame = 0, lastTime = 0, time = 0;
   let focus = 0, position = 0, velocity = 0, framing = 0;
   let inspecting = false, paused = false, visible = true;
+  let pointer: { id: number; x: number; y: number; time: number; speed: number } | null = null;
+  // Keep this set through the click browsers can dispatch after pointerup.
+  let dragged = false;
   let cx = 0, horizon = 0, span = 0, height = 0, bank = 0, cameraX = 0, cameraZ = 0;
 
   function project(t: number): Point {
@@ -298,26 +301,81 @@ export function createOrbit(stage: HTMLElement) {
     }
   }
 
+  function pointerDown(e: PointerEvent) {
+    if (pointer || !e.isPrimary || e.button !== 0) return;
+    dragged = false;
+    if (paused || entries.length < 2) return;
+    canvas.setPointerCapture(e.pointerId);
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, speed: 0 };
+  }
+
+  function pointerMove(e: PointerEvent) {
+    if (!pointer || pointer.id !== e.pointerId) return;
+    const dy = e.clientY - pointer.y;
+    if (!dragged) {
+      if (Math.hypot(e.clientX - pointer.x, dy) < 6) return;
+      dragged = true;
+      canvas.dataset.dragging = '';
+      if (inspecting) navigate(focus);
+    }
+    // Measure actual travel so reversing at either end responds immediately.
+    const next = clamp(position + dy / clamp(h * 0.2, 100, 160), 0, entries.length - 1);
+    const dt = Math.max(0.001, (e.timeStamp - pointer.time) / 1000);
+    const speed = (next - position) / dt;
+    pointer.speed += (speed - pointer.speed) * (1 - Math.exp(-dt / 0.045));
+    pointer.time = e.timeStamp;
+    pointer.y = e.clientY;
+    position = next;
+    schedule();
+  }
+
+  function releasePointer() {
+    if (!pointer) return;
+    const { id } = pointer;
+    pointer = null;
+    delete canvas.dataset.dragging;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+
+  function pointerEnd(e: PointerEvent) {
+    if (!pointer || pointer.id !== e.pointerId) return;
+    const released = e.type === 'pointerup';
+    if (released) pointerMove(e);
+    if (dragged) {
+      // Project only a short flick and let the existing spring finish the trip.
+      velocity = released && !motion.matches ? clamp(pointer.speed, -6, 6) : 0;
+      const target = clamp(Math.round(position + velocity * 0.08), 0, entries.length - 1);
+      navigate(target);
+      schedule();
+    }
+    releasePointer();
+  }
+
   function tick(now: number) {
     frame = 0;
     const dt = Math.min(0.04, (now - lastTime) / 1000);
     lastTime = now;
     if (motion.matches) {
-      position = focus;
+      if (!pointer || !dragged) position = focus;
       framing = Number(inspecting);
       velocity = 0;
     } else if (!paused) {
       time += dt;
-      // Exact critically damped spring integration, even at variable frame rates.
-      const distance = position - focus;
       const decay = Math.exp(-9 * dt);
-      const impulse = (velocity + 9 * distance) * dt;
-      position = clamp(focus + (distance + impulse) * decay, 0, entries.length - 1);
-      velocity = (velocity - 9 * impulse) * decay;
       framing += (Number(inspecting) - framing) * (1 - decay);
-      if (Math.abs(position - focus) < 0.0001 && Math.abs(velocity) < 0.001) {
-        position = focus;
-        velocity = 0;
+      if (pointer && dragged) {
+        // Fade streaks and banking when the pointer comes to rest.
+        velocity = pointer.speed * Math.exp(-Math.max(0, now - pointer.time) / 45);
+      } else {
+        // Exact critically damped spring integration, even at variable frame rates.
+        const distance = position - focus;
+        const impulse = (velocity + 9 * distance) * dt;
+        position = clamp(focus + (distance + impulse) * decay, 0, entries.length - 1);
+        velocity = (velocity - 9 * impulse) * decay;
+        if (Math.abs(position - focus) < 0.0001 && Math.abs(velocity) < 0.001) {
+          position = focus;
+          velocity = 0;
+        }
       }
     }
     draw();
@@ -346,8 +404,23 @@ export function createOrbit(stage: HTMLElement) {
   const visibility = new IntersectionObserver(([item]) => { visible = item.isIntersecting; schedule(); });
   visibility.observe(stage);
   motion.addEventListener('change', schedule);
+  const events = new AbortController();
+  const { signal } = events;
+  canvas.addEventListener('pointerdown', pointerDown, { signal });
+  canvas.addEventListener('pointermove', pointerMove, { signal });
+  canvas.addEventListener('pointerup', pointerEnd, { signal });
+  canvas.addEventListener('pointercancel', pointerEnd, { signal });
+  canvas.addEventListener('lostpointercapture', pointerEnd, { signal });
+  canvas.addEventListener('click', () => {
+    if (!paused && !dragged) navigate(focus);
+  }, { signal });
   return {
+    get dragging() { return !!pointer && dragged; },
     setView(data: ChangelogEntry[], index: number, open: boolean, freeze: boolean) {
+      if (pointer && (freeze || entries !== data)) {
+        releasePointer();
+        velocity = 0;
+      }
       if (entries !== data) {
         for (const i of visibleTags) tags[i].style.visibility = 'hidden';
         visibleTags.clear();
@@ -366,6 +439,8 @@ export function createOrbit(stage: HTMLElement) {
       schedule();
     },
     destroy() {
+      events.abort();
+      releasePointer();
       cancelAnimationFrame(frame);
       motion.removeEventListener('change', schedule);
       themes.disconnect();

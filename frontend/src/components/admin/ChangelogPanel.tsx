@@ -155,9 +155,11 @@ type FlightProps = {
 function Flight({ entries, index, open, paused, go, children }: FlightProps) {
   const stage = useRef<HTMLDivElement>(null);
   const orbit = useRef<ReturnType<typeof createOrbit>>();
+  const goRef = useRef(go);
   const wheel = useRef({ delta: 0, last: 0, lock: 0 });
+  useLayoutEffect(() => { goRef.current = go; }, [go]);
   useLayoutEffect(() => {
-    const scene = createOrbit(stage.current!);
+    const scene = createOrbit(stage.current!, to => goRef.current(to, false));
     orbit.current = scene;
     return () => scene.destroy();
   }, []);
@@ -173,10 +175,11 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
       if (e.key === 'Escape') go(index, false);
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
-      go(index + (e.key === 'ArrowDown' ? 1 : -1));
+      if (!orbit.current?.dragging) go(index + (e.key === 'ArrowDown' ? 1 : -1));
     }
     function scroll(e: WheelEvent) {
       if (e.ctrlKey || (e.target as Element).closest('aside') || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      if (orbit.current?.dragging) { e.preventDefault(); return; }
       const state = wheel.current;
       const now = performance.now();
       const direction = Math.sign(e.deltaY);
@@ -201,7 +204,7 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
 
   return (
     <div ref={stage} className="log-stage" data-inspecting={open}>
-      <canvas aria-hidden="true" onClick={() => go(index, false)} />
+      <canvas aria-hidden="true" data-draggable={!paused && entries.length > 1} />
       <div className="log-hud font-mono" aria-hidden="true">
         <span>{index === 0 ? '起点' : index === entries.length - 1 ? '终点' : '航点'}　{entries[index].date}</span>
         <span className="log-position" />
