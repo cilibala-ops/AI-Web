@@ -145,6 +145,37 @@ CREATE TABLE IF NOT EXISTS content_metrics (
 	updated_at TEXT NOT NULL,
 	PRIMARY KEY (content_type, slug)
 );
+
+CREATE TABLE IF NOT EXISTS visitor_ips (
+	ip TEXT PRIMARY KEY,
+	visit_count INTEGER NOT NULL DEFAULT 0,
+	country TEXT NOT NULL DEFAULT '',
+	region TEXT NOT NULL DEFAULT '',
+	city TEXT NOT NULL DEFAULT '',
+	location TEXT NOT NULL DEFAULT '',
+	first_seen_at TEXT NOT NULL,
+	last_seen_at TEXT NOT NULL,
+	last_path TEXT NOT NULL DEFAULT '/',
+	last_referrer TEXT NOT NULL DEFAULT '',
+	last_user_agent TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_visitor_ips_last_seen
+	ON visitor_ips(last_seen_at DESC);
+CREATE INDEX IF NOT EXISTS idx_visitor_ips_count
+	ON visitor_ips(visit_count DESC, last_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS visitor_logs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	ip TEXT NOT NULL,
+	path TEXT NOT NULL DEFAULT '/',
+	referrer TEXT NOT NULL DEFAULT '',
+	user_agent TEXT NOT NULL DEFAULT '',
+	visited_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_visitor_logs_visited_at
+	ON visitor_logs(visited_at DESC);
+CREATE INDEX IF NOT EXISTS idx_visitor_logs_ip_time
+	ON visitor_logs(ip, visited_at DESC);
 `
 	_, err := conn.Exec(schema)
 	if err != nil {

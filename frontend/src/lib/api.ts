@@ -196,6 +196,58 @@ export interface AdminSubscribersPayload {
 
 export type AdminUpdateSubscriberInput = Partial<Pick<FundSubscriber, 'scope' | 'fundCodes' | 'active'>>;
 
+export interface VisitorSummary {
+  totalVisits: number;
+  uniqueIps: number;
+  todayVisits: number;
+  todayUniqueIps: number;
+  last7dVisits: number;
+}
+
+export interface VisitorIPItem {
+  ip: string;
+  visitCount: number;
+  country: string;
+  region: string;
+  city: string;
+  location: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  lastPath: string;
+  lastReferrer: string;
+  lastUserAgent: string;
+}
+
+export interface VisitorLogItem {
+  id: number;
+  ip: string;
+  location: string;
+  path: string;
+  referrer: string;
+  userAgent: string;
+  visitedAt: string;
+}
+
+export interface AdminVisitorsPayload {
+  summary: VisitorSummary;
+  view: 'ips' | 'logs';
+  total: number;
+  page: number;
+  pageSize: number;
+  ips: VisitorIPItem[];
+  logs: VisitorLogItem[];
+}
+
+export interface AdminVisitorsQuery {
+  view?: 'ips' | 'logs';
+  ip?: string;
+  q?: string;
+  range?: '24h' | '7d' | '30d' | 'all';
+  sort?: 'last_seen' | 'visit_count';
+  page?: number;
+  pageSize?: number;
+}
+
 export interface TOCItem {
   id: string;
   text: string;
@@ -618,6 +670,36 @@ export const api = {
       cache: 'no-store',
       silent,
     }),
+
+  adminListVisitors: (params?: AdminVisitorsQuery) => {
+    const qs = new URLSearchParams();
+    if (params?.view) qs.set('view', params.view);
+    if (params?.ip) qs.set('ip', params.ip);
+    if (params?.q) qs.set('q', params.q);
+    if (params?.range && params.range !== 'all') qs.set('range', params.range);
+    if (params?.sort) qs.set('sort', params.sort);
+    if (params?.page && params.page > 1) qs.set('page', String(params.page));
+    if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<AdminVisitorsPayload>(`/api/admin/visitors${suffix}`, { cache: 'no-store' });
+  },
+  adminDeleteVisitors: (params: { ip?: string; olderThanDays?: number }) => {
+    const qs = new URLSearchParams();
+    if (params.ip) qs.set('ip', params.ip);
+    if (params.olderThanDays) qs.set('olderThanDays', String(params.olderThanDays));
+    return request<{ ok: boolean; deleted: number }>(`/api/admin/visitors?${qs.toString()}`, {
+      method: 'DELETE',
+    });
+  },
+
+  recordVisit: (path: string, referrer = '') => {
+    void fetch('/api/metrics/visit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, referrer }),
+      keepalive: true,
+    }).catch(() => {});
+  },
 
   adminListSubscribers: () => request<AdminSubscribersPayload>('/api/admin/subscribers', { cache: 'no-store' }),
   adminUpdateSubscriber: (id: number, payload: AdminUpdateSubscriberInput) =>

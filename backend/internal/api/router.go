@@ -20,6 +20,7 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/funds"
 	"observatory/internal/sysmon"
+	"observatory/internal/visitors"
 )
 
 type Server struct {
@@ -31,6 +32,7 @@ type Server struct {
 	site           *config.SiteLoader
 	auth           *auth.Manager
 	sysmon         *sysmon.Monitor
+	visitors       *visitors.Service
 	startedAt      time.Time
 	allowedOrigins map[string]bool
 	metrics        metricCooldown
@@ -45,6 +47,7 @@ func NewServer(
 	siteLoader *config.SiteLoader,
 	authMgr *auth.Manager,
 	sysMonitor *sysmon.Monitor,
+	visitorSvc *visitors.Service,
 	publicBaseURL string,
 ) *Server {
 	return &Server{
@@ -56,6 +59,7 @@ func NewServer(
 		site:           siteLoader,
 		auth:           authMgr,
 		sysmon:         sysMonitor,
+		visitors:       visitorSvc,
 		startedAt:      time.Now(),
 		allowedOrigins: allowedOrigins(publicBaseURL),
 	}
@@ -123,6 +127,8 @@ func (s *Server) Router() http.Handler {
 
 			r.Put("/site", s.handleAdminSaveSite)
 			r.Get("/server-metrics", s.handleAdminServerMetrics)
+			r.Get("/visitors", s.handleAdminVisitors)
+			r.Delete("/visitors", s.handleAdminDeleteVisitors)
 			r.Route("/changelog", s.changelogRoutes)
 			r.Route("/subscribers", func(r chi.Router) {
 				r.Use(s.requireSubscriberAuth)
@@ -139,7 +145,8 @@ func (s *Server) Router() http.Handler {
 		r.Get("/projects", s.handleListProjects)
 		r.Get("/projects/{slug}", s.handleGetProject)
 
-		// Metrics (views & likes)
+		// Metrics (views, likes & visitor logs)
+		r.Post("/metrics/visit", s.handleRecordVisit)
 		r.Post("/metrics/{type}/{slug}/view", s.handleIncrementView)
 		r.Post("/metrics/{type}/{slug}/like", s.handleIncrementLike)
 	})

@@ -24,7 +24,14 @@ import (
 	"observatory/internal/funds"
 	"observatory/internal/mailer"
 	"observatory/internal/sysmon"
+	"observatory/internal/visitors"
 )
+
+type noopGeoResolver struct{}
+
+func (noopGeoResolver) Lookup(_ context.Context, ip string) (visitors.GeoInfo, error) {
+	return visitors.GeoInfo{Country: "中国", Region: "浙江省", City: "杭州市", Location: "中国 · 浙江省 · 杭州市"}, nil
+}
 
 func testServer(t *testing.T) *Server {
 	t.Helper()
@@ -36,7 +43,8 @@ func testServer(t *testing.T) *Server {
 	}
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
-	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, "https://Public.Example:443/sub/path")
+	vis := visitors.NewService(conn, noopGeoResolver{})
+	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -395,4 +403,65 @@ func TestAdminChangelog(t *testing.T) {
 	}
 	s.auth = auth.NewManager(auth.Config{})
 	request(t, h, "GET", path, "", 401)
+}
+
+func TestVisitorsEndpoints(t *testing.T) {
+	s := testServer(t)
+	h := s.Router()
+
+	// Admin endpoints require auth
+	for _, method := range []string{"GET", "DELETE"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, "/api/admin/visitors", nil))
+		if w.Code != 401 {
+			t.Fatalf("%s /api/admin/visitors unauthorized: got %d", method, w.Code)
+		}
+	}
+
+	// Record visits via public endpoint with X-Real-IP
+	postVisit := func(ip, path string) int {
+		r := httptest.NewRequest("POST", "/api/metrics/visit", strings.NewReader(`{"path":"`+path+`","referrer":"https://example.com"}`))
+		r.Header.Set("X-Real-IP", ip)
+		r.Header.Set("User-Agent", "Mozilla/5.0 Chrome/120")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := postVisit("127.0.0.1", "/"); code != 204 {
+		t.Fatalf("visit / got %d", code)
+	}
+	if code := postVisit("127.0.0.1", "/funds"); code != 204 {
+		t.Fatalf("visit /funds got %d", code)
+	}
+	if code := postVisit("127.0.0.1", "/admin"); code != 204 {
+		t.Fatalf("visit /admin got %d", code)
+	}
+
+	body := request(t, h, "GET", "/api/admin/visitors?view=ips", "", 200)
+	var res visitors.QueryResult
+	if err := json.Unmarshal([]byte(body), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Summary.TotalVisits != 2 || res.Summary.UniqueIPs != 1 || len(res.IPs) != 1 || res.IPs[0].Location != "本地 / 内网" {
+		t.Fatalf("unexpected visitors result: %+v", res)
+	}
+
+	logBody := request(t, h, "GET", "/api/admin/visitors?view=logs&ip=127.0.0.1", "", 200)
+	var logRes visitors.QueryResult
+	if err := json.Unmarshal([]byte(logBody), &logRes); err != nil {
+		t.Fatal(err)
+	}
+	if logRes.Total != 2 || len(logRes.Logs) != 2 {
+		t.Fatalf("unexpected logs result: %+v", logRes)
+	}
+
+	request(t, h, "DELETE", "/api/admin/visitors?ip=127.0.0.1", "", 200)
+	afterBody := request(t, h, "GET", "/api/admin/visitors?view=ips", "", 200)
+	var afterRes visitors.QueryResult
+	if err := json.Unmarshal([]byte(afterBody), &afterRes); err != nil {
+		t.Fatal(err)
+	}
+	if afterRes.Summary.TotalVisits != 0 || afterRes.Summary.UniqueIPs != 0 {
+		t.Fatalf("expected empty after delete: %+v", afterRes.Summary)
+	}
 }

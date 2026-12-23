@@ -145,6 +145,7 @@ function resolveDocumentTitle(pathname: string, brand: string, brandSub: string)
 function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { pathname } = useLocation();
   const previousPathname = useRef(pathname);
+  const initialReferrerSent = useRef(false);
   const brand = bootstrap?.site?.brand?.trim() || '靠谱档案';
   const brandSub = bootstrap?.site?.brandSub?.trim() || '';
 
@@ -153,6 +154,13 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
       void api.revalidateBootstrap();
     }
     previousPathname.current = pathname;
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname.startsWith('/admin')) return;
+    const ref = !initialReferrerSent.current ? document.referrer || '' : '';
+    initialReferrerSent.current = true;
+    api.recordVisit(pathname, ref);
   }, [pathname]);
 
   useEffect(() => {

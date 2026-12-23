@@ -30,8 +30,9 @@ import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import { ChangelogPanel } from '../components/admin/ChangelogPanel';
 import { SubscribersPanel } from '../components/admin/SubscribersPanel';
 import { ServerMonitorPanel } from '../components/admin/ServerMonitorPanel';
+import { VisitorsPanel } from '../components/admin/VisitorsPanel';
 
-type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'subscribers' | 'monitor' | 'changelog';
+type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'subscribers' | 'visitors' | 'monitor' | 'changelog';
 
 function errorMessage(code: string | null, email: string | null): string {
   if (!code) return '';
@@ -596,6 +597,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             ['site', '个人资料'],
             ['funds', `QDII 基金池 (${funds.length})`],
             ['subscribers', '订阅管理'],
+            ['visitors', '访客记录'],
             ['monitor', '服务器监控'],
             ['changelog', '改动日志'],
           ] as const
@@ -1329,6 +1331,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
       )}
 
       {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
+      {tab === 'visitors' && <VisitorsPanel showToast={showToast} />}
       {tab === 'monitor' && <ServerMonitorPanel />}
       {tab === 'changelog' && <ChangelogPanel showToast={showToast} />}
 
