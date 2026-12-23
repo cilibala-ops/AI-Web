@@ -557,7 +557,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 <img
                   src={auth.user.picture}
                   alt=""
-                  className="h-5 w-5 rounded-full grayscale"
+                  className="h-5 w-5 rounded-full object-cover ring-1 ring-line"
                 />
               )}
               <span className="font-mono text-[11px] text-ink-2">{auth.user.email}</span>
