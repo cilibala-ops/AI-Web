@@ -1030,15 +1030,11 @@ html.theme-switching * {
     height: 100%;
   }
   .wormhole-shade {
-    --dim: 0;
     position: absolute;
     inset: 0;
     background:
       radial-gradient(ellipse at 63% 38%, transparent 44%, #00030d2e 77%, #00030d80 115%),
-      linear-gradient(180deg, rgb(2 5 16 / calc(.27 + .19 * var(--dim))),
-        rgb(3 6 17 / calc(.04 + .39 * var(--dim))) 44%,
-        rgb(3 6 17 / calc(.12 + .38 * var(--dim))) 66%,
-        rgb(3 6 17 / calc(.57 + .2 * var(--dim)))),
+      linear-gradient(180deg, rgb(2 5 16 / .24), rgb(3 6 17 / .04) 44%, rgb(3 6 17 / .10) 68%, rgb(3 6 17 / .42)),
       linear-gradient(90deg, #03061114, transparent 63%);
   }
 
