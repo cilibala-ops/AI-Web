@@ -3,22 +3,30 @@ import { useLocation } from 'react-router-dom';
 import { useWormholeMotion } from '../../lib/theme';
 import { createLights, type Scene } from './wormholeScene';
 
-function measureScene(bounds: DOMRect, hero: HTMLElement | null): Scene {
+function measureScene(bounds: DOMRect): Scene {
   const width = Math.round(bounds.width);
   const height = Math.round(bounds.height);
-  const mobile = window.innerWidth <= 670;
-  const focus = hero?.querySelector('[data-wormhole-focus]')?.getBoundingClientRect();
-  const heroHeight = hero?.offsetHeight ?? 500;
+  const vw = window.innerWidth;
+  const mobile = vw <= 670;
+  const wrapWidth = mobile
+    ? vw * 0.905
+    : vw <= 1050
+      ? vw * 0.92
+      : Math.min(vw * 0.874, 1240);
+  const wrapLeft = (vw - wrapWidth) * 0.5;
+  const heroTop = vw <= 860 ? 69 : 82;
+  const heroHeight = vw <= 860 ? 442 : Math.min(540, Math.max(456, vw * 0.365));
+  const orbitHeight = Math.min(335, Math.max(245, vw * 0.65));
   const unit = mobile
-    ? Math.min(window.innerWidth * 0.48, 215)
-    : window.innerWidth < 900
-      ? window.innerWidth * 0.27
-      : Math.min(window.innerWidth * 0.25, heroHeight * 0.715);
+    ? Math.min(vw * 0.48, 215)
+    : vw < 900
+      ? vw * 0.27
+      : Math.min(vw * 0.25, heroHeight * 0.715);
 
   return {
     width, height, mobile, unit,
-    cx: focus ? focus.left - bounds.left : width * 0.76,
-    cy: focus ? focus.top - bounds.top + window.scrollY : height * 0.37,
+    cx: wrapLeft + wrapWidth * (mobile ? 0.56 : 0.765) - bounds.left,
+    cy: heroTop + (mobile ? orbitHeight * 0.43 : heroHeight * 0.445) - bounds.top,
     ratio: Math.min(window.devicePixelRatio || 1, 1.65, Math.sqrt(2_400_000 / (width * height))),
   };
 }
@@ -32,7 +40,23 @@ export default function WormholeBackdrop() {
   const shadeRef = useRef<HTMLDivElement>(null);
   const nebulaRef = useRef<HTMLCanvasElement>(null);
   const lightsRef = useRef<HTMLCanvasElement>(null);
+  const hudRef = useRef<{ telemetry: HTMLElement | null; scale: HTMLElement | null }>({
+    telemetry: null,
+    scale: null,
+  });
   const playback = useRef<((enabled: boolean) => void) | null>(null);
+
+  useEffect(() => {
+    if (!home) {
+      hudRef.current = { telemetry: null, scale: null };
+      return;
+    }
+    const hero = document.querySelector<HTMLElement>('.wormhole-hero');
+    hudRef.current = {
+      telemetry: hero?.querySelector<HTMLElement>('[data-wormhole-z]') ?? null,
+      scale: hero?.querySelector<HTMLElement>('.wormhole-scale') ?? null,
+    };
+  }, [home]);
 
   useEffect(() => {
     const cosmos = cosmosRef.current!;
@@ -44,9 +68,6 @@ export default function WormholeBackdrop() {
     const fx = lights.getContext('2d');
     if (!backdrop || !fx) return;
 
-    const hero = home ? document.querySelector<HTMLElement>('.wormhole-hero') : null;
-    const telemetry = hero?.querySelector<HTMLElement>('[data-wormhole-z]');
-    const scale = hero?.querySelector<HTMLElement>('.wormhole-scale');
     let drawLights: ReturnType<typeof createLights>;
     let worker: Worker | undefined;
     let resizeTimer: number | undefined;
@@ -58,7 +79,7 @@ export default function WormholeBackdrop() {
     let flight = 0, lastScroll = window.scrollY;
 
     const resize = () => {
-      const scene = measureScene(cosmos.getBoundingClientRect(), hero);
+      const scene = measureScene(cosmos.getBoundingClientRect());
       const { width, height, cx, cy, ratio } = scene;
       universe.style.transformOrigin = `${cx}px ${cy}px`;
       lights.width = Math.round(width * ratio);
@@ -90,6 +111,7 @@ export default function WormholeBackdrop() {
       const zoom = 1.006 + Math.sin(time * 0.115) * 0.004 + flight * 0.027;
       universe.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`;
       drawLights(time, parallaxX, parallaxY, flight);
+      const { telemetry, scale } = hudRef.current;
       if (telemetry) {
         const value = 'Z ' + (time * 0.018 % 100).toFixed(2).padStart(5, '0');
         if (telemetry.textContent !== value) telemetry.textContent = value;
@@ -126,14 +148,6 @@ export default function WormholeBackdrop() {
 
     resize();
     onScroll();
-    // Live bootstrap copy can change the hero height after the first paint.
-    let heroHeight = hero?.clientHeight;
-    const observer = new ResizeObserver(() => {
-      if (hero?.clientHeight === heroHeight) return;
-      heroHeight = hero?.clientHeight;
-      onResize();
-    });
-    if (hero) observer.observe(hero);
     window.addEventListener('resize', onResize);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -143,7 +157,6 @@ export default function WormholeBackdrop() {
       playback.current = null;
       cancelAnimationFrame(frameId);
       window.clearTimeout(resizeTimer);
-      observer.disconnect();
       worker?.terminate();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll);
@@ -151,9 +164,9 @@ export default function WormholeBackdrop() {
       document.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', syncPlayback);
     };
-  }, [home]);
+  }, []);
 
-  useEffect(() => { playback.current?.(playing); }, [home, playing]);
+  useEffect(() => { playback.current?.(playing); }, [playing]);
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
