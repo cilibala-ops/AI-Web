@@ -1,34 +1,22 @@
 import type { ChangelogEntry } from '../../lib/api';
+import { bend, createWormhole, projectPoint, type Camera } from './changelogWormhole';
 
 const tau = Math.PI * 2;
 const clamp = (x: number, min = 0, max = 1) => Math.max(min, Math.min(max, x));
-const bend = (t: number) => Math.sin(t * 0.89 - 0.62);
 type Point = { x: number; y: number; scale: number };
 
-function palette() {
-  const style = getComputedStyle(document.documentElement);
-  const token = (name: string) => style.getPropertyValue('--' + name).trim();
-  const light = style.colorScheme === 'light';
-  return {
-    light, ink: token('ink'), accent: token('accent'), major: token('status-open'),
-    milestone: token('status-limited'), minor: token('ink-2'),
-    beam: light ? '#00798b' : '#62e6ff',
-  };
-}
+const colors = { ink: '#ffffff', major: '#7be8ff', milestone: '#ffd27d', minor: '#dff6ff' };
 
 // All depth coordinates (including the camera position) are measured in node intervals.
-export function createOrbit(stage: HTMLElement, navigate: (index: number) => void) {
-  const canvas = stage.querySelector('canvas')!;
+export function createOrbit(stage: HTMLElement, navigate: (index: number, inspect?: boolean) => void) {
+  const canvas = stage.querySelector<HTMLCanvasElement>('.log-overlay')!;
+  const wormhole = createWormhole(stage.querySelector<HTMLCanvasElement>('.log-webgl')!, schedule);
   const ctx = canvas.getContext('2d')!;
   const hud = stage.querySelector<HTMLElement>('.log-position')!;
   const ruler = stage.querySelector<HTMLElement>('.log-scale')!;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const stars = Array.from({ length: 420 }, () => {
-    const angle = Math.random() * tau;
-    const radius = 0.77 + 0.32 * Math.random();
-    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, z: Math.random() * 10, size: Math.random() };
-  });
-  let colors = palette();
+  const camera: Camera = { x: 0, y: 0, z: 0, bank: 0 };
+  const milestones = new Float32Array(4);
   let entries: ChangelogEntry[] = [];
   let tags: HTMLElement[] = [];
   let widths: number[] = [];
@@ -38,22 +26,11 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
   let pointer: { id: number; x: number; y: number; time: number; speed: number } | null = null;
   // Keep this set through the click browsers can dispatch after pointerup.
   let dragged = false;
-  let cx = 0, horizon = 0, span = 0, bank = 0, cameraX = 0, cameraZ = 0;
-
-  // Each section is a camera-facing ellipse. The track snakes along its lower wall.
-  function section(t: number): Point {
-    const scale = 1 / (1 + (t - cameraZ) * 0.36);
-    const curve = Math.min(1, scale * 1.8);
-    const dx = span * (bend(t) * curve - cameraX) * scale;
-    const dy = h * (0.095 + 0.045 * curve * Math.sin(t * 0.82)) * scale;
-    return { x: cx + dx - bank * dy, y: horizon + dy + bank * dx, scale };
-  }
 
   function project(t: number): Point {
-    const p = section(t);
-    const dx = span * 1.55 * (-Math.cos(t * 1.92 + 0.53) + 0.09 * Math.sin(t * 3)) * p.scale;
-    const dy = h * (0.43 - 0.036 * Math.sin(t * 0.82) + 0.012 * Math.sin(t * 2.7)) * p.scale;
-    return { x: p.x + dx - bank * dy, y: p.y + dy + bank * dx, scale: p.scale };
+    const x = 0.19 * (-Math.cos(t * 1.92 + 0.53) + 0.09 * Math.sin(t * 3));
+    const y = 0.465 + 0.012 * Math.sin(t * 2.7);
+    return projectPoint(camera, w, h, t, x, y);
   }
 
   function line(x: number, y: number, x2: number, y2: number, color: string, alpha: number, width = 1) {
@@ -68,7 +45,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
 
   function ring(x: number, y: number, radius: number, ratio: number, color: string, alpha: number, width = 1) {
     ctx.beginPath();
-    ctx.ellipse(x, y, radius, radius * ratio, bank, 0, tau);
+    ctx.ellipse(x, y, radius, radius * ratio, camera.bank, 0, tau);
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.globalAlpha = alpha;
@@ -88,142 +65,23 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     ctx.restore();
   }
 
-  const meridians = Array.from({ length: 8 }, (_, k) => {
-    const angle = (k + 0.5) * tau / 8;
-    return { x: Math.cos(angle), y: Math.sin(angle) };
-  });
-
-  function atmosphere() {
-    const { ink, beam, light, milestone } = colors;
-    const rx = w * 0.49, ry = h * 0.575;
-    const flare = light ? 0.12 : 0.28;
-    glow(cx, horizon, w * 0.66, h / w * 0.85, beam, flare * 0.65);
-    glow(cx, horizon, w * 0.25, h / w * 0.62, beam, flare);
-    glow(cx, horizon, w * 0.24, 0.045, beam, flare);
-    glow(cx, horizon, 24, 0.7, ink, flare);
-
-    // Stroke all eight meridians in short depth bands so they fade into the flare.
-    let p = section(cameraZ - 1.5);
-    ctx.strokeStyle = beam;
-    for (let band = 0; band < 16; band++) {
-      ctx.beginPath();
-      for (let j = 1; j <= 8; j++) {
-        const q = section(cameraZ - 1.5 + band + j / 8);
-        for (const m of meridians) {
-          const dx = m.x * rx - bank * m.y * ry, dy = m.y * ry + bank * m.x * rx;
-          ctx.moveTo(p.x + dx * p.scale, p.y + dy * p.scale);
-          ctx.lineTo(q.x + dx * q.scale, q.y + dy * q.scale);
-        }
-        p = q;
-      }
-      const alpha = clamp((p.scale - 0.15) * 1.8);
-      ctx.lineWidth = 5;
-      ctx.globalAlpha = 0.045 * alpha;
-      ctx.stroke();
-      ctx.lineWidth = 1;
-      ctx.globalAlpha = (light ? 0.24 : 0.35) * alpha;
-      ctx.stroke();
-    }
-    // Ribs stay fixed in world space as the camera passes through them.
-    const near = Math.floor(cameraZ * 2) / 2 - 1.5;
-    for (let t = near; t <= cameraZ + 16; t += 0.5) {
-      const { x, y, scale } = section(t);
-      const gate = Number.isInteger(t) && entries[t]?.level === 'milestone';
-      const color = gate ? milestone : beam;
-      const r = rx * scale;
-      const alpha = clamp((scale - 0.15) * 1.65) * (light ? 0.86 : 1);
-      ring(x, y, r, ry / rx, color, alpha * (gate ? 0.85 : Number.isInteger(t) ? 0.35 : 0.21), gate ? 1.6 : 1);
-      ring(x, y, r, ry / rx, color, alpha * (gate ? 0.14 : 0.035), gate ? 14 : 6);
-      if (gate) {
-        ring(x, y, r * 0.955, ry / rx, color, alpha * 0.52);
-        ctx.setLineDash([32 * scale, 11 * scale, 4 * scale, 10 * scale]);
-        ctx.lineDashOffset = -time * 19 * scale;
-        ring(x, y, r * 0.98, ry / rx, color, alpha * 0.92, 3 * scale);
-        ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
-      }
-    }
-    // Radial trails hug the walls and grow longer during a flight or flick.
-    for (const star of stars) {
-      const depth = ((star.z - cameraZ - time * 0.12) % 10 + 10) % 10;
-      const p = section(cameraZ + depth - 1.5);
-      const dx = star.x * rx * p.scale, dy = star.y * ry * p.scale;
-      const x = p.x + dx - bank * dy, y = p.y + dy + bank * dx;
-      if (x < 0 || x > w || y < 0 || y > h) continue;
-      const size = 0.5 + star.size * 1.4 * p.scale;
-      const alpha = (0.24 + 0.63 * star.size) * clamp(1.35 - depth / 7.4);
-      const color = star.size > 0.72 ? beam : ink;
-      const streak = Math.min(0.13, (0.013 + Math.abs(velocity) * 0.012) * p.scale * star.size);
-      line(x, y, x - dx * streak, y - dy * streak, color, alpha * 0.65, size * 0.65);
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, size, size);
-      if (star.size > 0.96) glow(x, y, size * 5, 1, color, alpha * 0.5);
-    }
-  }
-
-  function highway(start: number, end: number) {
+  function pulseTrack(start: number, end: number) {
     if (end <= start) return;
-    const { beam, accent, ink } = colors;
-    const spine = new Path2D(), left = new Path2D(), right = new Path2D();
-    const ribbon = new Path2D();
-    const edge: { x: number; y: number }[] = [];
-    // Offset along the projected normal. This keeps both rails separate even at hairpins.
-    const count = Math.ceil((end - start) * 44);
-    for (let i = 0; i <= count; i++) {
-      const t = start + (end - start) * i / count;
+    const path = new Path2D();
+    const steps = Math.ceil((end - start) * 32);
+    for (let i = 0; i <= steps; ++i) {
+      const p = project(start + i * (end - start) / steps);
+      path.lineTo(p.x, p.y);
+    }
+    ctx.strokeStyle = colors.major;
+    ctx.globalAlpha = 0.36;
+    ctx.lineWidth = 1.25;
+    ctx.stroke(path);
+    for (let t = Math.floor(start / 2) * 2 + (time * 0.52) % 2; t < end; t += 2) {
+      if (t < start) continue;
       const p = project(t);
-      const q = project(t + 0.001);
-      const dx = q.x - p.x, dy = q.y - p.y;
-      const width = Math.min(14, span * 0.105) * p.scale / Math.hypot(dx, dy);
-      const nx = dy * width, ny = -dx * width * 0.58;
-      spine.lineTo(p.x, p.y);
-      left.lineTo(p.x + nx, p.y + ny);
-      ribbon.lineTo(p.x + nx, p.y + ny);
-      right.lineTo(p.x - nx, p.y - ny);
-      edge.push({ x: p.x - nx, y: p.y - ny });
-    }
-    for (let i = count; i >= 0; i--) ribbon.lineTo(edge[i].x, edge[i].y);
-    const fade = ctx.createLinearGradient(0, horizon, 0, horizon + h * 0.54);
-    fade.addColorStop(0, beam + '00');
-    fade.addColorStop(0.6, beam);
-    fade.addColorStop(1, colors.light ? accent : colors.major);
-    ctx.fillStyle = fade;
-    ctx.globalAlpha = 0.16;
-    ctx.fill(ribbon);
-    function stroke(path: Path2D, color: string | CanvasGradient, width: number, opacity: number) {
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = opacity;
-      ctx.lineWidth = width;
-      ctx.stroke(path);
-    }
-    ctx.lineJoin = 'round';
-    stroke(spine, fade, 38, 0.06);
-    stroke(spine, fade, 18, 0.115);
-    stroke(spine, fade, 5, 0.32);
-    stroke(spine, fade, 1.35, 0.87);
-    stroke(left, fade, 1.2, 0.92);
-    stroke(right, fade, 1.2, 0.92);
-    ctx.setLineDash([1, 8]);
-    stroke(right, ink, 3, 0.5);
-    ctx.setLineDash([]);
-
-    // Every head advances in increasing world t, independent of flight direction.
-    const energy = colors.light ? '#ffffff' : ink;
-    const spacing = 1.36;
-    const phase = time * 0.53 % spacing;
-    for (let head = Math.floor(start / spacing) * spacing + phase; head < end + 0.3; head += spacing) {
-      for (let i = 1; i <= 16; i++) {
-        const t = head - (16 - i) * 0.016;
-        if (t < start || t > end) continue;
-        const p = project(Math.max(start, t - 0.017)), q = project(t);
-        line(p.x, p.y, q.x, q.y, energy, (i / 16) ** 2, q.scale * i * 0.31);
-      }
-      if (head >= start && head <= end) {
-        const p = project(head);
-        glow(p.x, p.y, 32 * p.scale, 0.65, beam, colors.light ? 0.35 : 0.84);
-        glow(p.x, p.y, 9 * p.scale, 1, energy, 1);
-      }
+      glow(p.x, p.y, 14 * p.scale, 1, colors.major, 0.55);
+      glow(p.x, p.y, 4 * p.scale, 1, colors.ink, 1);
     }
   }
 
@@ -235,24 +93,8 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     const pulse = (time * 0.47 + i * 0.3) % 1;
     const size = Math.max(2, scale * (level === 'minor' ? 4 : 7));
     if (level === 'milestone' || i === focus) {
-      const r = size * 6 + 9;
-      const column = ctx.createLinearGradient(x, y - r * 3, x, y);
-      column.addColorStop(0, color + '00');
-      column.addColorStop(1, color);
-      ctx.fillStyle = column;
-      ctx.globalAlpha = 0.17 * alpha;
-      ctx.fillRect(x - r * 0.32, y - r * 3, r * 0.64, r * 3);
-      ctx.globalAlpha = 0.7 * alpha;
-      ctx.fillRect(x - 0.6, y - r * 3, 1.2, r * 3);
-      glow(x, y, 2.4 * r, 0.36, color, alpha * 0.22);
-      ring(x, y, r * (1 + pulse), 0.31, color, 0.5 * (1 - pulse) * alpha);
-      ring(x, y, r, 0.31, color, 0.66 * alpha);
-      ctx.setLineDash([3, 5]);
-      ctx.lineDashOffset = -time * 6;
-      ring(x, y, r * 1.16, 0.31, color, 0.55 * alpha, 2);
-      ctx.setLineDash([]);
-      ctx.lineDashOffset = 0;
-      ring(x, y, size * (2.4 + pulse), 1, color, 0.62 * (1 - pulse) * alpha);
+      glow(x, y, size * 8, 0.38, color, alpha * 0.4);
+      ring(x, y, size * (2.4 + pulse), 1, color, 0.72 * (1 - pulse) * alpha);
     }
     glow(x, y, size * 4.8, 1, color, 0.62 * alpha);
     if (level !== 'minor' || i === focus) ring(x, y, size * 1.7, 1, color, alpha, 1.3);
@@ -299,7 +141,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
       // Keep the bottom edge above the beacon even while flying in from the distance.
       const maxHeight = Math.max(compactHeight, p.y - gap - 56);
       const height = compactHeight + (Math.min(detailHeight, maxHeight) - compactHeight) * amount;
-      const side = p.x < cx ? -1 : 1;
+      const side = p.x < w / 2 ? -1 : 1;
       const outside = side * (width / 2 + 18);
       const offsets = selected ? [0] : [outside, -outside, 0];
       for (const offset of offsets) {
@@ -344,19 +186,23 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
   function draw() {
     if (!entries.length || !w || !h) return;
     const last = entries.length - 1;
-    cx = w / 2;
-    horizon = h * 0.29;
-    span = w * 0.117;
     // Keep the penultimate node in view when arriving at the destination.
     const approach = Math.min(2, last);
-    cameraZ = position - Math.max(0, position - (last - approach)) * 0.55;
-    cameraX = bend(position) * 0.7;
-    bank = Math.sin(position * 1.92) * clamp(velocity * 0.014, -0.055, 0.055);
-    const start = Math.max(0, cameraZ - 1.48);
-    const end = Math.min(last, cameraZ + 16);
+    camera.z = position - Math.max(0, position - (last - approach)) * 0.55;
+    const center = bend(camera.z);
+    camera.x = center.x * 0.78;
+    camera.y = center.y * 0.85;
+    camera.bank = Math.sin(position * 1.92) * clamp(velocity * 0.014, -0.055, 0.055);
+    const start = Math.max(0, camera.z - 1.48);
+    const end = Math.min(last, camera.z + 8);
+    milestones.fill(-100);
+    let gate = 0;
+    for (let i = Math.max(0, Math.floor(camera.z) - 1); i <= Math.min(last, camera.z + 11) && gate < milestones.length; i++) {
+      if (entries[i].level === 'milestone') milestones[gate++] = i;
+    }
+    wormhole.draw({ camera, time, velocity, reduced: motion.matches, milestones });
     ctx.clearRect(0, 0, w, h);
-    atmosphere();
-    highway(start, end);
+    pulseTrack(start, end);
     for (let i = Math.floor(end); i >= Math.ceil(start); i--) beacon(i, project(i));
     placeTags(start, end);
     const progress = last ? position / last : 0;
@@ -365,6 +211,20 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
       hud.textContent = reading;
       ruler.style.setProperty('--progress', (progress * 100) + '%');
     }
+  }
+
+  function beaconAt(e: MouseEvent) {
+    const bounds = canvas.getBoundingClientRect();
+    let nearest = -1, distance = e instanceof PointerEvent && e.pointerType === 'touch' ? 22 : 14;
+    for (let i = Math.max(0, Math.ceil(camera.z - 1.48)); i <= Math.min(entries.length - 1, camera.z + 8); ++i) {
+      const p = project(i);
+      const d = Math.hypot(e.clientX - bounds.left - p.x, e.clientY - bounds.top - p.y);
+      if (d < distance) {
+        distance = d;
+        nearest = i;
+      }
+    }
+    return nearest;
   }
 
   function pointerDown(e: PointerEvent) {
@@ -376,11 +236,15 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
   }
 
   function pointerMove(e: PointerEvent) {
+    if (!pointer && !paused && e.pointerType === 'mouse') {
+      canvas.style.cursor = beaconAt(e) >= 0 ? 'pointer' : '';
+    }
     if (!pointer || pointer.id !== e.pointerId) return;
     const dy = e.clientY - pointer.y;
     if (!dragged) {
       if (Math.hypot(e.clientX - pointer.x, dy) < 6) return;
       dragged = true;
+      canvas.style.cursor = '';
       canvas.dataset.dragging = '';
       if (inspecting) navigate(focus);
     }
@@ -424,7 +288,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     if (motion.matches) {
       if (!pointer || !dragged) position = focus;
       expansion = Number(inspecting);
-      velocity = 0;
+      velocity = time = 0;
     } else if (!paused) {
       time += dt;
       const decay = Math.exp(-9 * dt);
@@ -456,6 +320,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
     w = stage.clientWidth;
     h = stage.clientHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    wormhole.resize(w, h, dpr);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -465,8 +330,6 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
 
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(stage);
-  const themes = new MutationObserver(() => { colors = palette(); measure(); schedule(); });
-  themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const visibility = new IntersectionObserver(([item]) => { visible = item.isIntersecting; schedule(); });
   visibility.observe(stage);
   motion.addEventListener('change', schedule);
@@ -477,8 +340,11 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
   canvas.addEventListener('pointerup', pointerEnd, { signal });
   canvas.addEventListener('pointercancel', pointerEnd, { signal });
   canvas.addEventListener('lostpointercapture', pointerEnd, { signal });
-  canvas.addEventListener('click', () => {
-    if (!paused && !dragged) navigate(focus);
+  canvas.addEventListener('click', e => {
+    if (paused || dragged) return;
+    const index = beaconAt(e);
+    if (index >= 0) navigate(index, true);
+    else navigate(focus);
   }, { signal });
   return {
     get dragging() { return !!pointer && dragged; },
@@ -512,7 +378,7 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number) => voi
       releasePointer();
       cancelAnimationFrame(frame);
       motion.removeEventListener('change', schedule);
-      themes.disconnect();
+      wormhole.destroy();
       resizeObserver.disconnect();
       visibility.disconnect();
     },

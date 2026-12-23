@@ -172,7 +172,7 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
   const wheel = useRef({ delta: 0, last: 0, lock: 0 });
   useLayoutEffect(() => { goRef.current = go; }, [go]);
   useLayoutEffect(() => {
-    const scene = createOrbit(stage.current!, to => goRef.current(to, false));
+    const scene = createOrbit(stage.current!, (to, inspect = false) => goRef.current(to, inspect));
     orbit.current = scene;
     return () => scene.destroy();
   }, []);
@@ -218,7 +218,8 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
 
   return (
     <div ref={stage} className="log-stage">
-      <canvas aria-hidden="true" data-draggable={!paused && entries.length > 1} />
+      <canvas className="log-webgl" aria-hidden="true" />
+      <canvas className="log-overlay" aria-hidden="true" data-draggable={!paused && entries.length > 1} />
       <div className="log-hud font-mono" aria-hidden="true">
         <span>{index === 0 ? '起点' : index === entries.length - 1 ? '终点' : '航点'}　{entries[index].date}</span>
         <span className="log-position" />
@@ -271,7 +272,7 @@ function Editor({ entries, entry, busy, error, save, cancel }: {
     save({
       title: field('title'), date, level: field('level') as ChangelogLevel,
       sortOrder: order ? Number(order) : last + 10,
-      version: field('version'), summary: field('summary'), details: split('details', /\n/),
+      version: entry?.version ?? '', summary: field('summary'), details: split('details', /\n/),
       tags: split('tags', /[,，]/), commitRef: field('commitRef'),
     });
   }
@@ -289,7 +290,6 @@ function Editor({ entries, entry, busy, error, save, cancel }: {
           <label>改动级别<select name="level" defaultValue={entry?.level ?? 'minor'}>
             {Object.entries(levels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
-          <label>版本<input name="version" placeholder="v1.0" defaultValue={entry?.version} /></label>
           <label>当日顺序<input name="sortOrder" type="number" step="1" placeholder="默认排在最后" defaultValue={entry?.sortOrder} /></label>
           <label className="col-span-2">摘要<textarea name="summary" rows={2} defaultValue={entry?.summary} /></label>
           <label className="col-span-2">详情（每行一条）<textarea name="details" rows={4} defaultValue={entry?.details.join('\n')} /></label>
