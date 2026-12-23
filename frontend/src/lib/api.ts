@@ -129,6 +129,40 @@ export interface FundsDashboard {
   events: LimitEvent[];
 }
 
+export const subscriptionScopes = {
+  all: '全部人民币基金',
+  nasdaq100: '仅纳斯达克 100',
+  sp500: '仅标普 500',
+  watched: '仅当前关注列表',
+} as const;
+
+export type SubscriptionScope = keyof typeof subscriptionScopes;
+
+export interface FundSubscriptionInput {
+  email: string;
+  code: string;
+  scope: SubscriptionScope;
+  fundCodes: string[];
+}
+
+export interface FundSubscriber extends Omit<FundSubscriptionInput, 'code'> {
+  id: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastNotifiedAt: string;
+}
+
+export interface AdminSubscribersPayload {
+  subscribers: FundSubscriber[];
+  total: number;
+  activeCount: number;
+  inactiveCount: number;
+  smtpEnabled: boolean;
+}
+
+export type AdminUpdateSubscriberInput = Partial<Pick<FundSubscriber, 'scope' | 'fundCodes' | 'active'>>;
+
 export interface TOCItem {
   id: string;
   text: string;
@@ -539,6 +573,29 @@ export const api = {
     request<ServerMetricsReport>('/api/admin/server-metrics', {
       cache: 'no-store',
       silent,
+    }),
+
+  adminListSubscribers: () => request<AdminSubscribersPayload>('/api/admin/subscribers', { cache: 'no-store' }),
+  adminUpdateSubscriber: (id: number, payload: AdminUpdateSubscriberInput) =>
+    request<FundSubscriber>(`/api/admin/subscribers/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  adminDeleteSubscriber: (id: number) =>
+    request<{ ok: boolean }>(`/api/admin/subscribers/${id}`, { method: 'DELETE' }),
+  adminSendSubscriberTestEmail: (id: number) =>
+    request<{ ok: boolean }>(`/api/admin/subscribers/${id}/test-email`, { method: 'POST' }),
+
+  getFundSubscriptionConfig: () =>
+    request<{ enabled: boolean }>('/api/funds/subscriptions/config', { cache: 'no-store' }),
+  sendFundSubscriptionCode: (email: string) =>
+    request<{ ok: boolean }>('/api/funds/subscriptions/send-code', {
+      method: 'POST', body: JSON.stringify({ email }),
+    }),
+  verifyFundSubscription: (payload: FundSubscriptionInput) =>
+    request<{ ok: boolean }>('/api/funds/subscriptions/verify', {
+      method: 'POST', body: JSON.stringify(payload),
+    }),
+  unsubscribeFunds: (token: string) =>
+    request<{ ok: boolean }>('/api/funds/subscriptions/unsubscribe', {
+      method: 'POST', body: JSON.stringify({ token }),
     }),
 
   getFunds: () => request<FundsDashboard>('/api/funds', { cache: 'no-store' }),

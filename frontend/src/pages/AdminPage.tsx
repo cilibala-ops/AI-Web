@@ -27,9 +27,10 @@ import {
   type SiteConfig,
 } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
+import { SubscribersPanel } from '../components/admin/SubscribersPanel';
 import { ServerMonitorPanel } from '../components/admin/ServerMonitorPanel';
 
-type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'monitor';
+type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'subscribers' | 'monitor';
 
 function errorMessage(code: string | null, email: string | null): string {
   if (!code) return '';
@@ -593,6 +594,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             ['projects', `作品 (${projects.length})`],
             ['site', '个人资料'],
             ['funds', `QDII 基金池 (${funds.length})`],
+            ['subscribers', '订阅管理'],
             ['monitor', '服务器监控'],
           ] as const
         ).map(([id, label]) => (
@@ -1325,6 +1327,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
       )}
 
       {/* TAB 5: SERVER MONITOR */}
+      {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
       {tab === 'monitor' && <ServerMonitorPanel />}
 
       {/* Viewport-Fixed Floating Toast (always visible regardless of scroll position) */}

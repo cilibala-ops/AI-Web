@@ -92,6 +92,32 @@ CREATE TABLE IF NOT EXISTS fund_limit_events (
 CREATE INDEX IF NOT EXISTS idx_fund_limit_events_detected ON fund_limit_events(detected_at DESC);
 CREATE INDEX IF NOT EXISTS idx_fund_limit_events_code ON fund_limit_events(code);
 
+CREATE TABLE IF NOT EXISTS email_verification_codes (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	email TEXT NOT NULL,
+	code_hash TEXT NOT NULL,
+	expires_at TEXT NOT NULL,
+	attempts INTEGER NOT NULL DEFAULT 0,
+	used_at TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_email_verif_email_created
+	ON email_verification_codes(email, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS fund_subscribers (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	email TEXT NOT NULL UNIQUE,
+	scope TEXT NOT NULL DEFAULT 'all',
+	fund_codes TEXT NOT NULL DEFAULT '[]',
+	unsubscribe_token TEXT NOT NULL UNIQUE,
+	active INTEGER NOT NULL DEFAULT 1,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	last_notified_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_fund_subscribers_active
+	ON fund_subscribers(active);
+
 CREATE TABLE IF NOT EXISTS content_metrics (
 	content_type TEXT NOT NULL,
 	slug TEXT NOT NULL,

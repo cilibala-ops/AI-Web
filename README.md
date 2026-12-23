@@ -28,14 +28,16 @@
   - 每日自动扫描东方财富全市场目录，覆盖跟踪**纳斯达克 100**（含纳斯达克科技联接）与**标普 500**的全部场外 QDII 基金（并同步参考 QDII 额度日报的基金公司直销单日限额），默认口径对齐国内场外人民币可交易基金池（自动排除美元份额、封闭期与无明确额度份额，也可随时切看美元与全市场原始池）；
   - 前台 `/funds` 为**纯只读看板**（所有增删改与手动同步操作完全收敛至隐藏后台 `/admin`），展示**代销限额 + 直销限额 + 年化跟踪误差 + 申购手续费**，支持按 **跟踪标的 / 申购状态 / 份额类别 / 最低单日额度 / 关键词 / 本地关注（纯浏览器 `localStorage` 收藏，不落服务端）** 筛选及多维排序；
   - 展开单只基金详情可查看完整 **`OVERVIEW · 基金概况`**（近 1 月 / 6 月 / 1 年 / 3 年 / 成立以来收益、成立日、基金规模及截至日期、管理/托管/销售服务费率、代销与直销官网直达、持仓明细外链）与 **`HISTORY · 变化节点`** 历史时间线；费率与年化跟踪误差按 30 天低频缓存补采，不增加日常轮询负担；
-  - 公开接口纯读 SQLite 快照、**不开放公开强制刷新**（仅管理员后台 `POST /api/funds/refresh` 可带冷却期手动触发）；后台采用 **3 路低并发 + 150–350ms 随机抖动 + 连接复用 + 403/429 熔断退避 + 分时段智能巡检**（工作日 08:00–16:00 每 60 分钟、夜间与周末每 3 小时），并将新增跟踪基金、代销/直销限额放宽与收紧、申购暂停与恢复事件写入 SQLite **限购异动时间线**。
+  - 公开接口纯读 SQLite 快照、**不开放公开强制刷新**（仅管理员后台 `POST /api/funds/refresh` 可带冷却期手动触发）；后台采用 **3 路低并发 + 150–350ms 随机抖动 + 连接复用 + 403/429 熔断退避 + 分时段智能巡检**（工作日 08:00–16:00 每 60 分钟、夜间与周末每 3 小时），并将新增跟踪基金、代销/直销限额放宽与收紧、申购暂停与恢复事件写入 SQLite **限购异动时间线**；
+  - 支持**邮箱订阅与限购异动推送**：访客可选择监控范围（全部人民币基金 / 仅纳斯达克 100 / 仅标普 500 / 仅当前本地关注列表），经 6 位邮箱验证码校验后完成订阅；每轮巡检检测到人民币基金限购实质异动时，自动按订阅范围合并生成一封 HTML 汇总邮件异步发送，并内置二步确认防误触退订页。
 - **星空知识图谱与 Markdown 沉淀（`/notes`）**
   - 高清银河天文底图（GPU 视差）+ 多景深漂浮闪烁前景星尘 + 偶发流星 + 流动神经信号光粒 + 可拖拽力导向知识星图（全皮肤保持经典深空观测台视效）；
   - Markdown 笔记支持目录（TOC）、代码排版、阅读进度条、双链关联与 SQLite 阅读/点赞统计。
 - **隐藏式内容管理后台（`/admin`，Google OAuth 2.0 邮箱白名单）**
   - 前台零公开入口，普通访客自动隐藏编辑控件；
   - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料与 QDII 基金池；
-  - 内置**服务器实时监控面板**（`GET /api/admin/server-metrics`，管理员鉴权保护）：直接通过 Linux `/proc` 与 `statfs` 零依赖采集实时公网带宽、CPU 使用率与负载、内存/Swap、系统盘用量、近 3 分钟趋势曲线以及 Go 进程/SQLite 体积状态。
+  - 内置**服务器实时监控面板**（`GET /api/admin/server-metrics`，管理员鉴权保护）：直接通过 Linux `/proc` 与 `statfs` 零依赖采集实时公网带宽、CPU 使用率与负载、内存/Swap、系统盘用量、近 3 分钟趋势曲线以及 Go 进程/SQLite 体积状态；
+  - 内置**订阅管理面板**（`/api/admin/subscribers`，强制要求管理员鉴权）：展示 SMTP 状态与订阅统计，支持按邮箱搜索/状态筛选、修改订阅范围与关注基金代码、启停推送、发送测试邮件及二次确认删除。
 - **零服务器编译 · 15 秒一键发版**
   - 本地执行 `make deploy MSG="..."` 即可完成：单测（含多数据源故障降级与前端元信息校验）→ 交叉编译 `linux/amd64` 静态单文件 → 推送 GitHub → 免密 SSH 热更新（自动保留线上数据库与在线编辑内容）→ 公网 HTTPS 冒烟与不变量验收（`deploy/verify-prod.mjs`）。
 
@@ -102,11 +104,12 @@ flowchart LR
 │       ├── config/              # site.json 热加载与持久化
 │       ├── content/             # Markdown 解析、TOC 提取、知识图谱构建与写入
 │       ├── db/                  # SQLite WAL 初始化、建表迁移与默认 QDII 基金种子
-│       ├── funds/               # 东方财富采集、状态归一化、异动检测与定时巡检
+│       ├── funds/               # 东方财富采集、状态归一化、异动检测、定时巡检与邮件订阅推送
+│       ├── mailer/              # 零依赖标准库 SMTP 发信模块（465 TLS / 587 STARTTLS）
 │       └── sysmon/              # 零依赖 Linux /proc & statfs 服务器实时监控采集器
 ├── frontend/                    # React + Vite + Tailwind v4 独立前端
 │   ├── src/
-│   │   ├── components/          # 布局、皮肤切换器、GLSL 画布、知识图谱、后台服务器监控面板
+│   │   ├── components/          # 布局、皮肤切换器、GLSL 画布、知识图谱、订阅弹窗、后台监控与订阅管理面板
 │   │   ├── lib/                 # api.ts (SWR 缓存客户端) · theme.tsx (6 套皮肤注册与 Context)
 │   │   └── pages/               # Home / Funds (本地收藏) / Notes / Projects / 隐藏式 Admin CMS
 │   └── tests/                   # 前端路由、API 与元信息单测
@@ -161,7 +164,13 @@ make test
 | `CONTENT_DIR` | 否 | `../content` | Markdown 笔记、作品集与 `site.json` 目录 |
 | `POLL_INTERVAL_MINUTES` | 否 | `60` | 交易时段（工作日 08:00–16:00 CST）后台巡检 QDII 限购间隔（分钟），非交易时段自动降频至 3 小时 |
 | `SERVER_BANDWIDTH_LIMIT_MBPS` | 否 | `200` | 后台「服务器监控」公网带宽进度条上限参考值（Mbps） |
-| `PUBLIC_BASE_URL` | 推荐 | 自动推导 | 站点公网地址（如 `https://your-domain.com`），用于 Google OAuth 回调 |
+| `PUBLIC_BASE_URL` | 推荐 | 自动推导 | 站点公网地址（如 `https://your-domain.com`），用于 Google OAuth 回调与异动邮件/退订链接 |
+| `SMTP_HOST` | 开启订阅 | — | 标准 SMTP 服务器地址（如 `smtp.qq.com` / `smtp.163.com` / `smtp.gmail.com`） |
+| `SMTP_PORT` | 否 | `465` | SMTP 端口（`465` 为隐式 TLS，其他端口自动协商 STARTTLS） |
+| `SMTP_USERNAME` | 开启订阅 | — | SMTP 登录账号 |
+| `SMTP_PASSWORD` | 开启订阅 | — | SMTP 授权码或应用专用密码 |
+| `SMTP_FROM` | 否 | `SMTP_USERNAME` | 发件人邮箱地址 |
+| `SMTP_FROM_NAME` | 否 | `场外美股基金限购监控` | 发件人显示名称 |
 | `GOOGLE_CLIENT_ID` | 开启登录 | — | Google Cloud OAuth 2.0 Web Client ID |
 | `GOOGLE_CLIENT_SECRET` | 开启登录 | — | Google Cloud OAuth 2.0 Client Secret |
 | `ALLOWED_GOOGLE_EMAILS` | 开启登录 | — | 允许进入 `/admin` 的 Gmail 白名单（英文逗号分隔） |

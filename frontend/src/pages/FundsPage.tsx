@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   ArrowUpRight,
+  Bell,
   Building2,
   ChevronDown,
   ChevronUp,
@@ -25,6 +26,7 @@ import {
   type FundsDashboard,
   type LimitEvent,
 } from '../lib/api';
+import { SubscribeModal } from '../components/funds/SubscribeModal';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
@@ -290,6 +292,7 @@ export function FundsPage() {
   const [shareFilter, setShareFilter] = useState<ShareFilter>('STANDARD');
   const [minLimit, setMinLimit] = useState<number>(0);
   const [starredOnly, setStarredOnly] = useState(false);
+  const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [watchedCodes, setWatchedCodes] = useState<Set<string>>(() => readLocalWatchlist());
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('limit_desc');
@@ -526,6 +529,7 @@ export function FundsPage() {
 
   return (
     <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
+      {subscribeOpen && <SubscribeModal watchedCodes={watchedCodes} onClose={() => setSubscribeOpen(false)} />}
       {/* Editorial Hero Header */}
       <div className="relative overflow-hidden border-b border-line px-6 py-10 sm:px-10 sm:py-12">
         <div
@@ -546,15 +550,24 @@ export function FundsPage() {
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-col items-start gap-1.5 rounded-xl border border-line bg-surface/80 px-4 py-3 sm:items-end">
-            <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
-              最近同步 · 后台自动巡检
-            </span>
-            <span className="font-mono text-xs font-medium tabular-nums text-ink">
-              {summary?.lastUpdated
-                ? new Date(summary.lastUpdated).toLocaleString('zh-CN', { hour12: false })
-                : '--'}
-            </span>
+          <div className="flex shrink-0 flex-wrap items-center gap-3 sm:flex-col sm:items-stretch xl:flex-row xl:items-center">
+            <button
+              type="button"
+              onClick={() => setSubscribeOpen(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-xs font-semibold text-accent-ink transition-opacity hover:opacity-90"
+            >
+              <Bell className="h-4 w-4" /> 订阅异动提醒
+            </button>
+            <div className="flex shrink-0 flex-col items-start gap-1.5 rounded-xl border border-line bg-surface/80 px-4 py-3 sm:items-end">
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
+                最近同步 · 后台自动巡检
+              </span>
+              <span className="font-mono text-xs font-medium tabular-nums text-ink">
+                {summary?.lastUpdated
+                  ? new Date(summary.lastUpdated).toLocaleString('zh-CN', { hour12: false })
+                  : '--'}
+              </span>
+            </div>
           </div>
         </div>
       </div>

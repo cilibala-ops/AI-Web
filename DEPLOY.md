@@ -23,7 +23,7 @@ make build-linux
 ### 2. 上传到 2核2G 服务器
 ```bash
 ssh root@你的服务器IP "mkdir -p /opt/observatory/data"
-rsync -avz --delete release/ root@你的服务器IP:/opt/observatory/
+rsync -avz --delete --exclude='data/' --exclude='.env' release/ root@你的服务器IP:/opt/observatory/
 ```
 
 ### 3. 在服务器启动 Go 后端（systemd 托管）
@@ -54,6 +54,34 @@ cd deploy
 ADMIN_SECRET="你的强口令" docker compose up -d --build
 ```
 > 两个容器已显式设置内存上限：`frontend` 64MB、`backend` 192MB。
+
+---
+
+## 基金限购异动邮件（可选）
+
+systemd 服务从 `/opt/observatory/.env` 读取配置。以下以 QQ 邮箱为例，请将占位值换成实际发件账号和授权码。请限制文件的读取权限，并将授权码保留在服务器上。
+
+```dotenv
+SMTP_HOST=smtp.qq.com
+SMTP_PORT=465
+SMTP_USERNAME=alerts@qq.com
+SMTP_PASSWORD=替换为邮箱授权码
+SMTP_FROM=alerts@qq.com
+SMTP_FROM_NAME=场外美股基金限购监控
+PUBLIC_BASE_URL=https://kaopu.yellven.top
+```
+
+| 服务 | SMTP_HOST | SMTP_PORT | SMTP_USERNAME 示例 | SMTP_PASSWORD |
+| --- | --- | --- | --- | --- |
+| QQ 邮箱 | `smtp.qq.com` | 465 | `alerts@qq.com` | SMTP 授权码 |
+| 163 邮箱 | `smtp.163.com` | 465 | `alerts@163.com` | SMTP 授权码 |
+| Gmail | `smtp.gmail.com` | 465 或 587 | `alerts@gmail.com` | 应用专用密码 |
+
+- 必填项为 `SMTP_HOST`、`SMTP_USERNAME` 和 `SMTP_PASSWORD`。未配置时网站可正常启动，订阅弹窗会提示发信服务暂未启用。
+- `SMTP_PORT` 默认 465，采用隐式 TLS。其他端口在服务器支持时使用 STARTTLS。远程 SMTP 服务需要支持加密连接和 PLAIN 认证。
+- `SMTP_FROM` 默认使用 `SMTP_USERNAME`，自定义地址须有代发权限。`SMTP_FROM_NAME` 默认使用「场外美股基金限购监控」。
+- 将 `PUBLIC_BASE_URL` 设为站点的公网 HTTPS 地址，用于生成监控页和退订链接。未设置时使用上例的地址。退订链接包含个人令牌，反向代理访问日志应省略该路径的查询参数。
+- 配置生效需要重启后端服务。启用管理员口令或 Google 管理员登录后，可在「订阅管理」查看 SMTP 配置状态。使用自己的邮箱完成一次订阅，再点「测试邮件」验证投递。仅显示「已启用」无法确认账号可登录或邮件已送达。
 
 ---
 

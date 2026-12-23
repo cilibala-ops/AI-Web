@@ -17,6 +17,7 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/db"
 	"observatory/internal/funds"
+	"observatory/internal/mailer"
 	"observatory/internal/sysmon"
 )
 
@@ -46,6 +47,9 @@ func main() {
 	siteLoader := config.NewSiteLoader(contentDir)
 
 	publicBaseURL := os.Getenv("PUBLIC_BASE_URL")
+	mailSender := mailer.NewSMTPSenderFromEnv()
+	subSvc := funds.NewSubscriptionService(conn, mailSender, publicBaseURL)
+	fundSvc.SetEventNotifier(subSvc.NotifyLimitEvents)
 	authMgr := auth.NewManager(auth.Config{
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
@@ -72,7 +76,7 @@ func main() {
 
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, contentLoader, siteLoader, authMgr, sysMonitor, publicBaseURL)
+	srv := api.NewServer(conn, fundSvc, subSvc, contentLoader, siteLoader, authMgr, sysMonitor, publicBaseURL)
 	httpServer := &http.Server{
 		Addr:              host + ":" + port,
 		Handler:           srv.Router(),

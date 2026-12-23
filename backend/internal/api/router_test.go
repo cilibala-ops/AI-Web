@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/db"
 	"observatory/internal/funds"
+	"observatory/internal/mailer"
 	"observatory/internal/sysmon"
 )
 
@@ -32,7 +35,7 @@ func testServer(t *testing.T) *Server {
 	}
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
-	return NewServer(conn, nil, content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -219,4 +222,132 @@ func TestAdminServerMetrics(t *testing.T) {
 	if len(rep.History) == 0 {
 		t.Fatalf("expected non-empty history")
 	}
+}
+
+type routeSender struct{ messages []mailer.Message }
+
+func (*routeSender) Enabled() bool { return true }
+func (m *routeSender) Send(_ context.Context, msg mailer.Message) error {
+	m.messages = append(m.messages, msg)
+	return nil
+}
+
+func TestSubscriptionRoutes(t *testing.T) {
+	const root = "/api/funds/subscriptions"
+	const email = `{"email":"reader@example.org"}`
+	s := testServer(t)
+	h := s.Router()
+	if !strings.Contains(request(t, h, "GET", root+"/config", "", 200), `"enabled":false`) {
+		t.Fatal("expected disabled config")
+	}
+	request(t, h, "POST", root+"/send-code", email, 503)
+	m := &routeSender{}
+	s.subSvc = funds.NewSubscriptionService(s.db, m, "")
+	public := func(method, path, body, contentType string, status int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, root+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", contentType)
+		if method == "POST" {
+			r.Header.Set("Origin", "https://public.example")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if method == "GET" && strings.HasPrefix(path, "/unsubscribe") && w.Header().Get("Referrer-Policy") != "strict-origin" {
+			t.Fatal("confirmation must preserve origin without including the token in the referrer")
+		}
+		if w.Code != status {
+			t.Fatalf("%s: got %d, want %d: %s", path, w.Code, status, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	if !strings.Contains(public("GET", "/config", "", "", 200), `"enabled":true`) {
+		t.Fatal("expected enabled config")
+	}
+	public("POST", "/send-code", `{"email":"bad"}`, "application/json", 400)
+	public("POST", "/send-code", email, "application/json", 200)
+	public("POST", "/send-code", email, "application/json", 429)
+	if len(m.messages) != 1 {
+		t.Fatal("expected one verification email")
+	}
+	match := regexp.MustCompile(`>([0-9]{6})<`).FindStringSubmatch(m.messages[0].HTMLBody)
+	if len(match) != 2 {
+		t.Fatal("no code")
+	}
+	body := fmt.Sprintf(`{"email":"reader@example.org","code":"%s","scope":"watched","fundCodes":["100002","100001"]}`, match[1])
+	public("POST", "/verify", body, "application/json", 200)
+	public("POST", "/verify", body, "application/json", 400)
+	var token string
+	if err := s.db.QueryRow("SELECT unsubscribe_token FROM fund_subscribers").Scan(&token); err != nil {
+		t.Fatal(err)
+	}
+	page := public("GET", "/unsubscribe?token="+token, "", "", 200)
+	if !strings.Contains(page, `<form method="POST" action="/api/funds/subscriptions/unsubscribe">`) || !strings.Contains(page, token) {
+		t.Fatal(page)
+	}
+	if page := public("GET", "/unsubscribe?token=%22%3E%3Cscript%3E", "", "", 200); strings.Contains(page, "<script>") {
+		t.Fatal("unescaped form")
+	}
+	p, err := s.subSvc.ListSubscribers()
+	if err != nil || p.ActiveCount != 1 {
+		t.Fatal("GET unsubscribed", err)
+	}
+	page = public("POST", "/unsubscribe", "token="+token, "application/x-www-form-urlencoded; charset=utf-8", 200)
+	if !strings.Contains(page, "已退订") {
+		t.Fatal(page)
+	}
+	p, err = s.subSvc.ListSubscribers()
+	if err != nil || p.InactiveCount != 1 {
+		t.Fatal("form did not unsubscribe", err)
+	}
+	public("POST", "/unsubscribe", `{"token":"missing"}`, "application/json", 404)
+	request(t, h, "PATCH", "/api/admin/subscribers/1", `{"active":true}`, 200)
+	if !strings.Contains(public("POST", "/unsubscribe", `{"token":"`+token+`"}`, "application/json", 200), `"ok":true`) {
+		t.Fatal("json unsubscribe")
+	}
+	p, err = s.subSvc.ListSubscribers()
+	if err != nil || p.ActiveCount != 0 {
+		t.Fatal(p, err)
+	}
+}
+
+func TestSubscriberAdminRoutes(t *testing.T) {
+	const path = "/api/admin/subscribers"
+	s := testServer(t)
+	m := &routeSender{}
+	s.subSvc = funds.NewSubscriptionService(s.db, m, "")
+	h := s.Router()
+	for _, tc := range []struct{ method, suffix string }{{"GET", ""}, {"PATCH", "/1"}, {"DELETE", "/1"}, {"POST", "/1/test-email"}} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, path+tc.suffix, nil))
+		if w.Code != 401 {
+			t.Fatalf("%v: %d", tc, w.Code)
+		}
+	}
+	if _, err := s.db.Exec(`INSERT INTO fund_subscribers(email,unsubscribe_token,created_at,updated_at) VALUES('test@example.org','private-token','','')`); err != nil {
+		t.Fatal(err)
+	}
+	body := request(t, h, "GET", path, "", 200)
+	var p funds.AdminSubscribersPayload
+	if err := json.Unmarshal([]byte(body), &p); err != nil || p.Total != 1 || p.ActiveCount != 1 || !p.SMTPEnabled || strings.Contains(body, "private-token") {
+		t.Fatal(body, err)
+	}
+	request(t, h, "PATCH", path+"/1", `{"scope":"watched"}`, 400)
+	body = request(t, h, "PATCH", path+"/1", `{"active":false,"scope":"watched","fundCodes":["123456","000002","123456"]}`, 200)
+	if strings.Contains(body, "private-token") || !strings.Contains(body, `"active":false`) || !strings.Contains(body, `"fundCodes":["000002","123456"]`) {
+		t.Fatal(body)
+	}
+	request(t, h, "PATCH", path+"/1", `{"active":true}`, 200)
+	request(t, h, "POST", path+"/1/test-email", "", 200)
+	if len(m.messages) != 1 || m.messages[0].To != "test@example.org" || !strings.Contains(m.messages[0].HTMLBody, "https://kaopu.yellven.top/funds") || !strings.Contains(m.messages[0].Subject, "测试") {
+		t.Fatal("missing test email")
+	}
+	request(t, h, "DELETE", path+"/bad", "", 400)
+	request(t, h, "DELETE", path+"/1", "", 200)
+	request(t, h, "DELETE", path+"/1", "", 404)
+	request(t, h, "POST", path+"/1/test-email", "", 404)
+	if body := request(t, h, "GET", path, "", 200); !strings.Contains(body, `"subscribers":[]`) {
+		t.Fatal(body)
+	}
+	s.auth = auth.NewManager(auth.Config{})
+	request(t, h, "GET", path, "", 403)
 }

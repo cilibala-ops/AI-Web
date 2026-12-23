@@ -95,3 +95,32 @@ test('failed requests do not suppress future attempts', async (t) => {
   await assert.rejects(recordLike('note', 'a'));
   assert.equal(hasLiked('note', 'a'), false);
 });
+
+test('fund subscription requests preserve leading zeroes and use the protected management routes', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const email = 'reader@example.org';
+  const scope = { scope: 'watched', fundCodes: ['000001', '100002'] };
+  const verification = { email, code: '001234', ...scope };
+  await api.getFundSubscriptionConfig();
+  await api.sendFundSubscriptionCode(email);
+  await api.verifyFundSubscription(verification);
+  await api.unsubscribeFunds('test-token');
+  await api.adminListSubscribers();
+  await api.adminUpdateSubscriber(12, { ...scope, active: false });
+  await api.adminSendSubscriberTestEmail(12);
+  await api.adminDeleteSubscriber(12);
+  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
+    assert.equal(init.credentials, 'include');
+    if (init.body) assert.equal(init.headers.get('Content-Type'), 'application/json');
+    return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
+  }), [
+    ['GET', '/api/funds/subscriptions/config', undefined],
+    ['POST', '/api/funds/subscriptions/send-code', { email }],
+    ['POST', '/api/funds/subscriptions/verify', verification],
+    ['POST', '/api/funds/subscriptions/unsubscribe', { token: 'test-token' }],
+    ['GET', '/api/admin/subscribers', undefined],
+    ['PATCH', '/api/admin/subscribers/12', { ...scope, active: false }],
+    ['POST', '/api/admin/subscribers/12/test-email', undefined],
+    ['DELETE', '/api/admin/subscribers/12', undefined],
+  ]);
+});

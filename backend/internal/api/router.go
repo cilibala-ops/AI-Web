@@ -24,6 +24,7 @@ import (
 type Server struct {
 	db             *sql.DB
 	fundService    *funds.Service
+	subSvc         *funds.SubscriptionService
 	content        *content.Loader
 	site           *config.SiteLoader
 	auth           *auth.Manager
@@ -36,6 +37,7 @@ type Server struct {
 func NewServer(
 	conn *sql.DB,
 	fundSvc *funds.Service,
+	subSvc *funds.SubscriptionService,
 	contentLoader *content.Loader,
 	siteLoader *config.SiteLoader,
 	authMgr *auth.Manager,
@@ -45,6 +47,7 @@ func NewServer(
 	return &Server{
 		db:             conn,
 		fundService:    fundSvc,
+		subSvc:         subSvc,
 		content:        contentLoader,
 		site:           siteLoader,
 		auth:           authMgr,
@@ -57,7 +60,16 @@ func NewServer(
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
+	// Keep bearer tokens out of chi's request log. The handlers use r.URL.
+	r.Use(func(next http.Handler) http.Handler {
+		logged := middleware.Logger(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/funds/subscriptions/unsubscribe" {
+				r.RequestURI = r.URL.Path
+			}
+			logged.ServeHTTP(w, r)
+		})
+	})
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
 	r.Use(s.corsMiddleware)
@@ -75,9 +87,16 @@ func (s *Server) Router() http.Handler {
 		r.Get("/auth/google/login", s.auth.HandleGoogleLogin)
 		r.Get("/auth/google/callback", s.auth.HandleGoogleCallback)
 
-		// QDII Funds Monitor (public endpoints read SQLite snapshots only; manual sync is admin-only)
+		// QDII Funds Monitor (manual sync and watchlist changes are admin-only)
 		r.Get("/funds", s.handleGetFunds)
 		r.Get("/funds/events", s.handleGetFundEvents)
+		r.Route("/funds/subscriptions", func(r chi.Router) {
+			r.Get("/config", s.handleSubscriptionConfig)
+			r.Post("/send-code", s.handleSendCode)
+			r.Post("/verify", s.handleVerifySubscription)
+			r.Get("/unsubscribe", s.handleUnsubscribe)
+			r.Post("/unsubscribe", s.handleUnsubscribe)
+		})
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAdmin)
 			r.Post("/funds", s.handleAddFund)
@@ -99,6 +118,13 @@ func (s *Server) Router() http.Handler {
 
 			r.Put("/site", s.handleAdminSaveSite)
 			r.Get("/server-metrics", s.handleAdminServerMetrics)
+			r.Route("/subscribers", func(r chi.Router) {
+				r.Use(s.requireSubscriberAuth)
+				r.Get("/", s.handleSubscribers)
+				r.Patch("/{id}", subscriberAction(s.handleUpdateSubscriber))
+				r.Delete("/{id}", subscriberAction(s.handleDeleteSubscriber))
+				r.Post("/{id}/test-email", subscriberAction(s.handleSubscriberTest))
+			})
 		})
 
 		// Knowledge Vault & Projects

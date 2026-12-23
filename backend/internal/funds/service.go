@@ -112,6 +112,8 @@ type Service struct {
 	lastCatalogSync time.Time
 	backoffUntil    time.Time
 	sf              singleflight.Group
+	notifier        func(context.Context, []DetectedLimitEvent)
+	baseCtx         context.Context
 }
 
 func NewService(conn *sql.DB, client *EastMoneyClient) *Service {
@@ -122,6 +124,32 @@ func NewService(conn *sql.DB, client *EastMoneyClient) *Service {
 		refreshCool:    2 * time.Minute,
 		catalogSyncTTL: 24 * time.Hour,
 		rateLimitCool:  30 * time.Minute,
+	}
+}
+
+func (s *Service) SetEventNotifier(fn func(context.Context, []DetectedLimitEvent)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notifier = fn
+}
+
+func (s *Service) notifyBatch(events []DetectedLimitEvent) {
+	if len(events) == 0 {
+		return
+	}
+	s.mu.RLock()
+	notify := s.notifier
+	parent := s.baseCtx
+	s.mu.RUnlock()
+	if parent == nil {
+		parent = context.Background()
+	}
+	if notify != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(parent, 10*time.Minute)
+			defer cancel()
+			notify(ctx, events)
+		}()
 	}
 }
 
@@ -255,6 +283,7 @@ func (s *Service) StartPoller(ctx context.Context, tradingInterval time.Duration
 	}
 	s.mu.Lock()
 	s.cacheTTL = tradingInterval
+	s.baseCtx = ctx
 	s.mu.Unlock()
 
 	// Initial full-market discovery + gentle warm-up shortly after server boot.
@@ -370,7 +399,9 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 		}
 
 		codes := make([]string, len(entries))
+		byCode := make(map[string]WatchlistEntry, len(entries))
 		for i, e := range entries {
+			byCode[e.Code] = e
 			codes[i] = e.Code
 		}
 
@@ -396,13 +427,21 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 			return 0, fmt.Errorf("count fund snapshots: %w", err)
 		}
 		hadExistingSnapshots := count > 0
+		var detected []DetectedLimitEvent
+		// A later failure must not discard events already committed by this refresh.
+		defer func() { s.notifyBatch(detected) }()
 		updated := 0
 		for _, snap := range snaps {
 			if dLim, ok := directLimits[snap.Code]; ok {
 				ReconcileDirectLimit(snap, dLim)
 			}
-			if err := s.saveSnapshotAndDetectEventWithOptions(snap, hadExistingSnapshots); err != nil {
+			ev, err := s.saveSnapshotAndDetectEventWithOptions(snap, hadExistingSnapshots)
+			if err != nil {
 				return updated, fmt.Errorf("save snapshot %s: %w", snap.Code, err)
+			}
+			if ev != nil {
+				e := byCode[snap.Code]
+				detected = append(detected, DetectedLimitEvent{LimitEvent: *ev, IndexType: e.IndexType, ShareClass: e.ShareClass, RawStatus: snap.RawStatus})
 			}
 			updated++
 		}
@@ -551,7 +590,7 @@ func (s *Service) AddFund(ctx context.Context, in AddFundInput) (*FundItem, erro
 		return nil, err
 	}
 
-	if err := s.saveSnapshotAndDetectEventWithOptions(snap, true); err != nil {
+	if _, err := s.saveSnapshotAndDetectEventWithOptions(snap, true); err != nil {
 		return nil, err
 	}
 	go func() {
@@ -732,13 +771,14 @@ func (s *Service) listWatchlist() ([]WatchlistEntry, error) {
 }
 
 func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
-	return s.saveSnapshotAndDetectEventWithOptions(snap, false)
+	_, err := s.saveSnapshotAndDetectEventWithOptions(snap, false)
+	return err
 }
 
-func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAdded bool) error {
+func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAdded bool) (*LimitEvent, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 
@@ -765,11 +805,11 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 			changeType, changed = ClassifyDirectLimitChange(prevLimit, newLimit)
 		}
 	case !errors.Is(err, sql.ErrNoRows):
-		return err
+		return nil, err
 	case recordAdded:
 		var shareClass string
 		if err := tx.QueryRow("SELECT share_class FROM watchlist_funds WHERE code = ?", snap.Code).Scan(&shareClass); err != nil {
-			return err
+			return nil, err
 		}
 		if shareClass != "USD" && !strings.Contains(snap.RawStatus, "封闭") {
 			changeType, changed = "added", true
@@ -779,14 +819,21 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 		}
 	}
 
+	var event *LimitEvent
 	if changed {
-		_, err = tx.Exec(`
+		res, err := tx.Exec(`
 			INSERT INTO fund_limit_events (code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		`, snap.Code, snap.Name, prevStatus, snap.Status, nullFloat(prevLimit), nullFloat(newLimit), changeType, snap.FetchedAt)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return nil, err
+		}
+		event = &LimitEvent{ID: id, Code: snap.Code, FundName: snap.Name, PrevStatus: prevStatus, NewStatus: snap.Status,
+			PrevLimit: prevLimit, NewLimit: newLimit, ChangeType: changeType, DetectedAt: snap.FetchedAt}
 	}
 
 	_, err = tx.Exec(`
@@ -829,9 +876,12 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 		snap.InceptionDate, nullFloat(snap.FundSize), snap.FundSizeDate, snap.FetchedAt,
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return event, nil
 }
 
 func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
