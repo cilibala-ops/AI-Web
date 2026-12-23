@@ -1073,6 +1073,25 @@ html.theme-switching * {
     }
   }
 
+  .wormhole-top-scrim {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 102px;
+    z-index: 40;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      #030611 0%,
+      rgba(3, 6, 17, 0.96) 24%,
+      rgba(3, 6, 17, 0.72) 58%,
+      rgba(3, 6, 17, 0.24) 84%,
+      transparent 100%
+    );
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 46%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 46%, transparent 100%);
+  }
   .site-navbar {
     top: 15px;
     margin-top: 18px;
@@ -1389,6 +1408,7 @@ html.theme-switching * {
     .site-brand { font-size: 16px; }
   }
   @media (max-width: 860px) {
+    .wormhole-top-scrim { height: 84px; }
     .site-navbar { top: 10px; margin-top: 13px; }
     .site-navbar > div:first-child { height: 56px; }
     .site-navbar + .fixed, .wormhole-content .fixed.top-14 { top: 67px; }

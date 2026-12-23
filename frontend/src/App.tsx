@@ -202,6 +202,9 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
           <WormholeBackdrop />
         </Suspense>
       )}
+      {themeId === 'wormhole' && !isAdminRoute && (
+        <div className="wormhole-top-scrim" aria-hidden="true" />
+      )}
       {!isAdminRoute && <Navbar site={site} />}
       <TopProgressBar />
       <main className={showWormhole && pathname !== '/' ? 'wormhole-content flex-1' : 'flex-1'}>
