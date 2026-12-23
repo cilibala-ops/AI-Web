@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import {
   Activity,
+  ChevronDown,
   Eye,
   FileText,
   FolderKanban,
@@ -109,6 +111,25 @@ const NAV_GROUPS: readonly { key: 'content' | 'operations'; label: string }[] = 
   { key: 'operations', label: '数据与监控' },
 ];
 
+type GroupKey = 'content' | 'operations';
+const SIDEBAR_GROUPS_KEY = 'admin_sidebar_groups';
+
+function readInitialGroupState(): Record<GroupKey, boolean> {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_GROUPS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Record<GroupKey, boolean>>;
+      return {
+        content: parsed.content !== false,
+        operations: parsed.operations !== false,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { content: true, operations: true };
+}
+
 export function isAdminTab(value: string | null): value is AdminTab {
   return !!value && ADMIN_TABS.some((item) => item.id === value);
 }
@@ -142,75 +163,119 @@ export function AdminSidebar({
   onToggleCollapse,
   onCloseMobile,
 }: AdminSidebarProps) {
+  const [openGroups, setOpenGroups] = useState<Record<GroupKey, boolean>>(readInitialGroupState);
+
+  const toggleGroup = (key: GroupKey) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   const renderNavItems = (isCollapsed: boolean, closeAfterSelect: boolean) => (
     <nav className="flex-1 overflow-y-auto py-4" aria-label="后台导航">
-      <div className="space-y-5">
+      <div className="space-y-4">
         {NAV_GROUPS.map((group, groupIndex) => {
           const items = ADMIN_TABS.filter((item) => item.group === group.key);
+          const isOpen = isCollapsed ? true : openGroups[group.key];
+          const hasActiveItem = items.some((item) => item.id === activeTab);
+
           return (
             <div key={group.key}>
               {isCollapsed ? (
                 groupIndex > 0 && <div className="mx-3 mb-3 border-t border-line-subtle" />
               ) : (
-                <div className="px-4 pb-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-faint">
-                  {group.label}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.key)}
+                  aria-expanded={isOpen}
+                  className="mx-2 mb-1 flex w-[calc(100%-1rem)] items-center justify-between rounded-sm px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim transition-colors hover:bg-surface-hover hover:text-ink"
+                >
+                  <span className="flex items-center gap-2">
+                    <span>{group.label}</span>
+                    {!isOpen && hasActiveItem && (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-accent"
+                      />
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 text-ink-faint transition-transform duration-200 ${
+                      isOpen ? 'rotate-0' : '-rotate-90'
+                    }`}
+                  />
+                </button>
               )}
 
-              <div className="space-y-0.5 px-2">
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  const count = item.countKey ? counts[item.countKey] : undefined;
+              <div
+                className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                  isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="space-y-0.5 px-2">
+                    {items.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+                      const count = item.countKey ? counts[item.countKey] : undefined;
 
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={isCollapsed ? `${item.label}${count !== undefined ? ` (${count})` : ''}` : undefined}
-                      aria-current={active ? 'page' : undefined}
-                      onClick={() => {
-                        onSelectTab(item.id);
-                        if (closeAfterSelect) onCloseMobile();
-                      }}
-                      className={`group relative flex w-full items-center rounded-sm transition-colors ${
-                        isCollapsed ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2.5'
-                      } ${
-                        active
-                          ? 'bg-surface-2 font-semibold text-ink'
-                          : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
-                      }`}
-                    >
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-1.5 left-0 w-[2px] bg-accent"
-                        />
-                      )}
-                      <Icon
-                        className={`h-4 w-4 shrink-0 ${
-                          active ? 'text-accent' : 'text-ink-dim group-hover:text-ink-2'
-                        }`}
-                      />
-                      {!isCollapsed && (
-                        <>
-                          <span className="truncate text-xs">{item.label}</span>
-                          {count !== undefined && (
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          tabIndex={isOpen ? 0 : -1}
+                          title={isCollapsed ? `${item.label}${count !== undefined ? ` (${count})` : ''}` : undefined}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => {
+                            onSelectTab(item.id);
+                            if (closeAfterSelect) onCloseMobile();
+                          }}
+                          className={`group relative flex w-full items-center rounded-sm transition-colors ${
+                            isCollapsed ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2.5'
+                          } ${
+                            active
+                              ? 'bg-surface-2 font-semibold text-ink'
+                              : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
+                          }`}
+                        >
+                          {active && (
                             <span
-                              className={`ml-auto shrink-0 border px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
-                                active
-                                  ? 'border-line-strong bg-bg text-ink'
-                                  : 'border-line-subtle bg-bg text-ink-dim'
-                              }`}
-                            >
-                              {count}
-                            </span>
+                              aria-hidden="true"
+                              className="absolute inset-y-1.5 left-0 w-[2px] bg-accent"
+                            />
                           )}
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              active ? 'text-accent' : 'text-ink-dim group-hover:text-ink-2'
+                            }`}
+                          />
+                          {!isCollapsed && (
+                            <>
+                              <span className="truncate text-xs">{item.label}</span>
+                              {count !== undefined && (
+                                <span
+                                  className={`ml-auto shrink-0 border px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
+                                    active
+                                      ? 'border-line-strong bg-bg text-ink'
+                                      : 'border-line-subtle bg-bg text-ink-dim'
+                                  }`}
+                                >
+                                  {count}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           );
