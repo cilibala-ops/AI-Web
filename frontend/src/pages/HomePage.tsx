@@ -173,10 +173,30 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         <section className="home-radar border-b border-line">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-6 py-3.5 sm:px-10">
             <div className="flex items-center gap-3">
+              {wormhole && (
+                <svg
+                  className="wormhole-radar-emblem"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9.5" opacity=".85" />
+                  <circle cx="12" cy="12" r="5.6" opacity=".55" />
+                  <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+                  <g className="wormhole-radar-spin">
+                    <path d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z" fill="#7be8ff" fillOpacity=".18" stroke="none" />
+                    <path d="M12 12h9.5" strokeWidth="1.5" />
+                  </g>
+                  <circle cx="8" cy="17" r="1" fill="currentColor" />
+                  <circle cx="16" cy="8" r="1" fill="currentColor" />
+                </svg>
+              )}
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
                 {sections.fundsTitle}
               </span>
-              <span className="h-1.5 w-1.5 rounded-full bg-status-open" />
+              <span className={wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'} />
               <span className="font-mono text-xs text-ink-muted">
                 {sections.fundsSubtitle}
               </span>

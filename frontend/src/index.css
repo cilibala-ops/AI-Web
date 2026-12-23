@@ -1334,6 +1334,37 @@ html.theme-switching * {
   .home-radar .text-status-open { text-shadow: 0 0 16px #68dfff55; }
   .wormhole-home section:not(.wormhole-hero) .uppercase { color: var(--ink-2); font-size: 15px; letter-spacing: .07em; }
   .home-projects .text-ink-faint, .home-writing .font-mono.text-ink-dim { color: var(--accent); }
+  .wormhole-radar-emblem {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    color: var(--accent);
+    overflow: visible;
+    filter: drop-shadow(0 0 6px #7be8ff65);
+  }
+  .wormhole-radar-spin {
+    transform-origin: 12px 12px;
+    animation: wormhole-radar-sweep 5s linear infinite;
+  }
+  .wormhole-live-dot {
+    position: relative;
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    color: var(--accent);
+    background: currentColor;
+    box-shadow: 0 0 7px currentColor, 0 0 15px currentColor;
+  }
+  .wormhole-live-dot::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    animation: wormhole-transmit 3s ease-out infinite;
+  }
 
   @media (max-width: 1150px) {
     .wormhole-copy { padding-left: 8px; }
@@ -1395,6 +1426,7 @@ html.theme-switching * {
   --bg-header: #061123f5;
   --ink-muted: #c9dcef;
   .wormhole-reticle, .path-map, .beacon { opacity: .4; }
+  .wormhole-radar-spin, .wormhole-live-dot::after { animation-play-state: paused; }
   .wormhole-copy p { color: #d0e1ef; }
   .wormhole-emphasis { filter: none; }
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
@@ -1404,6 +1436,12 @@ html.theme-switching * {
   }
 }
 @keyframes wormhole-flow { to { stroke-dashoffset: -100; } }
+@keyframes wormhole-radar-sweep { to { transform: rotate(360deg); } }
+@keyframes wormhole-transmit {
+  0%, 30% { opacity: 0; transform: scale(.4); }
+  40% { opacity: .65; }
+  100% { opacity: 0; transform: scale(1.35); }
+}
 @keyframes wormhole-beacon {
   0%, 100% { transform: scale(.85); opacity: .27; }
   55% { transform: scale(1.1); opacity: .7; }
@@ -1411,5 +1449,8 @@ html.theme-switching * {
 @media (prefers-reduced-motion: reduce) {
   [data-theme="wormhole"] { scroll-behavior: auto; }
   [data-theme="wormhole"] .wormhole-cosmos { transition: none; }
-  [data-theme="wormhole"] .orbit-track.flow, [data-theme="wormhole"] .beacon::after { animation: none; }
+  [data-theme="wormhole"] .orbit-track.flow,
+  [data-theme="wormhole"] .beacon::after,
+  [data-theme="wormhole"] .wormhole-radar-spin,
+  [data-theme="wormhole"] .wormhole-live-dot::after { animation: none; }
 }
