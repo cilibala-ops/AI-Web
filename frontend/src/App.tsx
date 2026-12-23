@@ -126,6 +126,9 @@ const ProjectsPage = lazyWithRetry(() =>
 const ProjectDetailPage = lazyWithRetry(() =>
   import('./pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage }))
 );
+const ChangelogPage = lazyWithRetry(() =>
+  import('./pages/ChangelogPage').then((m) => ({ default: m.ChangelogPage }))
+);
 const AdminPage = lazyWithRetry(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
@@ -134,6 +137,7 @@ function resolveDocumentTitle(pathname: string, brand: string, brandSub: string)
   if (pathname.startsWith('/funds')) return `QDII 限购监控 · ${brand}`;
   if (pathname.startsWith('/notes')) return `笔记 · ${brand}`;
   if (pathname.startsWith('/projects')) return `项目 · ${brand}`;
+  if (pathname.startsWith('/changelog')) return `改动日志 · ${brand}`;
   if (pathname.startsWith('/admin')) return `管理后台 · ${brand}`;
   return brandSub ? `${brand} — ${brandSub}` : brand;
 }
@@ -166,6 +170,7 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
             <Route path="/notes/:slug" element={<NoteDetailPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:slug" element={<ProjectDetailPage />} />
+            <Route path="/changelog" element={<ChangelogPage />} />
             <Route path="/admin" element={<AdminPage />} />
           </Routes>
         </Suspense>

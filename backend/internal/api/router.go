@@ -82,6 +82,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/health", s.handleHealth)
 		r.Get("/site", s.handleSite)
 		r.Get("/bootstrap", s.handleBootstrap)
+		r.Get("/changelog", s.handlePublicChangelog)
 
 		// Auth & Google OAuth 2.0
 		r.Get("/auth/status", s.handleAuthStatus)

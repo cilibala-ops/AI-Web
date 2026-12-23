@@ -129,6 +129,7 @@ test('changelog CRUD uses the private routes, uncached reads and encoded entry I
   const fetchMock = mockBrowser(t);
   const entry = { title: '新改动', level: 'major', date: '2026-12-23', sortOrder: 20, details: ['说明'], tags: [] };
   const update = { ...entry, title: '已编辑' };
+  await api.getChangelog();
   await api.adminGetChangelog();
   await api.adminCreateChangelog(entry);
   await api.adminUpdateChangelog('id ?#', update);
@@ -138,6 +139,7 @@ test('changelog CRUD uses the private routes, uncached reads and encoded entry I
     if (!init.method) assert.equal(init.cache, 'no-store');
     return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
   }), [
+    ['GET', '/api/changelog', undefined],
     ['GET', '/api/admin/changelog', undefined],
     ['POST', '/api/admin/changelog', entry],
     ['PUT', '/api/admin/changelog/id%20%3F%23', update],

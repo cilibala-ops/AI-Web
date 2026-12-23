@@ -38,7 +38,7 @@
   - 基于纯 Go 标准库实现 Google OAuth 2.0 登录与严格白名单校验（`ALLOWED_GOOGLE_EMAILS` + 签名 `HttpOnly` Cookie），支持在线分栏编辑笔记、管理作品集、修改个人资料与 QDII 基金池；
   - 内置**服务器实时监控面板**（`GET /api/admin/server-metrics`，管理员鉴权保护）：直接通过 Linux `/proc` 与 `statfs` 零依赖采集实时公网带宽、CPU 使用率与负载、内存/Swap、系统盘用量、近 3 分钟趋势曲线以及 Go 进程/SQLite 体积状态；
   - 内置**订阅管理面板**（`/api/admin/subscribers`，强制要求管理员鉴权）：展示 SMTP 状态与订阅统计，支持按邮箱搜索/状态筛选、修改订阅范围与关注基金代码、启停推送、发送测试邮件及二次确认删除；
-  - 内置**改动日志 3D 时间线面板**（`/api/admin/changelog`，强制要求管理员鉴权）：采用零依赖 Canvas 3D 透视投影打造弯曲蜿蜒的星轨航道，按时间正序从起点流向终点，区分**里程碑 / 大改动 / 小改动**节点，点击节点沿弯道平滑推进并展开详情；随代码嵌入的 `backend/internal/changelog/entries.json` 在服务启动时幂等同步进 SQLite，同时支持后台在线新增、编辑与软删除。
+  - 内置**改动日志 3D 时间线**（前台公开只读 `/changelog` & `GET /api/changelog`，后台管理 `/api/admin/changelog`）：采用零依赖 Canvas 3D 透视投影打造弯曲蜿蜒的星轨航道，支持拖拽、滚轮、键盘与点击节点前进浏览，区分**里程碑 / 大改动 / 小改动**；前台严格只读，后台保留在线新增、编辑与软删除，且随代码嵌入的 `backend/internal/changelog/entries.json` 在服务启动时自动幂等同步。
 - **零服务器编译 · 15 秒一键发版**
   - 本地执行 `make deploy MSG="..."` 即可完成：单测（含多数据源故障降级与前端元信息校验）→ 交叉编译 `linux/amd64` 静态单文件 → 推送 GitHub → 免密 SSH 热更新（自动保留线上数据库与在线编辑内容）→ 公网 HTTPS 冒烟与不变量验收（`deploy/verify-prod.mjs`）。
 
@@ -113,7 +113,7 @@ flowchart LR
 │   ├── src/
 │   │   ├── components/          # 布局、皮肤切换器、GLSL 画布、知识图谱、订阅弹窗、后台监控/订阅/3D 改动日志面板
 │   │   ├── lib/                 # api.ts (SWR 缓存客户端) · theme.tsx (6 套皮肤注册与 Context)
-│   │   └── pages/               # Home / Funds (本地收藏) / Notes / Projects / 隐藏式 Admin CMS
+│   │   └── pages/               # Home / Funds (本地收藏) / Notes / Projects / Changelog (只读 3D 改动日志) / 隐藏式 Admin CMS
 │   └── tests/                   # 前端路由、API 与元信息单测
 ├── content/                     # 站点配置与 Markdown 初始内容（后端热扫描）
 │   ├── site.json

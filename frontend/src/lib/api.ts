@@ -684,6 +684,8 @@ export const api = {
   getProjects: () => request<{ projects: ProjectMeta[] }>('/api/projects'),
   getProject: (slug: string) =>
     request<{ project: ProjectDetail }>(`/api/projects/${encodeURIComponent(slug)}`),
+  getChangelog: () =>
+    request<ChangelogPayload>('/api/changelog', { cache: 'no-store' }),
 
   bumpView: (type: ContentType, slug: string) =>
     request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`, {

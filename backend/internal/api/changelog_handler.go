@@ -10,6 +10,12 @@ import (
 	"observatory/internal/changelog"
 )
 
+func (s *Server) handlePublicChangelog(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	result, err := s.changelog.List()
+	changelogResult(w, result, err)
+}
+
 func (s *Server) changelogRoutes(r chi.Router) {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

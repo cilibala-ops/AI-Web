@@ -6,9 +6,12 @@ import { createOrbit } from './changelogOrbit';
 const levels = { milestone: '里程碑', major: '大改动', minor: '小改动' };
 const pad = (n: number) => String(n).padStart(2, '0');
 
-type Props = { showToast: (message: string, type?: 'ok' | 'error') => void };
+type Props = {
+  readOnly?: boolean;
+  showToast?: (message: string, type?: 'ok' | 'error') => void;
+};
 
-export function ChangelogPanel({ showToast }: Props) {
+export function ChangelogPanel({ readOnly = false, showToast }: Props) {
   const [entries, setEntries] = useState<ChangelogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -25,12 +28,12 @@ export function ChangelogPanel({ showToast }: Props) {
     let live = true;
     setLoading(true);
     setLoadError('');
-    api.adminGetChangelog()
+    (readOnly ? api.getChangelog() : api.adminGetChangelog())
       .then(data => { if (live) setEntries(data.entries); })
       .catch(error => { if (live) setLoadError(error.message); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [attempt]);
+  }, [attempt, readOnly]);
 
   function go(to: number, inspect = open) {
     if (busy || editor || !entries[to]) return;
@@ -40,7 +43,7 @@ export function ChangelogPanel({ showToast }: Props) {
   }
 
   async function mutate(input?: SaveChangelogPayload) {
-    if (busy) return;
+    if (readOnly || busy) return;
     setBusy(true);
     setSaveError('');
     try {
@@ -56,12 +59,12 @@ export function ChangelogPanel({ showToast }: Props) {
       let next: ChangelogEntry[];
       try {
         next = (await api.adminGetChangelog()).entries;
-        showToast(saved ? '改动记录已保存' : '改动记录已删除');
+        showToast?.(saved ? '改动记录已保存' : '改动记录已删除');
       } catch {
         next = entries.filter(e => e.id !== (saved?.id ?? active.id));
         if (saved) next.push(saved);
         next.sort((a, b) => a.date.localeCompare(b.date) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
-        showToast('操作已生效，暂时无法刷新完整日志', 'error');
+        showToast?.('操作已生效，暂时无法刷新完整日志', 'error');
       }
       const target = next.findIndex(e => e.id === saved?.id);
       setEntries(next);
@@ -70,13 +73,14 @@ export function ChangelogPanel({ showToast }: Props) {
     } catch (error) {
       const message = (error as Error).message;
       setSaveError(message);
-      showToast(message, 'error');
+      showToast?.(message, 'error');
     } finally {
       setBusy(false);
     }
   }
 
   function edit(value: ChangelogEntry | 'new') {
+    if (readOnly) return;
     setSaveError('');
     setConfirm(false);
     setEditor(value);
@@ -91,11 +95,13 @@ export function ChangelogPanel({ showToast }: Props) {
         </div>
         <div className="ml-auto flex gap-3">
           <button className="log-action" disabled={!active || busy} onClick={() => go(0, false)}><RotateCcw size={13} />回到起点</button>
-          <button className="log-action log-primary" disabled={busy || loading || !!loadError} onClick={() => edit('new')}>＋ 记录改动</button>
+          {!readOnly && (
+            <button className="log-action log-primary" disabled={busy || loading || !!loadError} onClick={() => edit('new')}>＋ 记录改动</button>
+          )}
         </div>
       </header>
       {active ? (
-        <Flight entries={entries} index={index} open={open} go={go} paused={!!editor || busy}>
+        <Flight entries={entries} index={index} open={open} go={go} paused={(!readOnly && !!editor) || busy}>
           {open && (
             <aside key={active.id} aria-label="改动详情" className="log-inspector" data-level={active.level}>
               <div className="flex items-center gap-3 border-b border-line pb-3 font-mono text-xs text-ink-muted">
@@ -105,10 +111,12 @@ export function ChangelogPanel({ showToast }: Props) {
               </div>
               <div className="log-body">
                 <h3 className="text-lg font-semibold leading-snug">{active.version && <b className="mr-2 font-mono">{active.version}</b>}{active.title}</h3>
-                <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-muted">
-                  <span className="border border-line px-1.5 py-0.5">{active.source === 'release' ? '内置发布' : '手动记录'}</span>
-                  <GitCommitHorizontal size={15} />{active.commitRef || '未关联提交'}
-                </div>
+                {(!readOnly || active.commitRef) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-muted">
+                    {!readOnly && <span className="border border-line px-1.5 py-0.5">{active.source === 'release' ? '内置发布' : '手动记录'}</span>}
+                    {active.commitRef ? <><GitCommitHorizontal size={15} />{active.commitRef}</> : !readOnly && <><GitCommitHorizontal size={15} />未关联提交</>}
+                  </div>
+                )}
                 {active.summary && <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-ink-2">{active.summary}</p>}
                 <ul className="mt-3 space-y-2 text-[13px] leading-6 text-ink-body">
                   {active.details.map((detail, i) => <li key={i}>{detail}</li>)}
@@ -118,7 +126,12 @@ export function ChangelogPanel({ showToast }: Props) {
                 </div>
               </div>
               <footer className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-                {confirm ? <>
+                {readOnly ? (
+                  <>
+                    <button className="log-action" disabled={index === 0} onClick={() => go(index - 1)}>← 上一节点</button>
+                    <button className="log-action ml-auto text-accent" disabled={index === entries.length - 1} onClick={() => go(index + 1)}>前往下一节点 →</button>
+                  </>
+                ) : confirm ? <>
                   <span className="text-xs text-danger">确认删除此记录？</span>
                   <button className="log-action ml-auto" disabled={busy} onClick={() => setConfirm(false)}>取消</button>
                   <button className="log-action text-danger" disabled={busy} onClick={() => mutate()}>确认删除</button>
@@ -133,11 +146,11 @@ export function ChangelogPanel({ showToast }: Props) {
         </Flight>
       ) : (
         <div className="grid min-h-72 place-content-center gap-4 text-center text-sm text-ink-muted" role="status">
-          {loading ? '正在读取改动日志…' : loadError || '暂无改动记录，点击「记录改动」添加起点。'}
+          {loading ? '正在读取改动日志…' : loadError || (readOnly ? '暂无改动记录。' : '暂无改动记录，点击「记录改动」添加起点。')}
           {loadError && <button onClick={() => setAttempt(a => a + 1)}>重试</button>}
         </div>
       )}
-      {editor && <Editor entries={entries} entry={editor === 'new' ? undefined : editor}
+      {!readOnly && editor && <Editor entries={entries} entry={editor === 'new' ? undefined : editor}
         busy={busy} error={saveError} cancel={() => setEditor(null)} save={mutate} />}
     </section>
   );

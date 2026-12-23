@@ -382,6 +382,12 @@ func TestAdminChangelog(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &result); err != nil || result.Summary.MinorCount != 1 || len(result.Entries) != 1 || result.Entries[0].Title != "edited" {
 		t.Fatal(body, err)
 	}
+	// Public read-only endpoint exposes entries without admin auth.
+	pubW := httptest.NewRecorder()
+	h.ServeHTTP(pubW, httptest.NewRequest("GET", "/api/changelog", nil))
+	if pubW.Code != 200 || !strings.Contains(pubW.Body.String(), `"title":"edited"`) {
+		t.Fatalf("GET /api/changelog: %d %s", pubW.Code, pubW.Body.String())
+	}
 	request(t, h, "DELETE", url, "", 200)
 	request(t, h, "DELETE", url, "", 404)
 	if body := request(t, h, "GET", path, "", 200); !strings.Contains(body, `"entries":[]`) {

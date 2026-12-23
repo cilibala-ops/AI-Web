@@ -9,6 +9,7 @@ const navItems = [
   { to: '/funds', label: 'QDII 限购' },
   { to: '/notes', label: '笔记' },
   { to: '/projects', label: '作品' },
+  { to: '/changelog', label: '改动日志' },
 ];
 
 function LiveClock() {
