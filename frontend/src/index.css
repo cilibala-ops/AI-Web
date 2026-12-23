@@ -1140,16 +1140,125 @@ html.theme-switching * {
   .site-brand { align-items: center; gap: 9px; letter-spacing: .085em; font-size: 18px; min-width: 0; }
   .site-brand span:first-of-type { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .site-brand span:last-child { display: none; }
-  .site-navbar nav { gap: clamp(16px, 2.4vw, 38px); }
-  .site-navbar nav a { padding-inline: 0; border: none; white-space: nowrap; background: none; }
-  .site-navbar nav :is(a:hover, [aria-current]) {
-    color: var(--accent);
-    text-shadow: 0 0 15px #68dfff55;
-    background: linear-gradient(transparent, #7be8ff0e);
+  .site-navbar nav { gap: clamp(4px, 0.8vw, 10px); align-items: center; }
+  .site-navbar nav a {
+    position: relative;
+    z-index: 1;
+    height: 38px;
+    padding-inline: clamp(12px, 1.35vw, 18px);
+    border: none;
+    border-radius: 9999px;
+    white-space: nowrap;
+    background: transparent;
+    transition: color 0.22s ease, background-color 0.22s ease, transform 0.18s ease;
   }
-  .site-navbar nav [aria-current] > .bg-accent {
-    background: linear-gradient(90deg, #7be8ff22, #9df3ff 26% 74%, #7be8ff22);
-    box-shadow: 0 0 12px #76eaffb3, 0 -6px 18px #76eaff4d;
+  .site-navbar nav a:hover:not([aria-current]) {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .site-navbar nav a:active { transform: scale(0.97); }
+  .site-navbar nav [aria-current] {
+    color: #ffffff;
+    font-weight: 600;
+    background: transparent;
+    text-shadow: 0 1px 12px rgba(2, 10, 28, 0.65), 0 0 16px rgba(123, 232, 255, 0.45);
+  }
+  .site-navbar nav [aria-current] > .bg-accent { display: none; }
+  .wormhole-nav-pill {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    height: 38px;
+    border-radius: 9999px;
+    pointer-events: none;
+    opacity: 0;
+    border: 1px solid rgba(255, 255, 255, 0.46);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(210, 244, 255, 0.14) 54%, rgba(123, 232, 255, 0.20) 100%);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.80),
+      inset 0 -1px 1.5px rgba(135, 224, 255, 0.44),
+      inset 0 6px 14px -6px rgba(255, 255, 255, 0.36),
+      0 4px 16px -3px rgba(0, 6, 22, 0.46),
+      0 0 18px rgba(123, 232, 255, 0.24);
+    transition:
+      transform 0.42s cubic-bezier(0.32, 1.18, 0.42, 1),
+      width 0.42s cubic-bezier(0.32, 1.18, 0.42, 1),
+      opacity 0.2s ease;
+  }
+  .wormhole-nav-pill[data-ready="true"] { opacity: 1; }
+
+  /* iOS 27 Liquid Glass segmented control & filter pill active states */
+  .wormhole-segmented {
+    padding: 4px;
+    gap: 2px;
+    border-radius: 9999px;
+    border-color: rgba(205, 238, 255, 0.24);
+    background: rgba(5, 14, 32, 0.34);
+    box-shadow:
+      inset 0 1.5px 5px rgba(0, 4, 16, 0.46),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+  }
+  .wormhole-segmented > button {
+    border-radius: 9999px;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+    transition: color 0.22s ease, transform 0.18s ease;
+  }
+  .wormhole-segmented > button:active { transform: scale(0.97); }
+  .wormhole-segmented > button[aria-pressed="true"] {
+    color: #ffffff !important;
+    text-shadow: 0 1px 10px rgba(2, 10, 28, 0.6), 0 0 14px rgba(123, 232, 255, 0.4);
+  }
+  .wormhole-segmented-pill {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    border-radius: 9999px;
+    pointer-events: none;
+    opacity: 0;
+    border: 1px solid rgba(255, 255, 255, 0.46);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(210, 244, 255, 0.14) 55%, rgba(123, 232, 255, 0.22) 100%);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.82),
+      inset 0 -1px 1.5px rgba(135, 224, 255, 0.45),
+      inset 0 6px 14px -6px rgba(255, 255, 255, 0.36),
+      0 4px 14px -3px rgba(0, 6, 22, 0.48),
+      0 0 16px rgba(123, 232, 255, 0.24);
+    transition:
+      transform 0.42s cubic-bezier(0.32, 1.18, 0.42, 1),
+      width 0.42s cubic-bezier(0.32, 1.18, 0.42, 1),
+      opacity 0.2s ease;
+  }
+  .wormhole-segmented-pill[data-ready="true"] { opacity: 1; }
+
+  .wormhole-content button.bg-accent.text-accent-ink:not(.wormhole-segmented > button),
+  .theme-switcher-popover .grid.grid-cols-2.border-b > button[aria-pressed="true"] {
+    border-radius: 9999px;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.46);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(205, 242, 255, 0.14) 54%, rgba(123, 232, 255, 0.22) 100%);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.80),
+      inset 0 -1px 1.5px rgba(135, 224, 255, 0.44),
+      inset 0 6px 14px -6px rgba(255, 255, 255, 0.35),
+      0 4px 14px -3px rgba(0, 6, 22, 0.44),
+      0 0 16px rgba(123, 232, 255, 0.22);
+    text-shadow: 0 1px 10px rgba(2, 10, 28, 0.55);
+  }
+  .wormhole-content button.border.border-line:not(.wormhole-segmented > button) {
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(205, 238, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  .wormhole-content button.border.border-line:not(.wormhole-segmented > button):hover {
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(220, 246, 255, 0.34);
   }
   .site-navbar .skin-trigger {
     white-space: nowrap;
@@ -1529,7 +1638,9 @@ html.theme-switching * {
 }
 @media (prefers-reduced-motion: reduce) {
   [data-theme="wormhole"] { scroll-behavior: auto; }
-  [data-theme="wormhole"] .wormhole-cosmos { transition: none; }
+  [data-theme="wormhole"] .wormhole-cosmos,
+  [data-theme="wormhole"] .wormhole-nav-pill,
+  [data-theme="wormhole"] .wormhole-segmented-pill { transition: none; }
   [data-theme="wormhole"] .orbit-track.flow,
   [data-theme="wormhole"] .beacon::after,
   [data-theme="wormhole"] .wormhole-radar-spin,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
@@ -40,9 +40,46 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
   const { themeId } = useTheme();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const [navPill, setNavPill] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
 
   const isActive = (to: string) =>
     to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
+
+  useLayoutEffect(() => {
+    if (themeId !== 'wormhole') {
+      setNavPill((prev) => (prev.ready ? { left: 0, width: 0, ready: false } : prev));
+      return;
+    }
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const syncPill = () => {
+      const activeEl = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!activeEl) {
+        setNavPill((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+        return;
+      }
+      setNavPill({
+        left: activeEl.offsetLeft,
+        width: activeEl.offsetWidth,
+        ready: true,
+      });
+    };
+
+    syncPill();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncPill) : null;
+    ro?.observe(nav);
+    window.addEventListener('resize', syncPill);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncPill);
+    };
+  }, [themeId, pathname]);
 
   return (
     <header className="site-navbar sticky top-0 z-50 border-b border-line bg-bg-header backdrop-blur-sm">
@@ -79,7 +116,18 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           </span>
         </Link>
 
-        <nav className="hidden h-full items-center md:flex">
+        <nav ref={navRef} className="relative hidden h-full items-center md:flex">
+          {themeId === 'wormhole' && (
+            <span
+              aria-hidden="true"
+              className="wormhole-nav-pill"
+              data-ready={navPill.ready ? 'true' : 'false'}
+              style={{
+                transform: `translate3d(${navPill.left}px, -50%, 0)`,
+                width: `${navPill.width}px`,
+              }}
+            />
+          )}
           {navItems.map((item) => {
             const active = isActive(item.to);
             return (

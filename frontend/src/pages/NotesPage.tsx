@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Search, X } from 'lucide-react';
 import {
@@ -10,9 +10,11 @@ import {
 } from '../lib/api';
 import { KnowledgeGraph } from '../components/notes/KnowledgeGraph';
 import { Skeleton } from '../components/layout/MotionPrimitives';
+import { useTheme } from '../lib/theme';
 
 export function NotesPage() {
   const navigate = useNavigate();
+  const { themeId } = useTheme();
   const cachedNotes = readSWRCache<{ notes: NoteMeta[]; graph: GraphData }>('notes');
   const [notes, setNotes] = useState<NoteMeta[]>(() => cachedNotes?.notes ?? []);
   const [graph, setGraph] = useState<GraphData>(
@@ -23,6 +25,32 @@ export function NotesPage() {
   const [category, setCategory] = useState('全部');
   const [selectedTag, setSelectedTag] = useState('');
   const [query, setQuery] = useState('');
+  const segRef = useRef<HTMLDivElement>(null);
+  const [segPill, setSegPill] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  useLayoutEffect(() => {
+    if (themeId !== 'wormhole') {
+      setSegPill((prev) => (prev.ready ? { left: 0, width: 0, ready: false } : prev));
+      return;
+    }
+    const container = segRef.current;
+    if (!container) return;
+
+    const sync = () => {
+      const active = container.querySelector<HTMLElement>('button[aria-pressed="true"]');
+      if (!active) return;
+      setSegPill({ left: active.offsetLeft, width: active.offsetWidth, ready: true });
+    };
+
+    sync();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    ro?.observe(container);
+    return () => ro?.disconnect();
+  }, [themeId, viewMode]);
 
   useEffect(() => {
     api
@@ -78,7 +106,18 @@ export function NotesPage() {
           </p>
         </div>
 
-        <div className="inline-flex border border-line text-xs">
+        <div ref={segRef} className="wormhole-segmented relative inline-flex border border-line text-xs">
+          {themeId === 'wormhole' && (
+            <span
+              aria-hidden="true"
+              className="wormhole-segmented-pill"
+              data-ready={segPill.ready ? 'true' : 'false'}
+              style={{
+                transform: `translate3d(${segPill.left}px, 0, 0)`,
+                width: `${segPill.width}px`,
+              }}
+            />
+          )}
           {(
             [
               ['both', '图谱 + 列表'],
@@ -89,8 +128,9 @@ export function NotesPage() {
             <button
               key={mode}
               type="button"
+              aria-pressed={viewMode === mode}
               onClick={() => setViewMode(mode)}
-              className={`px-3.5 py-2 transition-colors ${
+              className={`relative z-[1] px-3.5 py-2 transition-colors ${
                 viewMode === mode
                   ? 'bg-accent font-semibold text-accent-ink'
                   : 'text-ink-muted hover:text-ink'
