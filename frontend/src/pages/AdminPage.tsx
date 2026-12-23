@@ -5,6 +5,7 @@ import {
   Check,
   Loader2,
   LogOut,
+  Menu,
   Plus,
   RefreshCw,
   Save,
@@ -27,12 +28,19 @@ import {
   type SiteConfig,
 } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
+import { ThemeSwitcher } from '../components/layout/ThemeSwitcher';
+import {
+  AdminSidebar,
+  getAdminTabMeta,
+  isAdminTab,
+  type AdminTab,
+} from '../components/admin/AdminSidebar';
 import { ChangelogPanel } from '../components/admin/ChangelogPanel';
 import { SubscribersPanel } from '../components/admin/SubscribersPanel';
 import { ServerMonitorPanel } from '../components/admin/ServerMonitorPanel';
 import { VisitorsPanel } from '../components/admin/VisitorsPanel';
 
-type Tab = 'notes' | 'projects' | 'site' | 'funds' | 'subscribers' | 'visitors' | 'monitor' | 'changelog';
+const SIDEBAR_COLLAPSED_KEY = 'admin_sidebar_collapsed';
 
 function errorMessage(code: string | null, email: string | null): string {
   if (!code) return '';
@@ -83,14 +91,25 @@ const inputCls =
 const monoInputCls =
   'w-full border border-line bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-accent focus:outline-none';
 
-export function AdminPage() {
+export function AdminPage({ site }: { site?: SiteConfig | null }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [secretInput, setSecretInput] = useState('');
   const [secretErr, setSecretErr] = useState('');
 
-  const [tab, setTab] = useState<Tab>('notes');
+  const [tab, setTab] = useState<AdminTab>(() => {
+    const param = searchParams.get('tab');
+    return isAdminTab(param) ? param : 'notes';
+  });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
     type: 'ok' | 'error';
@@ -454,10 +473,76 @@ export function AdminPage() {
     await checkAuth();
   };
 
+  useEffect(() => {
+    const param = searchParams.get('tab');
+    if (isAdminTab(param) && param !== tab) {
+      setTab(param);
+    }
+  }, [searchParams, tab]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [mobileNavOpen]);
+
+  const handleSelectTab = useCallback(
+    (nextTab: AdminTab) => {
+      setTab(nextTab);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', nextTab);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const brand = siteForm?.brand?.trim() || site?.brand?.trim() || '靠谱档案';
+  const activeTabMeta = getAdminTabMeta(tab);
+
   if (loadingAuth) {
     return (
-      <div className="mx-auto max-w-[1280px] border-x border-line-subtle px-6 py-24 text-center font-mono text-xs text-ink-dim">
-        正在验证登录状态...
+      <div className="flex min-h-screen flex-col bg-bg">
+        <header className="flex h-14 items-center justify-between border-b border-line bg-bg-header px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold tracking-[0.14em] text-ink">{brand}</span>
+            <span className="border-l border-line pl-2.5 font-mono text-[11px] text-ink-dim">
+              管理后台
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <ThemeSwitcher />
+            <Link
+              to="/"
+              className="inline-flex h-9 items-center gap-1 border border-line px-3 font-mono text-[11px] text-ink-muted hover:border-accent hover:text-ink"
+            >
+              前台
+              <ArrowUpRight className="h-3 w-3" />
+            </Link>
+          </div>
+        </header>
+        <div className="flex flex-1 items-center justify-center px-6 py-24 font-mono text-xs text-ink-dim">
+          正在验证登录状态...
+        </div>
       </div>
     );
   }
@@ -469,8 +554,27 @@ export function AdminPage() {
   // Login Gate
   if (!auth?.authenticated) {
     return (
-      <div className="mx-auto flex min-h-[75vh] max-w-[1280px] items-center justify-center border-x border-line-subtle px-4 py-16">
-        <div className="w-full max-w-md border border-line-strong bg-surface p-8">
+      <div className="flex min-h-screen flex-col bg-bg">
+        <header className="flex h-14 items-center justify-between border-b border-line bg-bg-header px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold tracking-[0.14em] text-ink">{brand}</span>
+            <span className="border-l border-line pl-2.5 font-mono text-[11px] text-ink-dim">
+              管理后台
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <ThemeSwitcher />
+            <Link
+              to="/"
+              className="inline-flex h-9 items-center gap-1 border border-line px-3 font-mono text-[11px] text-ink-muted hover:border-accent hover:text-ink"
+            >
+              前台
+              <ArrowUpRight className="h-3 w-3" />
+            </Link>
+          </div>
+        </header>
+        <div className="flex flex-1 items-center justify-center px-4 py-16">
+          <div className="w-full max-w-md border border-line-strong bg-surface p-8">
           <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-dim">
             受限访问
           </div>
@@ -540,90 +644,97 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             )}
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
   // Authenticated Admin Workspace
   return (
-    <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
-      {/* Admin Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-surface px-6 py-4 sm:px-8">
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-xs font-semibold tracking-[0.16em] text-ink">
-            管理后台
-          </span>
-          {auth.user && (
-            <div className="flex items-center gap-2 border-l border-line pl-3 text-xs text-ink-muted">
-              {auth.user.picture && (
-                <img
-                  src={auth.user.picture}
-                  alt=""
-                  className="h-5 w-5 rounded-full object-cover ring-1 ring-line"
-                />
-              )}
-              <span className="font-mono text-[11px] text-ink-2">{auth.user.email}</span>
-            </div>
-          )}
-        </div>
+    <div className="flex min-h-screen w-full bg-bg text-ink">
+      <AdminSidebar
+        brand={brand}
+        activeTab={tab}
+        counts={{
+          notes: notes.length,
+          projects: projects.length,
+          funds: funds.length,
+        }}
+        collapsed={sidebarCollapsed}
+        mobileOpen={mobileNavOpen}
+        onSelectTab={handleSelectTab}
+        onToggleCollapse={handleToggleSidebar}
+        onCloseMobile={() => setMobileNavOpen(false)}
+      />
 
-        <div className="flex items-center gap-3">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1 border border-line px-3 py-1.5 font-mono text-[11px] text-ink-muted hover:border-accent hover:text-ink"
-          >
-            前台
-            <ArrowUpRight className="h-3 w-3" />
-          </Link>
-          {auth.protected && (
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Admin Top Header Bar */}
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-bg-header px-4 backdrop-blur-sm sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 border border-line px-3 py-1.5 font-mono text-[11px] text-ink-muted hover:border-danger-border hover:text-danger"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="打开后台菜单"
+              className="flex h-9 w-9 shrink-0 items-center justify-center border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink lg:hidden"
             >
-              <LogOut className="h-3 w-3" />
-              退出
+              <Menu className="h-4 w-4" />
             </button>
-          )}
-        </div>
-      </div>
+            <div className="flex min-w-0 items-center gap-2 text-xs">
+              <span className="hidden font-mono text-[11px] text-ink-dim sm:inline">
+                {activeTabMeta.groupLabel}
+              </span>
+              <span className="hidden text-ink-faint sm:inline">/</span>
+              <h1 className="truncate font-semibold text-ink">{activeTabMeta.title}</h1>
+            </div>
+          </div>
 
-      {/* Tabs */}
-      <div className="flex overflow-x-auto border-b border-line bg-bg px-6 sm:px-8">
-        {(
-          [
-            ['notes', `笔记 (${notes.length})`],
-            ['projects', `作品 (${projects.length})`],
-            ['site', '个人资料'],
-            ['funds', `QDII 基金池 (${funds.length})`],
-            ['subscribers', '订阅管理'],
-            ['visitors', '访客记录'],
-            ['monitor', '服务器监控'],
-            ['changelog', '改动日志'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`relative shrink-0 px-5 py-3.5 text-xs transition-colors ${
-              tab === id
-                ? 'font-semibold text-ink'
-                : 'text-ink-dim hover:text-ink'
-            }`}
-          >
-            {label}
-            {tab === id && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />}
-          </button>
-        ))}
-      </div>
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+            <ThemeSwitcher />
 
+            {auth.user && (
+              <div className="hidden items-center gap-2 border-l border-line pl-3 text-xs text-ink-muted md:flex">
+                {auth.user.picture && (
+                  <img
+                    src={auth.user.picture}
+                    alt=""
+                    className="h-5 w-5 rounded-full object-cover ring-1 ring-line"
+                  />
+                )}
+                <span className="max-w-[180px] truncate font-mono text-[11px] text-ink-2">
+                  {auth.user.email}
+                </span>
+              </div>
+            )}
+
+            <Link
+              to="/"
+              className="inline-flex h-9 items-center gap-1 border border-line bg-surface px-3 font-mono text-[11px] text-ink-muted transition-colors hover:border-accent hover:text-ink"
+            >
+              前台
+              <ArrowUpRight className="h-3 w-3" />
+            </Link>
+
+            {auth.protected && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex h-9 items-center gap-1.5 border border-line bg-surface px-3 font-mono text-[11px] text-ink-muted transition-colors hover:border-danger-border hover:text-danger"
+              >
+                <LogOut className="h-3 w-3" />
+                <span className="hidden sm:inline">退出</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Main Workspace */}
+        <div className="min-w-0 flex-1">
       {/* TAB 1: NOTES CMS */}
       {tab === 'notes' && (
-        <div className="grid min-h-[72vh] lg:grid-cols-12">
-          <div className="border-b border-line lg:col-span-3 lg:border-r lg:border-b-0">
+        <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
+          <div className="w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
-              <span className="font-mono text-[11px] text-ink-dim">笔记列表</span>
+              <span className="font-mono text-[11px] text-ink-dim">笔记列表 ({notes.length})</span>
               <button
                 type="button"
                 disabled={saving}
@@ -655,7 +766,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             </div>
           </div>
 
-          <fieldset disabled={saving || loadingNote} className="min-w-0 space-y-4 p-6 lg:col-span-9 disabled:opacity-60">
+          <fieldset disabled={saving || loadingNote} className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block font-mono text-[10px] text-ink-dim">
@@ -824,10 +935,10 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
       {/* TAB 2: PROJECTS CMS */}
       {tab === 'projects' && (
-        <div className="grid min-h-[72vh] lg:grid-cols-12">
-          <div className="border-b border-line lg:col-span-3 lg:border-r lg:border-b-0">
+        <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
+          <div className="w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
-              <span className="font-mono text-[11px] text-ink-dim">作品列表</span>
+              <span className="font-mono text-[11px] text-ink-dim">作品列表 ({projects.length})</span>
               <button
                 type="button"
                 disabled={saving}
@@ -859,7 +970,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             </div>
           </div>
 
-          <fieldset disabled={saving || loadingProj} className="min-w-0 space-y-4 p-6 lg:col-span-9 disabled:opacity-60">
+          <fieldset disabled={saving || loadingProj} className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block font-mono text-[10px] text-ink-dim">网址标识 *</label>
@@ -1334,6 +1445,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
       {tab === 'visitors' && <VisitorsPanel showToast={showToast} />}
       {tab === 'monitor' && <ServerMonitorPanel />}
       {tab === 'changelog' && <ChangelogPanel showToast={showToast} />}
+        </div>
+      </div>
 
       {/* Viewport-Fixed Floating Toast (always visible regardless of scroll position) */}
       {toast && (

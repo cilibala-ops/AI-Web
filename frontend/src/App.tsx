@@ -179,11 +179,28 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:slug" element={<ProjectDetailPage />} />
             <Route path="/changelog" element={<ChangelogPage />} />
-            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin" element={<AdminPage site={bootstrap?.site ?? null} />} />
           </Routes>
         </Suspense>
       </div>
     </RouteErrorBoundary>
+  );
+}
+
+function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
+  const { pathname } = useLocation();
+  const isAdminRoute = pathname.startsWith('/admin');
+  const site = bootstrap?.site ?? null;
+
+  return (
+    <div className="flex min-h-screen flex-col bg-bg text-ink">
+      {!isAdminRoute && <Navbar site={site} />}
+      <TopProgressBar />
+      <main className="flex-1">
+        <AnimatedRoutes bootstrap={bootstrap} />
+      </main>
+      {!isAdminRoute && <Footer site={site} />}
+    </div>
   );
 }
 
@@ -207,19 +224,10 @@ export default function App() {
     };
   }, []);
 
-  const site = bootstrap?.site ?? null;
-
   return (
     <ThemeProvider>
       <BrowserRouter>
-        <div className="flex min-h-screen flex-col bg-bg text-ink">
-          <Navbar site={site} />
-          <TopProgressBar />
-          <main className="flex-1">
-            <AnimatedRoutes bootstrap={bootstrap} />
-          </main>
-          <Footer site={site} />
-        </div>
+        <AppShell bootstrap={bootstrap} />
       </BrowserRouter>
     </ThemeProvider>
   );
