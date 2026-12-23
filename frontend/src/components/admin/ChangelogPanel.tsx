@@ -63,7 +63,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
       } catch {
         next = entries.filter(e => e.id !== (saved?.id ?? active.id));
         if (saved) next.push(saved);
-        next.sort((a, b) => a.date.localeCompare(b.date) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+        next.sort((a, b) => b.date.localeCompare(a.date) || b.sortOrder - a.sortOrder || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
         showToast?.('操作已生效，暂时无法刷新完整日志', 'error');
       }
       const target = next.findIndex(e => e.id === saved?.id);
@@ -94,7 +94,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
           {Object.entries(levels).map(([key, label]) => <span key={key} data-level={key}><i className="log-dot" />{label}</span>)}
         </div>
         <div className="ml-auto flex gap-3">
-          <button className="log-action" disabled={!active || busy} onClick={() => go(0, false)}><RotateCcw size={13} />回到起点</button>
+          <button className="log-action" disabled={!active || busy} onClick={() => go(0, false)}><RotateCcw size={13} />回到最新</button>
           {!readOnly && (
             <button className="log-action log-primary" disabled={busy || loading || !!loadError} onClick={() => edit('new')}>＋ 记录改动</button>
           )}
@@ -221,7 +221,7 @@ function Flight({ entries, index, open, paused, go, children }: FlightProps) {
       <canvas className="log-webgl" aria-hidden="true" />
       <canvas className="log-overlay" aria-hidden="true" data-draggable={!paused && entries.length > 1} />
       <div className="log-hud font-mono" aria-hidden="true">
-        <span>{index === 0 ? '起点' : index === entries.length - 1 ? '终点' : '航点'}　{entries[index].date}</span>
+        <span>{index === 0 ? '最新' : index === entries.length - 1 ? '最早' : '航点'}　{entries[index].date}</span>
         <span className="log-position" />
         <div className="log-scale">
           <svg width="9" height="6" viewBox="0 0 9 6" fill="currentColor">
@@ -290,7 +290,7 @@ function Editor({ entries, entry, busy, error, save, cancel }: {
           <label>改动级别<select name="level" defaultValue={entry?.level ?? 'minor'}>
             {Object.entries(levels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
-          <label>当日顺序<input name="sortOrder" type="number" step="1" placeholder="默认排在最后" defaultValue={entry?.sortOrder} /></label>
+          <label>当日顺序<input name="sortOrder" type="number" step="1" placeholder="默认排在最前" defaultValue={entry?.sortOrder} /></label>
           <label className="col-span-2">摘要<textarea name="summary" rows={2} defaultValue={entry?.summary} /></label>
           <label className="col-span-2">详情（每行一条）<textarea name="details" rows={4} defaultValue={entry?.details.join('\n')} /></label>
           <label>标签（逗号分隔）<input name="tags" defaultValue={entry?.tags.join(', ')} /></label>

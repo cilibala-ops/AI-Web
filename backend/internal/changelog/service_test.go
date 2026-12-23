@@ -130,7 +130,7 @@ func TestCRUDAndOrdering(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := list(t, s)
-	if !reflect.DeepEqual(out.Entries, []Entry{first, second, third, fourth}) || out.Summary != (Summary{Total: 4, MilestoneCount: 1, MajorCount: 1, MinorCount: 2}) {
+	if !reflect.DeepEqual(out.Entries, []Entry{fourth, third, second, first}) || out.Summary != (Summary{Total: 4, MilestoneCount: 1, MajorCount: 1, MinorCount: 2}) {
 		t.Fatal(out)
 	}
 	for _, bad := range []SaveInput{
@@ -152,7 +152,7 @@ func TestCRUDAndOrdering(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(edited.SaveInput, in) || edited.ID != first.ID || edited.CreatedAt != first.CreatedAt {
 		t.Fatal(edited, err)
 	}
-	if !reflect.DeepEqual(list(t, s).Entries[3], edited) {
+	if !reflect.DeepEqual(list(t, s).Entries[0], edited) {
 		t.Fatal("missing updated record")
 	}
 	if err := s.Delete(first.ID); err != nil {

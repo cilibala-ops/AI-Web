@@ -98,7 +98,7 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 func (s *Service) List() (ListResult, error) {
 	out := ListResult{Entries: []Entry{}}
 	rows, err := s.db.Query(`SELECT ` + columns + ` FROM site_changelogs WHERE deleted_at=''
-		ORDER BY entry_date ASC, sort_order ASC, created_at ASC, id ASC`)
+		ORDER BY entry_date DESC, sort_order DESC, created_at DESC, id DESC`)
 	if err != nil {
 		return out, err
 	}
