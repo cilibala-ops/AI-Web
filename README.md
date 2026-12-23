@@ -109,10 +109,11 @@ flowchart LR
 │       ├── db/                  # SQLite WAL 初始化、建表迁移与默认 QDII 基金种子
 │       ├── funds/               # 东方财富采集、状态归一化、异动检测、定时巡检与邮件订阅推送
 │       ├── mailer/              # 零依赖标准库 SMTP 发信模块（465 TLS / 587 STARTTLS）
-│       └── sysmon/              # 零依赖 Linux /proc & statfs 服务器实时监控采集器
+│       ├── sysmon/              # 零依赖 Linux /proc & statfs 服务器实时监控采集器
+│       └── visitors/            # 访客记录服务（30s 去重、双源异步 GeoIP 解析缓存与明细滚动清理）
 ├── frontend/                    # React + Vite + Tailwind v4 独立前端
 │   ├── src/
-│   │   ├── components/          # 布局、皮肤切换器、GLSL 画布、知识图谱、订阅弹窗、后台监控/订阅/3D 改动日志面板
+│   │   ├── components/          # 布局、皮肤切换器、GLSL 画布、知识图谱、订阅弹窗、后台监控/订阅/访客/3D 改动日志面板
 │   │   ├── lib/                 # api.ts (SWR 缓存客户端) · theme.tsx (6 套皮肤注册与 Context)
 │   │   └── pages/               # Home / Funds (本地收藏) / Notes / Projects / Changelog (只读 3D 改动日志) / 隐藏式 Admin CMS
 │   └── tests/                   # 前端路由、API 与元信息单测
