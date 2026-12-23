@@ -521,7 +521,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
 
   if (loadingAuth) {
     return (
-      <div className="flex min-h-screen flex-col bg-bg">
+      <div className="wormhole-admin flex min-h-screen flex-col bg-bg">
         <header className="flex h-14 items-center justify-between border-b border-line bg-bg-header px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-semibold tracking-[0.14em] text-ink">{brand}</span>
@@ -554,7 +554,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
   // Login Gate
   if (!auth?.authenticated) {
     return (
-      <div className="flex min-h-screen flex-col bg-bg">
+      <div className="wormhole-admin flex min-h-screen flex-col bg-bg">
         <header className="flex h-14 items-center justify-between border-b border-line bg-bg-header px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-semibold tracking-[0.14em] text-ink">{brand}</span>
@@ -651,7 +651,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
   // Authenticated Admin Workspace
   return (
-    <div className="flex min-h-screen w-full bg-bg text-ink">
+    <div className="wormhole-admin flex min-h-screen w-full bg-bg text-ink">
       <AdminSidebar
         brand={brand}
         activeTab={tab}

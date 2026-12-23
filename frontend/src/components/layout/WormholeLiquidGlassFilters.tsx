@@ -91,8 +91,7 @@ function detectChromiumOpticalBackdrop(): boolean {
  */
 const OPTICAL_INLINE_CSS = `
 [data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-home :is(.home-radar, .home-projects, .home-writing),
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-content > .animate-page-enter > .mx-auto,
-[data-theme="wormhole"][data-wormhole-optical="1"] .log-node {
+[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-content > .animate-page-enter > .mx-auto {
   -webkit-backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
   backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
 }

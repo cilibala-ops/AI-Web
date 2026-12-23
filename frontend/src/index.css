@@ -1053,6 +1053,70 @@ html.theme-switching * {
   }
   .wormhole-home, .wormhole-content { padding-bottom: 36px; }
   .wormhole-content > .animate-page-enter > .mx-auto { margin-top: 24px; }
+  .wormhole-content > .animate-page-enter > .mx-auto:has(.change-log) { overflow: clip; }
+  .wormhole-admin {
+    background: transparent;
+  }
+  .wormhole-admin aside,
+  .wormhole-admin > header,
+  .wormhole-admin > div > header {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 18%),
+      var(--surface);
+    border-color: rgba(215, 245, 255, 0.20);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.06);
+    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.06);
+  }
+  .wormhole-admin .max-w-md.bg-surface {
+    border-radius: 24px;
+    border-color: rgba(215, 245, 255, 0.24);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, transparent 22%),
+      var(--surface);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.08);
+    backdrop-filter: blur(var(--glass-blur)) saturate(185%) brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 20px 54px -10px rgba(0, 6, 22, 0.52);
+  }
+  .wormhole-admin .min-w-0.flex-1 > div {
+    background: rgba(6, 16, 36, 0.36);
+    -webkit-backdrop-filter: blur(18px) saturate(155%);
+    backdrop-filter: blur(18px) saturate(155%);
+  }
+  .wormhole-admin aside .bg-accent {
+    box-shadow: 0 0 10px rgba(123, 232, 255, 0.85);
+  }
+  .wormhole-admin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+    border-radius: 10px;
+    background: rgba(8, 20, 44, 0.42);
+    border-color: rgba(210, 242, 255, 0.22);
+    color: var(--ink);
+  }
+  .wormhole-admin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):focus {
+    border-color: rgba(123, 232, 255, 0.56);
+    box-shadow: 0 0 0 1px rgba(123, 232, 255, 0.25);
+  }
+  .wormhole-admin button.bg-accent.text-accent-ink {
+    border-radius: 9999px;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.42);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(123, 232, 255, 0.14) 48%, rgba(100, 210, 255, 0.22) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 4px 14px -3px rgba(0, 6, 22, 0.44),
+      0 0 14px rgba(123, 232, 255, 0.20);
+  }
+  .wormhole-admin :is(a, button).border.border-line {
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(205, 238, 255, 0.20);
+  }
+  .wormhole-admin :is(a, button).border.border-line:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(220, 246, 255, 0.36);
+  }
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
   .wormhole-content > .animate-page-enter > .mx-auto { position: relative; }
 
@@ -1417,7 +1481,7 @@ html.theme-switching * {
     font-size: clamp(14px, 1.12vw, 16px);
     line-height: 1.98;
     letter-spacing: .035em;
-    color: #c0d4eb;
+    color: #eaf4ff;
     margin-top: 22px;
     max-width: 484px;
     text-shadow: 0 1px 7px #030611, 0 0 15px #030611;
@@ -1425,26 +1489,79 @@ html.theme-switching * {
   .wormhole-copy > .flex { margin-top: 30px; padding: 0; }
   .wormhole-copy a {
     height: 46px;
-    border-radius: 10px;
-    padding: 0 clamp(10px, 1.2vw, 18px);
+    border-radius: 9999px;
+    padding: 0 clamp(14px, 1.4vw, 22px);
     font-size: 14px;
-    transition: transform .3s, box-shadow .3s;
+    transition: transform .26s cubic-bezier(0.32, 1.18, 0.42, 1), box-shadow .26s ease, border-color .26s ease, background .26s ease;
   }
   .wormhole-copy a:first-child {
-    background: linear-gradient(110deg, #9af2ff, #72e2ff 58%, #6ad5ff);
-    border: 1px solid #b6f5ff;
-    box-shadow: inset 0 1px 1px #ffffff92, 0 3px 20px #50d7ff35, 0 0 37px #277cbb21;
+    color: #ffffff;
+    border: 1px solid rgba(190, 246, 255, 0.56);
+    background:
+      linear-gradient(180deg, rgba(180, 246, 255, 0.34) 0%, rgba(123, 232, 255, 0.16) 54%, rgba(90, 210, 255, 0.24) 100%),
+      rgba(12, 34, 64, 0.28);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.82),
+      inset 0 -1px 1.5px rgba(123, 232, 255, 0.48),
+      inset 0 6px 16px -6px rgba(255, 255, 255, 0.34),
+      0 8px 24px -6px rgba(0, 6, 22, 0.52),
+      0 0 24px rgba(123, 232, 255, 0.26);
+    -webkit-backdrop-filter: blur(14px) saturate(195%) brightness(1.12);
+    backdrop-filter: blur(14px) saturate(195%) brightness(1.12);
+    text-shadow: 0 1px 10px rgba(2, 12, 30, 0.65);
   }
   .wormhole-copy a:nth-child(2) {
-    color: #ffe0a6;
-    border-color: #ffd27d89;
-    background: linear-gradient(105deg, #ffd27d15, #ffd27d06), #091428a3;
-    box-shadow: inset 0 1px #ffe6bb20, 0 0 20px #ffb9540b;
-    backdrop-filter: blur(12px);
+    color: #fff3d6;
+    border: 1px solid rgba(255, 222, 156, 0.48);
+    background:
+      linear-gradient(180deg, rgba(255, 226, 170, 0.22) 0%, rgba(255, 210, 125, 0.08) 54%, rgba(255, 196, 108, 0.14) 100%),
+      rgba(12, 24, 48, 0.26);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 248, 228, 0.68),
+      inset 0 -1px 1.5px rgba(255, 210, 125, 0.38),
+      inset 0 6px 14px -6px rgba(255, 235, 195, 0.26),
+      0 8px 24px -6px rgba(0, 6, 22, 0.48),
+      0 0 20px rgba(255, 198, 104, 0.16);
+    -webkit-backdrop-filter: blur(14px) saturate(190%) brightness(1.10);
+    backdrop-filter: blur(14px) saturate(190%) brightness(1.10);
+    text-shadow: 0 1px 10px rgba(2, 10, 24, 0.65);
   }
-  .wormhole-copy a:last-child { padding-inline: 0; font-size: 13px; }
-  .wormhole-copy a:hover { transform: translateY(-3px); box-shadow: 0 0 24px #50d7ff44; }
-  .wormhole-copy a:nth-child(2):hover { border-color: var(--gold); box-shadow: 0 0 24px #ffb85430; }
+  .wormhole-copy a:last-child {
+    color: #eaf4ff;
+    padding-inline: 16px;
+    font-size: 13px;
+    border: 1px solid rgba(210, 242, 255, 0.24);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02)),
+      rgba(10, 22, 44, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    backdrop-filter: blur(12px) saturate(180%);
+  }
+  .wormhole-copy a:hover { transform: translateY(-2px); }
+  .wormhole-copy a:first-child:hover {
+    border-color: rgba(220, 250, 255, 0.82);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
+      inset 0 -1px 1.5px rgba(123, 232, 255, 0.58),
+      0 10px 28px -6px rgba(0, 6, 22, 0.56),
+      0 0 30px rgba(123, 232, 255, 0.42);
+  }
+  .wormhole-copy a:nth-child(2):hover {
+    border-color: rgba(255, 226, 160, 0.78);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 250, 235, 0.82),
+      inset 0 -1px 1.5px rgba(255, 210, 125, 0.52),
+      0 10px 28px -6px rgba(0, 6, 22, 0.52),
+      0 0 26px rgba(255, 198, 104, 0.34);
+  }
+  .wormhole-copy a:last-child:hover {
+    color: #ffffff;
+    border-color: rgba(220, 246, 255, 0.48);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04)),
+      rgba(12, 26, 52, 0.30);
+  }
 
   .wormhole-orbit { position: absolute; inset: 0; pointer-events: none; }
   [data-wormhole-focus] { position: absolute; left: 76.5%; top: 44.5%; }
@@ -1452,8 +1569,15 @@ html.theme-switching * {
   .orbit-track { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .orbit-track.flow { stroke-dasharray: 3 97; animation: wormhole-flow 8s linear infinite; }
   .log-node {
-    border-radius: 14px;
-    border-color: color-mix(in srgb, var(--signal) 54%, transparent);
+    border-radius: 18px;
+    border-color: color-mix(in srgb, var(--signal) 42%, rgba(255, 255, 255, 0.22));
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+      inset 0 -1px 1.5px color-mix(in srgb, var(--signal) 36%, transparent),
+      0 10px 28px -6px rgba(0, 6, 22, 0.52),
+      0 0 22px color-mix(in srgb, var(--signal) 18%, transparent);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(200%) brightness(1.14);
+    backdrop-filter: blur(var(--glass-blur)) saturate(200%) brightness(1.14);
   }
   .log-node:is([aria-current], :hover, :focus-within) {
     border-color: var(--signal);

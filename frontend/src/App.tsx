@@ -193,25 +193,23 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { pathname } = useLocation();
   const { themeId } = useTheme();
   const isAdminRoute = pathname.startsWith('/admin');
-  const showWormhole = themeId === 'wormhole' && !isAdminRoute && !pathname.startsWith('/changelog');
+  const showWormhole = themeId === 'wormhole';
   const site = bootstrap?.site ?? null;
 
   return (
     <div className={`flex min-h-screen flex-col text-ink ${showWormhole ? 'isolate bg-transparent' : 'bg-bg'}`}>
       {showWormhole && (
-        <Suspense fallback={null}>
-          <WormholeBackdrop />
-        </Suspense>
-      )}
-      {themeId === 'wormhole' && !isAdminRoute && (
         <>
+          <Suspense fallback={null}>
+            <WormholeBackdrop />
+          </Suspense>
           <WormholeLiquidGlassFilters />
-          <div className="wormhole-top-scrim" aria-hidden="true" />
+          {!isAdminRoute && <div className="wormhole-top-scrim" aria-hidden="true" />}
         </>
       )}
       {!isAdminRoute && <Navbar site={site} />}
       <TopProgressBar />
-      <main className={showWormhole && pathname !== '/' ? 'wormhole-content flex-1' : 'flex-1'}>
+      <main className={showWormhole && !isAdminRoute && pathname !== '/' ? 'wormhole-content flex-1' : 'flex-1'}>
         <AnimatedRoutes bootstrap={bootstrap} />
       </main>
       {!isAdminRoute && <Footer site={site} />}
