@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
@@ -46,8 +46,6 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
   const headerRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const sheenFrame = useRef(0);
-  const [sheenEnabled, setSheenEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const [navPill, setNavPill] = useState<{ left: number; width: number; ready: boolean }>({
@@ -58,39 +56,6 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
 
   const isActive = (to: string) =>
     to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
-
-  function clearSheen() {
-    cancelAnimationFrame(sheenFrame.current);
-    headerRef.current?.style.removeProperty('--lg-sheen');
-  }
-
-  useEffect(() => {
-    if (!wormhole) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => {
-      setSheenEnabled(!reduced.matches);
-      if (reduced.matches) clearSheen();
-    };
-    sync();
-    reduced.addEventListener('change', sync);
-    return () => {
-      reduced.removeEventListener('change', sync);
-      clearSheen();
-      headerRef.current?.style.removeProperty('--lg-mx');
-      headerRef.current?.style.removeProperty('--lg-my');
-    };
-  }, [wormhole]);
-
-  function moveSheen({ currentTarget, clientX, clientY, pointerType }: ReactPointerEvent<HTMLElement>) {
-    if (pointerType === 'touch') return;
-    cancelAnimationFrame(sheenFrame.current);
-    sheenFrame.current = requestAnimationFrame(() => {
-      const { left, top } = currentTarget.getBoundingClientRect();
-      currentTarget.style.setProperty('--lg-mx', `${clientX - left}px`);
-      currentTarget.style.setProperty('--lg-my', `${clientY - top}px`);
-      currentTarget.style.setProperty('--lg-sheen', '1');
-    });
-  }
 
   useLayoutEffect(() => {
     if (wormhole) setOpen(false);
@@ -207,8 +172,6 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
   return (
     <header
       ref={headerRef}
-      onPointerMove={wormhole && sheenEnabled ? moveSheen : undefined}
-      onPointerLeave={wormhole && sheenEnabled ? clearSheen : undefined}
       className="site-navbar sticky top-0 z-50 border-b border-line bg-bg-header backdrop-blur-sm"
     >
       <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 sm:px-8">

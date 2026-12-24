@@ -9,6 +9,17 @@ const SURFACES = [
   { id: 'login', selector: '.wormhole-admin .max-w-md.bg-surface' },
 ];
 const SURFACE_SELECTOR = SURFACES.map(({ selector }) => selector).join(', ');
+const SHEEN_SELECTOR = [
+  '.site-navbar',
+  '.wormhole-copy a',
+  '.wormhole-orbit .log-node',
+  '.theme-switcher-popover',
+  'dialog[aria-labelledby="subscription-title"]',
+  '.wormhole-admin > header',
+  '.wormhole-admin > div > header',
+  '.wormhole-admin > aside',
+  '.wormhole-admin .max-w-md.bg-surface',
+].join(', ');
 const MAX_SHIFT = 6;
 const BEVEL = 16;
 
@@ -172,6 +183,56 @@ export function WormholeLiquidGlassFilters() {
     sync();
     reduced.addEventListener('change', sync);
     return () => reduced.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let active: HTMLElement | null = null;
+    let frame = 0;
+
+    const clear = () => {
+      cancelAnimationFrame(frame);
+      if (active) {
+        active.style.removeProperty('--lg-sheen');
+        active = null;
+      }
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (reduced.matches || event.pointerType === 'touch') return;
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(SHEEN_SELECTOR) : null;
+      if (active && active !== target) {
+        active.style.removeProperty('--lg-sheen');
+      }
+      active = target;
+      if (!target) return;
+
+      cancelAnimationFrame(frame);
+      const { clientX, clientY } = event;
+      frame = requestAnimationFrame(() => {
+        if (!target.isConnected) return;
+        const { left, top } = target.getBoundingClientRect();
+        target.style.setProperty('--lg-mx', `${clientX - left}px`);
+        target.style.setProperty('--lg-my', `${clientY - top}px`);
+        target.style.setProperty('--lg-sheen', '1');
+      });
+    };
+
+    const onReducedChange = () => {
+      if (reduced.matches) clear();
+    };
+
+    document.addEventListener('pointermove', onMove, { passive: true });
+    document.documentElement.addEventListener('pointerleave', clear);
+    window.addEventListener('blur', clear);
+    reduced.addEventListener('change', onReducedChange);
+    return () => {
+      clear();
+      document.removeEventListener('pointermove', onMove);
+      document.documentElement.removeEventListener('pointerleave', clear);
+      window.removeEventListener('blur', clear);
+      reduced.removeEventListener('change', onReducedChange);
+    };
   }, []);
 
   return opticalEnabled ? <OpticalFilters /> : null;

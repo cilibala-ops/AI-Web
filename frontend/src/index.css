@@ -1212,14 +1212,24 @@ html.theme-switching * {
     border-radius: 9999px;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .site-navbar::after {
+    :is(
+      .site-navbar,
+      .wormhole-copy a,
+      .wormhole-orbit .log-node,
+      .theme-switcher-popover,
+      dialog[aria-labelledby="subscription-title"],
+      .wormhole-admin > header,
+      .wormhole-admin > div > header,
+      .wormhole-admin > aside,
+      .wormhole-admin .max-w-md.bg-surface
+    )::after {
       content: "";
       position: absolute;
       inset: 0;
       pointer-events: none;
       border-radius: inherit;
-      background: radial-gradient(ellipse 180px 80px at var(--lg-mx) var(--lg-my),
-        rgb(255 255 255 / 0.115), transparent);
+      background: radial-gradient(ellipse 160px 72px at var(--lg-mx) var(--lg-my),
+        rgb(255 255 255 / 0.13), transparent);
       opacity: var(--lg-sheen, 0);
       transition: opacity 180ms ease;
     }
