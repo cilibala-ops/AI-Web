@@ -139,28 +139,132 @@ function buildLiquidDisplacementMap(w: number, h: number, radius: number): strin
 
 ### 2. `ResizeObserver` + `MutationObserver` 按真实尺寸动态生成与缓存
 
-不再用 3 张固定比例的写死贴图去硬拉所有容器。组件只监听 6 类悬浮控件（导航栏、工作台顶栏、主题弹层、订阅弹窗、工作台侧栏、登录框）：
-- 读取实际 `getBoundingClientRect()`（宽按 `8px`、高按 `2px` 量化防抖）和真实 `getComputedStyle(el).borderTopLeftRadius`；
-- 相同 `w×h:radius` 直接命中缓存，不重复绘制 Canvas；
-- 仅在桌面 Chromium 且未开启 `prefers-reduced-transparency: reduce` 时挂载 `<OpticalFilters />`，Safari / Firefox / iOS 设备**零 Canvas 开销**，直接呈现打磨好的纯 CSS 物理玻璃基底。
+不再用 3 张固定比例的写死贴图去硬拉所有容器。组件只监听悬浮控件，读取真实 `getBoundingClientRect()`（宽按 `8px`、高按 `2px` 量化防抖）和 `getComputedStyle(el).borderTopLeftRadius`，相同 `w×h:radius` 直接命中缓存；且仅在桌面 Chromium 且未开启 `prefers-reduced-transparency: reduce` 时挂载，Safari / Firefox / iOS 零 Canvas 开销：
 
-### 3. 正确的滤镜声明顺序 + 文档内联注入
+```tsx
+const SURFACES = [
+  { id: 'nav', selector: '.site-navbar' },
+  { id: 'popover', selector: '.theme-switcher-popover' },
+  { id: 'dialog', selector: 'dialog[aria-labelledby="subscription-title"]' },
+];
+const SURFACE_SELECTOR = SURFACES.map(({ selector }) => selector).join(', ');
 
-CSS `backdrop-filter` 按声明顺序依次执行。我们将 `--glass-filter`（扩散 + 柔和提亮增饱和）放在前面，最后再执行 `url(#wormhole-lg-*)` 边缘折射，确保边缘透镜弯曲不被后续模糊抹平；同时通过 React 内联 `<style>` 注入文档，保证生产构建抽离 CSS 后锚点依然正确解析：
+function detectChromiumOpticalBackdrop() {
+  const ua = navigator.userAgent;
+  return /(?:Chrome|Chromium|Edg)\//i.test(ua)
+    && !/Firefox|FxiOS|iPhone|iPad|iPod|CriOS|EdgiOS/i.test(ua)
+    && typeof ResizeObserver !== 'undefined'
+    && CSS.supports('backdrop-filter', 'blur(1px) url(#glass)');
+}
 
-```css
-[data-theme="wormhole"] :is(.site-navbar) {
-  backdrop-filter: var(--glass-filter) url(#wormhole-lg-nav);
+function opticalInlineCSS(id: string, selector: string) {
+  return `[data-theme="wormhole"] :is(${selector}) {
+    backdrop-filter: var(--glass-filter) url(#wormhole-lg-${id});
+  }`;
+}
+
+export function LiquidGlassFilters() {
+  const [enabled, setEnabled] = useState(false);
+  const [maps, setMaps] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!detectChromiumOpticalBackdrop()) return;
+    const reduced = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    const sync = () => setEnabled(!reduced.matches);
+    sync();
+    reduced.addEventListener('change', sync);
+    return () => reduced.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const sizes = new Map<string, string>();
+    const observed = new Set<Element>();
+    const pending = new Map<Element, number>();
+
+    const measure = (el: Element, id: string) => {
+      const { width, height } = el.getBoundingClientRect();
+      const w = Math.round(width / 8) * 8;
+      const h = Math.round(height / 2) * 2;
+      const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), w / 2, h / 2);
+      if (!Number.isFinite(r) || r < BEVEL) return;
+      const key = `${w}x${h}:${r}`;
+      if (sizes.get(id) === key) return;
+      const map = buildLiquidDisplacementMap(w, h, r);
+      if (!map) return;
+      sizes.set(id, key);
+      setMaps((prev) => ({ ...prev, [id]: map }));
+    };
+
+    const resize = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const surface = SURFACES.find(({ selector }) => target.matches(selector));
+        if (!surface || !target.isConnected) continue;
+        window.clearTimeout(pending.get(target));
+        if (sizes.has(surface.id)) {
+          pending.set(target, window.setTimeout(() => measure(target, surface.id), 90));
+        } else {
+          measure(target, surface.id);
+        }
+      }
+    });
+
+    const observe = (el: Element) => {
+      if (!el.isConnected || observed.has(el)) return;
+      observed.add(el);
+      resize.observe(el, { box: 'border-box' });
+    };
+
+    document.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
+    const mounts = new MutationObserver((records) => {
+      for (const el of observed) {
+        if (!el.isConnected) {
+          window.clearTimeout(pending.get(el));
+          pending.delete(el);
+          resize.unobserve(el);
+          observed.delete(el);
+        }
+      }
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (node.matches(SURFACE_SELECTOR)) observe(node);
+          node.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
+        }
+      }
+    });
+    mounts.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      mounts.disconnect();
+      resize.disconnect();
+      pending.forEach((t) => window.clearTimeout(t));
+    };
+  }, [enabled]);
+
+  const ready = SURFACES.filter(({ id }) => maps[id]);
+  if (!enabled || !ready.length) return null;
+  return (
+    <>
+      <style>{ready.map(({ id, selector }) => opticalInlineCSS(id, selector)).join('\n')}</style>
+      <svg width="0" height="0" style={{ position: 'fixed', pointerEvents: 'none' }} aria-hidden="true">
+        <defs>
+          {ready.map(({ id }) => (
+            <filter key={id} id={`wormhole-lg-${id}`} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+              <feImage href={maps[id]} result="dispMap" preserveAspectRatio="none" />
+              {/* SVG 按 scale * (channel - 0.5) 计算偏移，scale=12 对应最大 6px 位移 */}
+              <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={2 * MAX_SHIFT} xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+          ))}
+        </defs>
+      </svg>
+    </>
+  );
 }
 ```
 
-```xml
-<filter id="wormhole-lg-nav" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
-  <feImage href="data:image/png;base64,..." result="dispMap" preserveAspectRatio="none" />
-  <!-- SVG 按 scale * (channel - 0.5) 计算偏移，scale=12 对应最大 6px 位移 -->
-  <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="12" xChannelSelector="R" yChannelSelector="G" />
-</filter>
-```
+### 3. 正确的滤镜声明顺序
+
+CSS `backdrop-filter` 按声明顺序依次执行。务必把 `--glass-filter`（扩散 + 柔和提亮增饱和）写在前面，最后再执行 `url(#wormhole-lg-*)` 边缘折射，确保边缘透镜弯曲不被后续模糊抹平。
 
 ---
 
@@ -169,7 +273,19 @@ CSS `backdrop-filter` 按声明顺序依次执行。我们将 `--glass-filter`�
 真正让液态玻璃显得“厚实、有体积”的秘诀，不是四面八方都亮，而是**暗边托底 + 局部定向高光**：
 
 ```css
-/* 悬浮控件层：中性底色 + 暗色内边 + 底部微反光 + 定向高光描边 */
+/* 1) 大面积阅读/内容层：高扩散磨砂、克制细边、不挂透镜折射 */
+.liquid-glass-content {
+  position: relative;
+  border-radius: 26px;
+  background: var(--glass-content-fill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.055);
+  -webkit-backdrop-filter: blur(var(--glass-content-blur));
+  backdrop-filter: blur(var(--glass-content-blur));
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
+}
+
+/* 2) 悬浮控件层：中性底色 + 暗色内边 + 底部微反光 + 定向高光描边 */
 .liquid-glass-chrome {
   border: 1px solid rgb(255 255 255 / 0.15);
   border-radius: 24px;
@@ -184,6 +300,11 @@ CSS `backdrop-filter` 按声明顺序依次执行。我们将 `--glass-filter`�
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+}
+
+/* 弹层/菜单可能覆盖在亮字或画面上方，适当保底吸收率确保可读性 */
+.liquid-glass-popover {
+  background-color: rgb(22 24 30 / max(0.63, var(--glass-tint-alpha)));
 }
 
 .liquid-glass-chrome::before {
@@ -203,16 +324,120 @@ CSS `backdrop-filter` 按声明顺序依次执行。我们将 `--glass-filter`�
 }
 ```
 
-在桌面端导航栏上，我们进一步通过 `requestAnimationFrame` 节流的 `onPointerMove` 写入 `--lg-mx`、`--lg-my` 与 `--lg-sheen`（触摸设备与 `prefers-reduced-motion: reduce` 自动跳过），让镜面高光随着指针划过胶囊表面自然流动。
+### 指针跟随动态镜面光泽（Pointer Specular Sheen）
+
+在桌面端导航栏上，用 `requestAnimationFrame` 节流写入 `--lg-mx` / `--lg-my` / `--lg-sheen`（触摸设备与 `prefers-reduced-motion: reduce` 自动跳过），配合 `::after` 椭圆径向高光让光泽随指针划过胶囊表面自然流动：
+
+```tsx
+const sheenFrame = useRef(0);
+
+function moveSheen({ currentTarget, clientX, clientY, pointerType }: React.PointerEvent<HTMLElement>) {
+  if (pointerType === 'touch') return;
+  cancelAnimationFrame(sheenFrame.current);
+  sheenFrame.current = requestAnimationFrame(() => {
+    const { left, top } = currentTarget.getBoundingClientRect();
+    currentTarget.style.setProperty('--lg-mx', `${clientX - left}px`);
+    currentTarget.style.setProperty('--lg-my', `${clientY - top}px`);
+    currentTarget.style.setProperty('--lg-sheen', '1');
+  });
+}
+
+function clearSheen(el: HTMLElement | null) {
+  cancelAnimationFrame(sheenFrame.current);
+  el?.style.removeProperty('--lg-sheen');
+}
+```
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  .site-navbar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background: radial-gradient(
+      ellipse 180px 80px at var(--lg-mx) var(--lg-my),
+      rgb(255 255 255 / 0.115),
+      transparent
+    );
+    opacity: var(--lg-sheen, 0);
+    transition: opacity 180ms ease;
+  }
+}
+```
 
 ---
 
 ## 四、弹性滑动胶囊、双端 Portal 与首屏零闪烁
 
 1. **导航栏与分段控制器滑动胶囊**
-   - 在 `<nav>` 和分段控制器内挂载绝对定位指示器，通过 `useLayoutEffect` + `ResizeObserver` 同步 `offsetLeft` / `offsetWidth`，使用弹性曲线与克制的中性白高光实现丝滑切换。
-2. **桌面弹层 + 移动端下拉菜单全量 Portal**
-   - 桌面主题切换器与移动端导航菜单均通过 `ReactDOM.createPortal(..., document.body)` 挂载到 `document.body`，配合 `getBoundingClientRect()` 动态对齐，彻底脱离 `.site-navbar` 的 Backdrop Root，并完整支持 `Escape` 关闭、外部点击收起与 `Tab` 焦点回流。
+   - 在 `<nav>` 和分段控制器内挂载绝对定位指示器 `<span class="wormhole-nav-pill" data-ready="true" />`，通过 `useLayoutEffect` + `ResizeObserver` 同步选中项的 `offsetLeft` / `offsetWidth` 到 `transform: translate3d(left, -50%, 0)`：
+
+```css
+.wormhole-nav-pill, .wormhole-segmented-pill {
+  position: absolute;
+  left: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0;
+  background-color: rgb(255 255 255 / 0.13);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / var(--glass-edge-darkness)),
+    inset 0 -1px 2px rgb(255 255 255 / 0.13),
+    0 3px 8px rgb(0 0 0 / 0.18);
+  transition:
+    transform 300ms cubic-bezier(0.22, 1.22, 0.36, 1),
+    width 260ms cubic-bezier(0.2, 1.18, 0.35, 1),
+    opacity 120ms ease;
+}
+.wormhole-nav-pill { top: 50%; height: 38px; }
+:is(.wormhole-nav-pill, .wormhole-segmented-pill)[data-ready="true"] { opacity: 1; }
+```
+
+2. **桌面弹层 + 移动端下拉菜单全量 Portal（破除 Backdrop Root + 焦点回流）**
+   - 桌面主题切换器与移动端导航菜单均通过 `createPortal(..., document.body)` 挂载到 `document.body`，脱离 `.site-navbar` 的 Backdrop Root 限制，并在关闭时把焦点归还给触发按钮：
+
+```tsx
+useLayoutEffect(() => {
+  const menu = menuRef.current;
+  const header = headerRef.current;
+  if (!open || !menu || !header) return;
+
+  const position = () => {
+    const { left, bottom, width } = header.getBoundingClientRect();
+    menu.style.left = `${left}px`;
+    menu.style.top = `${bottom + 10}px`;
+    menu.style.width = `${width}px`;
+    menu.style.maxHeight = `calc(100dvh - ${bottom + 22}px)`;
+  };
+  const close = () => setOpen(false);
+  const dismiss = () => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+  const onOutside = (e: Event) => {
+    const target = e.target as Node;
+    if (!menu.contains(target) && !triggerRef.current?.contains(target)) close();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
+  };
+
+  position();
+  menu.querySelector('a')?.focus({ preventScroll: true });
+  window.addEventListener('scroll', position, { passive: true });
+  window.addEventListener('resize', close);
+  document.addEventListener('pointerdown', onOutside);
+  document.addEventListener('keydown', onKeyDown);
+  return () => {
+    window.removeEventListener('scroll', position);
+    window.removeEventListener('resize', close);
+    document.removeEventListener('pointerdown', onOutside);
+    document.removeEventListener('keydown', onKeyDown);
+  };
+}, [open]);
+```
 3. **首屏零闪烁（Zero-FOUC）**
    - 在 `index.html` 的 `<head>` 内联脚本中，于 React 挂载前同步读取 `localStorage` 中的 `glassTransparency` 并写入 `--wormhole-glass-transparency`，刷新页面不闪不跳。
 
