@@ -163,6 +163,98 @@ function loadRobotRenderer() {
 }
 const render = loadRobotRenderer();
 
+// Run the real button handlers without a DOM. Record state writes in order so
+// we can tell whether the pose changes before the menu pauses the simulation.
+const sitePetCode = ts.transpileModule(source('components/pet/SitePet.tsx'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+
+function petButton(state) {
+  const changes = [];
+  let button;
+  function jsx(tag, props) {
+    if (tag === 'button' && props.onContextMenu) button = props;
+  }
+  const modules = {
+    react: {
+      useCallback: fn => fn, useEffect: () => {}, useRef: current => ({ current }),
+      useState: init => [typeof init === 'function' ? init() : init, value => changes.push(value)],
+    },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-router-dom': { useLocation: () => context },
+    '../../lib/theme': { useTheme: () => context },
+    './characters/registry': { getPetCharacter: () => ({ name: 'Astro-Bot' }) },
+    './petEngine': { ...engine, createInitialPetState: () => state },
+  };
+  const exports = {};
+  vm.runInNewContext(sitePetCode, {
+    exports, require: id => modules[id],
+    document: { documentElement: { clientWidth: desktop.width }, hidden: false },
+    window: { innerHeight: desktop.height, matchMedia: () => ({ matches: false }) },
+  });
+  exports.default();
+  function contextMenu() {
+    let prevented = false;
+    button.onContextMenu({ preventDefault: () => { prevented = true; } });
+    assert.ok(prevented);
+  }
+  return { button, changes, contextMenu };
+}
+
+test('right-click stops a walk in place and turns toward the user before opening the menu', () => {
+  const walk = step(start(initial(), 'walk'), 400);
+  const { changes, contextMenu } = petButton(walk);
+  contextMenu();
+  const [idle, open] = changes;
+  assert.equal(idle.action, 'idle');
+  assert.equal(idle.x, walk.x);
+  assert.equal(idle.previousAction, 'walk');
+  assert.match(render(idle.action, idle.direction, idle), /data-entry="turn-out".*site-pet-face/);
+  assert.equal(open, true);
+});
+
+test('right-click leaves ignition, flight, falls and drags uninterrupted with the menu closed', () => {
+  const launch = start(initial(), 'jetpack', desktop, fixed(), { variant: 'cruise' });
+  for (const state of [
+    launch, step(launch, launch.actionEndsAt / 2), { ...initial(), falling: true },
+    { ...start(initial(), 'walk'), y: 12 }, start(initial(), 'dragged'),
+  ]) {
+    const { button, changes, contextMenu } = petButton(state);
+    const right = { isPrimary: true, pointerId: 1, pointerType: 'mouse', button: 2, buttons: 2 };
+    button.onPointerDown(right);
+    button.onPointerMove({ ...right, clientX: 20 });
+    contextMenu();
+    button.onPointerUp({ ...right, type: 'pointerup', buttons: 0 });
+    assert.deepEqual(changes, []);
+  }
+});
+
+test('an ignored airborne long-press cannot trigger a drag or wave on release', () => {
+  const { button, changes, contextMenu } = petButton(start(initial(), 'jetpack'));
+  const touch = { isPrimary: true, pointerId: 1, pointerType: 'touch', button: 0, buttons: 1,
+    clientX: 0, clientY: 0, currentTarget: { setPointerCapture() {} } };
+  button.onPointerDown(touch);
+  contextMenu();
+  button.onPointerMove({ ...touch, clientX: 20 });
+  button.onPointerUp({ ...touch, type: 'pointerup', buttons: 0 });
+  assert.deepEqual(changes, []);
+});
+
+test('a context click preserves the primary pointer needed to release an active drag', () => {
+  const { button, changes, contextMenu } = petButton(initial());
+  const mouse = { isPrimary: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1,
+    clientX: 0, clientY: 120, currentTarget: { setPointerCapture() {} } };
+  button.onPointerDown(mouse);
+  button.onPointerMove({ ...mouse, clientY: 40 });
+  assert.equal(changes.at(-1).action, 'dragged');
+  const before = changes.length;
+  contextMenu();
+  assert.equal(changes.length, before);
+  button.onPointerUp({ ...mouse, type: 'pointerup', buttons: 0 });
+  assert.equal(changes.at(-1).falling, true);
+  assert.equal(changes.at(-1).y, 80);
+});
+
 test('pose entries distinguish turns, landing, recovery and wake without replaying on ordinary waves', () => {
   for (const [previousAction, action, entry] of [
     ['idle', 'walk', 'turn-in'], ['walk', 'wave', 'turn-out'],

@@ -98,14 +98,15 @@ export default function SitePet() {
   }, [update]);
 
   useEffect(() => {
-    if (hidden || prefs.sleeping || reduced || menu) return;
+    if (hidden || prefs.sleeping || reduced || (menu && !current.current.tilt)) return;
     let frame: number;
     let previous = performance.now();
     function tick(time: number) {
       const dt = Math.max(0, Math.min(100, time - previous));
       previous = time;
       if (!press.current || current.current.isDragging) {
-        clock.current += dt;
+        // A menu freezes action time, but a residual bank can still settle.
+        if (!menu) clock.current += dt;
         const state = current.current;
         // Let the last bank settle even when the new pose is otherwise still.
         if (state.falling || state.tilt !== 0 || state.action === 'walk' || state.action === 'jetpack'
@@ -113,7 +114,7 @@ export default function SitePet() {
           update(stepPetState(state, dt, clock.current, viewport, context(state.action), prefs.muted));
         }
       }
-      frame = requestAnimationFrame(tick);
+      if (!menu || current.current.tilt) frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -159,7 +160,7 @@ export default function SitePet() {
   }
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0 || (event.pointerType === 'mouse' && event.ctrlKey)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const { x, y } = current.current;
     press.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, x, y };
@@ -167,7 +168,7 @@ export default function SitePet() {
 
   function pointerMove(event: PointerEvent<HTMLButtonElement>) {
     const start = press.current;
-    if (reduced || !start || start.id !== event.pointerId) return;
+    if (reduced || !start || start.id !== event.pointerId || !(event.buttons & 1)) return;
     const dx = event.clientX - start.clientX;
     const dy = event.clientY - start.clientY;
     if (!current.current.isDragging) {
@@ -186,7 +187,7 @@ export default function SitePet() {
     if (current.current.isDragging) {
       lastTap.current = -Infinity;
       update(startPetAction(current.current, 'idle', width, petWidth, clock.current, Math.random, { release: true }));
-    } else if (event.type === 'pointerup') {
+    } else if (event.type === 'pointerup' && event.button === 0) {
       // Pointer timestamps work for touch browsers that do not dispatch dblclick.
       const doubleTap = event.timeStamp - lastTap.current <= 350;
       lastTap.current = doubleTap ? -Infinity : event.timeStamp;
@@ -225,8 +226,15 @@ export default function SitePet() {
             onClick={event => { if (event.detail === 0) perform('wave'); }}
             onContextMenu={event => {
               event.preventDefault();
-              if (current.current.isDragging) return;
+              const state = current.current;
+              if (state.isDragging) return;
+              // A touch long-press may already have started a primary press.
               press.current = null;
+              lastTap.current = -Infinity;
+              if (state.action === 'jetpack' || state.falling || state.y > 0) return;
+              if (state.action === 'walk') {
+                update(startPetAction(state, 'idle', width, petWidth, clock.current, Math.random, { viewport }));
+              }
               setMenu(true);
             }}>
             <Renderer action={pet.falling && pet.action === 'walk' ? 'idle' : pet.action}
