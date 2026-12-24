@@ -1079,7 +1079,7 @@ html.theme-switching * {
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
   .wormhole-content > .animate-page-enter > .mx-auto,
   .wormhole-admin-stage,
-  footer {
+  .site-footer {
     background: var(--glass-content-fill);
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.055);
@@ -1093,7 +1093,7 @@ html.theme-switching * {
     position: relative;
     border-radius: 26px;
   }
-  footer { border-width: 1px 0 0; }
+  .site-footer { border-width: 1px 0 0; }
 
   /* Floating chrome: neutral body, dark inner edge and reflected light below. */
   .site-navbar, .theme-switcher-popover, .wormhole-mobile-menu, .log-node,

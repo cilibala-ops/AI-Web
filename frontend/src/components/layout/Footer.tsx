@@ -5,7 +5,7 @@ export function Footer({ site }: { site: SiteConfig | null }) {
   const { theme, themes, setTheme } = useTheme();
 
   return (
-    <footer className="border-t border-line bg-bg">
+    <footer className="site-footer border-t border-line bg-bg">
       <div className="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-8 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-ink-dim">
           <span className="text-ink">{site?.brand || 'YELLVEN'}</span>
