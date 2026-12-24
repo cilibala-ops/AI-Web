@@ -1,14 +1,17 @@
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
-export type PetActionId = 'idle' | 'walk' | 'wave' | 'jetpack' | 'dragged' | 'sleep';
+export type PetActionId = 'idle' | 'walk' | 'wave' | 'jetpack' | 'dragged' | 'sleep' | 'dizzy';
 export type PetDirection = 'left' | 'right';
+export type PetJetpackVariant = 'misfire' | 'cruise' | 'overdrive';
+export type PetFlameIntensity = 'none' | 'sputter' | 'normal' | 'overdrive';
 
 export interface PetSpeechContext {
   pathname: string;
   themeId: string;
   hour: number;
   action: PetActionId;
+  jetpackVariant?: PetJetpackVariant;
 }
 
 export interface PetActionSpec {
@@ -49,6 +52,13 @@ export interface PetState {
   startX: number;
   targetX: number;
   peakHeight: number;
+  jetpackVariant?: PetJetpackVariant;
+  lastJetpackVariant?: PetJetpackVariant;
+  vx: number;
+  vy: number;
+  tilt: number;
+  flameIntensity: PetFlameIntensity;
+  bounces: number;
   isDragging: boolean;
   falling: boolean;
   fallSpeed: number;
@@ -65,4 +75,7 @@ export interface PetCharacterRenderProps {
   petHeight: number;
   progress: number;
   thrusterActive: boolean;
+  jetpackVariant?: PetJetpackVariant;
+  tilt: number;
+  flameIntensity: PetFlameIntensity;
 }

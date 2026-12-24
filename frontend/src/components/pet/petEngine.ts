@@ -1,4 +1,4 @@
-import type { PetActionId, PetPrefs, PetSpeechContext, PetState, PetViewport } from './types';
+import type { PetActionId, PetFlameIntensity, PetJetpackVariant, PetPrefs, PetSpeechContext, PetState, PetViewport } from './types';
 
 export const PET_PREFS_STORAGE_KEY = 'yellven_pet_prefs';
 export const DEFAULT_PET_CHARACTER_ID = 'astro-bot';
@@ -54,6 +54,7 @@ export function createInitialPetState(viewportWidth: number, petWidth: number, n
     x, y: 0, direction: 'left', action: 'idle',
     actionStartedAt: nowMs, actionEndsAt: nowMs + 3600,
     startX: x, targetX: x, peakHeight: 0,
+    vx: 0, vy: 0, tilt: 0, bounces: 0, flameIntensity: 'none',
     isDragging: false, falling: false, fallSpeed: 0, thrusterActive: false,
     speech: null, speechEndsAt: 0,
   };
@@ -65,6 +66,13 @@ export function pickNextAutonomousAction(prevAction: PetActionId, rng: Random = 
   if (roll < 0.70) return 'idle';
   if (roll < 0.88 || prevAction === 'jetpack') return 'wave';
   return 'jetpack';
+}
+
+const variants: PetJetpackVariant[] = ['misfire', 'cruise', 'overdrive'];
+
+export function pickJetpackVariant(lastVariant?: PetJetpackVariant, rng: Random = Math.random): PetJetpackVariant {
+  const choices = variants.filter(variant => variant !== lastVariant);
+  return choices[Math.floor(rng() * choices.length)] ?? choices[0];
 }
 
 const routes: Record<string, string[]> = {
@@ -89,8 +97,14 @@ const actions: Record<PetActionId, string[]> = {
   walk: ['开始巡逻，左、右、左！', '去屏幕那头看看。'],
   wave: ['嗨，收到你的信号啦！', '你好呀，击个掌！', '看见我挥手了吗？'],
   jetpack: ['三、二、一，点火！', '双引擎启动，起飞！', '借一点星光，飞喽！'],
+  dizzy: ['天旋地转…好多小星星…', '推力开太猛了，让我坐着缓一缓…', '陀螺仪彻底晕菜了…'],
   dragged: ['哇，失重了！', '轻一点，我的天线怕痒。', '抓稳啦，要去哪儿？'],
   sleep: ['进入休眠舱，晚安。', '低功耗模式开启。'],
+};
+const flightLines: Record<PetJetpackVariant, string[]> = {
+  misfire: ['咳咳，引擎哑火了…', '燃料好像不太够，刚才那下不算！', '推进器打了个喷嚏…'],
+  cruise: ['巡航开始，带你兜个风！', '看我沿着星轨滑翔～', '航线已锁定，出发！'],
+  overdrive: ['糟糕，油门卡住啦！', '推力超限！刹车在哪儿？', '啊啊啊，快让开！'],
 };
 const wake = ['伸个懒腰，满电归队！', '早安，休眠舱已解锁！', '我醒啦，继续陪你逛。'];
 
@@ -107,7 +121,8 @@ export function resolvePetSpeech(
     : ['晚上好，今天辛苦啦。', '夜幕降临，导航灯亮起来了。'];
   const theme = Array.isArray(themes[themeId]) ? themes[themeId] : [];
   const pool = cue === 'wake' ? wake : cue === 'route' ? route
-    : cue === 'action' || action === 'jetpack' || action === 'dragged' ? actions[action]
+    : action === 'jetpack' && context.jetpackVariant ? flightLines[context.jetpackVariant]
+    : cue === 'action' || action === 'jetpack' || action === 'dragged' || action === 'dizzy' ? actions[action]
     : [...actions[action], ...route, ...time, ...theme];
   const choices = pool.filter(line => line !== lastSpeech);
   return choices[Math.floor(rng() * choices.length)] ?? choices[0];
@@ -116,20 +131,37 @@ export function resolvePetSpeech(
 export function speak(
   state: PetState, context: PetSpeechContext, nowMs: number, rng: Random = Math.random, cue?: SpeechCue,
 ): PetState {
-  const speech = resolvePetSpeech({ ...context, action: state.action }, state.lastSpeech, rng, cue);
-  return { ...state, speech, lastSpeech: speech, speechEndsAt: nowMs + 3200 };
+  // Keep the surprise until a failed launch has actually hit the floor.
+  const jetpackVariant = state.jetpackVariant === 'misfire' && actionProgress(state, nowMs) < MISFIRE_LANDING
+    ? undefined : state.jetpackVariant;
+  const speech = resolvePetSpeech({ ...context, action: state.action, jetpackVariant }, state.lastSpeech, rng, cue);
+  const speechEndsAt = state.action === 'dizzy' ? state.actionEndsAt : nowMs + 3200;
+  return { ...state, speech, lastSpeech: speech, speechEndsAt };
+}
+
+const MISFIRE_LANDING = 0.46;
+const OVERDRIVE_LAUNCH = 0.1;
+
+function cruiseX(x: number, width: number, petWidth: number) {
+  const space = width - petWidth;
+  const margin = Math.min(40, space / 2);
+  return clampX(Math.max(margin, Math.min(x, space - margin)), width, petWidth);
 }
 
 export function startPetAction(
   state: PetState, action: PetActionId, viewportWidth: number, petWidth: number,
-  nowMs: number, rng: Random = Math.random, options: { release?: boolean } = {},
+  nowMs: number, rng: Random = Math.random, options: { release?: boolean; variant?: PetJetpackVariant } = {},
 ): PetState {
-  const x = clampX(state.x, viewportWidth, petWidth);
+  const jetpackVariant = action === 'jetpack'
+    ? options.variant ?? pickJetpackVariant(state.lastJetpackVariant, rng) : undefined;
+  const x = jetpackVariant === 'cruise' ? cruiseX(state.x, viewportWidth, petWidth)
+    : clampX(state.x, viewportWidth, petWidth);
   const release = action === 'idle' && (options.release || state.action === 'dragged');
   const y = action === 'dragged' || release ? state.y : 0;
   let targetX = x;
   let duration = Infinity;
   let peakHeight = 0;
+  let vx = 0;
   if (action === 'walk') {
     const left = x - PET_MARGIN;
     const right = clampX(viewportWidth, viewportWidth, petWidth) - x;
@@ -138,11 +170,26 @@ export function startPetAction(
     const distance = min + rng() * ((sign < 0 ? left : right) - min);
     targetX = x + sign * distance;
     duration = Math.max(250, distance * 1000 / (65 + 30 * rng()));
-  } else if (action === 'jetpack') {
-    peakHeight = 120 + rng() * 60;
-    const sign = x > viewportWidth / 2 ? -1 : 1;
-    targetX = clampX(x + sign * (36 + rng() * 60), viewportWidth, petWidth);
+  } else if (jetpackVariant === 'misfire') {
+    duration = 2200 + rng() * 400;
+    peakHeight = 26 + rng() * 22;
+  } else if (jetpackVariant === 'cruise') {
+    const sign = x > (viewportWidth - petWidth) / 2 ? -1 : 1;
+    targetX = cruiseX(x + sign * (180 + rng() * 180), viewportWidth, petWidth);
+    peakHeight = 110 + rng() * 90;
     duration = 3400 + rng() * 800;
+  } else if (jetpackVariant === 'overdrive') {
+    // actionEndsAt marks engine cutout. The final free fall runs until contact.
+    duration = 2700 + rng() * 600;
+    const right = clampX(viewportWidth, viewportWidth, petWidth);
+    targetX = x > (viewportWidth - petWidth) / 2 ? PET_MARGIN : right;
+    const sideHits = 1 + Math.min(2, Math.floor(rng() * 3));
+    // Vary where the last ricochet stalls, leaving room for the seated pose.
+    const finalLeg = 0.2 + 0.6 * rng();
+    const distance = Math.abs(targetX - x) + (sideHits - 1 + finalLeg) * (right - PET_MARGIN);
+    vx = Math.sign(targetX - x) * distance * 1000 / (duration * (1 - OVERDRIVE_LAUNCH));
+  } else if (action === 'dizzy') {
+    duration = 2800 + rng() * 800;
   } else if (action === 'wave') {
     duration = 2200 + rng() * 800;
   } else if (action === 'idle') {
@@ -150,11 +197,13 @@ export function startPetAction(
   }
   return {
     ...state, x, y, action, startX: x, targetX, peakHeight,
+    jetpackVariant, lastJetpackVariant: jetpackVariant ?? state.lastJetpackVariant,
+    vx, vy: 0, tilt: 0, flameIntensity: 'none', bounces: action === 'dizzy' ? state.bounces : 0,
     direction: targetX === x ? state.direction : targetX < x ? 'left' : 'right',
     actionStartedAt: nowMs, actionEndsAt: nowMs + duration,
     isDragging: action === 'dragged', falling: release && y > 0,
     fallSpeed: 0, thrusterActive: false,
-    ...(action === 'sleep' && { speech: null, speechEndsAt: 0 }),
+    ...((action === 'sleep' || action === 'dizzy') && { speech: null, speechEndsAt: 0 }),
   };
 }
 
@@ -164,6 +213,88 @@ export function actionProgress(state: PetState, nowMs: number) {
 
 function smooth(t: number) {
   return t * t * (3 - 2 * t);
+}
+
+function thrust(flameIntensity: PetFlameIntensity) {
+  return { flameIntensity, thrusterActive: flameIntensity !== 'none' };
+}
+
+function stepMisfire(state: PetState, p: number, view: PetViewport): PetState {
+  const rise = Math.max(0, Math.min(1, (p - 0.16) / 0.16));
+  const drop = Math.max(0, Math.min(1, (p - 0.32) / (MISFIRE_LANDING - 0.32)));
+  const lift = smooth(rise) * (1 - drop * drop);
+  const wobble = lift > 0 ? Math.sin(40 * p) * lift : 0;
+  const position = clampPetPosition(state.startX + 5 * wobble, state.peakHeight * lift,
+    view.width, view.height, view.petWidth, view.petHeight);
+  return {
+    ...state, ...position, tilt: 9 * wobble,
+    ...thrust(p >= 0.16 && p < 0.32 ? 'sputter' : 'none'),
+  };
+}
+
+function stepCruise(state: PetState, p: number, view: PetViewport): PetState {
+  const t = Math.max(0, (p - 0.15) / 0.85);
+  const travel = smooth(t);
+  const start = cruiseX(state.startX, view.width, view.petWidth);
+  const span = cruiseX(state.targetX, view.width, view.petWidth) - start;
+  const peak = Math.min(state.peakHeight, Math.max(0, view.height - view.petHeight - 96));
+  // One eased parameter drives the arc and its derivative drives the bank.
+  const speed = 6 * t * (1 - t) * 1000 / (0.85 * (state.actionEndsAt - state.actionStartedAt));
+  const vx = span * speed;
+  const y = p === 1 ? 0 : peak * Math.sin(Math.PI * travel);
+  return {
+    ...state, x: start + span * travel, y, vx,
+    vy: peak * Math.PI * Math.cos(Math.PI * travel) * speed,
+    tilt: y > 0 ? Math.sign(vx) * 20 * 4 * t * (1 - t) * Math.min(1, y / 15) : 0,
+    ...thrust(p >= 0.12 && p < 1 ? 'normal' : 'none'),
+  };
+}
+
+function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetViewport): PetState {
+  const { actionStartedAt, actionEndsAt } = state;
+  const launch = actionStartedAt + (actionEndsAt - actionStartedAt) * OVERDRIVE_LAUNCH;
+  if (nowMs < launch) return state;
+  const right = clampX(view.width, view.width, view.petWidth);
+  const top = Math.max(0, view.height - view.petHeight - 80);
+  let { x, y, vx, vy, tilt, bounces } = state;
+  // Cross the vertical span 2.6 times: ceiling, floor, then stall well above ground.
+  if (!state.thrusterActive && !state.falling) vy = top * 2600 / (actionEndsAt - launch);
+  const poweredMs = Math.min(nowMs, actionEndsAt) - Math.max(nowMs - dtMs, launch);
+  for (let remaining = poweredMs; remaining > 0; remaining -= 8) {
+    const dt = Math.min(remaining, 8) / 1000;
+    x += vx * dt;
+    y += vy * dt;
+    // Reflect the distance past the wall too, so a slow frame does not lose speed.
+    if (right > PET_MARGIN && (x < PET_MARGIN || x > right)) {
+      x = 2 * (x < PET_MARGIN ? PET_MARGIN : right) - x;
+      vx = -vx;
+      bounces++;
+    }
+    if (top > 0 && (y < 0 || y > top)) {
+      y = 2 * (y < 0 ? 0 : top) - y;
+      vy = -vy;
+      bounces++;
+    }
+    const heading = Math.atan2(vx, vy) * 180 / Math.PI;
+    const turn = ((heading - tilt + 540) % 360) - 180;
+    tilt += turn * Math.min(1, dt * 14);
+    tilt = ((tilt + 540) % 360) - 180;
+  }
+  const falling = nowMs >= actionEndsAt;
+  const direction = vx === 0 ? state.direction : vx < 0 ? 'left' : 'right';
+  if (falling) {
+    const dt = Math.min(dtMs, nowMs - actionEndsAt) / 1000;
+    vx = 0;
+    if (!state.falling) vy = 0;
+    const gravity = 2200;
+    y += vy * dt - gravity * dt * dt / 2;
+    vy -= gravity * dt;
+    tilt *= Math.exp(-dt * 7);
+  }
+  return {
+    ...state, ...clampPetPosition(x, y, view.width, view.height, view.petWidth, view.petHeight),
+    vx, vy, tilt, direction, bounces, falling, ...thrust(falling ? 'none' : 'overdrive'),
+  };
 }
 
 export function stepPetState(
@@ -190,29 +321,29 @@ export function stepPetState(
     }
     return {
       ...state, y, falling: y > 0, fallSpeed: y ? fallSpeed : 0,
-      thrusterActive: y > 0 && y <= 44,
+      ...thrust(y > 0 && y <= 44 ? 'normal' : 'none'),
     };
   }
 
-  if (state.action === 'walk' || state.action === 'jetpack') {
-    const p = actionProgress(state, nowMs);
-    const flying = state.action === 'jetpack';
-    const lift = Math.max(0, (p - 0.15) / 0.4);
-    const drift = flying ? smooth(Math.max(0, (p - 0.15) / 0.85)) : p;
-    const x = state.startX + (state.targetX - state.startX) * drift;
-    // Rise to the apex, hover down to 72%, then ease into touchdown.
-    const y = !flying ? 0 : state.peakHeight * (
-      p < 0.55 ? smooth(lift)
-        : p < 0.75 ? 1 - 0.28 * smooth((p - 0.55) / 0.2)
-        : 0.72 * (1 - smooth((p - 0.75) / 0.25))
-    );
-    state = {
-      ...state, ...clampPetPosition(x, y, width, height, petWidth, petHeight),
-      thrusterActive: flying && p >= 0.12 && p < 1,
-    };
+  const p = actionProgress(state, nowMs);
+  if (state.action === 'walk') {
+    const x = state.startX + (state.targetX - state.startX) * p;
+    state = { ...state, x: clampX(x, width, petWidth) };
+  } else if (state.jetpackVariant === 'misfire') {
+    const touchdown = state.actionStartedAt + MISFIRE_LANDING * (state.actionEndsAt - state.actionStartedAt);
+    const landed = nowMs >= touchdown && (nowMs - dtMs < touchdown || state.y > 0);
+    state = stepMisfire(state, p, viewport);
+    if (landed && !muted) state = speak(state, speechContext, nowMs, rng);
+  } else if (state.jetpackVariant === 'cruise') {
+    state = stepCruise(state, p, viewport);
+  } else if (state.jetpackVariant === 'overdrive') {
+    const flight = stepOverdrive(state, dtMs, nowMs, viewport);
+    if (!flight.falling || flight.y > 0) return flight;
+    const dizzy = startPetAction(flight, 'dizzy', width, petWidth, nowMs, rng);
+    return muted ? dizzy : speak(dizzy, speechContext, nowMs, rng);
   }
   if (nowMs < state.actionEndsAt) return state;
-  const action = pickNextAutonomousAction(state.action, rng);
+  const action = state.action === 'dizzy' ? 'idle' : pickNextAutonomousAction(state.action, rng);
   const next = startPetAction(state, action, width, petWidth, nowMs, rng);
   return !muted && !next.speech && action !== 'idle' && rng() < 0.25
     ? speak(next, speechContext, nowMs, rng) : next;

@@ -74,7 +74,7 @@ export default function SitePet() {
       const { width, height, petWidth, petHeight } = next;
       const position = clampPetPosition(state.x, state.y, width, height, petWidth, petHeight);
       const resized = { ...state, ...position };
-      if ((state.falling && position.y === 0)
+      if ((state.falling && state.action !== 'jetpack' && position.y === 0)
         || (state.action === 'walk' && (state.x !== position.x || state.targetX > width - petWidth - PET_MARGIN))) {
         update(startPetAction(resized, 'idle', width, petWidth, clock.current));
       } else {
@@ -203,7 +203,8 @@ export default function SitePet() {
           className={`site-pet-glass pointer-events-auto absolute bottom-3 flex cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 py-1 shadow-md ${pathname.startsWith('/admin') ? 'left-4' : 'right-4'}`}
           onClick={() => perform('wave', 'wake')}>
           <span className="block h-8 w-7">
-            <Renderer action="sleep" direction="right" y={0} petHeight={32} progress={0} thrusterActive={false} />
+            <Renderer action="sleep" direction="right" y={0} petHeight={32} progress={0}
+              thrusterActive={false} flameIntensity="none" tilt={0} />
           </span>
         </button>
       ) : (
@@ -223,6 +224,7 @@ export default function SitePet() {
             }}>
             <Renderer action={pet.action} direction={pet.direction} y={pet.y} petHeight={petHeight}
               progress={pet.action === 'jetpack' ? actionProgress(pet, clock.current) : 0}
+              tilt={pet.tilt} flameIntensity={pet.flameIntensity} jetpackVariant={pet.jetpackVariant}
               thrusterActive={pet.thrusterActive} />
           </button>
           {menu ? (

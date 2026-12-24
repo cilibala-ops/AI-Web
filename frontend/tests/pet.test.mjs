@@ -18,7 +18,7 @@ const { outputText } = ts.transpileModule(source('components/pet/petEngine.ts'),
 // Deliberately provide no require, React, window, or storage.
 vm.runInNewContext(outputText, { exports: engine });
 const {
-  clampPetPosition, createInitialPetState, pickNextAutonomousAction, readPetPrefs,
+  clampPetPosition, createInitialPetState, pickJetpackVariant, pickNextAutonomousAction, readPetPrefs,
   resolvePetSpeech, speak, startPetAction, stepPetState, writePetPrefs,
 } = engine;
 const desktop = { width: 1280, height: 800, ...engine.DESKTOP_PET_SIZE };
@@ -127,9 +127,68 @@ test('only the walking pose mirrors for leftward travel and sleep text stays upr
   }
 });
 
-test('flight crouches, ignites, hovers and lands without a second ignition', () => {
+test('variant selection is even and remembers the last takeoff through intervening actions', () => {
+  const counts = { misfire: 0, cruise: 0, overdrive: 0 };
+  for (let i = 0; i < 300; i++) {
+    const rng = fixed((i + .5) / 300);
+    counts[pickJetpackVariant(undefined, rng)]++;
+    for (const last of Object.keys(counts)) assert.notEqual(pickJetpackVariant(last, rng), last);
+  }
+  assert.deepEqual(counts, { misfire: 100, cruise: 100, overdrive: 100 });
+  let pet = initial();
+  for (const action of ['idle', 'wave', 'walk', 'dragged', 'sleep']) {
+    const flight = start(pet, 'jetpack', desktop, fixed(0));
+    assert.notEqual(flight.jetpackVariant, pet.lastJetpackVariant);
+    pet = start(flight, action);
+    assert.equal(pet.lastJetpackVariant, flight.jetpackVariant);
+    assert.equal(pet.jetpackVariant, undefined);
+    assert.equal(pet.flameIntensity, 'none');
+  }
+});
+
+test('misfire sputters, wobbles, cuts out, plops and pauses to speak once', () => {
+  for (const muted of [false, true]) {
+    let pet = start(initial(), 'jetpack', desktop, fixed(), { variant: 'misfire' });
+    const duration = pet.actionEndsAt;
+    let top = 0;
+    let sputtered = false;
+    let wobbled = false;
+    let cutOut = false;
+    let landed = false;
+    let landingSpeech;
+    for (let i = 1; i < 100; i++) {
+      const previous = pet;
+      pet = step(pet, i * duration / 100, desktop, duration / 100, muted);
+      top = Math.max(top, pet.y);
+      if (i < 16) assert.equal(pet.y, 0);
+      if (pet.flameIntensity === 'sputter') sputtered = true;
+      if (pet.tilt && pet.x !== pet.startX) wobbled = true;
+      if (pet.y < previous.y) {
+        cutOut = true;
+        assert.equal(pet.flameIntensity, 'none');
+        assert.equal(pet.thrusterActive, false);
+        if (!pet.y) {
+          landed = true;
+          landingSpeech = pet.speech;
+        }
+      }
+      if (landed) {
+        assert.equal(pet.y, 0);
+        assert.equal(pet.tilt, 0);
+        assert.equal(pet.speech, landingSpeech);
+      } else assert.equal(pet.speech, null);
+    }
+    assert.ok(top >= 26 && top <= 48);
+    assert.ok(sputtered && wobbled && cutOut && landed);
+    if (muted) assert.equal(landingSpeech, null);
+    else assert.match(landingSpeech, /哑火|燃料|喷嚏/);
+    assert.ok(['idle', 'walk', 'wave'].includes(step(pet, duration).action));
+  }
+});
+
+test('cruise crouches, ignites, banks through an arc and lands without a second ignition', () => {
   for (const view of [desktop, mobile]) {
-    const flight = start(initial(view), 'jetpack', view);
+    const flight = start(initial(view), 'jetpack', view, fixed(), { variant: 'cruise' });
     assert.ok(flight.actionEndsAt >= 3400 && flight.actionEndsAt <= 4200);
     const at = fraction => step(flight, fraction * flight.actionEndsAt, view, 16, false, fixed(.99));
     assert.equal(at(.1).thrusterActive, false);
@@ -147,7 +206,101 @@ test('flight crouches, ignites, hovers and lands without a second ignition', () 
     assert.equal(landed.y, 0);
     assert.equal(landed.thrusterActive, false);
     assert.notEqual(landed.action, 'jetpack');
-    assert.equal(step(flight, .55 * flight.actionEndsAt, { ...view, height: view.petHeight + 105 }).y, 25);
+    const low = step(flight, .55 * flight.actionEndsAt, { ...view, height: view.petHeight + 105 });
+    assert.ok(low.y > 0 && low.y <= 9);
+    assert.equal(peak.flameIntensity, 'normal');
+    assert.ok(Math.abs(peak.tilt) > 18 && Math.abs(peak.tilt) <= 22);
+    assert.equal(Math.sign(peak.tilt), Math.sign(peak.vx));
+  }
+});
+
+test('cruise covers a wide span within the safe rectangle from either edge', () => {
+  for (const view of [desktop, mobile]) {
+    for (const x of [16, view.width - view.petWidth - 16]) {
+      let pet = start({ ...initial(view), x }, 'jetpack', view, fixed(.75), { variant: 'cruise' });
+      const startX = pet.x;
+      const duration = pet.actionEndsAt;
+      for (let i = 1; i <= 100; i++) {
+        pet = step(pet, duration * (i / 100), view, duration / 100);
+        assert.ok(pet.x >= 40 && pet.x <= view.width - view.petWidth - 40);
+        assert.ok(pet.y <= view.height - view.petHeight - 96);
+        if (i > 15 && i < 100) assert.ok(pet.y > 0);
+      }
+      assert.ok(Math.abs(pet.x - startX) >= 180);
+      assert.equal(pet.tilt, 0);
+      assert.equal(pet.y, 0);
+    }
+  }
+});
+
+test('overdrive reflects, stalls, drops vertically without braking and recovers from dizzy', () => {
+  for (const [view, dt, muted] of [[desktop, 16, false], [mobile, 93, true]]) {
+    for (const roll of [.1, .5, .9]) {
+      let pet = start(initial(view), 'jetpack', view, fixed(roll), { variant: 'overdrive' });
+      const cutoff = pet.actionEndsAt;
+      const hits = new Set();
+      let stallX;
+      let maxBank = 0;
+      let now = 0;
+      while (pet.action === 'jetpack' && now < 6000) {
+        const prev = pet;
+        now += dt;
+        pet = step(pet, now, view, dt, muted);
+        assert.ok(pet.y >= 0 && pet.y <= view.height - view.petHeight - 80);
+        assert.ok(pet.x >= 16 && pet.x <= view.width - view.petWidth - 16);
+        if (pet.flameIntensity === 'overdrive') {
+          maxBank = Math.max(maxBank, Math.abs(pet.tilt));
+          if (pet.vx * prev.vx < 0) hits.add(pet.vx > 0 ? 'left' : 'right');
+          if (pet.vy * prev.vy < 0) hits.add(pet.vy > 0 ? 'floor' : 'ceiling');
+          assert.equal(pet.direction, pet.vx > 0 ? 'right' : 'left');
+        }
+        if (now >= cutoff && pet.action === 'jetpack') {
+          stallX ??= pet.x;
+          assert.equal(pet.x, stallX);
+          assert.equal(pet.vx, 0);
+          assert.ok(pet.vy <= 0);
+          assert.equal(pet.flameIntensity, 'none');
+          assert.equal(pet.thrusterActive, false);
+          if (prev.falling) assert.ok(pet.vy < prev.vy);
+        }
+      }
+      assert.ok(maxBank > 45 && hits.has('floor') && hits.has('ceiling'));
+      if (roll >= .5) assert.ok(hits.has('left') && hits.has('right'));
+      assert.equal(pet.bounces, 3 + Math.floor(roll * 3));
+      assert.equal(pet.x, stallX);
+      assert.equal(pet.action, 'dizzy');
+      assert.equal(pet.y, 0);
+      assert.equal(pet.tilt, 0);
+      assert.equal(pet.flameIntensity, 'none');
+      assert.equal(pet.lastJetpackVariant, 'overdrive');
+      if (muted) assert.equal(pet.speech, null);
+      else assert.match(pet.speech, /星星|推力|陀螺仪/);
+      const rest = pet.actionEndsAt - now;
+      assert.ok(rest >= 2800 && rest <= 3600);
+      assert.equal(step(pet, pet.actionEndsAt - 1, view).action, 'dizzy');
+      const idle = step(pet, pet.actionEndsAt, view);
+      assert.equal(idle.action, 'idle');
+      assert.equal(step(idle, idle.actionEndsAt, view, dt, muted, fixed(0)).action, 'walk');
+    }
+  }
+});
+
+test('SVG keeps the shadow level, renders distinct jets and a seated dizzy recovery', () => {
+  const seated = render('dizzy', 'left');
+  assert.match(seated, /site-pet-dizzy.*translate\(34 74\)/);
+  assert.match(seated, /translate\(0 3\.5\)/);
+  assert.equal(seated.match(/site-pet-spiral/g)?.length, 2);
+  assert.equal(seated.match(/site-pet-star/g)?.length, 3);
+  assert.doesNotMatch(seated, /site-pet-flame|site-pet-boot/);
+  for (const flameIntensity of ['none', 'sputter', 'normal', 'overdrive']) {
+    const jetpackVariant = flameIntensity === 'overdrive' ? 'overdrive'
+      : flameIntensity === 'normal' ? 'cruise' : 'misfire';
+    const pose = render('jetpack', 'right', { flameIntensity, jetpackVariant, tilt: 18, y: 30, progress: .38 });
+    assert.ok(pose.includes('data-flame="' + flameIntensity + '"'));
+    assert.match(pose, /translate\(34 107\.5\).*site-pet-chassis.*rotate\(18 34 42\)/);
+    assert.equal(pose.match(/site-pet-flame/g)?.length ?? 0, flameIntensity === 'none' ? 0 : 2);
+    if (jetpackVariant === 'misfire') assert.match(pose, /site-pet-smoke/);
+    if (flameIntensity === 'overdrive') assert.ok(pose.match(/site-pet-spark/g).length > 4);
   }
 });
 
@@ -200,6 +353,10 @@ test('speech recognizes nested routes, themes, times, actions and wake-up withou
   check({ action: 'wave' }, /信号/);
   check({ action: 'dragged' }, /失重/);
   check({ action: 'jetpack' }, /点火/);
+  check({ action: 'jetpack', jetpackVariant: 'misfire' }, /哑火/);
+  check({ action: 'jetpack', jetpackVariant: 'cruise' }, /巡航/);
+  check({ action: 'jetpack', jetpackVariant: 'overdrive' }, /油门/);
+  check({ action: 'dizzy' }, /星星/);
   check({ action: 'wave' }, /满电/, 0, 'wake');
 });
 
