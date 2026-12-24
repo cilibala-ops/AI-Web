@@ -1,5 +1,4 @@
-import { Ellipsis } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../lib/theme';
 import { getPetCharacter } from './characters/registry';
@@ -188,6 +187,15 @@ export default function SitePet() {
     }
   }
 
+  const bodyStyle: CSSProperties & { '--site-pet-travel-time'?: string } = {
+    width: petWidth, height: petHeight, transform: `translate3d(${pet.x}px, ${-pet.y}px, 0)`,
+  };
+  // Let each character time its stride to the time it takes to travel one body width.
+  const distance = Math.abs(pet.targetX - pet.startX);
+  if (pet.action === 'walk' && distance > 0) {
+    bodyStyle['--site-pet-travel-time'] = `${(pet.actionEndsAt - pet.actionStartedAt) * petWidth / distance}ms`;
+  }
+
   return (
     <div className="site-pet-stage pointer-events-none fixed inset-0 z-40 select-none">
       {prefs.sleeping ? (
@@ -200,30 +208,23 @@ export default function SitePet() {
         </button>
       ) : (
         <>
-          <div className="site-pet-body absolute bottom-4 left-0" style={{
-            width: petWidth, height: petHeight, transform: `translate3d(${pet.x}px, ${-pet.y}px, 0)`,
-          }}>
-            <button type="button" className="pointer-events-auto h-full w-full touch-none rounded-full cursor-grab active:cursor-grabbing"
-              aria-label={`${character.name} 打招呼，双击起飞`}
-              onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
-              onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
-              onClick={event => { if (event.detail === 0) perform('wave'); }}
-              onContextMenu={event => {
-                event.preventDefault();
-                if (current.current.isDragging) return;
-                press.current = null;
-                setMenu(true);
-              }}>
-              <Renderer action={pet.action} direction={pet.direction} y={pet.y} petHeight={petHeight}
-                progress={pet.action === 'jetpack' ? actionProgress(pet, clock.current) : 0}
-                thrusterActive={pet.thrusterActive} />
-            </button>
-            <button ref={trigger} type="button" aria-label={character.name + ' 快捷操作'} aria-expanded={menu}
-              className="site-pet-trigger site-pet-glass absolute -top-2 -right-2 grid size-7 cursor-pointer place-items-center rounded-full border border-line-strong bg-surface text-ink shadow-sm"
-              onClick={() => setMenu(open => !open)}>
-              <Ellipsis size={16} />
-            </button>
-          </div>
+          <button ref={trigger} type="button" aria-expanded={menu}
+            className="site-pet-body pointer-events-auto absolute bottom-4 left-0 touch-none rounded-full cursor-grab active:cursor-grabbing"
+            style={bodyStyle}
+            aria-label={`${character.name} 打招呼，双击起飞，右键打开快捷菜单`}
+            onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
+            onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
+            onClick={event => { if (event.detail === 0) perform('wave'); }}
+            onContextMenu={event => {
+              event.preventDefault();
+              if (current.current.isDragging) return;
+              press.current = null;
+              setMenu(true);
+            }}>
+            <Renderer action={pet.action} direction={pet.direction} y={pet.y} petHeight={petHeight}
+              progress={pet.action === 'jetpack' ? actionProgress(pet, clock.current) : 0}
+              thrusterActive={pet.thrusterActive} />
+          </button>
           {menu ? (
             <PetActionMenu character={character} muted={prefs.muted} viewport={viewport}
               x={pet.x} y={pet.y} trigger={trigger} onAction={action => perform(action, 'action')} onClose={closeMenu}

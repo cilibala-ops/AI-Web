@@ -1966,16 +1966,6 @@ html.theme-switching * {
   backdrop-filter: blur(var(--glass-content-blur)) saturate(145%);
   box-shadow: 0 8px 24px #01051255, inset 0 1px #ffffff29, inset 0 -1px #73deff14;
 }
-.site-pet-trigger {
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity .16s;
-}
-.site-pet-body:is(:hover, :focus-within) .site-pet-trigger,
-.site-pet-trigger[aria-expanded="true"] { pointer-events: auto; opacity: 1; }
-@media (any-pointer: coarse) {
-  .site-pet-trigger { pointer-events: auto; opacity: .88; width: 32px; height: 32px; }
-}
 .site-pet-menu button {
   display: flex;
   align-items: center;
@@ -2010,13 +2000,19 @@ html.theme-switching * {
 .site-pet-arm, .site-pet-boot { transition: transform .25s ease-out; }
 .site-pet-robot[data-action="idle"] .site-pet-torso,
 .site-pet-robot[data-action="sleep"] .site-pet-head { animation: site-pet-bob 2.8s ease-in-out infinite; }
-.site-pet-robot[data-action="walk"] {
-  .site-pet-torso { animation: site-pet-bob .34s ease-in-out infinite; }
-  .site-pet-arm { animation: site-pet-swing .68s ease-in-out infinite; }
-  .site-pet-boot { animation: site-pet-stride .68s ease-in-out infinite; }
-  .site-pet-side-1 { animation-delay: -.34s; }
+/* Each boot sweeps 20 viewBox units during stance, or 40 per full cycle. */
+.site-pet-gait {
+  --cycle: calc(var(--site-pet-travel-time, .85s) * 40 / 68);
+  --phase: 0s;
+  animation: site-pet-step var(--cycle) linear infinite;
 }
-.site-pet-robot[data-direction="left"][data-action="walk"] .site-pet-boot { animation-direction: reverse; }
+.site-pet-far { filter: brightness(.74) saturate(.85); }
+.site-pet-opposite { --phase: calc(var(--cycle) * -.5); }
+.site-pet-swing { animation: site-pet-swing var(--cycle) ease-in-out var(--phase) infinite; }
+.site-pet-stride { animation: site-pet-stride var(--cycle) linear var(--phase) infinite; }
+.site-pet-sole { animation: site-pet-sole var(--cycle) linear var(--phase) infinite; }
+.site-pet-body[aria-expanded="true"] .site-pet-gait,
+.site-pet-body[aria-expanded="true"] .site-pet-gait * { animation-play-state: paused; }
 .site-pet-robot[data-action="wave"] {
   .site-pet-arm.site-pet-side-0 {
     transform: translateX(-6px) rotate(88deg);
@@ -2052,14 +2048,35 @@ html.theme-switching * {
   to { transform: scale(1.32); opacity: 1; }
 }
 @keyframes site-pet-bob { 50% { transform: translateY(-1.8px); } }
-@keyframes site-pet-swing {
-  0%, 100% { transform: rotate(-30deg); }
-  50% { transform: rotate(20deg); }
+@keyframes site-pet-step {
+  0%, 50%, 100% { transform: translateY(2px); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: translateY(-1px); }
+  25%, 75% { transform: translateY(-2px); }
 }
+@keyframes site-pet-swing {
+  0%, 100% { transform: rotate(-40deg); }
+  50% { transform: rotate(42deg); }
+}
+/* The ankle counter-rotates under the hip during stance, then rolls through toe-off. */
 @keyframes site-pet-stride {
-  0%, 100% { transform: translate(-4px, 0) rotate(8deg); }
-  25% { transform: translate(0, -4px) rotate(-7deg); }
-  50% { transform: translate(4px, 0) rotate(-10deg); }
+  0%, 100% { transform: translateY(0) rotate(-45deg); }
+  12.5% { transform: translateY(0) rotate(-21deg); }
+  25% { transform: translateY(0) rotate(0deg); }
+  37.5% { transform: translateY(0) rotate(21deg); }
+  50% { transform: translateY(0) rotate(45deg); }
+  62.5% { transform: translateY(-2px) rotate(34deg); }
+  75% { transform: translateY(-4px) rotate(0deg); }
+  87.5% { transform: translateY(-2px) rotate(-32deg); }
+}
+@keyframes site-pet-sole {
+  0%, 100% { transform: rotate(45deg); }
+  12.5% { transform: rotate(21deg); }
+  25% { transform: rotate(0deg); }
+  37.5% { transform: rotate(-21deg); }
+  50% { transform: rotate(-45deg); }
+  62.5% { transform: rotate(-12deg); }
+  75% { transform: rotate(6deg); }
+  87.5% { transform: rotate(20deg); }
 }
 @keyframes site-pet-wave {
   from { transform: translate(-5px, 0) rotate(69deg); }
@@ -2090,4 +2107,9 @@ html.theme-switching * {
     animation: none !important;
     transition: none !important;
   }
+  /* A manually requested walk holds a two-footed stance. */
+  .site-pet-gait { --stance: 30deg; }
+  .site-pet-opposite { --stance: -30deg; }
+  .site-pet-stride, .site-pet-swing { transform: rotate(var(--stance)); }
+  .site-pet-sole { transform: rotate(calc(-1 * var(--stance))); }
 }

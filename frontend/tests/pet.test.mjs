@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
 function source(file) {
@@ -76,6 +79,30 @@ test('walk chooses reachable targets, faces them and advances at the specified s
         }
         assert.equal(pet.action, 'idle');
       }
+    }
+  }
+});
+
+test('only the walking pose mirrors for leftward travel and sleep text stays upright', () => {
+  const { outputText } = ts.transpileModule(source('components/pet/characters/AstroBotSvg.tsx'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
+  });
+  const components = {};
+  vm.runInNewContext(outputText, { exports: components, require: createRequire(import.meta.url) });
+  const render = (action, direction) => renderToStaticMarkup(createElement(components.AstroBotSvg, {
+    action, direction, y: 0, petHeight: 78, progress: .5, thrusterActive: action === 'jetpack',
+  }));
+  const mirror = /translate\(68 0\) scale\(-1 1\)/;
+  for (const direction of ['left', 'right']) {
+    const walk = render('walk', direction);
+    assert.equal(mirror.test(walk), direction === 'left');
+    assert.equal(walk.match(/site-pet-stride/g)?.length, 2);
+    assert.equal(walk.match(/site-pet-swing/g)?.length, 2);
+    for (const action of ['idle', 'wave', 'jetpack', 'dragged', 'sleep']) {
+      const pose = render(action, direction);
+      assert.doesNotMatch(pose, mirror);
+      assert.match(pose, /site-pet-face/);
+      assert.equal(pose.includes('Zzz'), action === 'sleep');
     }
   }
 });
