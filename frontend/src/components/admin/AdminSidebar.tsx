@@ -263,7 +263,7 @@ export function AdminSidebar({
                               <span className="truncate text-sm">{item.label}</span>
                               {count !== undefined && (
                                 <span
-                                  className={`ml-auto shrink-0 border px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums ${
+                                  className={`admin-badge ml-auto shrink-0 border px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums ${
                                     active
                                       ? 'border-line-strong bg-bg text-ink'
                                       : 'border-line-subtle bg-bg text-ink-dim'
@@ -309,7 +309,7 @@ export function AdminSidebar({
             className="flex min-w-0 items-center gap-2.5"
             title={`${brand} · 管理后台`}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-line-strong bg-bg font-mono text-[11px] font-semibold text-accent">
+            <span className="admin-badge flex h-7 w-7 shrink-0 items-center justify-center border border-line-strong bg-bg font-mono text-[11px] font-semibold text-accent">
               {brand.slice(0, 1).toUpperCase()}
             </span>
             {!collapsed && (
@@ -360,7 +360,7 @@ export function AdminSidebar({
           <aside className="relative z-10 flex h-full w-[248px] max-w-[82vw] flex-col border-r border-line bg-surface shadow-2xl">
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-line-strong bg-bg font-mono text-[11px] font-semibold text-accent">
+                <span className="admin-badge flex h-7 w-7 shrink-0 items-center justify-center border border-line-strong bg-bg font-mono text-[11px] font-semibold text-accent">
                   {brand.slice(0, 1).toUpperCase()}
                 </span>
                 <div className="min-w-0">

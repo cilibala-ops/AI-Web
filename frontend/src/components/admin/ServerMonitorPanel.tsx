@@ -103,7 +103,7 @@ function TrendChart({
   const lastLabel = count > 0 ? formatClock(timestamps[count - 1]) : '';
 
   return (
-    <div className="border border-line bg-surface p-5">
+    <div className="admin-card border border-line bg-surface p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-ink">{title}</span>
         <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
@@ -276,19 +276,19 @@ export function ServerMonitorPanel() {
     <div className="space-y-6 p-6 sm:p-8">
       {/* Header Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="admin-monitor-title flex items-center gap-3">
           <div className="flex items-center gap-2">
             <Server className="h-4 w-4 text-ink-dim" />
             <h2 className="text-sm font-semibold text-ink">服务器监控</h2>
           </div>
           {cur && (
-            <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-0.5 font-mono text-xs text-ink-muted">
+            <span className="admin-badge inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-0.5 font-mono text-xs text-ink-muted">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   autoRefresh ? 'bg-status-open animate-pulse' : 'bg-ink-dim'
                 }`}
               />
-              {autoRefresh ? `实时 · ${report?.sampleIntervalSeconds || 3}s` : '已暂停'}
+              {autoRefresh ? `实时 · ${report?.sampleIntervalSeconds || 3} 秒` : '已暂停'}
               <span className="text-ink-dim">· 更新于 {formatClock(cur.timestamp)}</span>
             </span>
           )}
@@ -324,9 +324,9 @@ export function ServerMonitorPanel() {
       {cur && (
         <>
           {/* 4 Primary Resource Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="admin-resources grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {/* Public Bandwidth */}
-            <div className="flex flex-col justify-between border border-line bg-surface p-5">
+            <div className="admin-card flex flex-col justify-between border border-line bg-surface p-5">
               <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>实时公网带宽</span>
                 <Network className="h-3.5 w-3.5 text-ink-dim" />
@@ -339,7 +339,7 @@ export function ServerMonitorPanel() {
                   Mbps / {bwLimit.toFixed(0)} Mbps
                 </span>
               </div>
-              <div className="mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
+              <div className="admin-meter mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
                 <div
                   className={`h-full transition-all duration-300 ${barColorClass(bwPct)}`}
                   style={{ width: `${Math.max(bwPct, cur.network.totalMbps > 0 ? 1.5 : 0)}%` }}
@@ -354,7 +354,7 @@ export function ServerMonitorPanel() {
             </div>
 
             {/* CPU */}
-            <div className="flex flex-col justify-between border border-line bg-surface p-5">
+            <div className="admin-card flex flex-col justify-between border border-line bg-surface p-5">
               <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>CPU 使用率</span>
                 <Cpu className="h-3.5 w-3.5 text-ink-dim" />
@@ -365,7 +365,7 @@ export function ServerMonitorPanel() {
                 </span>
                 <span className="text-xs text-ink-dim">% / {cur.cpu.cores} 核</span>
               </div>
-              <div className="mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
+              <div className="admin-meter mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
                 <div
                   className={`h-full transition-all duration-300 ${barColorClass(cpuPct)}`}
                   style={{ width: `${Math.max(cpuPct, cpuPct > 0 ? 1.5 : 0)}%` }}
@@ -380,7 +380,7 @@ export function ServerMonitorPanel() {
             </div>
 
             {/* Memory */}
-            <div className="flex flex-col justify-between border border-line bg-surface p-5">
+            <div className="admin-card flex flex-col justify-between border border-line bg-surface p-5">
               <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>内存</span>
                 <MemoryStick className="h-3.5 w-3.5 text-ink-dim" />
@@ -400,7 +400,7 @@ export function ServerMonitorPanel() {
                   </span>
                 )}
               </div>
-              <div className="mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
+              <div className="admin-meter mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
                 <div
                   className={`h-full transition-all duration-300 ${barColorClass(memPct)}`}
                   style={{ width: `${memPct}%` }}
@@ -412,15 +412,15 @@ export function ServerMonitorPanel() {
                 </span>
                 {cur.memory.swapTotalBytes > 0 && (
                   <span>
-                    Swap {formatBytesAuto(cur.memory.swapUsedBytes)} /{' '}
-                    {formatBytesAuto(cur.memory.swapTotalBytes)}
+                    交换空间 <span>{formatBytesAuto(cur.memory.swapUsedBytes)}</span> /{' '}
+                    <span>{formatBytesAuto(cur.memory.swapTotalBytes)}</span>
                   </span>
                 )}
               </div>
             </div>
 
             {/* System Disk */}
-            <div className="flex flex-col justify-between border border-line bg-surface p-5">
+            <div className="admin-card flex flex-col justify-between border border-line bg-surface p-5">
               <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>系统盘 ({cur.disk.mount || '/'})</span>
                 <HardDrive className="h-3.5 w-3.5 text-ink-dim" />
@@ -440,7 +440,7 @@ export function ServerMonitorPanel() {
                   </span>
                 )}
               </div>
-              <div className="mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
+              <div className="admin-meter mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
                 <div
                   className={`h-full transition-all duration-300 ${barColorClass(diskPct)}`}
                   style={{ width: `${diskPct}%` }}
@@ -501,7 +501,7 @@ export function ServerMonitorPanel() {
           </div>
 
           {/* Host & Backend Service Details */}
-          <div className="border border-line bg-surface">
+          <div className="admin-card border border-line bg-surface">
             <div className="flex items-center gap-2 border-b border-line-subtle px-5 py-3">
               <Activity className="h-3.5 w-3.5 text-ink-dim" />
               <span className="text-xs font-semibold text-ink">主机与后端服务状态</span>
@@ -547,7 +547,7 @@ export function ServerMonitorPanel() {
                   Go 进程 (PID {cur.process.pid})
                 </div>
                 <div className="font-mono text-xs text-ink">
-                  Goroutines：{cur.process.goroutines}
+                  Go 协程数：{cur.process.goroutines}
                 </div>
                 <div className="font-mono text-xs text-ink-muted">
                   常驻服务内存上限 128 MiB

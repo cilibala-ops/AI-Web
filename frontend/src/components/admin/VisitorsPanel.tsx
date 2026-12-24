@@ -178,7 +178,7 @@ export function VisitorsPanel({ showToast }: Props) {
       <div className="flex flex-wrap items-center gap-3">
         <Eye className="h-4 w-4 text-ink-dim" />
         <h2 className="text-sm font-semibold text-ink">访客记录</h2>
-        <span className="border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted">
+        <span className="admin-badge border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted">
           前台页面访问 · 自动排除后台
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -236,21 +236,21 @@ export function VisitorsPanel({ showToast }: Props) {
         <>
           {/* Summary KPI Cards: Total PV, Total UV (by IP), Today, Last 7d */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            <div className="border border-line bg-surface p-3.5 sm:p-5">
+            <div className="admin-card border border-line bg-surface p-3.5 sm:p-5">
               <span className="text-xs text-ink-muted">网站总访问次数</span>
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.totalVisits.toLocaleString('zh-CN')}
               </div>
               <div className="mt-1 text-xs font-medium text-ink-muted">累计 PV</div>
             </div>
-            <div className="border border-line bg-surface p-3.5 sm:p-5">
+            <div className="admin-card border border-line bg-surface p-3.5 sm:p-5">
               <span className="text-xs text-ink-muted">网站总访客量</span>
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.uniqueIps.toLocaleString('zh-CN')}
               </div>
               <div className="mt-1 text-xs font-medium text-ink-muted">按独立 IP 统计</div>
             </div>
-            <div className="border border-line bg-surface p-3.5 sm:p-5">
+            <div className="admin-card border border-line bg-surface p-3.5 sm:p-5">
               <span className="text-xs text-ink-muted">今日访问</span>
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.todayVisits.toLocaleString('zh-CN')}
@@ -259,7 +259,7 @@ export function VisitorsPanel({ showToast }: Props) {
                 今日独立 IP {data.summary.todayUniqueIps.toLocaleString('zh-CN')}
               </div>
             </div>
-            <div className="border border-line bg-surface p-3.5 sm:p-5">
+            <div className="admin-card border border-line bg-surface p-3.5 sm:p-5">
               <span className="text-xs text-ink-muted">近 7 天访问</span>
               <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
                 {data.summary.last7dVisits.toLocaleString('zh-CN')}
@@ -270,7 +270,7 @@ export function VisitorsPanel({ showToast }: Props) {
 
           {/* Controls Bar */}
           <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex border border-line bg-surface">
+            <div className="admin-segmented inline-flex border border-line bg-surface" role="group" aria-label="访客视图">
               {(
                 [
                   ['ips', '按 IP 汇总'],
@@ -279,6 +279,7 @@ export function VisitorsPanel({ showToast }: Props) {
               ).map(([mode, label]) => (
                 <button
                   key={mode}
+                  aria-pressed={view === mode}
                   type="button"
                   disabled={locked}
                   onClick={() => {
@@ -355,7 +356,7 @@ export function VisitorsPanel({ showToast }: Props) {
 
           {/* Active single-IP filter banner */}
           {ipFilter && (
-            <div className="flex flex-wrap items-center gap-2 border border-line bg-surface px-4 py-2.5 text-xs">
+            <div className="admin-card flex flex-wrap items-center gap-2 border border-line bg-surface px-4 py-2.5 text-xs">
               <History className="h-3.5 w-3.5 text-ink-dim" />
               <span className="text-ink-muted">正在查看 IP 历史记录：</span>
               <span className="font-mono font-semibold text-ink">{ipFilter}</span>
@@ -371,7 +372,7 @@ export function VisitorsPanel({ showToast }: Props) {
 
           {/* View 1: Grouped by IP */}
           {view === 'ips' && (
-            <div className="overflow-x-auto border border-line">
+            <div className="admin-table overflow-x-auto border border-line">
               <table className="w-full text-left text-xs text-ink-2">
                 <thead className="whitespace-nowrap bg-surface text-ink-muted">
                   <tr>
@@ -489,7 +490,7 @@ export function VisitorsPanel({ showToast }: Props) {
 
           {/* View 2: Chronological Visit Logs */}
           {view === 'logs' && (
-            <div className="overflow-x-auto border border-line">
+            <div className="admin-table overflow-x-auto border border-line">
               <table className="w-full text-left text-xs text-ink-2">
                 <thead className="whitespace-nowrap bg-surface text-ink-muted">
                   <tr>

@@ -85,7 +85,7 @@ export function SubscribersPanel({ showToast }: Props) {
         <Mail className="h-4 w-4 text-ink-dim" />
         <h2 className="text-sm font-semibold text-ink">订阅管理</h2>
         {data && (
-          <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted">
+          <span className="admin-badge inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted">
             <span className={`h-1.5 w-1.5 rounded-full ${data.smtpEnabled ? 'bg-status-open' : 'bg-ink-dim'}`} />
             SMTP {data.smtpEnabled ? '已启用' : '未启用'}
           </span>
@@ -101,7 +101,7 @@ export function SubscribersPanel({ showToast }: Props) {
         <>
           <div className="grid grid-cols-3 gap-2 sm:gap-4">
             {([['订阅总数', data.total], ['活跃', data.activeCount], ['已停用', data.inactiveCount]] as const).map(([label, count]) => (
-              <div key={label} className="border border-line bg-surface p-3 sm:p-5">
+              <div key={label} className="admin-card border border-line bg-surface p-3 sm:p-5">
                 <span className="text-xs text-ink-muted">{label}</span>
                 <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">{count}</div>
               </div>
@@ -121,7 +121,7 @@ export function SubscribersPanel({ showToast }: Props) {
             </select>
             <span className="font-mono text-xs text-ink-dim">{rows.length} 条</span>
           </div>
-          <div className="overflow-x-auto border border-line">
+          <div className="admin-table overflow-x-auto border border-line">
             <table className="w-full text-left text-xs text-ink-2">
               <thead className="whitespace-nowrap bg-surface text-ink-muted">
                 <tr>{['邮箱', '订阅范围', '状态', '订阅时间', '最近推送', '操作'].map((label) => (

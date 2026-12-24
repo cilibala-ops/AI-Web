@@ -151,7 +151,7 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
                 <h3 className="text-lg font-semibold leading-snug">{active.title}</h3>
                 {(!readOnly || active.commitRef) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-muted">
-                    {!readOnly && <span className="border border-line px-1.5 py-0.5">{active.source === 'release' ? '内置发布' : '手动记录'}</span>}
+                    {!readOnly && <span className="admin-badge border border-line px-1.5 py-0.5">{active.source === 'release' ? '内置发布' : '手动记录'}</span>}
                     {active.commitRef ? <><GitCommitHorizontal size={15} />{active.commitRef}</> : !readOnly && <><GitCommitHorizontal size={15} />未关联提交</>}
                   </div>
                 )}

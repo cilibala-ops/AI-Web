@@ -52,7 +52,7 @@ function errorMessage(code: string | null, email: string | null): string {
     case 'invalid_state':
       return 'OAuth 校验状态已过期，请重新点击登录。';
     case 'token_exchange_failed':
-      return 'Google 令牌交换失败，请检查 Client Secret 或回调 URI 配置。';
+      return 'Google 令牌交换失败，请检查客户端密钥或回调地址配置。';
     default:
       return `登录失败：${code}`;
   }
@@ -70,13 +70,17 @@ const emptyNote = (): SaveNotePayload => ({
   content: '## 标题\n\n在这里开始记录...',
 });
 
+const projectAccents = [
+  ['mono', '单色'], ['cyan', '青色'], ['amber', '琥珀色'], ['violet', '紫色'],
+] as const;
+
 const emptyProject = (): SaveProjectPayload => ({
   slug: '',
   title: '',
   subtitle: '',
   date: new Date().toISOString().slice(0, 10),
   status: '运行中',
-  accent: 'mono',
+  accent: projectAccents[0][1],
   tags: [],
   summary: '',
   highlights: [],
@@ -295,7 +299,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
         subtitle: p.subtitle,
         date: p.date,
         status: p.status,
-        accent: p.accent,
+        accent: projectAccents.find(([key]) => key === p.accent)?.[1] ?? p.accent,
         tags: p.tags,
         summary: p.summary,
         highlights: p.highlights,
@@ -361,6 +365,8 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
     try {
       const payload: SaveProjectPayload = {
         ...projForm,
+        // Keep custom colors intact and send the API key for a translated preset.
+        accent: projectAccents.find(([, label]) => label === projForm.accent)?.[0] ?? projForm.accent,
         tags: projTagsText.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
         highlights: projHighlightsText.split('\n').map((s) => s.trim()).filter(Boolean),
       };
@@ -607,7 +613,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                 使用 Google 账号登录
               </a>
             ) : (
-              <div className="border border-line bg-bg p-4 font-mono text-xs leading-relaxed text-ink-muted">
+              <div className="admin-card border border-line bg-bg p-4 font-mono text-xs leading-relaxed text-ink-muted">
                 Google OAuth 尚未配置完成。请在服务器 <code className="text-ink">/opt/observatory/.env</code> 填入：
                 <pre className="mt-2 overflow-x-auto text-xs text-ink-body">
 {`PUBLIC_BASE_URL=https://kaopu.yellven.top
@@ -717,6 +723,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             {auth.protected && (
               <button
                 type="button"
+                aria-label="退出登录"
                 onClick={handleLogout}
                 className="inline-flex h-9 items-center gap-1.5 border border-line bg-surface px-3 font-mono text-xs text-ink-muted transition-colors hover:border-danger-border hover:text-danger"
               >
@@ -732,7 +739,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
       {/* TAB 1: NOTES CMS */}
       {tab === 'notes' && (
         <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
-          <div className="w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
+          <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
               <span className="font-mono text-xs text-ink-dim">笔记列表 ({notes.length})</span>
               <button
@@ -770,14 +777,14 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                  网址标识（如 my-note）*
+                  网址标识 *
                 </label>
                 <input
                   value={noteForm.slug}
                   onChange={(e) =>
                     setNoteForm({ ...noteForm, slug: e.target.value.toLowerCase() })
                   }
-                  placeholder="my-note-slug"
+                  placeholder="例如 my-note"
                   className={monoInputCls}
                 />
               </div>
@@ -831,12 +838,12 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                  关联笔记 Slug（逗号分隔）
+                  关联笔记的网址标识（逗号分隔）
                 </label>
                 <input
                   value={noteRelatedText}
                   onChange={(e) => setNoteRelatedText(e.target.value)}
-                  placeholder="slug-a, slug-b"
+                  placeholder="例如 note-a, note-b"
                   className={monoInputCls}
                 />
               </div>
@@ -852,18 +859,19 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               设为精选
             </label>
 
-            <div className="flex items-center justify-between border-y border-line-subtle py-2">
-              <div className="flex gap-1 font-mono text-xs">
-                {(['edit', 'split', 'preview'] as const).map((m) => (
+            <div className="admin-editor-actions flex items-center justify-between border-y border-line-subtle py-2">
+              <div className="admin-segmented flex gap-1 font-mono text-xs" role="group" aria-label="笔记显示模式">
+                {([['edit', '编辑'], ['split', '分栏'], ['preview', '预览']] as const).map(([m, label]) => (
                   <button
                     key={m}
                     type="button"
+                    aria-pressed={notePreview === m}
                     onClick={() => setNotePreview(m)}
                     className={`px-2.5 py-1 uppercase ${
                       notePreview === m ? 'bg-accent text-accent-ink' : 'text-ink-dim'
                     }`}
                   >
-                    {m}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -924,7 +932,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 />
               )}
               {notePreview !== 'edit' && (
-                <div className="max-h-[460px] overflow-y-auto border border-line bg-surface p-5">
+                <div className="admin-card max-h-[460px] overflow-y-auto border border-line bg-surface p-5">
                   <MarkdownRenderer content={noteForm.content} />
                 </div>
               )}
@@ -936,7 +944,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
       {/* TAB 2: PROJECTS CMS */}
       {tab === 'projects' && (
         <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
-          <div className="w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
+          <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
             <div className="flex items-center justify-between border-b border-line-subtle p-4">
               <span className="font-mono text-xs text-ink-dim">作品列表 ({projects.length})</span>
               <button
@@ -979,7 +987,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   onChange={(e) =>
                     setProjForm({ ...projForm, slug: e.target.value.toLowerCase() })
                   }
-                  placeholder="my-project"
+                  placeholder="例如 my-project"
                   className={monoInputCls}
                 />
               </div>
@@ -1026,8 +1034,8 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   className={monoInputCls + ' mt-1'}
                 />
                 <datalist id="project-accents">
-                  {['mono', 'cyan', 'amber', 'violet'].map((color) => (
-                    <option key={color} value={color} />
+                  {projectAccents.map(([key, label]) => (
+                    <option key={key} value={label} />
                   ))}
                 </datalist>
               </label>
@@ -1093,7 +1101,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             </div>
 
             <div>
-              <div className="mb-2 flex items-center justify-between">
+              <div className="admin-editor-actions mb-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-ink-muted">项目详情正文</span>
                 <div className="flex flex-wrap items-center gap-2">
                   {saveFeedback?.tab === 'projects' && (
@@ -1397,7 +1405,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
             </button>
           </form>
 
-          <div className="divide-y divide-line-subtle border border-line">
+          <div className="admin-card divide-y divide-line-subtle border border-line">
             {funds.map((f) => (
               <div
                 key={f.code}
@@ -1408,7 +1416,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                   <span className="text-ink">{f.name}</span>
                 </div>
                 <div className="flex items-center gap-4">
-                  <span className="font-mono text-ink-body">
+                  <span className="admin-badge font-mono text-ink-body">
                     {f.status === 'suspended'
                       ? '暂停申购'
                       : f.status === 'open'
@@ -1430,6 +1438,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                         showToast(`移除失败：${(err as Error).message}`, 'error');
                       }
                     }}
+                    aria-label={`移除基金 ${f.name}（${f.code}）`}
                     className="text-ink-faint hover:text-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -1499,7 +1508,7 @@ function ProfileLists({ site, onChange }: { site: SiteConfig; onChange: (site: S
           </button>
         </div>
         {socials.map((link, index) => (
-          <div key={index} className="grid items-end gap-2 border border-line p-3 sm:grid-cols-[1fr_2fr_1fr_auto]">
+          <div key={index} className="admin-card grid items-end gap-2 border border-line p-3 sm:grid-cols-[1fr_2fr_1fr_auto]">
             {([['label', '名称'], ['url', '链接地址'], ['icon', '图标']] as const).map(([field, label]) => (
               <label key={field} className={labelCls}>
                 <span>{label}</span>
@@ -1543,7 +1552,7 @@ function ProfileLists({ site, onChange }: { site: SiteConfig; onChange: (site: S
             timeline: timeline.map((item, i) => i === index ? { ...item, ...patch } : item),
           });
           return (
-            <div key={index} className="grid gap-3 border border-line p-3 sm:grid-cols-3">
+            <div key={index} className="admin-card grid gap-3 border border-line p-3 sm:grid-cols-3">
               {([['period', '时间段'], ['role', '职位'], ['org', '组织']] as const).map(([field, label]) => (
                 <label key={field} className={labelCls}>
                   <span>{label}</span>

@@ -445,8 +445,8 @@
     --md-pre-bg: rgb(6 16 36 / 0.56);
     --md-quote-bg: rgb(12 30 60 / 0.44);
     --md-th-bg: rgb(16 36 68 / 0.52);
-    --scroll-thumb: #345475;
-    --scroll-thumb-hover: #6196ba;
+    --scroll-thumb: rgb(255 255 255 / 0.22);
+    --scroll-thumb-hover: rgb(255 255 255 / 0.36);
     --wormhole-width: min(87.4%, 1240px);
   }
 
@@ -1028,6 +1028,24 @@ html.theme-switching * {
 [data-theme="wormhole"] {
   scroll-padding-top: 110px;
 
+  /* Apply to both the viewport and nested scrollers, including the log stage. */
+  &, * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+  .log-stage { --scroll-thumb: inherit; --scroll-thumb-hover: inherit; }
+  &::-webkit-scrollbar-track, *::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner, *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb, *::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: var(--scroll-thumb);
+  }
+  &::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:hover {
+    background: var(--scroll-thumb-hover);
+  }
+
   .wormhole-cosmos {
     position: absolute;
     inset: -28px;
@@ -1140,7 +1158,11 @@ html.theme-switching * {
   .wormhole-admin > [role="dialog"] > aside {
     background-color: rgb(22 24 30 / max(0.63, var(--glass-tint-alpha)));
   }
-  .wormhole-admin .max-w-md.bg-surface { position: relative; }
+  .wormhole-admin .max-w-md.bg-surface {
+    position: relative;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .wormhole-admin > aside {
     position: sticky;
     top: 12px;
@@ -1148,7 +1170,8 @@ html.theme-switching * {
     overflow: hidden;
   }
   .wormhole-admin > [role="dialog"] > aside {
-    border-radius: 0 24px 24px 0;
+    margin: 12px;
+    height: calc(100dvh - 24px);
     overflow: hidden;
   }
   .wormhole-admin > header,
@@ -1160,49 +1183,208 @@ html.theme-switching * {
     z-index: 30;
   }
   .wormhole-admin-stage { overflow: clip; }
-  .wormhole-admin .bg-bg:not(input):not(textarea):not(select) {
-    background: rgba(10, 24, 50, 0.30);
-    border-color: rgba(205, 238, 255, 0.18);
+  /* The picker is portalled to body, outside the admin header. */
+  body:has(.wormhole-admin) .theme-switcher-popover {
+    span.border, span.bg-accent { border-radius: 9999px; }
+    button[aria-pressed="true"] { border-color: var(--line-strong); }
+    span.bg-accent { background: var(--ink); color: var(--bg); }
   }
-  .wormhole-admin select option {
-    background: #07142b;
-    color: #f4f9ff;
-  }
-  .wormhole-admin aside button { border-radius: 14px; }
-  .wormhole-admin aside button[aria-current="page"] {
-    /* Keep the edge inside the row so selection never shifts the icon. */
-    background: linear-gradient(155deg, rgb(255 255 255 / 0.21), rgb(255 255 255 / 0.09));
-    box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-strong);
-  }
-  .wormhole-admin aside button[aria-current="page"] > .bg-accent { display: none; }
-  .wormhole-admin aside .text-accent { color: var(--ink); }
-  .wormhole-admin aside span.font-mono.bg-bg {
-    border-radius: 8px;
-    background: rgb(0 0 0 / 0.18);
-    border-color: var(--line);
-  }
-  .wormhole-admin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
-    border-radius: 12px;
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
-      rgba(8, 20, 44, 0.30);
-    border-color: rgba(210, 242, 255, 0.24);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
-    color: var(--ink);
-  }
-  .wormhole-admin :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):focus {
-    background: rgba(10, 24, 52, 0.42);
-    border-color: rgba(123, 232, 255, 0.62);
-    box-shadow: 0 0 0 1px rgba(123, 232, 255, 0.28), 0 0 14px rgba(123, 232, 255, 0.18);
-  }
-  .wormhole-admin :is(a, button).border.border-line {
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
-    border-color: rgba(205, 238, 255, 0.20);
-  }
-  .wormhole-admin :is(a, button).border.border-line:hover {
-    background: rgba(255, 255, 255, 0.11);
-    border-color: rgba(220, 246, 255, 0.36);
+  .wormhole-admin {
+    --admin-fill: rgb(255 255 255 / 0.055);
+    --admin-well: rgb(0 0 0 / 0.22);
+
+    aside button { border-radius: 12px; }
+    aside button[aria-current="page"] {
+      background: linear-gradient(155deg, rgb(255 255 255 / 0.21), rgb(255 255 255 / 0.09));
+      box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--line-strong);
+    }
+    aside button[aria-current="page"] > .bg-accent { display: none; }
+    aside .text-accent { color: var(--ink); }
+
+    /* Clip painted rows, but retain native scrolling on tables and previews. */
+    .admin-card, .admin-table {
+      min-width: 0;
+      border-radius: 16px;
+      background: var(--admin-fill);
+    }
+    .admin-card.divide-y { overflow: clip; }
+    .admin-table {
+      overflow: auto;
+      background: rgb(255 255 255 / 0.04);
+    }
+    .admin-table thead { background: var(--admin-fill); }
+    .admin-table :is(th, td) { padding-inline: clamp(10px, 1vw, 16px); }
+    .admin-table tbody tr:hover { background: var(--surface-hover); }
+    :is(div, p):is(.bg-danger-bg, .bg-ok-bg) {
+      border-radius: 16px;
+      overflow-wrap: anywhere;
+    }
+    .admin-badge, .log-badge, .admin-meter, .admin-meter > div {
+      border-radius: 9999px;
+    }
+    .admin-badge {
+      border: 1px solid var(--line);
+      background: var(--admin-fill);
+    }
+    aside .admin-badge { background: var(--admin-well); }
+    .admin-badge:not(.border) { padding: 3px 10px; }
+    .admin-resources .admin-card { padding: 16px; }
+    /* Align the four meter tracks even when a value or its explanation wraps. */
+    @supports (grid-template-rows: subgrid) {
+      .admin-resources .admin-card {
+        display: grid;
+        grid-row: span 4;
+        grid-template-rows: subgrid;
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 0;
+      }
+    }
+    .admin-resources .items-baseline, .admin-meter + div {
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+    .admin-resources .text-xs { font-size: 12px; }
+    .admin-resources .items-baseline > span, .admin-meter + div span span { white-space: nowrap; }
+    .admin-meter .bg-accent { background: var(--ink-muted); }
+    .admin-monitor-title, .admin-editor-actions { flex-wrap: wrap; }
+    .admin-editor-actions { gap: 8px; }
+
+    .admin-editor-list .divide-y {
+      padding: 8px;
+      display: grid;
+      gap: 4px;
+    }
+    .admin-editor-list .divide-y:empty { display: none; }
+    .admin-editor-list .divide-y > button {
+      min-width: 0;
+      border: 0;
+      border-radius: 12px;
+    }
+    .admin-editor-list button.bg-surface-2 {
+      background: var(--surface-active);
+    }
+    @media (max-width: 1023px) {
+      .admin-editor-list .divide-y {
+        max-height: 32svh;
+        overflow-y: auto;
+      }
+    }
+
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+      min-width: 0;
+      max-width: 100%;
+      border-radius: 12px;
+      background: linear-gradient(var(--admin-fill), transparent), var(--admin-well);
+      border-color: var(--line);
+      color: var(--ink);
+      &:focus {
+        outline: none;
+        border-color: var(--line-strong);
+        box-shadow: 0 0 0 3px var(--surface-hover);
+      }
+    }
+    input[type="checkbox"] { accent-color: var(--ink-body); }
+    select option { background: #202126; color: var(--ink); }
+    :is(form, label):has(> input[type="search"]) { flex-basis: min(100%, 15rem); }
+
+    :is(a, button).border, .log-action {
+      border-radius: 12px;
+    }
+    :is(a, button).border:not(.border-danger-border), .log-action:not(.log-primary) {
+      border: 1px solid var(--line);
+      background: var(--admin-fill);
+      &:is(:hover, [aria-expanded="true"]):not(:disabled) {
+        background: var(--surface-hover);
+        border-color: var(--line-strong);
+      }
+    }
+    :is(& > header, & > div > header) :is(a, button).border {
+      border-radius: 9999px;
+      white-space: nowrap;
+    }
+    .admin-segmented {
+      flex-shrink: 0;
+      gap: 2px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 9999px;
+      background: var(--admin-well);
+    }
+    .admin-segmented > button {
+      padding-block: 4px;
+      border: 1px solid transparent;
+      border-radius: 9999px;
+      white-space: nowrap;
+    }
+    .admin-segmented > button[aria-pressed="false"]:enabled:hover {
+      background: var(--admin-fill);
+    }
+
+    /* Markdown preview and the login configuration example. */
+    pre {
+      border-radius: 16px;
+      background: var(--admin-well);
+      padding: 1rem;
+    }
+    .markdown-body {
+      --md-th-bg: var(--admin-fill);
+      --md-code-bg: var(--admin-fill);
+      --md-quote-bg: var(--admin-fill);
+      overflow-wrap: anywhere;
+      blockquote { border-radius: 16px; border-color: var(--line-strong); }
+      code:not(pre code) { border-radius: 6px; }
+      table {
+        border-collapse: separate;
+        border-spacing: 0;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      :is(th, td) { border: 0; }
+      :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
+      td { border-top: 1px solid var(--line); }
+    }
+
+    /* The changelog is shared with the public site. Keep these overrides local. */
+    .log-stage {
+      margin: 0 16px 16px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--admin-well);
+      --line: inherit;
+      --ink-2: inherit;
+      --ink-body: inherit;
+      --ink-muted: inherit;
+    }
+    .log-node {
+      border-radius: 16px;
+      border: 0;
+      box-shadow: inset 0 0 0 1px var(--line-strong), 0 5px 18px var(--admin-well);
+    }
+    .log-node:is([aria-current], :hover, :focus-within) {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 50%, var(--line)), 0 5px 18px var(--admin-well);
+    }
+    .log-editor {
+      border-radius: 24px;
+      background: rgb(22 24 30 / max(0.82, var(--glass-tint-alpha)));
+      backdrop-filter: var(--glass-filter);
+    }
+    .log-action { padding-inline: 10px; }
+    .log-action:hover:enabled { text-decoration: none; }
+    .log-primary { clip-path: none; }
+    .log-detail .log-action { padding-inline: 6px; }
+    .log-detail .text-accent { color: var(--ink); }
+
+    @media (max-width: 639px) {
+      & > header, & > div > header {
+        padding-inline: 10px;
+        gap: 6px;
+        & > div { gap: 6px; }
+        .skin-trigger span { display: none; }
+      }
+      .max-w-md.bg-surface { padding: 20px; }
+      .log-stage { margin: 0 8px 8px; }
+    }
   }
 
   .wormhole-top-scrim {
@@ -1312,7 +1494,8 @@ html.theme-switching * {
   .wormhole-segmented > button:active { transform: scale(0.97); }
   .wormhole-segmented > button[aria-pressed="true"] { color: #fff !important; }
 
-  .wormhole-admin button.bg-accent.text-accent-ink,
+  .wormhole-admin :is(a, button).bg-accent.text-accent-ink,
+  .wormhole-admin .log-primary,
   .wormhole-content button.bg-accent.text-accent-ink:not(.wormhole-segmented > button),
   :is(.theme-switcher-popover, .wormhole-mobile-menu) .grid.grid-cols-2.border-b > button[aria-pressed="true"] {
     border-radius: 9999px;
