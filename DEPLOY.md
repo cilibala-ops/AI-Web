@@ -23,19 +23,28 @@ make build-linux
 ### 2. 上传到 2核2G 服务器
 ```bash
 ssh root@你的服务器IP "mkdir -p /opt/observatory/data"
-rsync -avz --delete --exclude='data/' --exclude='.env' release/ root@你的服务器IP:/opt/observatory/
+# 每次仅更新程序和静态资源。内容、数据库及配置独立保留。
+rsync -avz --exclude='data/' --exclude='.env' --exclude='content/' release/ root@你的服务器IP:/opt/observatory/
+# 仅首次安装且服务器尚无内容目录时初始化。日后升级跳过此步。
+ssh root@你的服务器IP "test ! -e /opt/observatory/content" && rsync -avz --ignore-existing release/content/ root@你的服务器IP:/opt/observatory/content/
 ```
 
 ### 3. 在服务器启动 Go 后端（systemd 托管）
 ```bash
-# 建议先在 service 文件里配置你的 ADMIN_SECRET（保护公网增删基金接口）
+# 在 /opt/observatory/.env 配置 Google 登录或 ADMIN_SECRET，未配置时管理功能关闭
+sudo touch /opt/observatory/.env
+sudo chmod 600 /opt/observatory/.env
+sudo nano /opt/observatory/.env
 sudo cp /opt/observatory/deploy/observatory.service /etc/systemd/system/observatory.service
-sudo nano /etc/systemd/system/observatory.service
+
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now observatory
+sudo systemctl enable observatory
+sudo systemctl restart observatory
 sudo systemctl status observatory
 ```
+
+使用独立安装脚本时，显式传入的 `ADMIN_SECRET` 会保存在仅限管理员读取的 `/etc/observatory/admin.env`，优先于站点配置。切换到仅 Google 登录时需一并移除该备用口令配置。
 
 ### 4. 配置 Nginx 托管前端并反代 `/api`
 ```bash

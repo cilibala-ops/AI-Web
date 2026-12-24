@@ -71,8 +71,15 @@ async function main() {
     );
   }
 
-  const validStatuses = new Set(['open', 'limited', 'suspended']);
+  const validStatuses = new Set(['open', 'limited', 'suspended', 'pending']);
+  assert.equal(summary.totalFunds, summary.purchasableCount + summary.suspendedCount + summary.pendingCount);
+  assert.ok(boot.topPurchasable.every(f => !('note' in f) && ['open', 'limited'].includes(f.status)),
+    'Invalid public fund preview');
+  const auth = await (await fetchWithTimeout(`${siteUrl}/api/auth/status`)).json();
+  assert.ok(auth.protected && (auth.googleEnabled || auth.secretEnabled), 'Admin login is not configured');
   for (const f of funds) {
+    assert.ok(!('note' in f), 'Unexpected private note in public fund');
+    if (f.status === 'pending') assert.ok(f.stale && !f.fetchedAt);
     assert.match(String(f.code || ''), /^\d{6}$/, `Invalid fund code: ${f.code}`);
     assert.ok(validStatuses.has(f.status), `Invalid status for ${f.code}: ${f.status}`);
     // Guard against the exact regression where an undisclosed limited share with direct=0 flaps out of suspended.

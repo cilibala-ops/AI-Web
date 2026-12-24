@@ -209,33 +209,26 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
     checkAuth();
   }, [checkAuth]);
 
-  const loadAllData = useCallback(async () => {
-    const [notesRes, projsRes, siteRes, fundsRes] = await Promise.all([
-      api.getNotes(),
-      api.getProjects(),
-      api.getSite(),
-      api.getFunds(),
-    ]);
-    setNotes(notesRes.notes);
-    setProjects(projsRes.projects);
-    setSiteForm({
-      ...siteRes,
-      socials: siteRes.socials ?? [],
-      timeline: siteRes.timeline ?? [],
-      homeSections: {
-        ...DEFAULT_HOME_SECTIONS,
-        ...(siteRes.homeSections ?? {}),
-      },
-    });
-    setSkillsText(siteRes.skills.join(', '));
-    setFunds(fundsRes.funds);
-  }, []);
-
+  // Only initialize the profile on login. Other tabs must not reset its draft.
   useEffect(() => {
-    if (auth?.authenticated) {
-      loadAllData().catch(() => {});
-    }
-  }, [auth?.authenticated, loadAllData]);
+    if (!auth?.authenticated) return;
+    let active = true;
+    const failed = () => { if (active) showToast('部分后台数据加载失败，请刷新重试', 'error'); };
+    api.getNotes().then(res => { if (active) setNotes(res.notes); }).catch(failed);
+    api.getProjects().then(res => { if (active) setProjects(res.projects); }).catch(failed);
+    api.adminGetFunds().then(res => { if (active) setFunds(res.funds); }).catch(failed);
+    api.getSite().then(res => {
+      if (!active) return;
+      setSiteForm({
+        ...res,
+        socials: res.socials ?? [],
+        timeline: res.timeline ?? [],
+        homeSections: { ...DEFAULT_HOME_SECTIONS, ...res.homeSections },
+      });
+      setSkillsText((res.skills ?? []).join(', '));
+    }).catch(failed);
+    return () => { active = false; };
+  }, [auth?.authenticated, showToast]);
 
   const newNote = () => {
     noteReqIdRef.current++;
@@ -331,7 +324,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       setEditingNoteSlug(note.slug);
       setNoteForm((form) => ({ ...form, slug: note.slug }));
       api.invalidateBootstrap();
-      await loadAllData();
+      setNotes((await api.getNotes()).notes);
       const timeStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
       markSaved('notes', 'ok', `已保存 (${timeStr})`);
       showToast(`笔记「${payload.title}」已保存并立即生效`, 'ok');
@@ -351,7 +344,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       await api.adminDeleteNote(slug);
       api.invalidateBootstrap();
       newNote();
-      await loadAllData();
+      setNotes((await api.getNotes()).notes);
       showToast(`已删除笔记 ${slug}`, 'ok');
     } catch (err) {
       showToast(`删除失败：${(err as Error).message}`, 'error');
@@ -376,7 +369,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       setEditingProjSlug(project.slug);
       setProjForm((form) => ({ ...form, slug: project.slug }));
       api.invalidateBootstrap();
-      await loadAllData();
+      setProjects((await api.getProjects()).projects);
       const timeStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
       markSaved('projects', 'ok', `已保存 (${timeStr})`);
       showToast(`作品「${payload.title}」已保存`, 'ok');
@@ -396,7 +389,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       await api.adminDeleteProject(slug);
       api.invalidateBootstrap();
       newProject();
-      await loadAllData();
+      setProjects((await api.getProjects()).projects);
       showToast(`已删除作品 ${slug}`, 'ok');
     } catch (err) {
       showToast(`删除失败：${(err as Error).message}`, 'error');
@@ -450,7 +443,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       setNewFundCode('');
       setNewFundNote('');
       api.invalidateBootstrap();
-      await loadAllData();
+      setFunds((await api.adminGetFunds()).funds);
       showToast('基金已加入监控池', 'ok');
     } catch (err) {
       showToast(`添加失败：${(err as Error).message}`, 'error');
@@ -588,7 +581,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
             内容管理后台
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-            仅放行白名单内已授权的 Google 管理员账号。
+            {auth?.protected ? '请使用已配置的管理方式登录。' : '尚未配置管理员登录，管理功能已关闭。'}
           </p>
 
           {errText && (
@@ -612,17 +605,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                 </svg>
                 使用 Google 账号登录
               </a>
-            ) : (
-              <div className="admin-card border border-line bg-bg p-4 font-mono text-xs leading-relaxed text-ink-muted">
-                Google OAuth 尚未配置完成。请在服务器 <code className="text-ink">/opt/observatory/.env</code> 填入：
-                <pre className="mt-2 overflow-x-auto text-xs text-ink-body">
-{`PUBLIC_BASE_URL=https://kaopu.yellven.top
-GOOGLE_CLIENT_ID=...
-GOOGLE_CLIENT_SECRET=...
-ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
-                </pre>
-              </div>
-            )}
+            ) : null}
 
             {auth?.secretEnabled && (
               <form
@@ -1162,7 +1145,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
 
       {/* TAB 3: SITE PROFILE */}
       {tab === 'site' && siteForm && (
-        <div className="max-w-3xl space-y-5 p-6 sm:p-10">
+        <fieldset disabled={saving} className="min-w-0 max-w-3xl space-y-5 p-6 sm:p-10">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-ink-muted">品牌 / 站点标识</label>
@@ -1346,7 +1329,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
               </span>
             )}
           </div>
-        </div>
+        </fieldset>
       )}
 
       {/* TAB 4: QDII FUNDS */}
@@ -1385,7 +1368,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 try {
                   const res = await api.refreshFunds();
                   api.invalidateBootstrap();
-                  await loadAllData();
+                  setFunds(res.dashboard.funds);
                   showToast(
                     res.skipped
                       ? '刚刚已完成同步（2 分钟冷却期内），已展示最新缓存'
@@ -1414,10 +1397,11 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-ink-muted">{f.code}</span>
                   <span className="text-ink">{f.name}</span>
+                  {f.note && <span className="break-all text-ink-muted">个人备注 · {f.note}</span>}
                 </div>
                 <div className="flex items-center gap-4">
                   <span className="admin-badge font-mono text-ink-body">
-                    {f.status === 'suspended'
+                    {f.status === 'pending' ? '等待同步' : f.status === 'suspended'
                       ? '暂停申购'
                       : f.status === 'open'
                         ? '不限额'
@@ -1432,7 +1416,7 @@ ALLOWED_GOOGLE_EMAILS=your@gmail.com`}
                       try {
                         await api.deleteFund(f.code);
                         api.invalidateBootstrap();
-                        await loadAllData();
+                        setFunds((await api.adminGetFunds()).funds);
                         showToast(`已移除 ${f.code}`, 'ok');
                       } catch (err) {
                         showToast(`移除失败：${(err as Error).message}`, 'error');

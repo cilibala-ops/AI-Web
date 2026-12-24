@@ -21,7 +21,7 @@ function NotePageContent({ slug }: { slug: string }) {
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [related, setRelated] = useState<NoteMeta[]>([]);
   const [loading, setLoading] = useState(true);
-  const [liked, setLiked] = useState(() => hasLiked('note', slug));
+  const [liked, setLiked] = useState(false);
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
@@ -33,7 +33,8 @@ function NotePageContent({ slug }: { slug: string }) {
         if (cancelled) return;
         setNote(res.note);
         setRelated(res.related);
-        recordViewOnce('note', slug).then((counts) => {
+        setLiked(hasLiked('note', slug, res.note.metricId));
+        recordViewOnce('note', slug, res.note.metricId).then((counts) => {
           if (cancelled || !counts) return;
           setNote((cur) => cur && {
             ...cur,
@@ -67,7 +68,7 @@ function NotePageContent({ slug }: { slug: string }) {
     if (!note || liked) return;
     setLiked(true);
     try {
-      const m = await recordLike('note', note.slug);
+      const m = await recordLike('note', note.slug, note.metricId);
       setNote((cur) => (cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur));
     } catch {
       setLiked(false);

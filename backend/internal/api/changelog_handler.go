@@ -20,7 +20,6 @@ func (s *Server) changelogRoutes(r chi.Router) {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
-			// requireAdmin allows open development servers. Keep the log private there too.
 			if !s.auth.IsProtected() {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "请先配置管理员登录，再管理改动日志"})
 				return

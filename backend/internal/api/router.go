@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -35,6 +36,7 @@ type Server struct {
 	visitors       *visitors.Service
 	startedAt      time.Time
 	allowedOrigins map[string]bool
+	contentMu      sync.RWMutex // Serialize CMS mutations against each other and metric writes.
 	metrics        metricCooldown
 }
 
@@ -126,6 +128,7 @@ func (s *Server) Router() http.Handler {
 			r.Delete("/projects/{slug}", s.handleAdminDeleteProject)
 
 			r.Put("/site", s.handleAdminSaveSite)
+			r.Get("/funds", s.handleAdminFunds)
 			r.Get("/server-metrics", s.handleAdminServerMetrics)
 			r.Get("/visitors", s.handleAdminVisitors)
 			r.Delete("/visitors", s.handleAdminDeleteVisitors)
@@ -194,10 +197,6 @@ func (s *Server) handleAuthVerify(w http.ResponseWriter, r *http.Request) {
 		Secret string `json:"secret"`
 	}
 	if err := decodeJSONBody(w, r, &body, 64<<10); err != nil {
-		return
-	}
-	if !s.auth.IsProtected() {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 	if !s.auth.VerifyAdminSecret(strings.TrimSpace(body.Secret)) {

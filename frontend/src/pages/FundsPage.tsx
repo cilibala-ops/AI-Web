@@ -31,7 +31,7 @@ import { Skeleton } from '../components/layout/MotionPrimitives';
 import { useTheme } from '../lib/theme';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
-type StatusFilter = 'all' | 'purchasable' | 'open' | 'limited' | 'suspended';
+type StatusFilter = 'all' | 'purchasable' | FundItem['status'];
 type ShareFilter = 'STANDARD' | 'A' | 'C' | 'OTHER_CNY' | 'USD' | 'ALL_RAW';
 type SortKey = 'limit_desc' | 'direct_desc' | 'track_asc' | 'return1y_desc' | 'fee_asc';
 
@@ -105,7 +105,7 @@ function getCompanyDirectUrl(company: string): string | null {
 function isStandardDisplayFund(f: FundItem): boolean {
   if (f.shareClass === 'USD') return false;
   if ((f.rawStatus || '').includes('封闭')) return false;
-  if (f.status === 'suspended' || f.status === 'open') return true;
+  if (f.status === 'pending' || f.status === 'suspended' || f.status === 'open') return true;
   const hasAgency =
     f.effectiveDailyLimit !== null &&
     f.effectiveDailyLimit !== undefined &&
@@ -124,6 +124,7 @@ function indexLabel(t: string) {
 }
 
 function statusPill(status: string) {
+  if (status === 'pending') return <span className="text-xs text-ink-muted">等待同步</span>;
   if (status === 'open') {
     return (
       <span className="pill-status-open inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium">
@@ -149,6 +150,7 @@ function statusPill(status: string) {
 }
 
 function statusPlainLabel(status: string) {
+  if (status === 'pending') return '等待同步';
   if (status === 'open') return '开放申购';
   if (status === 'limited') return '限大额申购';
   return '暂停申购';
@@ -255,7 +257,7 @@ function eventLabel(ev: LimitEvent) {
 }
 
 function isDirectEvent(ev: LimitEvent): boolean {
-  return ev.changeType === 'direct_relaxed' || ev.changeType === 'direct_tightened';
+  return ev.limitChannel === 'direct' || ev.changeType === 'direct_relaxed' || ev.changeType === 'direct_tightened';
 }
 
 function formatDirectEventAmount(limit: number | null): string {
@@ -264,8 +266,14 @@ function formatDirectEventAmount(limit: number | null): string {
   return formatDailyAmount(limit);
 }
 
+function unknownInitialChannel(ev: LimitEvent): boolean {
+  return ev.changeType === 'added' && !ev.limitChannel && ev.newStatus === 'limited' && ev.newLimit !== null;
+}
+
 function formatEventDetail(ev: LimitEvent): string {
   if (ev.changeType === 'added') {
+    if (unknownInitialChannel(ev)) return `初始额度：${formatDailyAmount(ev.newLimit)}（渠道未记录）`;
+    if (isDirectEvent(ev)) return `初始直销额度：${formatDirectEventAmount(ev.newLimit)}`;
     return `初始状态：${formatLimitByStatus(ev.newStatus, ev.newLimit)}`;
   }
   if (isDirectEvent(ev)) {
@@ -376,7 +384,7 @@ export function FundsPage() {
       if (shareFilter === 'USD' && f.shareClass !== 'USD') return false;
       if (starredOnly && !watchedCodes.has(f.code)) return false;
       if (q) {
-        const hay = `${f.code} ${f.name} ${f.company} ${f.note}`.toLowerCase();
+        const hay = `${f.code} ${f.name} ${f.company}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -415,7 +423,7 @@ export function FundsPage() {
         ? shareScoped
         : shareScoped.filter((f) => f.indexType === indexFilter);
 
-    const st = { all: indexScoped.length, purchasable: 0, open: 0, limited: 0, suspended: 0 };
+    const st = { all: indexScoped.length, purchasable: 0, open: 0, limited: 0, suspended: 0, pending: 0 };
     for (const f of indexScoped) {
       if (f.status === 'open') {
         st.open++;
@@ -423,6 +431,8 @@ export function FundsPage() {
       } else if (f.status === 'limited') {
         st.limited++;
         st.purchasable++;
+      } else if (f.status === 'pending') {
+        st.pending++;
       } else {
         st.suspended++;
       }
@@ -434,7 +444,7 @@ export function FundsPage() {
     return shareScoped
       .filter((f) => {
         if (indexFilter !== 'all' && f.indexType !== indexFilter) return false;
-        if (statusFilter === 'purchasable' && f.status === 'suspended') return false;
+        if (statusFilter === 'purchasable' && (f.status === 'pending' || f.status === 'suspended')) return false;
         if (
           statusFilter !== 'all' &&
           statusFilter !== 'purchasable' &&
@@ -443,7 +453,7 @@ export function FundsPage() {
           return false;
         }
         if (minLimit > 0) {
-          if (f.status === 'suspended') return false;
+          if (f.status === 'pending' || f.status === 'suspended') return false;
           const maxAvail = Math.max(f.effectiveDailyLimit ?? 0, f.directDailyLimit ?? 0);
           if (f.status === 'limited' && maxAvail < minLimit) {
             return false;
@@ -504,6 +514,7 @@ export function FundsPage() {
   const summary = data?.summary;
   const totalFunds = summary?.totalFunds || 0;
   const purchasablePct = totalFunds > 0 ? Math.round(((summary?.purchasableCount || 0) / totalFunds) * 100) : 0;
+  const suspendedPct = totalFunds > 0 ? Math.round(((summary?.suspendedCount ?? 0) / totalFunds) * 100) : 0;
   const nasdaqPct = totalFunds > 0 ? Math.round(((summary?.nasdaqTotal || 0) / totalFunds) * 100) : 0;
 
   const sortHeaderBtn = (key: SortKey, label: string, dir: 'desc' | 'asc') => {
@@ -594,7 +605,7 @@ export function FundsPage() {
             </button>
             <div className="flex shrink-0 flex-col justify-center gap-1 rounded-xl border border-line bg-surface/80 px-4 py-2.5 sm:items-end">
               <span className="font-mono text-xs uppercase tracking-[0.16em] text-ink-dim">
-                最近同步 · 后台自动巡检
+                最近同步 · {summary?.pendingCount ? `${summary.pendingCount} 只等待同步` : '后台自动巡检'}
               </span>
               <span className="font-mono text-xs font-medium tabular-nums text-ink">
                 {summary?.lastUpdated
@@ -689,7 +700,7 @@ export function FundsPage() {
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs text-ink-dim">暂停申购</span>
               <span className="text-xs font-medium text-ink-muted tabular-nums">
-                {totalFunds > 0 ? 100 - purchasablePct : 0}% 暂停
+                {suspendedPct}% 暂停
               </span>
             </div>
             <div className="mt-2.5 font-mono text-3xl font-semibold tracking-tight tabular-nums text-ink-muted">
@@ -705,7 +716,7 @@ export function FundsPage() {
           <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-surface-2">
             <div
               className="h-full rounded-full bg-ink-faint/50 transition-all duration-700"
-              style={{ width: `${totalFunds > 0 ? 100 - purchasablePct : 0}%` }}
+              style={{ width: `${suspendedPct}%` }}
             />
           </div>
         </div>
@@ -803,6 +814,7 @@ export function FundsPage() {
                 ['open', '开放申购', counts.st.open],
                 ['limited', '限大额', counts.st.limited],
                 ['suspended', '暂停申购', counts.st.suspended],
+                ...(counts.st.pending || statusFilter === 'pending' ? ([['pending', '等待同步', counts.st.pending]] as const) : []),
               ] as const
             ).map(([val, label, cnt]) => {
               const active = statusFilter === val;
@@ -1365,7 +1377,7 @@ export function FundsPage() {
                                       {statusPlainLabel(ev.newStatus)}
                                     </td>
                                     <td className="py-2.5 pr-4 font-mono tabular-nums">
-                                      {direct ? '—' : formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
+                                      {direct || unknownInitialChannel(ev) ? '—' : formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
                                     </td>
                                     <td className="py-2.5 pr-4 font-mono tabular-nums">
                                       {direct ? formatDirectLimitCell(ev.newStatus, ev.newLimit) : '—'}

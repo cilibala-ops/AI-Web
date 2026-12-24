@@ -34,7 +34,21 @@ cp -R "${SRC_DIR}/deploy"/* "${INSTALL_DIR}/deploy/"
 SERVICE_FILE="/etc/systemd/system/observatory.service"
 cp -f "${INSTALL_DIR}/deploy/observatory.service" "${SERVICE_FILE}"
 if [[ -n "${ADMIN_SECRET}" ]]; then
-  sed -i "s|# Environment=ADMIN_SECRET=.*|Environment=ADMIN_SECRET=${ADMIN_SECRET}|g" "${SERVICE_FILE}"
+  # Keep credentials out of the world-readable unit and leave the site's .env intact.
+  if [[ "$ADMIN_SECRET" =~ ^[[:space:]]*$ || "$ADMIN_SECRET" == *$'\n'* || "$ADMIN_SECRET" == *$'\r'* ]]; then
+    echo "Invalid ADMIN_SECRET" >&2
+    exit 1
+  fi
+  (
+    umask 077
+    mkdir -p /etc/observatory
+    tmp=$(mktemp /etc/observatory/admin.env.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    escaped=${ADMIN_SECRET//\\/\\\\}
+    escaped=${escaped//\"/\\\"}
+    printf 'ADMIN_SECRET="%s"\n' "$escaped" > "$tmp"
+    mv -f "$tmp" /etc/observatory/admin.env
+  )
 fi
 
 systemctl daemon-reload

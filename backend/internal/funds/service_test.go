@@ -120,8 +120,11 @@ func TestRefreshAllRecordsOnlyNewRMBFundsAfterBootstrap(t *testing.T) {
 		t.Fatalf("expected only the new RMB fund: %+v", events)
 	}
 	ev := events[0]
-	if ev.PrevStatus != "" || ev.PrevLimit != nil || ev.NewStatus != StatusLimited || !equalFloatPtr(ev.NewLimit, floatPtr(200)) {
+	if ev.PrevStatus != "" || ev.PrevLimit != nil || ev.NewStatus != StatusLimited || ev.LimitChannel != "direct" || !equalFloatPtr(ev.NewLimit, floatPtr(200)) {
 		t.Fatalf("expected initial direct quota: %+v", ev)
+	}
+	if history := s.loadHistoryByCode(10)[ev.Code]; len(history) != 1 || history[0].LimitChannel != "direct" {
+		t.Fatalf("lost channel: %+v", history)
 	}
 }
 
@@ -360,5 +363,46 @@ func TestAdminRefreshErrors(t *testing.T) {
 	}
 	if _, _, err := s.AdminRefresh(t.Context()); err == nil || errors.Is(err, ErrRateLimited) {
 		t.Fatalf("closed database: %v", err)
+	}
+}
+
+func TestPendingIsNotSuspension(t *testing.T) {
+	s := testService(t)
+	d, err := s.GetDashboard(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Funds) == 0 || d.Summary.PendingCount != len(d.Funds) || d.Summary.SuspendedCount != 0 || d.Summary.PurchasableCount != 0 {
+		t.Fatalf("unexpected cold start: %+v", d.Summary)
+	}
+	for _, f := range d.Funds {
+		if f.Status != StatusPending || !f.Stale || f.FetchedAt != "" {
+			t.Fatalf("unexpected pending item: %+v", f)
+		}
+	}
+}
+
+func TestUnconfirmedLimitDoesNotTriggerSuspension(t *testing.T) {
+	s := testService(t)
+	const code = "096001"
+	if err := s.saveSnapshotAndDetectEvent(&Snapshot{Code: code, Status: StatusLimited, DirectDailyLimit: floatPtr(200)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, quote := range []string{"—", "待公布", "代销 50元 直销 —", "代销不限 直销待定"} {
+		row := "<tr><td>示例（096001）</td><td>限额申购</td><td>" + quote + "</td></tr>"
+		limits := ParseAnxinDirectLimitsHTML([]byte(row))
+		if _, ok := limits[code]; ok {
+			t.Fatalf("unexpected direct quote: %s", quote)
+		}
+		next := &Snapshot{Code: code, Status: StatusLimited}
+		ReconcileDirectLimit(next, limits[code])
+		event, err := s.saveSnapshotAndDetectEventWithOptions(next, true)
+		if err != nil || event != nil || !equalFloatPtr(next.DirectDailyLimit, floatPtr(200)) || next.Status != StatusLimited {
+			t.Fatalf("%s: event=%+v err=%v, snapshot=%+v", quote, event, err, next)
+		}
+	}
+	limits := ParseAnxinDirectLimitsHTML([]byte("<tr><td>示例（096001）</td><td>限额申购</td><td>代销 50元 直销 暂停</td></tr>"))
+	if !equalFloatPtr(limits[code], floatPtr(0)) {
+		t.Fatal("explicit suspension missing")
 	}
 }

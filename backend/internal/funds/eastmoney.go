@@ -22,6 +22,7 @@ const (
 	StatusOpen      = "open"
 	StatusLimited   = "limited"
 	StatusSuspended = "suspended"
+	StatusPending   = "pending" // No snapshot yet.
 
 	// EastMoney uses 100000000000 (1e11) to denote unlimited daily purchase.
 	unlimitedThreshold = 1e9
@@ -74,31 +75,31 @@ type eastMoneyResponse struct {
 }
 
 type eastMoneyBasicInfo struct {
-	FCode      string `json:"FCODE"`
-	ShortName  string `json:"SHORTNAME"`
-	FType      string `json:"FTYPE"`
-	FSRQ       string `json:"FSRQ"`
-	RZDF       string `json:"RZDF"`
-	DWJZ       string `json:"DWJZ"`
-	SYL_Y      string `json:"SYL_Y"`
-	SYL_6Y     string `json:"SYL_6Y"`
-	SYL_1N     string `json:"SYL_1N"`
-	SYL_3N     string `json:"SYL_3N"`
-	SYL_JN     string `json:"SYL_JN"`
-	SYL_LN     string `json:"SYL_LN"`
-	EstabDate  string `json:"ESTABDATE"`
-	FegmRQ     string `json:"FEGMRQ"`
-	SGZT       string `json:"SGZT"`
-	SGZTMARK   string `json:"SGZTMARK"`
-	SHZT       string `json:"SHZT"`
-	DTZT       string `json:"DTZT"`
-	Buy        bool   `json:"BUY"`
-	Rate       string `json:"RATE"`
-	MinSG      string `json:"MINSG"`
-	MaxSG      string `json:"MAXSG"`
-	EndNAV     string `json:"ENDNAV"`
-	JJGS       string `json:"JJGS"`
-	JJJL       string `json:"JJJL"`
+	FCode     string `json:"FCODE"`
+	ShortName string `json:"SHORTNAME"`
+	FType     string `json:"FTYPE"`
+	FSRQ      string `json:"FSRQ"`
+	RZDF      string `json:"RZDF"`
+	DWJZ      string `json:"DWJZ"`
+	SYL_Y     string `json:"SYL_Y"`
+	SYL_6Y    string `json:"SYL_6Y"`
+	SYL_1N    string `json:"SYL_1N"`
+	SYL_3N    string `json:"SYL_3N"`
+	SYL_JN    string `json:"SYL_JN"`
+	SYL_LN    string `json:"SYL_LN"`
+	EstabDate string `json:"ESTABDATE"`
+	FegmRQ    string `json:"FEGMRQ"`
+	SGZT      string `json:"SGZT"`
+	SGZTMARK  string `json:"SGZTMARK"`
+	SHZT      string `json:"SHZT"`
+	DTZT      string `json:"DTZT"`
+	Buy       bool   `json:"BUY"`
+	Rate      string `json:"RATE"`
+	MinSG     string `json:"MINSG"`
+	MaxSG     string `json:"MAXSG"`
+	EndNAV    string `json:"ENDNAV"`
+	JJGS      string `json:"JJGS"`
+	JJJL      string `json:"JJJL"`
 }
 
 type eastMoneyDetailResponse struct {
@@ -251,14 +252,20 @@ func ParseAnxinDirectLimitsHTML(html []byte) map[string]*float64 {
 				continue
 			}
 		}
-		if strings.Contains(limitTxt, "直销暂停") {
+		if strings.Contains(strings.ReplaceAll(limitTxt, " ", ""), "直销暂停") {
 			zero := 0.0
 			out[code] = &zero
 			continue
 		}
-		if strings.Contains(limitTxt, "不限") || strings.Contains(statusTxt, "不限") {
+		// A labelled agency amount is not a fallback for a missing direct quote.
+		labelled := strings.Contains(limitTxt, "代销") || strings.Contains(limitTxt, "直销")
+		if strings.Contains(strings.ReplaceAll(limitTxt, " ", ""), "直销不限") ||
+			(!labelled && (strings.Contains(limitTxt, "不限") || strings.Contains(statusTxt, "不限"))) {
 			unlim := 1e11
 			out[code] = &unlim
+			continue
+		}
+		if labelled {
 			continue
 		}
 		if m := genericAmtRegex.FindStringSubmatch(limitTxt); len(m) >= 2 {
@@ -267,8 +274,7 @@ func ParseAnxinDirectLimitsHTML(html []byte) map[string]*float64 {
 				continue
 			}
 		}
-		zero := 0.0
-		out[code] = &zero
+		// Unknown or missing values must retain the last confirmed limit.
 	}
 	return out
 }

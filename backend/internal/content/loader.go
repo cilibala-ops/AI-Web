@@ -36,31 +36,33 @@ type NoteMeta struct {
 
 type NoteDetail struct {
 	NoteMeta
-	Content string    `json:"content"`
-	TOC     []TOCItem `json:"toc"`
+	MetricID string    `json:"metricId,omitempty"`
+	Content  string    `json:"content"`
+	TOC      []TOCItem `json:"toc"`
 }
 
 type ProjectMeta struct {
-	Slug        string   `json:"slug"`
-	Title       string   `json:"title"`
-	Subtitle    string   `json:"subtitle"`
-	Date        string   `json:"date"`
-	Status      string   `json:"status"`
-	Accent      string   `json:"accent"`
-	Tags        []string `json:"tags"`
-	Summary     string   `json:"summary"`
-	Highlights  []string `json:"highlights"`
-	DemoURL     string   `json:"demoUrl"`
-	RepoURL     string   `json:"repoUrl"`
-	Featured    bool     `json:"featured"`
-	Views       int64    `json:"views"`
-	Likes       int64    `json:"likes"`
+	Slug       string   `json:"slug"`
+	Title      string   `json:"title"`
+	Subtitle   string   `json:"subtitle"`
+	Date       string   `json:"date"`
+	Status     string   `json:"status"`
+	Accent     string   `json:"accent"`
+	Tags       []string `json:"tags"`
+	Summary    string   `json:"summary"`
+	Highlights []string `json:"highlights"`
+	DemoURL    string   `json:"demoUrl"`
+	RepoURL    string   `json:"repoUrl"`
+	Featured   bool     `json:"featured"`
+	Views      int64    `json:"views"`
+	Likes      int64    `json:"likes"`
 }
 
 type ProjectDetail struct {
 	ProjectMeta
-	Content string    `json:"content"`
-	TOC     []TOCItem `json:"toc"`
+	MetricID string    `json:"metricId,omitempty"`
+	Content  string    `json:"content"`
+	TOC      []TOCItem `json:"toc"`
 }
 
 type GraphNode struct {
@@ -84,6 +86,7 @@ type KnowledgeGraph struct {
 }
 
 type noteFrontmatter struct {
+	MetricID string   `yaml:"metricId,omitempty"`
 	Title    string   `yaml:"title"`
 	Date     string   `yaml:"date"`
 	Category string   `yaml:"category"`
@@ -94,6 +97,7 @@ type noteFrontmatter struct {
 }
 
 type projectFrontmatter struct {
+	MetricID   string   `yaml:"metricId,omitempty"`
 	Title      string   `yaml:"title"`
 	Subtitle   string   `yaml:"subtitle"`
 	Date       string   `yaml:"date"`
@@ -267,8 +271,9 @@ func (l *Loader) loadAllNotes() ([]NoteDetail, error) {
 				ReadingTime: estimateReadingMinutes(body),
 				Featured:    fm.Featured,
 			},
-			Content: strings.TrimSpace(body),
-			TOC:     extractTOC(body),
+			MetricID: fm.MetricID,
+			Content:  strings.TrimSpace(body),
+			TOC:      extractTOC(body),
 		})
 	}
 
@@ -347,8 +352,9 @@ func (l *Loader) loadAllProjects() ([]ProjectDetail, error) {
 				RepoURL:    strings.TrimSpace(fm.RepoURL),
 				Featured:   fm.Featured,
 			},
-			Content: strings.TrimSpace(body),
-			TOC:     extractTOC(body),
+			MetricID: fm.MetricID,
+			Content:  strings.TrimSpace(body),
+			TOC:      extractTOC(body),
 		})
 	}
 

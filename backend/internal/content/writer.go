@@ -15,18 +15,21 @@ import (
 var validSlugRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,80}$`)
 
 type SaveNoteInput struct {
-	Slug     string   `json:"slug"`
-	Title    string   `json:"title"`
-	Date     string   `json:"date"`
-	Category string   `json:"category"`
-	Tags     []string `json:"tags"`
-	Summary  string   `json:"summary"`
-	Related  []string `json:"related"`
-	Featured bool     `json:"featured"`
-	Content  string   `json:"content"`
+	CreateOnly bool     `json:"-"`
+	Slug       string   `json:"slug"`
+	Title      string   `json:"title"`
+	Date       string   `json:"date"`
+	Category   string   `json:"category"`
+	Tags       []string `json:"tags"`
+	Summary    string   `json:"summary"`
+	Related    []string `json:"related"`
+	Featured   bool     `json:"featured"`
+	MetricID   string   `json:"-"`
+	Content    string   `json:"content"`
 }
 
 type SaveProjectInput struct {
+	CreateOnly bool     `json:"-"`
 	Slug       string   `json:"slug"`
 	Title      string   `json:"title"`
 	Subtitle   string   `json:"subtitle"`
@@ -39,6 +42,7 @@ type SaveProjectInput struct {
 	DemoURL    string   `json:"demoUrl"`
 	RepoURL    string   `json:"repoUrl"`
 	Featured   bool     `json:"featured"`
+	MetricID   string   `json:"-"`
 	Content    string   `json:"content"`
 }
 
@@ -69,6 +73,7 @@ func (l *Loader) SaveNote(in SaveNoteInput) (*NoteDetail, error) {
 	}
 
 	fm := noteFrontmatter{
+		MetricID: in.MetricID,
 		Title:    title,
 		Date:     date,
 		Category: cat,
@@ -78,7 +83,7 @@ func (l *Loader) SaveNote(in SaveNoteInput) (*NoteDetail, error) {
 		Featured: in.Featured,
 	}
 
-	if err := writeMarkdownFile(filepath.Join(l.contentDir, "notes", slug+".md"), fm, in.Content); err != nil {
+	if err := writeMarkdownFile(filepath.Join(l.contentDir, "notes", slug+".md"), fm, in.Content, in.CreateOnly); err != nil {
 		return nil, err
 	}
 
@@ -124,6 +129,7 @@ func (l *Loader) SaveProject(in SaveProjectInput) (*ProjectDetail, error) {
 	}
 
 	fm := projectFrontmatter{
+		MetricID:   in.MetricID,
 		Title:      title,
 		Subtitle:   strings.TrimSpace(in.Subtitle),
 		Date:       date,
@@ -137,7 +143,7 @@ func (l *Loader) SaveProject(in SaveProjectInput) (*ProjectDetail, error) {
 		Featured:   in.Featured,
 	}
 
-	if err := writeMarkdownFile(filepath.Join(l.contentDir, "projects", slug+".md"), fm, in.Content); err != nil {
+	if err := writeMarkdownFile(filepath.Join(l.contentDir, "projects", slug+".md"), fm, in.Content, in.CreateOnly); err != nil {
 		return nil, err
 	}
 
@@ -172,7 +178,7 @@ func (l *Loader) invalidateProjects() {
 	l.mu.Unlock()
 }
 
-func writeMarkdownFile(targetPath string, frontmatter any, body string) error {
+func writeMarkdownFile(targetPath string, frontmatter any, body string, createOnly bool) error {
 	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
 		return err
 	}
@@ -182,11 +188,25 @@ func writeMarkdownFile(targetPath string, frontmatter any, body string) error {
 	}
 	full := fmt.Sprintf("---\n%s---\n\n%s\n", string(fmBytes), strings.TrimSpace(body))
 
-	tmp := targetPath + ".tmp"
-	if err := os.WriteFile(tmp, []byte(full), 0o644); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(targetPath), ".markdown-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, targetPath)
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.WriteString(full); err == nil {
+		err = tmp.Chmod(0o644)
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if createOnly {
+		// Publish atomically without clobbering a file created outside the CMS.
+		return os.Link(tmp.Name(), targetPath)
+	}
+	return os.Rename(tmp.Name(), targetPath)
 }
 
 func cleanStringSlice(in []string) []string {

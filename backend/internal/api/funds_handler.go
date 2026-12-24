@@ -21,6 +21,16 @@ func (s *Server) handleGetFunds(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
+func (s *Server) handleAdminFunds(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	payload, err := s.fundService.AdminDashboard(r.Context())
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "读取基金失败"})
+		return
+	}
+	writeJSON(w, 200, payload)
+}
+
 func refreshErrorStatus(err error) int {
 	if errors.Is(err, funds.ErrRateLimited) {
 		return http.StatusTooManyRequests

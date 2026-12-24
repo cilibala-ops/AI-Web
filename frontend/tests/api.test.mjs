@@ -285,3 +285,14 @@ test('a read started during a write cannot clear or overwrite the post-save requ
   assert.deepEqual(await refresh, changelogPayload('new'));
   assert.equal(fetchMock.mock.callCount(), 3);
 });
+
+test('likes and views follow content identity across renames and reset on slug reuse', async (t) => {
+  const calls = mockBrowser(t);
+  await recordLike('note', 'sample', 'first');
+  assert.ok(hasLiked('note', 'renamed', 'first'));
+  assert.equal(hasLiked('note', 'sample', 'second'), false);
+  await recordViewOnce('note', 'sample', 'first');
+  await recordViewOnce('note', 'renamed', 'first');
+  await recordViewOnce('note', 'sample', 'second');
+  assert.equal(calls.mock.callCount(), 3);
+});

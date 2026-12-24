@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"os"
@@ -34,34 +35,14 @@ func (s *Server) handleAdminSaveNote(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSONBody(w, r, &in, 2<<20); err != nil {
 		return
 	}
-	urlSlug := chi.URLParam(r, "slug")
-	if in.Slug == "" {
-		in.Slug = urlSlug
-	}
-
-	detail, err := s.content.SaveNote(in)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-		return
-	}
-	if err := s.finishRename("note", urlSlug, detail.Slug, s.content.DeleteNote); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "已保存新文件，但清理旧文件或迁移统计失败"})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"note": detail})
+	s.saveContent(w, r, "note", in.Slug, s.content.DeleteNote, func(slug, metricID string, createOnly bool) (any, error) {
+		in.Slug, in.MetricID, in.CreateOnly = slug, metricID, createOnly
+		return s.content.SaveNote(in)
+	})
 }
 
 func (s *Server) handleAdminDeleteNote(w http.ResponseWriter, r *http.Request) {
-	slug := chi.URLParam(r, "slug")
-	if err := s.content.DeleteNote(slug); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "文章不存在"})
-			return
-		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	s.deleteContent(w, r, "note", s.content.DeleteNote)
 }
 
 func (s *Server) handleAdminSaveProject(w http.ResponseWriter, r *http.Request) {
@@ -69,34 +50,14 @@ func (s *Server) handleAdminSaveProject(w http.ResponseWriter, r *http.Request) 
 	if err := decodeJSONBody(w, r, &in, 2<<20); err != nil {
 		return
 	}
-	urlSlug := chi.URLParam(r, "slug")
-	if in.Slug == "" {
-		in.Slug = urlSlug
-	}
-
-	detail, err := s.content.SaveProject(in)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-		return
-	}
-	if err := s.finishRename("project", urlSlug, detail.Slug, s.content.DeleteProject); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "已保存新文件，但清理旧文件或迁移统计失败"})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"project": detail})
+	s.saveContent(w, r, "project", in.Slug, s.content.DeleteProject, func(slug, metricID string, createOnly bool) (any, error) {
+		in.Slug, in.MetricID, in.CreateOnly = slug, metricID, createOnly
+		return s.content.SaveProject(in)
+	})
 }
 
 func (s *Server) handleAdminDeleteProject(w http.ResponseWriter, r *http.Request) {
-	slug := chi.URLParam(r, "slug")
-	if err := s.content.DeleteProject(slug); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "作品不存在"})
-			return
-		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	s.deleteContent(w, r, "project", s.content.DeleteProject)
 }
 
 func (s *Server) handleAdminSaveSite(w http.ResponseWriter, r *http.Request) {
@@ -111,27 +72,129 @@ func (s *Server) handleAdminSaveSite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"site": s.site.Get()})
 }
 
-func (s *Server) finishRename(kind, urlSlug, newSlug string, remove func(string) error) error {
-	if urlSlug == "" {
-		return nil
+func (s *Server) contentMetricID(kind, slug string) (string, error) {
+	if kind == "note" {
+		n, _, err := s.content.GetNote(slug)
+		if err != nil {
+			return "", err
+		}
+		return n.MetricID, nil
 	}
-	oldSlug, err := content.SanitizeSlug(urlSlug)
-	if err != nil || oldSlug == newSlug {
-		return nil
+	p, err := s.content.GetProject(slug)
+	if err != nil {
+		return "", err
 	}
-	if err := remove(oldSlug); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	return p.MetricID, nil
+}
+
+// A POST or rename must never replace another document. Keep the check,
+// file change and metric migration in one critical section.
+func (s *Server) saveContent(w http.ResponseWriter, r *http.Request, kind, raw string,
+	remove func(string) error, save func(string, string, bool) (any, error)) {
+	s.contentMu.Lock()
+	defer s.contentMu.Unlock()
+	old := chi.URLParam(r, "slug")
+	if raw == "" {
+		raw = old
 	}
+	slug, err := content.SanitizeSlug(raw)
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	var metricID string
+	if old != "" {
+		old, err = content.SanitizeSlug(old)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		metricID, err = s.contentMetricID(kind, old)
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+	} else {
+		// A reused slug must not inherit another document's browser likes or views.
+		metricID = rand.Text()
+	}
+	if old != slug {
+		_, err = s.contentMetricID(kind, slug)
+		if err == nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "该 slug 已被占用，请更换后再保存"})
+			return
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			contentError(w, err)
+			return
+		}
+	}
+
+	detail, err := save(slug, metricID, old != slug)
+	if errors.Is(err, os.ErrExist) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "该 slug 已被占用，请更换后再保存"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if old != slug {
+		// The destination may have orphaned counts left by older releases.
+		if err := s.moveMetrics(kind, old, slug, remove); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "新文件已保存，旧文件或统计同步失败，请刷新列表核对"})
+			return
+		}
+	}
+	writeJSON(w, 200, map[string]any{kind: detail})
+}
+
+func (s *Server) deleteContent(w http.ResponseWriter, r *http.Request, kind string, remove func(string) error) {
+	s.contentMu.Lock()
+	defer s.contentMu.Unlock()
+	slug, err := content.SanitizeSlug(chi.URLParam(r, "slug"))
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.moveMetrics(kind, slug, "", remove); err != nil {
+		contentError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func contentError(w http.ResponseWriter, err error) {
+	if errors.Is(err, os.ErrNotExist) {
+		writeJSON(w, 404, map[string]string{"error": "内容不存在，请刷新列表"})
+		return
+	}
+	writeJSON(w, 500, map[string]string{"error": "内容读写失败"})
+}
+
+// Empty old means creation, empty next means deletion.
+func (s *Server) moveMetrics(kind, old, next string, remove func(string) error) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec("UPDATE OR IGNORE content_metrics SET slug = ? WHERE content_type = ? AND slug = ?", newSlug, kind, oldSlug); err != nil {
+	clearSlug := next
+	if next == "" {
+		clearSlug = old
+	}
+	if _, err := tx.Exec("DELETE FROM content_metrics WHERE content_type = ? AND slug = ?", kind, clearSlug); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("DELETE FROM content_metrics WHERE content_type = ? AND slug = ?", kind, oldSlug); err != nil {
-		return err
+	if old != "" {
+		if next != "" {
+			if _, err := tx.Exec("UPDATE content_metrics SET slug = ? WHERE content_type = ? AND slug = ?", next, kind, old); err != nil {
+				return err
+			}
+		}
+		if err := remove(old); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

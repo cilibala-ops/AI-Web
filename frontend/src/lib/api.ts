@@ -83,14 +83,14 @@ export interface FundItem {
   code: string;
   indexType: 'nasdaq100' | 'sp500' | 'other' | string;
   shareClass: 'A' | 'C' | 'D' | 'E' | 'F' | 'I' | 'T' | 'USD' | 'OTHER' | string;
-  note: string;
+  note?: string;
   starred: boolean;
   createdAt: string;
   updatedAt: string;
   name: string;
   company: string;
   manager: string;
-  status: 'open' | 'limited' | 'suspended';
+  status: 'open' | 'limited' | 'suspended' | 'pending';
   rawStatus: string;
   statusRemark: string;
   effectiveDailyLimit: number | null;
@@ -126,6 +126,7 @@ export interface LimitEvent {
   newStatus: string;
   prevLimit: number | null;
   newLimit: number | null;
+  limitChannel?: 'agency' | 'direct';
   changeType:
     | 'added'
     | 'direct_relaxed'
@@ -145,6 +146,7 @@ export interface FundSummary {
   openCount: number;
   limitedCount: number;
   suspendedCount: number;
+  pendingCount: number;
   totalDailyQuota: number;
   totalDirectQuota: number;
   hasUnlimited: boolean;
@@ -269,6 +271,7 @@ export interface NoteMeta {
 }
 
 export interface NoteDetail extends NoteMeta {
+  metricId?: string;
   content: string;
   toc: TOCItem[];
 }
@@ -311,6 +314,7 @@ export interface ProjectMeta {
 }
 
 export interface ProjectDetail extends ProjectMeta {
+  metricId?: string;
   content: string;
   toc: TOCItem[];
 }
@@ -444,7 +448,11 @@ export interface ServerMetricsReport {
 }
 
 const ADMIN_KEY_STORAGE = 'aether_admin_secret';
-const CACHE_PREFIX = 'yellven_swr_v1:';
+const CACHE_PREFIX = 'yellven_swr_v2:';
+// Older public snapshots could include personal fund notes.
+try {
+  for (const key of ['bootstrap', 'funds']) localStorage.removeItem('yellven_swr_v1:' + key);
+} catch { /* Storage is optional. */ }
 
 // Global in-flight request counter for the top progressive shimmer bar
 let inflightCount = 0;
@@ -797,6 +805,7 @@ export const api = {
       method: 'POST', body: JSON.stringify({ token }),
     }),
 
+  adminGetFunds: () => request<FundsDashboard>('/api/admin/funds', { cache: 'no-store' }),
   getFunds: () => request<FundsDashboard>('/api/funds', { cache: 'no-store' }),
   refreshFunds: () =>
     request<{ dashboard: FundsDashboard; skipped: boolean }>('/api/funds/refresh', {
@@ -855,8 +864,8 @@ export const api = {
 
 type ContentType = 'note' | 'project';
 
-export async function recordViewOnce(type: ContentType, slug: string) {
-  const key = `yellven_viewed:${type}:${slug}`;
+export async function recordViewOnce(type: ContentType, slug: string, metricId?: string) {
+  const key = `yellven_viewed:${type}:${metricId ? 'id:' + metricId : slug}`;
   try {
     if (sessionStorage.getItem(key)) return null;
     sessionStorage.setItem(key, '1');
@@ -875,18 +884,18 @@ export async function recordViewOnce(type: ContentType, slug: string) {
   }
 }
 
-export function hasLiked(type: ContentType, slug: string): boolean {
+export function hasLiked(type: ContentType, slug: string, metricId?: string): boolean {
   try {
-    return Boolean(localStorage.getItem(`yellven_liked:${type}:${slug}`));
+    return Boolean(localStorage.getItem(`yellven_liked:${type}:${metricId ? 'id:' + metricId : slug}`));
   } catch {
     return false;
   }
 }
 
-export async function recordLike(type: ContentType, slug: string) {
+export async function recordLike(type: ContentType, slug: string, metricId?: string) {
   const counts = await api.bumpLike(type, slug);
   try {
-    localStorage.setItem(`yellven_liked:${type}:${slug}`, '1');
+    localStorage.setItem(`yellven_liked:${type}:${metricId ? 'id:' + metricId : slug}`, '1');
   } catch {
     // Keep the successful like in page state even when storage is blocked.
   }
@@ -922,6 +931,7 @@ export function formatLimitByStatus(
   status: string,
   limit: number | null | undefined
 ): string {
+  if (status === 'pending') return '等待同步';
   if (status === 'suspended') return '暂停申购';
   if (status === 'open') return '不限额';
   if (limit === null || limit === undefined) return '限额见直销/公告';

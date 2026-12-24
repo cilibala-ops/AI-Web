@@ -131,7 +131,6 @@ func (s *Server) handleUnsubscribe(w http.ResponseWriter, r *http.Request) {
 	subscriptionResult(w, nil, s.subSvc.UnsubscribeByToken(in.Token))
 }
 
-// Unlike local CMS editing, subscriber data must never be exposed in open mode.
 func (s *Server) requireSubscriberAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

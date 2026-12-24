@@ -22,7 +22,7 @@ export function ProjectDetailPage() {
 function ProjectPageContent({ slug }: { slug: string }) {
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [liked, setLiked] = useState(() => hasLiked('project', slug));
+  const [liked, setLiked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,7 +32,8 @@ function ProjectPageContent({ slug }: { slug: string }) {
       .then((res) => {
         if (cancelled) return;
         setProject(res.project);
-        recordViewOnce('project', slug).then((counts) => {
+        setLiked(hasLiked('project', slug, res.project.metricId));
+        recordViewOnce('project', slug, res.project.metricId).then((counts) => {
           if (cancelled || !counts) return;
           setProject((cur) => cur && {
             ...cur,
@@ -56,7 +57,7 @@ function ProjectPageContent({ slug }: { slug: string }) {
     if (!project || liked) return;
     setLiked(true);
     try {
-      const m = await recordLike('project', project.slug);
+      const m = await recordLike('project', project.slug, project.metricId);
       setProject((cur) => (cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur));
     } catch {
       setLiked(false);

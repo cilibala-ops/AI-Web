@@ -25,7 +25,7 @@ type WatchlistEntry struct {
 	Code       string `json:"code"`
 	IndexType  string `json:"indexType"`
 	ShareClass string `json:"shareClass"`
-	Note       string `json:"note"`
+	Note       string `json:"note,omitempty"`
 	Starred    bool   `json:"starred"`
 	CreatedAt  string `json:"createdAt"`
 	UpdatedAt  string `json:"updatedAt"`
@@ -65,15 +65,16 @@ type FundItem struct {
 }
 
 type LimitEvent struct {
-	ID         int64    `json:"id"`
-	Code       string   `json:"code"`
-	FundName   string   `json:"fundName"`
-	PrevStatus string   `json:"prevStatus"`
-	NewStatus  string   `json:"newStatus"`
-	PrevLimit  *float64 `json:"prevLimit"`
-	NewLimit   *float64 `json:"newLimit"`
-	ChangeType string   `json:"changeType"`
-	DetectedAt string   `json:"detectedAt"`
+	ID           int64    `json:"id"`
+	Code         string   `json:"code"`
+	FundName     string   `json:"fundName"`
+	PrevStatus   string   `json:"prevStatus"`
+	NewStatus    string   `json:"newStatus"`
+	PrevLimit    *float64 `json:"prevLimit"`
+	NewLimit     *float64 `json:"newLimit"`
+	ChangeType   string   `json:"changeType"`
+	LimitChannel string   `json:"limitChannel,omitempty"`
+	DetectedAt   string   `json:"detectedAt"`
 }
 
 type SummaryStats struct {
@@ -82,6 +83,7 @@ type SummaryStats struct {
 	OpenCount         int     `json:"openCount"`
 	LimitedCount      int     `json:"limitedCount"`
 	SuspendedCount    int     `json:"suspendedCount"`
+	PendingCount      int     `json:"pendingCount"`
 	TotalDailyQuota   float64 `json:"totalDailyQuota"`
 	TotalDirectQuota  float64 `json:"totalDirectQuota"`
 	HasUnlimited      bool    `json:"hasUnlimited"`
@@ -343,6 +345,17 @@ func (s *Service) StartPoller(ctx context.Context, tradingInterval time.Duration
 // GetDashboard always serves cached snapshots directly from SQLite and never triggers
 // upstream scraping on public visitor requests.
 func (s *Service) GetDashboard(ctx context.Context) (*DashboardPayload, error) {
+	payload, err := s.buildDashboardFromDB()
+	if err != nil {
+		return nil, err
+	}
+	for i := range payload.Funds {
+		payload.Funds[i].Note = ""
+	}
+	return payload, nil
+}
+
+func (s *Service) AdminDashboard(ctx context.Context) (*DashboardPayload, error) {
 	return s.buildDashboardFromDB()
 }
 
@@ -712,7 +725,7 @@ func (s *Service) ListEvents(limit int) ([]LimitEvent, error) {
 		limit = 30
 	}
 	rows, err := s.db.Query(`
-		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at
+		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at, limit_channel
 		FROM fund_limit_events
 		WHERE code IN (SELECT code FROM watchlist_funds WHERE hidden = 0)
 		ORDER BY id DESC
@@ -729,7 +742,7 @@ func (s *Service) ListEvents(limit int) ([]LimitEvent, error) {
 		var prevLimit, newLimit sql.NullFloat64
 		if err := rows.Scan(
 			&ev.ID, &ev.Code, &ev.FundName, &ev.PrevStatus, &ev.NewStatus,
-			&prevLimit, &newLimit, &ev.ChangeType, &ev.DetectedAt,
+			&prevLimit, &newLimit, &ev.ChangeType, &ev.DetectedAt, &ev.LimitChannel,
 		); err != nil {
 			return nil, err
 		}
@@ -788,7 +801,7 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 		SELECT status, effective_daily_limit, direct_daily_limit FROM fund_snapshots WHERE code = ?
 	`, snap.Code).Scan(&prevStatus, &prevLimit, &prevDirect)
 
-	var changeType string
+	var changeType, channel string
 	var changed bool
 	// If this refresh missed direct-channel limits (e.g. upstream timeout),
 	// still reconcile against the cached direct limit so undisclosed shares do not flap.
@@ -813,7 +826,9 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 		}
 		if shareClass != "USD" && !strings.Contains(snap.RawStatus, "封闭") {
 			changeType, changed = "added", true
-			if newLimit == nil && snap.DirectDailyLimit != nil && *snap.DirectDailyLimit > 0 {
+			channel = "agency"
+			if snap.Status == StatusLimited && newLimit == nil && snap.DirectDailyLimit != nil && *snap.DirectDailyLimit > 0 {
+				channel = "direct"
 				newLimit = snap.DirectDailyLimit
 			}
 		}
@@ -822,9 +837,9 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 	var event *LimitEvent
 	if changed {
 		res, err := tx.Exec(`
-			INSERT INTO fund_limit_events (code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		`, snap.Code, snap.Name, prevStatus, snap.Status, nullFloat(prevLimit), nullFloat(newLimit), changeType, snap.FetchedAt)
+			INSERT INTO fund_limit_events (code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at, limit_channel)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, snap.Code, snap.Name, prevStatus, snap.Status, nullFloat(prevLimit), nullFloat(newLimit), changeType, snap.FetchedAt, channel)
 		if err != nil {
 			return nil, err
 		}
@@ -833,7 +848,7 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 			return nil, err
 		}
 		event = &LimitEvent{ID: id, Code: snap.Code, FundName: snap.Name, PrevStatus: prevStatus, NewStatus: snap.Status,
-			PrevLimit: prevLimit, NewLimit: newLimit, ChangeType: changeType, DetectedAt: snap.FetchedAt}
+			PrevLimit: prevLimit, NewLimit: newLimit, ChangeType: changeType, DetectedAt: snap.FetchedAt, LimitChannel: channel}
 	}
 
 	_, err = tx.Exec(`
@@ -887,7 +902,7 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 	out := make(map[string][]LimitEvent)
 	rows, err := s.db.Query(`
-		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at
+		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at, limit_channel
 		FROM (
 			SELECT *, ROW_NUMBER() OVER (PARTITION BY code ORDER BY id DESC) AS rn
 			FROM fund_limit_events
@@ -905,7 +920,7 @@ func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 		var prevLimit, newLimit sql.NullFloat64
 		if err := rows.Scan(
 			&ev.ID, &ev.Code, &ev.FundName, &ev.PrevStatus, &ev.NewStatus,
-			&prevLimit, &newLimit, &ev.ChangeType, &ev.DetectedAt,
+			&prevLimit, &newLimit, &ev.ChangeType, &ev.DetectedAt, &ev.LimitChannel,
 		); err != nil {
 			continue
 		}
@@ -975,7 +990,7 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		item.Manager = manager.String
 		item.Status = status.String
 		if item.Status == "" {
-			item.Status = StatusSuspended
+			item.Status = StatusPending
 			item.Stale = true
 		}
 		item.RawStatus = rawStatus.String
@@ -1066,7 +1081,7 @@ func IsStandardDisplayFund(f FundItem) bool {
 	if strings.Contains(f.RawStatus, "封闭") {
 		return false
 	}
-	if f.Status == StatusSuspended || f.Status == StatusOpen {
+	if f.Status == StatusPending || f.Status == StatusSuspended || f.Status == StatusOpen {
 		return true
 	}
 	hasAgency := f.EffectiveDailyLimit != nil && *f.EffectiveDailyLimit > 0
@@ -1112,7 +1127,9 @@ func ComputeSummary(items []FundItem, lastUpdated string, cacheTTLSeconds int) S
 			} else {
 				stats.TotalDirectQuota += agency
 			}
-		default:
+		case StatusPending:
+			stats.PendingCount++
+		case StatusSuspended:
 			stats.SuspendedCount++
 		}
 

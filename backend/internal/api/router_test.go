@@ -166,9 +166,39 @@ func TestRenameAndMetrics(t *testing.T) {
 		}
 		request(t, h, "POST", path, `{"slug":"other","title":"Other"}`, 200)
 		request(t, h, "POST", metrics+"other/view", "", 200)
-		request(t, h, "PUT", path+"/other", `{"slug":"new","title":"Conflict"}`, 200)
-		if got := s.loadMetricsMap(kind); len(got) != 1 || got["new"] != (metricPair{1, 1}) {
+		request(t, h, "PUT", path+"/other", `{"slug":"new","title":"Conflict"}`, 409)
+		request(t, h, "POST", path, `{"slug":" NEW ","title":"Duplicate"}`, 409)
+		request(t, h, "PUT", path+"/missing", `{"slug":"new","title":"Missing"}`, 404)
+		if got := s.loadMetricsMap(kind); len(got) != 2 || got["new"] != (metricPair{1, 1}) || got["other"].views != 1 {
 			t.Fatalf("conflict: %+v", got)
+		}
+		pub := "/api/" + kind + "s/"
+		for slug, title := range map[string]string{"new": "Renamed", "other": "Other"} {
+			if got := request(t, h, "GET", pub+slug, "", 200); !strings.Contains(got, `"title":"`+title+`"`) {
+				t.Fatal(got)
+			}
+		}
+		before, err := s.contentMetricID(kind, "new")
+		if err != nil || before == "" {
+			t.Fatal("missing content identity", err)
+		}
+		request(t, h, "DELETE", path+"/new", "", 200)
+		if _, exists := s.loadMetricsMap(kind)["new"]; exists {
+			t.Fatal("orphaned metrics")
+		}
+		request(t, h, "POST", path, `{"slug":"new","title":"Fresh"}`, 200)
+		after, err := s.contentMetricID(kind, "new")
+		if err != nil || after == before {
+			t.Fatal("reused content identity", err)
+		}
+		if got := request(t, h, "GET", pub+"new", "", 200); !strings.Contains(got, `"views":0,"likes":0`) {
+			t.Fatal(got)
+		}
+		request(t, h, "POST", metrics+"new/like", "", 200)
+		request(t, h, "DELETE", path+"/new", "", 200)
+		request(t, h, "POST", path, `{"slug":"new","title":"Recreated"}`, 200)
+		if got := request(t, h, "POST", metrics+"new/like", "", 200); !strings.Contains(got, `"likes":1`) {
+			t.Fatal(got)
 		}
 	}
 }
@@ -358,7 +388,7 @@ func TestSubscriberAdminRoutes(t *testing.T) {
 		t.Fatal(body)
 	}
 	s.auth = auth.NewManager(auth.Config{})
-	request(t, h, "GET", path, "", 403)
+	request(t, h, "GET", path, "", 401)
 }
 
 func TestAdminChangelog(t *testing.T) {
@@ -463,5 +493,60 @@ func TestVisitorsEndpoints(t *testing.T) {
 	}
 	if afterRes.Summary.TotalVisits != 0 || afterRes.Summary.UniqueIPs != 0 {
 		t.Fatalf("expected empty after delete: %+v", afterRes.Summary)
+	}
+}
+
+func TestUnconfiguredAdminIsDisabled(t *testing.T) {
+	s := testServer(t)
+	s.auth = auth.NewManager(auth.Config{})
+	h := s.Router()
+	request(t, h, "POST", "/api/auth/verify", "{}", 401)
+	request(t, h, "POST", "/api/admin/notes", "{}", 401)
+	request(t, h, "GET", "/api/admin/funds", "", 401)
+	request(t, h, "POST", "/api/funds/refresh", "", 401)
+	if body := request(t, h, "GET", "/api/auth/me", "", 200); !strings.Contains(body, `"authenticated":false`) {
+		t.Fatal(body)
+	}
+}
+
+func TestPersonalFundNotesStayPrivate(t *testing.T) {
+	s := testServer(t)
+	s.fundService = funds.NewService(s.db, nil)
+	h := s.Router()
+	if _, err := s.db.Exec("UPDATE watchlist_funds SET note='private-marker'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO fund_snapshots(code,name,status,fetched_at) VALUES ('096001','Sample','open','2026-12-24T12:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/bootstrap", "/api/funds"} {
+		body := request(t, h, "GET", path, "", 200)
+		if !strings.Contains(body, "Sample") || strings.Contains(body, "private-marker") || strings.Contains(body, `"note":`) {
+			t.Fatal(path, " public response contained private data or lacked preview")
+		}
+		if path == "/api/bootstrap" && strings.Contains(body, `"status":"pending"`) {
+			t.Fatal("pending fund in purchasable preview")
+		}
+	}
+	if !strings.Contains(request(t, h, "GET", "/api/admin/funds", "", 200), "private-marker") {
+		t.Fatal("admin lost private note")
+	}
+}
+
+func TestConcurrentContentCreation(t *testing.T) {
+	h := testServer(t).Router()
+	results := make(chan int, 2)
+	for range 2 {
+		go func() {
+			r := httptest.NewRequest("POST", "/api/admin/notes", strings.NewReader(`{"slug":"same","title":"Test"}`))
+			r.Header.Set("X-Admin-Secret", "test")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			results <- w.Code
+		}()
+	}
+	a, b := <-results, <-results
+	if !((a == 200 && b == 409) || (b == 200 && a == 409)) {
+		t.Fatal(a, b)
 	}
 }

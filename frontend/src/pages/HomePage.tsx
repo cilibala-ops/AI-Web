@@ -271,7 +271,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                 ))
               ) : topPurchasable.length === 0 ? (
                 <div className="flex h-full items-center px-8 py-6 text-xs text-ink-dim">
-                  当前监控列表暂无开放申购标的
+                  {summary?.pendingCount ? '基金数据等待同步' : '当前监控列表暂无开放申购标的'}
                 </div>
               ) : (
                 topPurchasable.map((f, idx) => (

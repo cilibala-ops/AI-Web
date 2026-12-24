@@ -143,7 +143,7 @@ func (m *Manager) ParseSession(token string) (*SessionUser, error) {
 		return nil, errors.New("session expired")
 	}
 	// Re-check whitelist on every request so revoking an email takes effect immediately.
-	if m.GoogleEnabled() && !m.IsEmailAllowed(user.Email) {
+	if !m.GoogleEnabled() || !m.IsEmailAllowed(user.Email) {
 		return nil, errors.New("email no longer whitelisted")
 	}
 	return &user, nil
@@ -163,7 +163,7 @@ func (m *Manager) SessionFromRequest(r *http.Request) (*SessionUser, bool) {
 
 func (m *Manager) IsAuthorized(r *http.Request) bool {
 	if !m.IsProtected() {
-		return true
+		return false
 	}
 	if _, ok := m.SessionFromRequest(r); ok {
 		return true

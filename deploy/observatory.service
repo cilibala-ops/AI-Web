@@ -15,6 +15,7 @@ Environment=DATA_DIR=/opt/observatory/data
 Environment=CONTENT_DIR=/opt/observatory/content
 Environment=POLL_INTERVAL_MINUTES=30
 EnvironmentFile=-/opt/observatory/.env
+EnvironmentFile=-/etc/observatory/admin.env
 
 # Strict memory ceiling for 2vCPU/2GB server safety
 MemoryMax=128M

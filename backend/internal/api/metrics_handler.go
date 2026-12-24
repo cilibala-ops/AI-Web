@@ -50,11 +50,9 @@ func (s *Server) bumpMetric(w http.ResponseWriter, r *http.Request, field string
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "无效统计目标"})
 		return
 	}
-	if cType == "note" {
-		_, _, err = s.content.GetNote(slug)
-	} else {
-		_, err = s.content.GetProject(slug)
-	}
+	s.contentMu.RLock()
+	defer s.contentMu.RUnlock()
+	metricID, err := s.contentMetricID(cType, slug)
 	if errors.Is(err, os.ErrNotExist) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "内容不存在"})
 		return
@@ -68,7 +66,11 @@ func (s *Server) bumpMetric(w http.ResponseWriter, r *http.Request, field string
 	if err != nil {
 		ip = r.RemoteAddr // RealIP may already have removed the port.
 	}
-	key := ip + "|" + cType + "|" + slug + "|" + field
+	identity := slug
+	if metricID != "" {
+		identity = "id:" + metricID
+	}
+	key := ip + "|" + cType + "|" + identity + "|" + field
 	cooldown := 10 * time.Minute
 	views, likes := 1, 0
 	if field == "likes" {
