@@ -146,7 +146,7 @@ export default function SitePet() {
   function perform(action: PetActionId, cue?: 'action' | 'wake') {
     closeMenu();
     if (action === 'sleep' || cue === 'wake') save({ sleeping: action === 'sleep' });
-    const next = startPetAction(current.current, action, width, petWidth, clock.current);
+    const next = startPetAction(current.current, action, width, petWidth, clock.current, Math.random, { viewport });
     update(prefs.muted || action === 'sleep' ? next
       : speak(next, context(action), clock.current, Math.random, cue));
   }
@@ -224,6 +224,7 @@ export default function SitePet() {
             }}>
             <Renderer action={pet.action} direction={pet.direction} y={pet.y} petHeight={petHeight}
               progress={pet.action === 'jetpack' ? actionProgress(pet, clock.current) : 0}
+              bounceX={pet.bounceX?.elapsed} bounceY={pet.bounceY?.elapsed}
               tilt={pet.tilt} flameIntensity={pet.flameIntensity} jetpackVariant={pet.jetpackVariant}
               thrusterActive={pet.thrusterActive} />
           </button>

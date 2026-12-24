@@ -6,8 +6,14 @@ import type { PetCharacterRenderProps } from '../types';
 const POSE_FLOOR = 74;
 const GROUND_Y = 77.5;
 
+function rebound(elapsed = 0) {
+  const t = Math.max(0, Math.min(1, elapsed / 0.18));
+  return Math.sin(2 * Math.PI * t) * (1 - t);
+}
+
 export const AstroBotSvg = memo(function AstroBotSvg({
   action, direction, y, petHeight, progress, thrusterActive, jetpackVariant, tilt = 0,
+  bounceX, bounceY,
   flameIntensity = thrusterActive ? 'normal' : 'none',
 }: PetCharacterRenderProps) {
   const id = useId();
@@ -15,6 +21,10 @@ export const AstroBotSvg = memo(function AstroBotSvg({
   const altitude = y * 78 / petHeight;
   const burning = flameIntensity !== 'none';
   const shadow = 1 / (1 + y / 130);
+  const squashX = rebound(bounceX);
+  const squashY = rebound(bounceY);
+  const scaleX = 1 - 0.19 * squashX + 0.11 * squashY;
+  const scaleY = 1 - 0.19 * squashY + 0.11 * squashX;
   return (
     <svg viewBox="0 0 68 78" aria-hidden="true" className="site-pet-robot pointer-events-none h-full w-full overflow-visible"
       data-flame={flameIntensity} data-variant={jetpackVariant}
@@ -68,7 +78,8 @@ export const AstroBotSvg = memo(function AstroBotSvg({
         ))}
       </g>
 
-      <g className="site-pet-chassis" stroke="#293953" strokeWidth="1.25">
+      <g className="site-pet-chassis" stroke="#293953" strokeWidth="1.25"
+        style={squashX || squashY ? { transform: `scale(${scaleX}, ${scaleY})` } : undefined}>
         <g transform={`rotate(${tilt} 34 42) translate(0 ${GROUND_Y - POSE_FLOOR})`}>
           {action === 'walk' ? (
             <g transform={direction === 'left' ? 'translate(68 0) scale(-1 1)' : undefined}>

@@ -1,4 +1,4 @@
-import type { PetActionId, PetFlameIntensity, PetJetpackVariant, PetPrefs, PetSpeechContext, PetState, PetViewport } from './types';
+import type { PetActionId, PetBounce, PetFlameIntensity, PetJetpackVariant, PetPrefs, PetSpeechContext, PetState, PetViewport } from './types';
 
 export const PET_PREFS_STORAGE_KEY = 'yellven_pet_prefs';
 export const DEFAULT_PET_CHARACTER_ID = 'astro-bot';
@@ -141,16 +141,23 @@ export function speak(
 
 const MISFIRE_LANDING = 0.46;
 const OVERDRIVE_LAUNCH = 0.1;
+const MAX_LIFT_SPEED = 420;
+const REBOUND_SECONDS = 0.18;
+
+function cruiseMargin(space: number) {
+  return Math.min(48, Math.max(PET_MARGIN, space * 0.08));
+}
 
 function cruiseX(x: number, width: number, petWidth: number) {
   const space = width - petWidth;
-  const margin = Math.min(40, space / 2);
+  const margin = cruiseMargin(space);
   return clampX(Math.max(margin, Math.min(x, space - margin)), width, petWidth);
 }
 
 export function startPetAction(
   state: PetState, action: PetActionId, viewportWidth: number, petWidth: number,
-  nowMs: number, rng: Random = Math.random, options: { release?: boolean; variant?: PetJetpackVariant } = {},
+  nowMs: number, rng: Random = Math.random,
+  options: { release?: boolean; variant?: PetJetpackVariant; viewport?: PetViewport } = {},
 ): PetState {
   const jetpackVariant = action === 'jetpack'
     ? options.variant ?? pickJetpackVariant(state.lastJetpackVariant, rng) : undefined;
@@ -161,6 +168,7 @@ export function startPetAction(
   let targetX = x;
   let duration = Infinity;
   let peakHeight = 0;
+  let cruisePeakRatio;
   let vx = 0;
   if (action === 'walk') {
     const left = x - PET_MARGIN;
@@ -174,20 +182,28 @@ export function startPetAction(
     duration = 2200 + rng() * 400;
     peakHeight = 26 + rng() * 22;
   } else if (jetpackVariant === 'cruise') {
-    const sign = x > (viewportWidth - petWidth) / 2 ? -1 : 1;
-    targetX = cruiseX(x + sign * (180 + rng() * 180), viewportWidth, petWidth);
-    peakHeight = 110 + rng() * 90;
-    duration = 3400 + rng() * 800;
+    const space = viewportWidth - petWidth;
+    const span = Math.max(0, space - 2 * cruiseMargin(space));
+    const minDistance = span >= 320 / 0.78 ? 320 : 0;
+    const distance = Math.max(minDistance, span * (0.5 + rng() * 0.28));
+    targetX = cruiseX(x + (x > space / 2 ? -distance : distance), viewportWidth, petWidth);
+    cruisePeakRatio = 0.42 + rng() * 0.2;
+    duration = 4800 + rng() * 1400;
   } else if (jetpackVariant === 'overdrive') {
-    // actionEndsAt marks engine cutout. The final free fall runs until contact.
-    duration = 2700 + rng() * 600;
+    // Taller screens need more time for the ceiling and floor rebounds.
+    const view = options.viewport;
+    const top = view ? view.height - view.petHeight - 80 : 0;
+    const seconds = Math.min(4.8, Math.max(3.8 + rng(), 2.25 * top / MAX_LIFT_SPEED));
+    duration = seconds * 1000 / (1 - OVERDRIVE_LAUNCH);
     const right = clampX(viewportWidth, viewportWidth, petWidth);
-    targetX = x > (viewportWidth - petWidth) / 2 ? PET_MARGIN : right;
-    const sideHits = 1 + Math.min(2, Math.floor(rng() * 3));
-    // Vary where the last ricochet stalls, leaving room for the seated pose.
-    const finalLeg = 0.2 + 0.6 * rng();
-    const distance = Math.abs(targetX - x) + (sideHits - 1 + finalLeg) * (right - PET_MARGIN);
-    vx = Math.sign(targetX - x) * distance * 1000 / (duration * (1 - OVERDRIVE_LAUNCH));
+    const span = right - PET_MARGIN;
+    const near = x > (PET_MARGIN + right) / 2 ? right : PET_MARGIN;
+    const far = near === right ? PET_MARGIN : right;
+    const closeToWall = Math.abs(x - near) < Math.min(96, span / 4);
+    targetX = closeToWall && Math.abs(far - x) < 440 * seconds ? far : near;
+    const reachWall = 1.04 * Math.abs(targetX - x) / seconds;
+    const speed = Math.min(460, 2.55 * span / seconds, Math.max(340 + rng() * 120, reachWall));
+    vx = Math.sign(targetX - x) * speed;
   } else if (action === 'dizzy') {
     duration = 2800 + rng() * 800;
   } else if (action === 'wave') {
@@ -196,7 +212,8 @@ export function startPetAction(
     duration = 2600 + rng() * 2600;
   }
   return {
-    ...state, x, y, action, startX: x, targetX, peakHeight,
+    ...state, x, y, action, startX: x, targetX, peakHeight, cruisePeakRatio,
+    bounceX: undefined, bounceY: undefined, angularVelocity: 0, openingSkip: false,
     jetpackVariant, lastJetpackVariant: jetpackVariant ?? state.lastJetpackVariant,
     vx, vy: 0, tilt: 0, flameIntensity: 'none', bounces: action === 'dizzy' ? state.bounces : 0,
     direction: targetX === x ? state.direction : targetX < x ? 'left' : 'right',
@@ -237,63 +254,125 @@ function stepCruise(state: PetState, p: number, view: PetViewport): PetState {
   const travel = smooth(t);
   const start = cruiseX(state.startX, view.width, view.petWidth);
   const span = cruiseX(state.targetX, view.width, view.petWidth) - start;
-  const peak = Math.min(state.peakHeight, Math.max(0, view.height - view.petHeight - 96));
+  const headroom = Math.max(0, view.height - view.petHeight - 104);
+  const peak = Math.min(headroom, Math.max(120, headroom) * (state.cruisePeakRatio ?? 0.52));
   // One eased parameter drives the arc and its derivative drives the bank.
   const speed = 6 * t * (1 - t) * 1000 / (0.85 * (state.actionEndsAt - state.actionStartedAt));
   const vx = span * speed;
-  const y = p === 1 ? 0 : peak * Math.sin(Math.PI * travel);
+  const angle = Math.PI * travel;
+  // Normalize the harmonic so the broad mid-flight glide still reaches the chosen peak.
+  const wave = 1 + 0.11 * (1 + Math.sin(3 * angle));
+  const y = p === 1 ? 0 : peak * Math.sin(angle) * wave;
   return {
     ...state, x: start + span * travel, y, vx,
-    vy: peak * Math.PI * Math.cos(Math.PI * travel) * speed,
+    peakHeight: peak,
+    vy: peak * Math.PI * speed * (Math.cos(angle) * wave + 0.33 * Math.sin(angle) * Math.cos(3 * angle)),
     tilt: y > 0 ? Math.sign(vx) * 20 * 4 * t * (1 - t) * Math.min(1, y / 15) : 0,
     ...thrust(p >= 0.12 && p < 1 ? 'normal' : 'none'),
   };
 }
 
-function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetViewport): PetState {
+// Each axis brakes to rest at the wall, then eases back out. Keeping the axes
+// independent lets a glancing hit preserve its tangential momentum.
+function bounceAxis(
+  position: number, velocity: number, limit: number, dt: number,
+  bounce: PetBounce | undefined, minSpeed: number, rng: Random,
+) {
+  if (limit <= 0) return { position: 0, velocity: 0, bounce: undefined, hit: false };
+  const ramp = 0.072;
+  if (!bounce) {
+    const distance = velocity > 0 ? limit - position : position;
+    const timeToWall = distance / Math.abs(velocity);
+    if (!velocity || timeToWall > ramp / 2 + dt) {
+      return { position: position + velocity * dt, velocity, bounce, hit: false };
+    }
+    // Braking covers half the distance of coasting over the same interval.
+    const speed = Math.max(minSpeed, Math.abs(velocity) * (0.93 + 0.04 * rng()));
+    bounce = { elapsed: -timeToWall - ramp / 2, incoming: velocity, outgoing: -Math.sign(velocity) * speed };
+  }
+  const { incoming, outgoing } = bounce;
+  const wall = incoming > 0 ? limit : 0;
+  const elapsed = bounce.elapsed + dt;
+  const hit = bounce.elapsed < 0 && elapsed >= 0;
+  if (elapsed < 0) {
+    velocity = -incoming * elapsed / ramp;
+    position = wall + velocity * elapsed / 2;
+  } else {
+    const accelerating = Math.min(elapsed, ramp);
+    velocity = outgoing * accelerating / ramp;
+    position = wall + velocity * (elapsed - accelerating / 2);
+  }
+  return { position, velocity, hit, bounce: elapsed < REBOUND_SECONDS ? { ...bounce, elapsed } : undefined };
+}
+
+function finishRebound(bounce: PetBounce | undefined, dt: number) {
+  if (!bounce || bounce.elapsed < 0 || bounce.elapsed + dt >= REBOUND_SECONDS) return undefined;
+  return { ...bounce, elapsed: bounce.elapsed + dt };
+}
+
+function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetViewport, rng: Random): PetState {
   const { actionStartedAt, actionEndsAt } = state;
   const launch = actionStartedAt + (actionEndsAt - actionStartedAt) * OVERDRIVE_LAUNCH;
   if (nowMs < launch) return state;
-  const right = clampX(view.width, view.width, view.petWidth);
+  const span = clampX(view.width, view.width, view.petWidth) - PET_MARGIN;
   const top = Math.max(0, view.height - view.petHeight - 80);
-  let { x, y, vx, vy, tilt, bounces } = state;
-  // Cross the vertical span 2.6 times: ceiling, floor, then stall well above ground.
-  if (!state.thrusterActive && !state.falling) vy = top * 2600 / (actionEndsAt - launch);
+  const seconds = (actionEndsAt - launch) / 1000;
+  let { x, y, vx, vy, tilt, bounces, bounceX, bounceY, openingSkip, angularVelocity = 0 } = state;
+
+  // Damped steering follows the shortest turn, even across the ±180° seam.
+  function steer(heading: number, dt: number) {
+    const turn = ((heading - tilt) % 360 + 540) % 360 - 180;
+    angularVelocity += (110 * turn - 20 * angularVelocity) * dt;
+    angularVelocity = Math.max(-340, Math.min(340, angularVelocity));
+    tilt += angularVelocity * dt;
+  }
+
+  if (!state.thrusterActive && !state.falling) {
+    vy = Math.min(MAX_LIFT_SPEED, 2.5 * top / seconds);
+    // If a ceiling-to-floor round trip won't fit, skip off the floor first.
+    openingSkip = 2.17 * top > MAX_LIFT_SPEED * seconds;
+  }
   const poweredMs = Math.min(nowMs, actionEndsAt) - Math.max(nowMs - dtMs, launch);
   for (let remaining = poweredMs; remaining > 0; remaining -= 8) {
     const dt = Math.min(remaining, 8) / 1000;
-    x += vx * dt;
-    y += vy * dt;
-    // Reflect the distance past the wall too, so a slow frame does not lose speed.
-    if (right > PET_MARGIN && (x < PET_MARGIN || x > right)) {
-      x = 2 * (x < PET_MARGIN ? PET_MARGIN : right) - x;
-      vx = -vx;
+    if (openingSkip && !bounceY) vy -= 900 * dt;
+    const horizontal = bounceAxis(x - PET_MARGIN, vx, span, dt, bounceX, Math.min(320, 2 * span / seconds), rng);
+    const vertical = bounceAxis(y, vy, top, dt, bounceY, Math.min(290, 2 * top / seconds), rng);
+    x = PET_MARGIN + horizontal.position;
+    y = vertical.position;
+    vx = horizontal.velocity;
+    vy = vertical.velocity;
+    bounceX = horizontal.bounce;
+    bounceY = vertical.bounce;
+    if (horizontal.hit) bounces++;
+    if (vertical.hit) {
+      openingSkip = false;
       bounces++;
     }
-    if (top > 0 && (y < 0 || y > top)) {
-      y = 2 * (y < 0 ? 0 : top) - y;
-      vy = -vy;
-      bounces++;
-    }
-    const heading = Math.atan2(vx, vy) * 180 / Math.PI;
-    const turn = ((heading - tilt + 540) % 360) - 180;
-    tilt += turn * Math.min(1, dt * 14);
-    tilt = ((tilt + 540) % 360) - 180;
+
+    steer(Math.atan2(vx, vy) * 180 / Math.PI, dt);
   }
   const falling = nowMs >= actionEndsAt;
-  const direction = vx === 0 ? state.direction : vx < 0 ? 'left' : 'right';
   if (falling) {
     const dt = Math.min(dtMs, nowMs - actionEndsAt) / 1000;
-    vx = 0;
+    bounceX = finishRebound(bounceX, dt);
+    bounceY = finishRebound(bounceY, dt);
+    // Integrate exponential drag exactly and limit terminal speed on tall screens.
+    const decay = Math.exp(-2.5 * dt);
+    x += vx * (1 - decay) / 2.5;
+    vx = x <= PET_MARGIN || x >= PET_MARGIN + span ? 0 : vx * decay;
     if (!state.falling) vy = 0;
-    const gravity = 2200;
-    y += vy * dt - gravity * dt * dt / 2;
-    vy -= gravity * dt;
-    tilt *= Math.exp(-dt * 7);
+    const terminal = Math.sqrt(640 ** 2 - vx ** 2);
+    const nextVy = Math.max(-terminal, vy - 1300 * dt);
+    y += (vy + nextVy) * dt / 2;
+    vy = nextVy;
+    for (let remaining = dt; remaining > 0; remaining -= 0.008) steer(0, Math.min(remaining, 0.008));
   }
   return {
     ...state, ...clampPetPosition(x, y, view.width, view.height, view.petWidth, view.petHeight),
-    vx, vy, tilt, direction, bounces, falling, ...thrust(falling ? 'none' : 'overdrive'),
+    vx, vy, tilt, angularVelocity, bounceX, bounceY, openingSkip, bounces, falling,
+    direction: vx === 0 ? state.direction : vx < 0 ? 'left' : 'right',
+    ...thrust(falling ? 'none' : 'overdrive'),
   };
 }
 
@@ -337,14 +416,14 @@ export function stepPetState(
   } else if (state.jetpackVariant === 'cruise') {
     state = stepCruise(state, p, viewport);
   } else if (state.jetpackVariant === 'overdrive') {
-    const flight = stepOverdrive(state, dtMs, nowMs, viewport);
+    const flight = stepOverdrive(state, dtMs, nowMs, viewport, rng);
     if (!flight.falling || flight.y > 0) return flight;
     const dizzy = startPetAction(flight, 'dizzy', width, petWidth, nowMs, rng);
     return muted ? dizzy : speak(dizzy, speechContext, nowMs, rng);
   }
   if (nowMs < state.actionEndsAt) return state;
   const action = state.action === 'dizzy' ? 'idle' : pickNextAutonomousAction(state.action, rng);
-  const next = startPetAction(state, action, width, petWidth, nowMs, rng);
+  const next = startPetAction(state, action, width, petWidth, nowMs, rng, { viewport });
   return !muted && !next.speech && action !== 'idle' && rng() < 0.25
     ? speak(next, speechContext, nowMs, rng) : next;
 }

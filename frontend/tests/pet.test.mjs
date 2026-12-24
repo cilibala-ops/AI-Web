@@ -27,7 +27,7 @@ const context = { pathname: '/', themeId: 'wormhole', hour: 14, action: 'idle' }
 const fixed = (value = 0.5) => () => value;
 const initial = (view = desktop) => createInitialPetState(view.width, view.petWidth, 0);
 const start = (state, action, view = desktop, rng = fixed(), options) =>
-  startPetAction(state, action, view.width, view.petWidth, 0, rng, options);
+  startPetAction(state, action, view.width, view.petWidth, 0, rng, { viewport: view, ...options });
 const step = (state, time, view = desktop, dt = 16, muted = false, rng = fixed()) =>
   stepPetState(state, dt, time, view, context, muted, rng);
 
@@ -189,14 +189,14 @@ test('misfire sputters, wobbles, cuts out, plops and pauses to speak once', () =
 test('cruise crouches, ignites, banks through an arc and lands without a second ignition', () => {
   for (const view of [desktop, mobile]) {
     const flight = start(initial(view), 'jetpack', view, fixed(), { variant: 'cruise' });
-    assert.ok(flight.actionEndsAt >= 3400 && flight.actionEndsAt <= 4200);
+    assert.ok(flight.actionEndsAt >= 4800 && flight.actionEndsAt <= 6200);
     const at = fraction => step(flight, fraction * flight.actionEndsAt, view, 16, false, fixed(.99));
     assert.equal(at(.1).thrusterActive, false);
     assert.equal(at(.13).thrusterActive, true);
     assert.equal(at(.15).y, 0);
     assert.equal(at(.15).x, flight.x);
-    const peak = at(.55);
-    assert.ok(peak.y >= 120 && peak.y <= 180);
+    const peak = at(.575);
+    assert.ok(Math.abs(peak.y - .52 * (view.height - view.petHeight - 104)) < 1e-6);
     assert.ok(at(.3).y > 0 && at(.3).y < peak.y);
     assert.ok(at(.75).y < peak.y && at(.75).y > at(.9).y);
     assert.ok(at(.99).thrusterActive && at(.99).y < 1);
@@ -214,60 +214,102 @@ test('cruise crouches, ignites, banks through an arc and lands without a second 
   }
 });
 
-test('cruise covers a wide span within the safe rectangle from either edge', () => {
-  for (const view of [desktop, mobile]) {
-    for (const x of [16, view.width - view.petWidth - 16]) {
-      let pet = start({ ...initial(view), x }, 'jetpack', view, fixed(.75), { variant: 'cruise' });
-      const startX = pet.x;
-      const duration = pet.actionEndsAt;
-      for (let i = 1; i <= 100; i++) {
-        pet = step(pet, duration * (i / 100), view, duration / 100);
-        assert.ok(pet.x >= 40 && pet.x <= view.width - view.petWidth - 40);
-        assert.ok(pet.y <= view.height - view.petHeight - 96);
-        if (i > 15 && i < 100) assert.ok(pet.y > 0);
+test('cruise scales its span and peak while staying inside the safe rectangle', () => {
+  for (const view of [desktop, mobile, { ...desktop, width: 1920, height: 1080 }]) {
+    const space = view.width - view.petWidth;
+    const margin = Math.min(48, Math.max(16, space * .08));
+    const span = space - 2 * margin;
+    const ceiling = view.height - view.petHeight - 104;
+    for (const x of [16, space / 2, space - 16]) {
+      for (const roll of [0, .5, .999]) {
+        const flight = start({ ...initial(view), x }, 'jetpack', view, fixed(roll), { variant: 'cruise' });
+        let peak = 0;
+        let pet = flight;
+        for (let i = 1; i <= 200; i++) {
+          pet = step(pet, flight.actionEndsAt * i / 200, view, flight.actionEndsAt / 200);
+          assert.ok(pet.x >= margin - 1e-6 && pet.x <= space - margin + 1e-6);
+          assert.ok(pet.y <= ceiling);
+          if (i > 30 && i < 200) assert.ok(pet.y > 0);
+          peak = Math.max(peak, pet.y);
+        }
+        const distance = Math.abs(pet.x - flight.x);
+        assert.ok(distance >= .5 * span - 1e-6 && distance <= .78 * span + 1e-6);
+        if (view.width >= 1280) assert.ok(distance >= 320);
+        assert.ok(peak >= .42 * ceiling - 1e-6 && peak <= .62 * ceiling + 1e-6);
+        assert.equal(pet.tilt, 0);
+        assert.equal(pet.y, 0);
       }
-      assert.ok(Math.abs(pet.x - startX) >= 180);
-      assert.equal(pet.tilt, 0);
-      assert.equal(pet.y, 0);
     }
   }
 });
 
-test('overdrive reflects, stalls, drops vertically without braking and recovers from dizzy', () => {
-  for (const [view, dt, muted] of [[desktop, 16, false], [mobile, 93, true]]) {
+test('overdrive brakes before contact, rebounds elastically and turns continuously', () => {
+  let pet = start(initial(), 'jetpack', desktop, fixed(), { variant: 'overdrive' });
+  const incoming = pet.vx;
+  let slowest = incoming;
+  let contact;
+  for (let now = 8; now < 1600; now += 8) {
+    const prev = pet;
+    pet = step(pet, now, desktop, 8);
+    assert.ok(Math.abs(pet.tilt - prev.tilt) <= 340 * .008 + 1e-6);
+    assert.ok(Math.abs(pet.vx - prev.vx) < 50);
+    slowest = Math.min(slowest, Math.abs(pet.vx));
+    if (pet.bounces > prev.bounces) {
+      assert.equal(pet.bounces, 1);
+      assert.ok(pet.x > desktop.width - desktop.petWidth - 17);
+      assert.ok(pet.bounceX.elapsed >= 0 && pet.bounceX.elapsed < .008);
+      contact = now;
+    }
+  }
+  assert.ok(contact && slowest < incoming * .08);
+  assert.ok(Math.abs(pet.vx + .95 * incoming) < 1e-6);
+  assert.equal(pet.direction, 'left');
+  assert.equal(pet.bounceX, undefined);
+});
+
+test('overdrive stays readable, coasts after cutout and recovers from dizzy', () => {
+  const large = { ...desktop, width: 1920, height: 1080 };
+  const tall = { ...desktop, width: 2560, height: 1440 };
+  for (const [view, dt, muted] of [[desktop, 16, false], [large, 16, false], [tall, 16, true], [mobile, 93, true]]) {
     for (const roll of [.1, .5, .9]) {
       let pet = start(initial(view), 'jetpack', view, fixed(roll), { variant: 'overdrive' });
       const cutoff = pet.actionEndsAt;
+      assert.ok(cutoff * .9 >= 3800 && cutoff * .9 <= 4800);
       const hits = new Set();
       let stallX;
       let maxBank = 0;
       let now = 0;
-      while (pet.action === 'jetpack' && now < 6000) {
+      while (pet.action === 'jetpack' && now < 8000) {
         const prev = pet;
         now += dt;
-        pet = step(pet, now, view, dt, muted);
+        pet = step(pet, now, view, dt, muted, fixed(roll));
         assert.ok(pet.y >= 0 && pet.y <= view.height - view.petHeight - 80);
         assert.ok(pet.x >= 16 && pet.x <= view.width - view.petWidth - 16);
+        assert.ok(Math.hypot(pet.vx, pet.vy) <= 650);
+        assert.ok(Math.hypot(pet.x - prev.x, pet.y - prev.y) <= 650 * dt / 1000);
+        if (pet.action === 'jetpack') assert.ok(Math.abs(pet.tilt - prev.tilt) <= 340 * dt / 1000 + 1e-6);
         if (pet.flameIntensity === 'overdrive') {
           maxBank = Math.max(maxBank, Math.abs(pet.tilt));
           if (pet.vx * prev.vx < 0) hits.add(pet.vx > 0 ? 'left' : 'right');
           if (pet.vy * prev.vy < 0) hits.add(pet.vy > 0 ? 'floor' : 'ceiling');
-          assert.equal(pet.direction, pet.vx > 0 ? 'right' : 'left');
+          if (pet.vx) assert.equal(pet.direction, pet.vx > 0 ? 'right' : 'left');
         }
         if (now >= cutoff && pet.action === 'jetpack') {
           stallX ??= pet.x;
-          assert.equal(pet.x, stallX);
-          assert.equal(pet.vx, 0);
-          assert.ok(pet.vy <= 0);
+          assert.ok(pet.falling && pet.vy <= 0);
           assert.equal(pet.flameIntensity, 'none');
           assert.equal(pet.thrusterActive, false);
-          if (prev.falling) assert.ok(pet.vy < prev.vy);
+          if (prev.falling) {
+            assert.ok(pet.y < prev.y && pet.vy <= prev.vy);
+            assert.ok(Math.abs(pet.vx - prev.vx * Math.exp(-2.5 * dt / 1000)) < 1e-6);
+            if (prev.vy > -300) assert.ok(Math.abs(pet.vy - prev.vy + 1.3 * dt) < 1e-6);
+          }
         }
       }
       assert.ok(maxBank > 45 && hits.has('floor') && hits.has('ceiling'));
-      if (roll >= .5) assert.ok(hits.has('left') && hits.has('right'));
-      assert.equal(pet.bounces, 3 + Math.floor(roll * 3));
-      assert.equal(pet.x, stallX);
+      assert.ok(hits.has('left') || hits.has('right'));
+      assert.ok(pet.bounces >= 3 && pet.bounces <= 5);
+      assert.ok(Math.abs(pet.x - stallX) > 10);
       assert.equal(pet.action, 'dizzy');
       assert.equal(pet.y, 0);
       assert.equal(pet.tilt, 0);
@@ -283,6 +325,19 @@ test('overdrive reflects, stalls, drops vertically without braking and recovers 
       assert.equal(step(idle, idle.actionEndsAt, view, dt, muted, fixed(0)).action, 'walk');
     }
   }
+});
+
+test('overdrive compresses the chassis on the impact axis, springs back and settles', () => {
+  function scale(bounceX, bounceY) {
+    const svg = render('jetpack', 'right', { jetpackVariant: 'overdrive', y: 70, bounceX, bounceY });
+    const match = svg.match(/site-pet-chassis[^>]*transform:scale\(([^)]+)\)/);
+    return match ? match[1].split(',').map(Number) : [1, 1];
+  }
+  const [x, y] = scale(.045, 0);
+  assert.ok(x < 1 && y > 1);
+  assert.deepEqual(scale(0, .045), [y, x]);
+  assert.ok(scale(.135, 0)[0] > 1);
+  assert.deepEqual(scale(.18, 0), [1, 1]);
 });
 
 test('SVG keeps the shadow level, renders distinct jets and a seated dizzy recovery', () => {

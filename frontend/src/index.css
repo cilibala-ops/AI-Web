@@ -1988,6 +1988,7 @@ html.theme-switching * {
 .site-pet-robot { --look: 1.9px; }
 .site-pet-robot[data-direction="left"] { --look: -1.9px; }
 .site-pet-chassis { filter: drop-shadow(0 2px 2px #040c2038); transform-origin: 34px 34px; }
+.site-pet-robot[data-variant="overdrive"] .site-pet-chassis { transform-origin: 34px 42px; }
 [data-theme="wormhole"] .site-pet-chassis { filter: drop-shadow(0 0 5px #75cfff55); }
 .site-pet-face, .site-pet-aerial { transition: transform .28s ease-out; }
 .site-pet-face { transform: translateX(var(--look)); }
@@ -2166,6 +2167,7 @@ html.theme-switching * {
     transition: none !important;
   }
   /* A manually requested walk holds a two-footed stance. */
+  .site-pet-chassis { transform: none !important; }
   .site-pet-gait { --stance: 31deg; }
   .site-pet-opposite { --stance: -31deg; }
   .site-pet-stride, .site-pet-swing { transform: rotate(var(--stance)); }

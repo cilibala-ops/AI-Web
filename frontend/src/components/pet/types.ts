@@ -41,6 +41,13 @@ export interface PetViewport {
   petHeight: number;
 }
 
+export interface PetBounce {
+  /** Seconds relative to contact. Negative while braking. */
+  elapsed: number;
+  incoming: number;
+  outgoing: number;
+}
+
 export interface PetState {
   x: number;
   /** Height above the floor in CSS pixels. */
@@ -52,6 +59,7 @@ export interface PetState {
   startX: number;
   targetX: number;
   peakHeight: number;
+  cruisePeakRatio?: number;
   jetpackVariant?: PetJetpackVariant;
   lastJetpackVariant?: PetJetpackVariant;
   vx: number;
@@ -59,6 +67,10 @@ export interface PetState {
   tilt: number;
   flameIntensity: PetFlameIntensity;
   bounces: number;
+  openingSkip?: boolean;
+  bounceX?: PetBounce;
+  bounceY?: PetBounce;
+  angularVelocity?: number;
   isDragging: boolean;
   falling: boolean;
   fallSpeed: number;
@@ -78,4 +90,6 @@ export interface PetCharacterRenderProps {
   jetpackVariant?: PetJetpackVariant;
   tilt: number;
   flameIntensity: PetFlameIntensity;
+  bounceX?: number;
+  bounceY?: number;
 }
