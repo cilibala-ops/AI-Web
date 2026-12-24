@@ -45,7 +45,10 @@ export default function SitePet() {
   // Simulation time only runs while visible and interactive. A background tab,
   // an open menu or a held pointer must not consume the current action.
   const clock = useRef(0);
-  const [pet, setPet] = useState(() => createInitialPetState(width, petWidth, 0));
+  const [pet, setPet] = useState(() => {
+    const initial = createInitialPetState(width, petWidth, 0);
+    return prefs.sleeping ? startPetAction(initial, 'sleep', width, petWidth, 0) : initial;
+  });
   const current = useRef(pet);
   const update = useCallback((next: PetState) => {
     if (next === current.current) return;
@@ -64,7 +67,9 @@ export default function SitePet() {
       if (query.matches) {
         press.current = null;
         const { width, petWidth } = measure();
-        update(startPetAction(current.current, 'idle', width, petWidth, clock.current));
+        const state = current.current;
+        update(startPetAction({ ...state, y: 0, tilt: 0 }, state.action === 'sleep' ? 'sleep' : 'idle',
+          width, petWidth, clock.current));
       }
     };
     const resize = () => {
@@ -102,8 +107,8 @@ export default function SitePet() {
       if (!press.current || current.current.isDragging) {
         clock.current += dt;
         const state = current.current;
-        // Resting poses animate in CSS. Only render when a deadline expires.
-        if (state.falling || state.action === 'walk' || state.action === 'jetpack'
+        // Let the last bank settle even when the new pose is otherwise still.
+        if (state.falling || state.tilt !== 0 || state.action === 'walk' || state.action === 'jetpack'
           || clock.current >= state.actionEndsAt || (state.speech && clock.current >= state.speechEndsAt)) {
           update(stepPetState(state, dt, clock.current, viewport, context(state.action), prefs.muted));
         }
@@ -146,7 +151,9 @@ export default function SitePet() {
   function perform(action: PetActionId, cue?: 'action' | 'wake') {
     closeMenu();
     if (action === 'sleep' || cue === 'wake') save({ sleeping: action === 'sleep' });
-    const next = startPetAction(current.current, action, width, petWidth, clock.current, Math.random, { viewport });
+    // Wake from the upright dock pose, even when sleep interrupted a spin.
+    const state = cue === 'wake' ? { ...current.current, tilt: 0 } : current.current;
+    const next = startPetAction(state, action, width, petWidth, clock.current, Math.random, { viewport });
     update(prefs.muted || action === 'sleep' ? next
       : speak(next, context(action), clock.current, Math.random, cue));
   }
@@ -187,13 +194,13 @@ export default function SitePet() {
     }
   }
 
-  const bodyStyle: CSSProperties & { '--site-pet-travel-time'?: string } = {
+  const bodyStyle: CSSProperties & { '--site-pet-distance'?: number } = {
     width: petWidth, height: petHeight, transform: `translate3d(${pet.x}px, ${-pet.y}px, 0)`,
   };
-  // Let each character time its stride to the time it takes to travel one body width.
-  const distance = Math.abs(pet.targetX - pet.startX);
-  if (pet.action === 'walk' && distance > 0) {
-    bodyStyle['--site-pet-travel-time'] = `${(pet.actionEndsAt - pet.actionStartedAt) * petWidth / distance}ms`;
+  // Scrub a paused gait by distance so the planted boot tracks the ground
+  // during acceleration, braking and menu pauses.
+  if (pet.action === 'walk') {
+    bodyStyle['--site-pet-distance'] = Math.abs(pet.x - pet.startX) / petWidth;
   }
 
   return (
@@ -222,7 +229,9 @@ export default function SitePet() {
               press.current = null;
               setMenu(true);
             }}>
-            <Renderer action={pet.action} direction={pet.direction} y={pet.y} petHeight={petHeight}
+            <Renderer action={pet.falling && pet.action === 'walk' ? 'idle' : pet.action}
+              previousAction={pet.previousAction} direction={pet.direction}
+              y={pet.y} petHeight={petHeight}
               progress={pet.action === 'jetpack' ? actionProgress(pet, clock.current) : 0}
               bounceX={pet.bounceX?.elapsed} bounceY={pet.bounceY?.elapsed}
               tilt={pet.tilt} flameIntensity={pet.flameIntensity} jetpackVariant={pet.jetpackVariant}

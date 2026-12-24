@@ -72,14 +72,81 @@ test('walk chooses reachable targets, faces them and advances at the specified s
         assert.ok(speed >= 65 && speed <= 95);
         let pet = walk;
         for (let i = 1; i <= 20; i++) {
+          const previous = pet.x;
           pet = step(pet, i / 20 * walk.actionEndsAt, view);
           assert.ok(pet.x >= 16 && pet.x <= right);
-          assert.ok(Math.abs(pet.x - x - (walk.targetX - x) * i / 20) < 1e-6);
+          assert.ok((pet.x - previous) * (walk.targetX - x) > 0);
           assert.equal(pet.y, 0);
         }
+        assert.equal(pet.x, walk.targetX);
         assert.equal(pet.action, 'idle');
       }
     }
+  }
+});
+
+test('walk eases in, cruises at constant speed and brakes to the exact endpoint', () => {
+  for (const view of [desktop, mobile, { ...mobile, width: 107 }]) {
+    for (const x of [16, view.width - view.petWidth - 16]) {
+      const walk = start({ ...initial(view), x }, 'walk', view);
+      const duration = walk.actionEndsAt;
+      const dt = Math.min(32, duration / 32);
+      const at = t => step(walk, t, view, dt).x;
+      const travel = t => Math.abs(at(t + dt) - at(t));
+      const cruise = travel(duration / 2);
+      assert.ok(travel(0) < travel(dt) && travel(dt) < cruise);
+      assert.ok(Math.abs(travel(duration / 3) - cruise) < 1e-8);
+      assert.ok(Math.abs(travel(2 * duration / 3) - cruise) < 1e-8);
+      assert.ok(travel(duration - dt) < travel(duration - 2 * dt));
+      assert.ok(travel(duration - 2 * dt) < cruise);
+      assert.equal(at(0), x);
+      assert.equal(at(duration), walk.targetX);
+    }
+  }
+});
+
+test('action changes preserve the bank and settle upright along the shortest arc', () => {
+  for (const action of ['idle', 'wave', 'walk', 'dizzy']) {
+    for (const tilt of [28, -43, 355, -374]) {
+      const landing = start({ ...initial(), action: 'jetpack', tilt }, action);
+      assert.equal(landing.previousAction, 'jetpack');
+      assert.equal(landing.tilt, tilt);
+      const bank = tilt - 360 * Math.round(tilt / 360);
+      const next = step(landing, 16);
+      assert.ok(Math.abs(next.tilt - bank * Math.exp(-.16)) < 1e-8);
+      const later = step(next, 100, desktop, 84);
+      assert.ok(Math.abs(later.tilt - step(landing, 100, desktop, 100).tilt) < 1e-8);
+      assert.equal(step(later, 700, desktop, 600).tilt, 0);
+    }
+  }
+});
+
+test('a walk requested in flight lands before the first step', () => {
+  const flight = start(initial(), 'jetpack', desktop, fixed(), { variant: 'cruise' });
+  const peak = step(flight, flight.actionEndsAt * .575);
+  let pet = start(peak, 'walk');
+  assert.equal(pet.y, peak.y);
+  assert.ok(pet.falling);
+  const duration = pet.actionEndsAt;
+  let now = 0;
+  while (pet.falling && now < 2000) {
+    now += 16;
+    pet = step(pet, now);
+    assert.equal(pet.x, peak.x);
+  }
+  assert.equal(pet.y, 0);
+  assert.equal(pet.actionEndsAt, now + duration);
+  assert.equal(step(pet, pet.actionEndsAt).x, pet.targetX);
+});
+
+test('a new launch settles residual rotation during the crouch', () => {
+  for (const variant of ['misfire', 'cruise', 'overdrive']) {
+    const launch = start({ ...initial(), tilt: -22 }, 'jetpack', desktop, fixed(), { variant });
+    const crouch = step(launch, 16);
+    assert.equal(launch.tilt, -22);
+    assert.ok(crouch.tilt > launch.tilt && crouch.tilt < 0);
+    assert.equal(crouch.y, 0);
+    assert.equal(crouch.flameIntensity, 'none');
   }
 });
 
@@ -95,6 +162,19 @@ function loadRobotRenderer() {
   }));
 }
 const render = loadRobotRenderer();
+
+test('pose entries distinguish turns, landing, recovery and wake without replaying on ordinary waves', () => {
+  for (const [previousAction, action, entry] of [
+    ['idle', 'walk', 'turn-in'], ['walk', 'wave', 'turn-out'],
+    ['jetpack', 'dizzy', 'plop'], ['dizzy', 'idle', 'stand'],
+    ['wave', 'sleep', 'sleep'], ['sleep', 'wave', 'wake'],
+  ]) {
+    const pose = render(action, 'left', { previousAction });
+    assert.ok(pose.includes('data-entry="' + entry + '"'));
+    assert.match(pose, /translate\(34 77\.5\).*site-pet-chassis.*site-pet-pose/);
+  }
+  assert.doesNotMatch(render('wave', 'left', { previousAction: 'idle' }), /data-entry=/);
+});
 
 test('the active pet sits on the viewport edge and its shadow stays there during flight', () => {
   const body = source('components/pet/SitePet.tsx').match(/className="(site-pet-body [^"]+)"/)[1];
@@ -312,7 +392,8 @@ test('overdrive stays readable, coasts after cutout and recovers from dizzy', ()
       assert.ok(Math.abs(pet.x - stallX) > 10);
       assert.equal(pet.action, 'dizzy');
       assert.equal(pet.y, 0);
-      assert.equal(pet.tilt, 0);
+      assert.equal(pet.previousAction, 'jetpack');
+      assert.equal(step(pet, now + 800, view, 800).tilt, 0);
       assert.equal(pet.flameIntensity, 'none');
       assert.equal(pet.lastJetpackVariant, 'overdrive');
       if (muted) assert.equal(pet.speech, null);

@@ -1950,6 +1950,11 @@ html.theme-switching * {
 }
 
 /* Site companion */
+@property --site-pet-arc {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
 .site-pet-stage {
   --site-pet-led: color-mix(in srgb, var(--accent) 68%, white);
   --site-pet-alloy: color-mix(in srgb, var(--accent) 15%, #c6d7ec);
@@ -1985,12 +1990,24 @@ html.theme-switching * {
 .site-pet-bubble[data-align="left"] { border-bottom-left-radius: 5px; transform-origin: 18% bottom; }
 .site-pet-bubble[data-align="right"] { border-bottom-right-radius: 5px; transform-origin: 82% bottom; }
 
-.site-pet-robot { --look: 1.9px; }
-.site-pet-robot[data-direction="left"] { --look: -1.9px; }
+.site-pet-robot { --look: 1.9px; --lean: 4deg; --settle: cubic-bezier(.22, 1, .36, 1); }
+.site-pet-robot[data-direction="left"] { --look: -1.9px; --lean: -4deg; }
 .site-pet-chassis { filter: drop-shadow(0 2px 2px #040c2038); transform-origin: 34px 34px; }
 .site-pet-robot[data-variant="overdrive"] .site-pet-chassis { transform-origin: 34px 42px; }
 [data-theme="wormhole"] .site-pet-chassis { filter: drop-shadow(0 0 5px #75cfff55); }
-.site-pet-face, .site-pet-aerial { transition: transform .28s ease-out; }
+/* The entry layer pivots at the soles, independently of banking and impact squash. */
+.site-pet-pose { transform-origin: 34px 77.5px; }
+.site-pet-pose[data-entry="turn-in"] { animation: site-pet-turn-in .22s ease-out; }
+.site-pet-pose[data-entry="turn-out"] { animation: site-pet-turn-out .22s ease-out; }
+.site-pet-pose[data-entry="plop"] { animation: site-pet-plop .24s ease-out; }
+.site-pet-pose[data-entry="stand"] { animation: site-pet-stand .26s ease-out; }
+.site-pet-pose[data-entry="sleep"] { animation: site-pet-curl .32s ease-in-out both; }
+.site-pet-pose[data-entry="wake"] { animation: site-pet-wake .36s var(--settle); }
+.site-pet-face, .site-pet-aerial, .site-pet-head, .site-pet-boot, .site-pet-torso {
+  transition: transform .26s var(--settle);
+}
+.site-pet-head { transform-origin: 34px 46px; }
+.site-pet-torso { transform-origin: 34px 62px; }
 .site-pet-face { transform: translateX(var(--look)); }
 .site-pet-aerial { transform: translateX(calc(-1 * var(--look))); }
 .site-pet-eyes { filter: drop-shadow(0 0 2px var(--accent)); }
@@ -1998,28 +2015,37 @@ html.theme-switching * {
 .site-pet-blink { animation: site-pet-blink 5.4s infinite; }
 .site-pet-pulse { transform-origin: 27px 5px; animation: site-pet-pulse 2s ease-in-out infinite alternate; }
 .site-pet-fast { animation-duration: .42s; }
-.site-pet-arm, .site-pet-boot { transition: transform .25s ease-out; }
-.site-pet-robot[data-action="idle"] .site-pet-torso,
-.site-pet-robot[data-action="sleep"] .site-pet-head { animation: site-pet-bob 2.8s ease-in-out infinite; }
+/* Transition the resting angle and the amplitude separately. Pausing the
+   oscillator on exit keeps its current phase while the arm lowers. */
+.site-pet-arm, .site-pet-chassis {
+  transition: transform .26s var(--settle), --site-pet-arc .22s var(--settle);
+  animation: site-pet-gesture .5s ease-in-out infinite alternate paused;
+}
+.site-pet-chassis { transition-property: --site-pet-arc; animation-duration: .34s; }
+.site-pet-torso { animation: site-pet-bob 2.8s ease-in-out infinite; }
+.site-pet-robot[data-action="sleep"] .site-pet-head { transform: translateY(3px) rotate(-7deg); }
 /* Each boot sweeps 20 viewBox units during stance, or 40 per full cycle. */
 .site-pet-gait {
-  --cycle: calc(var(--site-pet-travel-time, .85s) * 40 / 68);
-  --phase: 0s;
-  animation: site-pet-step var(--cycle) linear infinite;
+  --phase: calc(var(--site-pet-distance, 0) * -1s * 68 / 40);
+  animation: site-pet-step 1s linear var(--phase) infinite paused;
 }
 .site-pet-far { filter: brightness(.74) saturate(.85); }
-.site-pet-opposite { --phase: calc(var(--cycle) * -.5); }
-.site-pet-swing { animation: site-pet-swing var(--cycle) ease-in-out var(--phase) infinite; }
-.site-pet-stride { animation: site-pet-stride var(--cycle) linear var(--phase) infinite; }
-.site-pet-sole { animation: site-pet-sole var(--cycle) linear var(--phase) infinite; }
-.site-pet-body[aria-expanded="true"] .site-pet-gait,
-.site-pet-body[aria-expanded="true"] .site-pet-gait * { animation-play-state: paused; }
+.site-pet-opposite { --offset: -.5s; }
+.site-pet-swing, .site-pet-stride, .site-pet-sole {
+  animation: site-pet-stride 1s linear calc(var(--phase) + var(--offset, 0s)) infinite paused;
+}
+.site-pet-swing { animation-name: site-pet-swing; animation-timing-function: ease-in-out; }
+.site-pet-sole { animation-name: site-pet-sole; }
 .site-pet-robot[data-action="wave"] {
   .site-pet-arm.site-pet-side-0 {
-    transform: translateX(-6px) rotate(88deg);
-    animation: site-pet-wave .5s ease-in-out infinite alternate;
+    transform: translate(-6px, -1px) rotate(83.5deg);
+    --site-pet-arc: 14.5deg;
+    animation-play-state: running;
+    transition-delay: 0s, .12s;
+    @starting-style { transform: none; --site-pet-arc: 0deg; }
   }
-  .site-pet-head { transform-origin: 34px 46px; transform: rotate(5deg); }
+  .site-pet-head { transform: rotate(5deg); }
+  .site-pet-torso { transform: rotate(2deg); }
 }
 .site-pet-robot[data-action="jetpack"] {
   .site-pet-arm { transform: rotate(32deg); }
@@ -2027,9 +2053,15 @@ html.theme-switching * {
   .site-pet-boot.site-pet-side-1 { transform: rotate(-7deg); }
 }
 .site-pet-robot[data-action="dragged"] {
-  .site-pet-chassis { animation: site-pet-wiggle .34s ease-in-out infinite alternate; }
-  .site-pet-arm { animation: site-pet-flail .24s ease-in-out infinite alternate; }
-  .site-pet-side-1 { animation-delay: -.24s; }
+  .site-pet-chassis { --site-pet-arc: 6deg; animation-play-state: running; }
+  .site-pet-torso { transform: translateY(-2px); }
+  .site-pet-arm { animation-duration: .24s; }
+  .site-pet-arm.site-pet-side-1 { animation-direction: alternate-reverse; }
+}
+.site-pet-robot:is([data-action="dragged"], [data-flame="overdrive"]) .site-pet-arm {
+  transform: rotate(40deg);
+  --site-pet-arc: 17deg;
+  animation-play-state: running;
 }
 .site-pet-flame { animation: site-pet-burn .12s ease-in-out infinite alternate; }
 .site-pet-side-1 .site-pet-flame { animation-delay: -.08s; }
@@ -2045,7 +2077,7 @@ html.theme-switching * {
     filter: drop-shadow(0 0 3px #ffb72e);
   }
   .site-pet-spark { animation-duration: .24s; }
-  .site-pet-arm { animation: site-pet-flail .16s ease-in-out infinite alternate; }
+  .site-pet-arm { animation-duration: .16s; }
 }
 .site-pet-robot[data-variant="misfire"][data-flame="none"] {
   .site-pet-arm { transform: rotate(-12deg); }
@@ -2074,7 +2106,39 @@ html.theme-switching * {
   from { transform: scale(.78); opacity: .5; }
   to { transform: scale(1.32); opacity: 1; }
 }
-@keyframes site-pet-bob { 50% { transform: translateY(-1.8px); } }
+@keyframes site-pet-bob { 50% { translate: 0 -1.8px; } }
+@keyframes site-pet-turn-in {
+  from { transform: scaleX(.76) skewX(var(--lean)); }
+  68% { transform: scaleX(1.03) skewX(calc(-.3 * var(--lean))); }
+  to { transform: none; }
+}
+@keyframes site-pet-turn-out {
+  from { transform: scaleX(.76) skewX(calc(-1 * var(--lean))); }
+  68% { transform: scaleX(1.03) skewX(calc(.3 * var(--lean))); }
+  to { transform: none; }
+}
+@keyframes site-pet-plop {
+  from { transform: translateY(-3px) scale(1.12, .86); }
+  25% { transform: scale(1.09, .9); }
+  65% { transform: scale(.97, 1.03); }
+  to { transform: none; }
+}
+@keyframes site-pet-stand {
+  from { transform: scale(1.08, .88); }
+  54% { transform: translateY(-3px) scale(.96, 1.05); }
+  82% { transform: scale(1.02, .98); }
+  to { transform: none; }
+}
+@keyframes site-pet-curl {
+  from { transform: scale(1.04); }
+  72% { transform: scale(1.06, .85); }
+  to { transform: scale(1.02, .92); }
+}
+@keyframes site-pet-wake {
+  from { transform: scale(1.08, .82); }
+  56% { transform: scale(.96, 1.06); }
+  to { transform: none; }
+}
 /* Hip height compensates for the planted leg's rotation: 16 - 4 - 14 cos(angle). */
 @keyframes site-pet-step {
   0%, 50%, 100% { transform: translateY(2.1px); }
@@ -2106,17 +2170,9 @@ html.theme-switching * {
   75% { transform: rotate(6deg); }
   87.5% { transform: rotate(20deg); }
 }
-@keyframes site-pet-wave {
-  from { transform: translate(-5px, 0) rotate(69deg); }
-  to { transform: translate(-7px, -2px) rotate(98deg); }
-}
-@keyframes site-pet-wiggle {
-  from { transform: rotate(-6deg); }
-  to { transform: rotate(6deg); }
-}
-@keyframes site-pet-flail {
-  from { transform: rotate(23deg); }
-  to { transform: rotate(57deg); }
+@keyframes site-pet-gesture {
+  from { rotate: calc(-1 * var(--site-pet-arc)); }
+  to { rotate: var(--site-pet-arc); }
 }
 @keyframes site-pet-burn {
   from { transform: scale(.86, .68); }

@@ -54,6 +54,7 @@ export interface PetState {
   y: number;
   direction: PetDirection;
   action: PetActionId;
+  previousAction?: PetActionId;
   actionStartedAt: number;
   actionEndsAt: number;
   startX: number;
@@ -82,6 +83,7 @@ export interface PetState {
 
 export interface PetCharacterRenderProps {
   action: PetActionId;
+  previousAction?: PetActionId;
   direction: PetDirection;
   y: number;
   petHeight: number;

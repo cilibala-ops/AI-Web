@@ -163,7 +163,8 @@ export function startPetAction(
     ? options.variant ?? pickJetpackVariant(state.lastJetpackVariant, rng) : undefined;
   const x = jetpackVariant === 'cruise' ? cruiseX(state.x, viewportWidth, petWidth)
     : clampX(state.x, viewportWidth, petWidth);
-  const release = action === 'idle' && (options.release || state.action === 'dragged');
+  const release = (action === 'idle' && (options.release || state.action === 'dragged'))
+    || (state.y > 0 && (action === 'idle' || action === 'wave' || action === 'walk'));
   const y = action === 'dragged' || release ? state.y : 0;
   let targetX = x;
   let duration = Infinity;
@@ -212,10 +213,10 @@ export function startPetAction(
     duration = 2600 + rng() * 2600;
   }
   return {
-    ...state, x, y, action, startX: x, targetX, peakHeight, cruisePeakRatio,
+    ...state, x, y, action, previousAction: state.action, startX: x, targetX, peakHeight, cruisePeakRatio,
     bounceX: undefined, bounceY: undefined, angularVelocity: 0, openingSkip: false,
     jetpackVariant, lastJetpackVariant: jetpackVariant ?? state.lastJetpackVariant,
-    vx, vy: 0, tilt: 0, flameIntensity: 'none', bounces: action === 'dizzy' ? state.bounces : 0,
+    vx, vy: 0, flameIntensity: 'none', bounces: action === 'dizzy' ? state.bounces : 0,
     direction: targetX === x ? state.direction : targetX < x ? 'left' : 'right',
     actionStartedAt: nowMs, actionEndsAt: nowMs + duration,
     isDragging: action === 'dragged', falling: release && y > 0,
@@ -230,6 +231,23 @@ export function actionProgress(state: PetState, nowMs: number) {
 
 function smooth(t: number) {
   return t * t * (3 - 2 * t);
+}
+
+// Integrate the velocity trapezoid and normalize its area to one complete walk.
+function walkProgress(p: number, durationMs: number) {
+  const rampUp = Math.min(0.18, 220 / durationMs);
+  const rampDown = Math.min(0.2, 260 / durationMs);
+  const area = 1 - (rampUp + rampDown) / 2;
+  if (p < rampUp) return p * p / (2 * rampUp * area);
+  if (p > 1 - rampDown) return 1 - (1 - p) ** 2 / (2 * rampDown * area);
+  return (p - rampUp / 2) / area;
+}
+
+function settleTilt(tilt: number, dtMs: number) {
+  // Overdrive tracks continuous turns. Unwind only the remaining bank.
+  const bank = tilt - 360 * Math.round(tilt / 360);
+  const next = bank * Math.exp(-dtMs / 100);
+  return Math.abs(next) < 0.15 ? 0 : next;
 }
 
 function thrust(flameIntensity: PetFlameIntensity) {
@@ -313,7 +331,7 @@ function finishRebound(bounce: PetBounce | undefined, dt: number) {
 function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetViewport, rng: Random): PetState {
   const { actionStartedAt, actionEndsAt } = state;
   const launch = actionStartedAt + (actionEndsAt - actionStartedAt) * OVERDRIVE_LAUNCH;
-  if (nowMs < launch) return state;
+  if (nowMs < launch) return state.tilt ? { ...state, tilt: settleTilt(state.tilt, dtMs) } : state;
   const span = clampX(view.width, view.width, view.petWidth) - PET_MARGIN;
   const top = Math.max(0, view.height - view.petHeight - 80);
   const seconds = (actionEndsAt - launch) / 1000;
@@ -384,7 +402,11 @@ export function stepPetState(
   if (state.speech && (muted || nowMs >= state.speechEndsAt)) {
     state = { ...state, speech: null, speechEndsAt: 0 };
   }
-  if (state.isDragging || state.action === 'sleep') return state;
+  if (state.action === 'sleep') return state;
+  if (state.tilt && state.action !== 'jetpack') {
+    state = { ...state, tilt: settleTilt(state.tilt, dtMs) };
+  }
+  if (state.isDragging) return state;
   if (state.action === 'dragged') {
     state = startPetAction(state, 'idle', width, petWidth, nowMs, rng, { release: true });
   }
@@ -398,23 +420,30 @@ export function stepPetState(
       if (y <= 44) fallSpeed = Math.min(fallSpeed, 28 + 6 * y);
       y = Math.max(0, y - fallSpeed * dt);
     }
+    // An interrupted flight lands before the walk clock starts.
+    const delay = state.action === 'walk' ? dtMs : 0;
     return {
       ...state, y, falling: y > 0, fallSpeed: y ? fallSpeed : 0,
+      actionStartedAt: state.actionStartedAt + delay, actionEndsAt: state.actionEndsAt + delay,
       ...thrust(y > 0 && y <= 44 ? 'normal' : 'none'),
     };
   }
 
   const p = actionProgress(state, nowMs);
   if (state.action === 'walk') {
-    const x = state.startX + (state.targetX - state.startX) * p;
+    const travel = walkProgress(p, state.actionEndsAt - state.actionStartedAt);
+    const x = p === 1 ? state.targetX : state.startX + (state.targetX - state.startX) * travel;
     state = { ...state, x: clampX(x, width, petWidth) };
   } else if (state.jetpackVariant === 'misfire') {
+    if (p < 0.16 && state.tilt) return { ...state, tilt: settleTilt(state.tilt, dtMs) };
     const touchdown = state.actionStartedAt + MISFIRE_LANDING * (state.actionEndsAt - state.actionStartedAt);
     const landed = nowMs >= touchdown && (nowMs - dtMs < touchdown || state.y > 0);
     state = stepMisfire(state, p, viewport);
     if (landed && !muted) state = speak(state, speechContext, nowMs, rng);
   } else if (state.jetpackVariant === 'cruise') {
+    const tilt = state.tilt;
     state = stepCruise(state, p, viewport);
+    if (p < 0.15 && tilt) state = { ...state, tilt: settleTilt(tilt, dtMs) };
   } else if (state.jetpackVariant === 'overdrive') {
     const flight = stepOverdrive(state, dtMs, nowMs, viewport, rng);
     if (!flight.falling || flight.y > 0) return flight;

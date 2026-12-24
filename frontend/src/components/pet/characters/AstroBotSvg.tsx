@@ -1,5 +1,5 @@
 import { memo, useId } from 'react';
-import type { PetCharacterRenderProps } from '../types';
+import type { PetActionId, PetCharacterRenderProps } from '../types';
 
 // Both poses plant their soles at 74 in local coordinates. The outline fills
 // the last half unit between the contact plane and the edge of the viewBox.
@@ -11,8 +11,18 @@ function rebound(elapsed = 0) {
   return Math.sin(2 * Math.PI * t) * (1 - t);
 }
 
+function poseEntry(action: PetActionId, previous?: PetActionId) {
+  if (action === 'sleep') return 'sleep';
+  if (action === previous) return;
+  if (previous === 'sleep') return 'wake';
+  if (action === 'dizzy') return 'plop';
+  if (previous === 'dizzy') return 'stand';
+  if (action === 'walk') return 'turn-in';
+  if (previous === 'walk') return 'turn-out';
+}
+
 export const AstroBotSvg = memo(function AstroBotSvg({
-  action, direction, y, petHeight, progress, thrusterActive, jetpackVariant, tilt = 0,
+  action, previousAction, direction, y, petHeight, progress, thrusterActive, jetpackVariant, tilt = 0,
   bounceX, bounceY,
   flameIntensity = thrusterActive ? 'normal' : 'none',
 }: PetCharacterRenderProps) {
@@ -80,17 +90,19 @@ export const AstroBotSvg = memo(function AstroBotSvg({
 
       <g className="site-pet-chassis" stroke="#293953" strokeWidth="1.25"
         style={squashX || squashY ? { transform: `scale(${scaleX}, ${scaleY})` } : undefined}>
-        <g transform={`rotate(${tilt} 34 42) translate(0 ${GROUND_Y - POSE_FLOOR})`}>
-          {action === 'walk' ? (
-            <g transform={direction === 'left' ? 'translate(68 0) scale(-1 1)' : undefined}>
-              <WalkingPose paint={paint} />
-            </g>
-          ) : action === 'dizzy' ? (
-            <DizzyPose paint={paint} />
-          ) : (
-            <FrontPose action={action} progress={progress} jetpackVariant={jetpackVariant}
-              flameIntensity={flameIntensity} paint={paint} />
-          )}
+        <g className="site-pet-pose" data-entry={poseEntry(action, previousAction)}>
+          <g transform={`rotate(${tilt} 34 42) translate(0 ${GROUND_Y - POSE_FLOOR})`}>
+            {action === 'walk' ? (
+              <g transform={direction === 'left' ? 'translate(68 0) scale(-1 1)' : undefined}>
+                <WalkingPose paint={paint} />
+              </g>
+            ) : action === 'dizzy' ? (
+              <DizzyPose paint={paint} />
+            ) : (
+              <FrontPose action={action} progress={progress} jetpackVariant={jetpackVariant}
+                flameIntensity={flameIntensity} paint={paint} />
+            )}
+          </g>
         </g>
       </g>
       {action === 'sleep' && (
