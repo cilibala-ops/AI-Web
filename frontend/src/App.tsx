@@ -121,6 +121,7 @@ class RouteErrorBoundary extends Component<
   }
 }
 
+const SitePet = lazyWithRetry(() => import('./components/pet/SitePet'));
 const WormholeBackdrop = lazyWithRetry(() => import('./components/three/WormholeBackdrop'));
 const FundsPage = lazyWithRetry(() =>
   import('./pages/FundsPage').then((m) => ({ default: m.FundsPage }))
@@ -223,6 +224,9 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
         <AnimatedRoutes bootstrap={bootstrap} />
       </main>
       {!isAdminRoute && <Footer site={site} />}
+      <Suspense fallback={null}>
+        <SitePet />
+      </Suspense>
     </div>
   );
 }

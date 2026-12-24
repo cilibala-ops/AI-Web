@@ -1,0 +1,68 @@
+import type { ComponentType } from 'react';
+import type { LucideIcon } from 'lucide-react';
+
+export type PetActionId = 'idle' | 'walk' | 'wave' | 'jetpack' | 'dragged' | 'sleep';
+export type PetDirection = 'left' | 'right';
+
+export interface PetSpeechContext {
+  pathname: string;
+  themeId: string;
+  hour: number;
+  action: PetActionId;
+}
+
+export interface PetActionSpec {
+  id: PetActionId;
+  label: string;
+  icon: LucideIcon;
+}
+
+export interface PetCharacterSpec {
+  id: string;
+  name: string;
+  model: string;
+  actions: readonly PetActionSpec[];
+  Renderer: ComponentType<PetCharacterRenderProps>;
+}
+
+export interface PetPrefs {
+  sleeping: boolean;
+  muted: boolean;
+  characterId: string;
+}
+
+export interface PetViewport {
+  width: number;
+  height: number;
+  petWidth: number;
+  petHeight: number;
+}
+
+export interface PetState {
+  x: number;
+  /** Height above the floor in CSS pixels. */
+  y: number;
+  direction: PetDirection;
+  action: PetActionId;
+  actionStartedAt: number;
+  actionEndsAt: number;
+  startX: number;
+  targetX: number;
+  peakHeight: number;
+  isDragging: boolean;
+  falling: boolean;
+  fallSpeed: number;
+  thrusterActive: boolean;
+  speech: string | null;
+  lastSpeech?: string;
+  speechEndsAt: number;
+}
+
+export interface PetCharacterRenderProps {
+  action: PetActionId;
+  direction: PetDirection;
+  y: number;
+  petHeight: number;
+  progress: number;
+  thrusterActive: boolean;
+}

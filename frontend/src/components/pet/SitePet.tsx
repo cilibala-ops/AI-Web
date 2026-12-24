@@ -1,0 +1,242 @@
+import { Ellipsis } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useTheme } from '../../lib/theme';
+import { getPetCharacter } from './characters/registry';
+import { PetActionMenu } from './PetActionMenu';
+import { PetSpeechBubble } from './PetSpeechBubble';
+import {
+  actionProgress, clampPetPosition, createInitialPetState, DESKTOP_PET_SIZE, MOBILE_PET_SIZE, PET_MARGIN,
+  readPetPrefs, speak, startPetAction, stepPetState, writePetPrefs,
+} from './petEngine';
+import type { PetActionId, PetSpeechContext, PetState, PetViewport } from './types';
+
+function measure(): PetViewport {
+  const width = document.documentElement.clientWidth;
+  return { width, height: window.innerHeight, ...(width < 640 ? MOBILE_PET_SIZE : DESKTOP_PET_SIZE) };
+}
+
+interface Press {
+  id: number;
+  clientX: number;
+  clientY: number;
+  x: number;
+  y: number;
+}
+
+const motionQuery = '(prefers-reduced-motion: reduce)';
+
+export default function SitePet() {
+  const { pathname } = useLocation();
+  const { themeId } = useTheme();
+  const [prefs, setPrefs] = useState(() => readPetPrefs());
+  const [viewport, setViewport] = useState(measure);
+  const { width, height, petWidth, petHeight } = viewport;
+  const [hidden, setHidden] = useState(document.hidden);
+  const [reduced, setReduced] = useState(() => window.matchMedia(motionQuery).matches);
+  const [menu, setMenu] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const press = useRef<Press | null>(null);
+  const lastTap = useRef(-Infinity);
+  const lastRouteGreeting = useRef(-Infinity);
+  const previousPath = useRef(pathname);
+  const character = getPetCharacter(prefs.characterId);
+  const { Renderer } = character;
+
+  // Simulation time only runs while visible and interactive. A background tab,
+  // an open menu or a held pointer must not consume the current action.
+  const clock = useRef(0);
+  const [pet, setPet] = useState(() => createInitialPetState(width, petWidth, 0));
+  const current = useRef(pet);
+  const update = useCallback((next: PetState) => {
+    if (next === current.current) return;
+    current.current = next;
+    setPet(next);
+  }, []);
+  const context = useCallback((action: PetActionId): PetSpeechContext => ({
+    pathname, themeId, hour: new Date().getHours(), action,
+  }), [pathname, themeId]);
+  const closeMenu = useCallback(() => setMenu(false), []);
+
+  useEffect(() => {
+    const query = window.matchMedia(motionQuery);
+    const motion = () => {
+      setReduced(query.matches);
+      if (query.matches) {
+        press.current = null;
+        const { width, petWidth } = measure();
+        update(startPetAction(current.current, 'idle', width, petWidth, clock.current));
+      }
+    };
+    const resize = () => {
+      const next = measure();
+      setViewport(next);
+      const state = current.current;
+      const { width, height, petWidth, petHeight } = next;
+      const position = clampPetPosition(state.x, state.y, width, height, petWidth, petHeight);
+      const resized = { ...state, ...position };
+      if ((state.falling && position.y === 0)
+        || (state.action === 'walk' && (state.x !== position.x || state.targetX > width - petWidth - PET_MARGIN))) {
+        update(startPetAction(resized, 'idle', width, petWidth, clock.current));
+      } else {
+        update(resized);
+      }
+    };
+    const visibility = () => setHidden(document.hidden);
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', visibility);
+    query.addEventListener('change', motion);
+    return () => {
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', visibility);
+      query.removeEventListener('change', motion);
+    };
+  }, [update]);
+
+  useEffect(() => {
+    if (hidden || prefs.sleeping || reduced || menu) return;
+    let frame: number;
+    let previous = performance.now();
+    function tick(time: number) {
+      const dt = Math.max(0, Math.min(100, time - previous));
+      previous = time;
+      if (!press.current || current.current.isDragging) {
+        clock.current += dt;
+        const state = current.current;
+        // Resting poses animate in CSS. Only render when a deadline expires.
+        if (state.falling || state.action === 'walk' || state.action === 'jetpack'
+          || clock.current >= state.actionEndsAt || (state.speech && clock.current >= state.speechEndsAt)) {
+          update(stepPetState(state, dt, clock.current, viewport, context(state.action), prefs.muted));
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [context, hidden, menu, prefs, reduced, update, viewport]);
+
+  useEffect(() => {
+    if (!reduced || prefs.sleeping || (!pet.speech && pet.action === 'idle')) return;
+    const timer = window.setTimeout(() => {
+      const idle = startPetAction(current.current, 'idle', width, petWidth, clock.current);
+      update({ ...idle, speech: null, speechEndsAt: 0 });
+    }, 3200);
+    return () => window.clearTimeout(timer);
+  }, [pet.action, pet.speech, prefs.sleeping, reduced, width, petWidth, update]);
+
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    closeMenu();
+    const now = performance.now();
+    if (prefs.sleeping || prefs.muted || press.current || hidden) return;
+    if (now - lastRouteGreeting.current < 12000) {
+      update({ ...current.current, speech: null });
+      return;
+    }
+    lastRouteGreeting.current = now;
+    update(speak(current.current, context(current.current.action), clock.current, Math.random, 'route'));
+  }, [pathname, prefs, context, closeMenu, hidden, update]);
+
+  function save(change: Partial<typeof prefs>) {
+    const next = { ...prefs, ...change };
+    setPrefs(next);
+    writePetPrefs(next);
+  }
+
+  function perform(action: PetActionId, cue?: 'action' | 'wake') {
+    closeMenu();
+    if (action === 'sleep' || cue === 'wake') save({ sleeping: action === 'sleep' });
+    const next = startPetAction(current.current, action, width, petWidth, clock.current);
+    update(prefs.muted || action === 'sleep' ? next
+      : speak(next, context(action), clock.current, Math.random, cue));
+  }
+
+  function pointerDown(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const { x, y } = current.current;
+    press.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, x, y };
+  }
+
+  function pointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const start = press.current;
+    if (reduced || !start || start.id !== event.pointerId) return;
+    const dx = event.clientX - start.clientX;
+    const dy = event.clientY - start.clientY;
+    if (!current.current.isDragging) {
+      if (Math.hypot(dx, dy) < 6) return;
+      perform('dragged');
+    }
+    const position = clampPetPosition(start.x + dx, start.y - dy, width, height, petWidth, petHeight);
+    const direction = position.x === current.current.x ? current.current.direction
+      : position.x < current.current.x ? 'left' : 'right';
+    update({ ...current.current, ...position, direction });
+  }
+
+  function pointerEnd(event: PointerEvent<HTMLButtonElement>) {
+    if (press.current?.id !== event.pointerId) return;
+    press.current = null;
+    if (current.current.isDragging) {
+      lastTap.current = -Infinity;
+      update(startPetAction(current.current, 'idle', width, petWidth, clock.current, Math.random, { release: true }));
+    } else if (event.type === 'pointerup') {
+      // Pointer timestamps work for touch browsers that do not dispatch dblclick.
+      const doubleTap = event.timeStamp - lastTap.current <= 350;
+      lastTap.current = doubleTap ? -Infinity : event.timeStamp;
+      perform(doubleTap ? 'jetpack' : 'wave');
+    }
+  }
+
+  return (
+    <div className="site-pet-stage pointer-events-none fixed inset-0 z-40 select-none">
+      {prefs.sleeping ? (
+        <button type="button" title={`唤醒 ${character.name}`} aria-label={`唤醒 ${character.name}`}
+          className={`site-pet-glass pointer-events-auto absolute bottom-4 flex cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 py-1 shadow-md ${pathname.startsWith('/admin') ? 'left-4' : 'right-4'}`}
+          onClick={() => perform('wave', 'wake')}>
+          <span className="block h-8 w-7">
+            <Renderer action="sleep" direction="right" y={0} petHeight={32} progress={0} thrusterActive={false} />
+          </span>
+        </button>
+      ) : (
+        <>
+          <div className="site-pet-body absolute bottom-4 left-0" style={{
+            width: petWidth, height: petHeight, transform: `translate3d(${pet.x}px, ${-pet.y}px, 0)`,
+          }}>
+            <button type="button" className="pointer-events-auto h-full w-full touch-none rounded-full cursor-grab active:cursor-grabbing"
+              aria-label={`${character.name} 打招呼，双击起飞`}
+              onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
+              onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
+              onClick={event => { if (event.detail === 0) perform('wave'); }}
+              onContextMenu={event => {
+                event.preventDefault();
+                if (current.current.isDragging) return;
+                press.current = null;
+                setMenu(true);
+              }}>
+              <Renderer action={pet.action} direction={pet.direction} y={pet.y} petHeight={petHeight}
+                progress={pet.action === 'jetpack' ? actionProgress(pet, clock.current) : 0}
+                thrusterActive={pet.thrusterActive} />
+            </button>
+            <button ref={trigger} type="button" aria-label={character.name + ' 快捷操作'} aria-expanded={menu}
+              className="site-pet-trigger site-pet-glass absolute -top-2 -right-2 grid size-7 cursor-pointer place-items-center rounded-full border border-line-strong bg-surface text-ink shadow-sm"
+              onClick={() => setMenu(open => !open)}>
+              <Ellipsis size={16} />
+            </button>
+          </div>
+          {menu ? (
+            <PetActionMenu character={character} muted={prefs.muted} viewport={viewport}
+              x={pet.x} y={pet.y} trigger={trigger} onAction={action => perform(action, 'action')} onClose={closeMenu}
+              onToggleMute={() => {
+                save({ muted: !prefs.muted });
+                update({ ...current.current, speech: null });
+              }} />
+          ) : pet.speech && !prefs.muted && (
+            <PetSpeechBubble text={pet.speech} x={pet.x} y={pet.y} viewport={viewport}
+              onDismiss={() => update({ ...current.current, speech: null })} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
