@@ -1,11 +1,17 @@
 import { memo, useId } from 'react';
 import type { PetCharacterRenderProps } from '../types';
 
+// Both poses plant their soles at 74 in local coordinates. The outline fills
+// the last half unit between the contact plane and the edge of the viewBox.
+const POSE_FLOOR = 74;
+const GROUND_Y = 77.5;
+
 export const AstroBotSvg = memo(function AstroBotSvg({
   action, direction, y, petHeight, progress, thrusterActive,
 }: PetCharacterRenderProps) {
   const id = useId();
   const paint = (name: string) => `url(#${id}-${name})`;
+  const altitude = y * 78 / petHeight;
   const shadow = 1 / (1 + y / 130);
   return (
     <svg viewBox="0 0 68 78" aria-hidden="true" className="site-pet-robot pointer-events-none h-full w-full overflow-visible"
@@ -44,20 +50,31 @@ export const AstroBotSvg = memo(function AstroBotSvg({
         </linearGradient>
       </defs>
 
-      <g transform={`translate(34 ${74 + y * 78 / petHeight}) scale(${shadow})`} opacity={shadow}>
+      <g transform={`translate(34 ${GROUND_Y + altitude}) scale(${shadow})`} opacity={shadow}>
         <ellipse rx="26" ry="3.4" fill="#020817" opacity=".24" />
         <ellipse rx="18" ry="2" fill="#020817" opacity=".44" />
         <ellipse rx="30" ry="5" fill={paint('halo')} opacity={thrusterActive ? 0.9 : 0.22} />
+        {/* Exhaust spreads along the ground while the downward jets are below the viewport. */}
+        {thrusterActive && altitude < 20 && [-1, 1].map(side => (
+          <g key={side} transform={`scale(${side} -1) translate(10 0)`} opacity={1 - altitude / 20}>
+            <g className="site-pet-flame">
+              <path d="M0 0Q6 8 14 6L11 4Q19 5 23 0Z" fill={paint('fire')} />
+              <path d="M0 0Q6 5 17 0Z" fill={paint('ice')} />
+            </g>
+          </g>
+        ))}
       </g>
 
       <g className="site-pet-chassis" stroke="#293953" strokeWidth="1.25">
-        {action === 'walk' ? (
-          <g transform={direction === 'left' ? 'translate(68 0) scale(-1 1)' : undefined}>
-            <WalkingPose paint={paint} />
-          </g>
-        ) : (
-          <FrontPose action={action} progress={progress} thrusterActive={thrusterActive} paint={paint} />
-        )}
+        <g transform={`translate(0 ${GROUND_Y - POSE_FLOOR})`}>
+          {action === 'walk' ? (
+            <g transform={direction === 'left' ? 'translate(68 0) scale(-1 1)' : undefined}>
+              <WalkingPose paint={paint} />
+            </g>
+          ) : (
+            <FrontPose action={action} progress={progress} thrusterActive={thrusterActive} paint={paint} />
+          )}
+        </g>
       </g>
       {action === 'sleep' && (
         <text x="45" y="12" className="site-pet-zzz" fontSize="11" fontWeight="bold" fill="var(--ink)">Zzz</text>
@@ -90,7 +107,7 @@ function FrontPose({ action, progress, thrusterActive, paint }: FrontPoseProps) 
   return (
     <>
       {[25, 43].map((x, i) => (
-        <g key={x} transform={`translate(${x} 61)`}>
+        <g key={x} transform={`translate(${x} ${POSE_FLOOR - 12})`}>
           <g className={`site-pet-boot site-pet-side-${i}`}>
             {thrusterActive && (
               <g transform="translate(0 11)" stroke="none">
@@ -236,7 +253,7 @@ function WalkingArm({ paint, near }: { paint: Paint; near: boolean }) {
 
 function WalkingLeg({ paint, near }: { paint: Paint; near: boolean }) {
   return (
-    <g transform={near ? 'translate(32 58)' : 'translate(36 58)'} className={near ? undefined : 'site-pet-opposite'}>
+    <g transform={`translate(${near ? 32 : 36} ${POSE_FLOOR - 16})`} className={near ? undefined : 'site-pet-opposite'}>
       <g className="site-pet-stride">
         <rect x="-3.5" y="-1" width="7" height="16" rx="3.5" fill="#354361" />
         <circle r="3.5" fill={paint('visor')} />

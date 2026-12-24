@@ -83,15 +83,35 @@ test('walk chooses reachable targets, faces them and advances at the specified s
   }
 });
 
-test('only the walking pose mirrors for leftward travel and sleep text stays upright', () => {
+function loadRobotRenderer() {
   const { outputText } = ts.transpileModule(source('components/pet/characters/AstroBotSvg.tsx'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
   });
   const components = {};
   vm.runInNewContext(outputText, { exports: components, require: createRequire(import.meta.url) });
-  const render = (action, direction) => renderToStaticMarkup(createElement(components.AstroBotSvg, {
+  return (action, direction, options = {}) => renderToStaticMarkup(createElement(components.AstroBotSvg, {
     action, direction, y: 0, petHeight: 78, progress: .5, thrusterActive: action === 'jetpack',
+    ...options,
   }));
+}
+const render = loadRobotRenderer();
+
+test('the active pet sits on the viewport edge and its shadow stays there during flight', () => {
+  const body = source('components/pet/SitePet.tsx').match(/className="(site-pet-body [^"]+)"/)[1];
+  assert.ok(body.split(' ').includes('bottom-0'));
+  for (const { petHeight } of [desktop, mobile]) {
+    for (const action of ['idle', 'wave', 'walk']) {
+      assert.match(render(action, 'right', { petHeight }), /translate\(34 77\.5\) scale\(1\)/);
+    }
+    const ignition = render('jetpack', 'right', { petHeight, progress: .13 });
+    const airborne = render('jetpack', 'right', { petHeight, y: petHeight });
+    assert.match(airborne, /translate\(34 155\.5\)/);
+    assert.equal(ignition.match(/site-pet-flame/g)?.length, 4); // Two jets and two ground flares.
+    assert.equal(airborne.match(/site-pet-flame/g)?.length, 2);
+  }
+});
+
+test('only the walking pose mirrors for leftward travel and sleep text stays upright', () => {
   const mirror = /translate\(68 0\) scale\(-1 1\)/;
   for (const direction of ['left', 'right']) {
     const walk = render('walk', direction);

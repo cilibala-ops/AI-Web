@@ -38,8 +38,8 @@ export function PetActionMenu({ character, muted, x, y, viewport, trigger, onClo
 
   const width = Math.min(176, viewport.width - 24);
   const left = Math.max(12, Math.min(x + viewport.petWidth / 2 - width / 2, viewport.width - width - 12));
-  const above = viewport.height - y - viewport.petHeight - 24;
-  const below = y + 8;
+  const above = viewport.height - y - viewport.petHeight - 10;
+  const below = y - 10;
   const position = above >= below
     ? { bottom: viewport.height - above } : { top: viewport.height - below };
   const BubbleIcon = muted ? MessageCircleOff : MessageCircle;

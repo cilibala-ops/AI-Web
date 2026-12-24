@@ -19,7 +19,7 @@ export function PetSpeechBubble({ text, x, y, viewport, onDismiss }: Props) {
   return (
     <div className="absolute flex" role="status"
       style={{
-        left, width: span, bottom: y + petHeight + 24,
+        left, width: span, bottom: y + petHeight + 10,
         justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
       }}>
       <button type="button" onClick={onDismiss} title="收起气泡"

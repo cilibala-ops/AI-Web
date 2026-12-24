@@ -2048,9 +2048,10 @@ html.theme-switching * {
   to { transform: scale(1.32); opacity: 1; }
 }
 @keyframes site-pet-bob { 50% { transform: translateY(-1.8px); } }
+/* Hip height compensates for the planted leg's rotation: 16 - 4 - 14 cos(angle). */
 @keyframes site-pet-step {
-  0%, 50%, 100% { transform: translateY(2px); }
-  12.5%, 37.5%, 62.5%, 87.5% { transform: translateY(-1px); }
+  0%, 50%, 100% { transform: translateY(2.1px); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: translateY(-1.07px); }
   25%, 75% { transform: translateY(-2px); }
 }
 @keyframes site-pet-swing {
@@ -2108,8 +2109,8 @@ html.theme-switching * {
     transition: none !important;
   }
   /* A manually requested walk holds a two-footed stance. */
-  .site-pet-gait { --stance: 30deg; }
-  .site-pet-opposite { --stance: -30deg; }
+  .site-pet-gait { --stance: 31deg; }
+  .site-pet-opposite { --stance: -31deg; }
   .site-pet-stride, .site-pet-swing { transform: rotate(var(--stance)); }
   .site-pet-sole { transform: rotate(calc(-1 * var(--stance))); }
 }

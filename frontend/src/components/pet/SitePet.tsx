@@ -200,7 +200,7 @@ export default function SitePet() {
     <div className="site-pet-stage pointer-events-none fixed inset-0 z-40 select-none">
       {prefs.sleeping ? (
         <button type="button" title={`唤醒 ${character.name}`} aria-label={`唤醒 ${character.name}`}
-          className={`site-pet-glass pointer-events-auto absolute bottom-4 flex cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 py-1 shadow-md ${pathname.startsWith('/admin') ? 'left-4' : 'right-4'}`}
+          className={`site-pet-glass pointer-events-auto absolute bottom-3 flex cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 py-1 shadow-md ${pathname.startsWith('/admin') ? 'left-4' : 'right-4'}`}
           onClick={() => perform('wave', 'wake')}>
           <span className="block h-8 w-7">
             <Renderer action="sleep" direction="right" y={0} petHeight={32} progress={0} thrusterActive={false} />
@@ -209,7 +209,7 @@ export default function SitePet() {
       ) : (
         <>
           <button ref={trigger} type="button" aria-expanded={menu}
-            className="site-pet-body pointer-events-auto absolute bottom-4 left-0 touch-none rounded-full cursor-grab active:cursor-grabbing"
+            className="site-pet-body pointer-events-auto absolute bottom-0 left-0 touch-none rounded-full cursor-grab active:cursor-grabbing"
             style={bodyStyle}
             aria-label={`${character.name} 打招呼，双击起飞，右键打开快捷菜单`}
             onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
