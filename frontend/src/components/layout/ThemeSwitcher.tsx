@@ -46,7 +46,7 @@ function WormholeControls() {
           type="range"
           min={10}
           max={95}
-          step={5}
+          step={1}
           value={wormholeGlassTransparency}
           aria-valuetext={`${wormholeGlassTransparency}%`}
           onChange={(event) => setWormholeGlassTransparency(event.currentTarget.valueAsNumber)}

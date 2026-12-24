@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import { useTheme } from '../../lib/theme';
+import { useEffect, useState } from 'react';
 
-/**
- * Generates a convex liquid-glass bevel displacement map (RG channels) for a
- * rounded rectangle. Center pixels stay neutral (128, 128) so text remains
- * razor-sharp, while the perimeter bends background light like a crystal lens.
- */
-function buildLiquidDisplacementMap(
-  width: number,
-  height: number,
-  radius: number,
-  bevelWidth: number
-): string {
-  const w = Math.max(64, Math.round(width));
-  const h = Math.max(32, Math.round(height));
+const SURFACES = [
+  { id: 'nav', selector: '.site-navbar' },
+  { id: 'admin-nav', selector: '.wormhole-admin > header, .wormhole-admin > div > header' },
+  { id: 'popover', selector: '.theme-switcher-popover' },
+  { id: 'subscription', selector: 'dialog[aria-labelledby="subscription-title"]' },
+  { id: 'sidebar', selector: '.wormhole-admin > aside' },
+  { id: 'login', selector: '.wormhole-admin .max-w-md.bg-surface' },
+];
+const SURFACE_SELECTOR = SURFACES.map(({ selector }) => selector).join(', ');
+const MAX_SHIFT = 6;
+const BEVEL = 16;
+
+function buildLiquidDisplacementMap(w: number, h: number, radius: number): string {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -21,50 +20,34 @@ function buildLiquidDisplacementMap(
   if (!ctx) return '';
 
   const img = ctx.createImageData(w, h);
-  const data = img.data;
-  const r = Math.min(radius, w / 2, h / 2);
-  const bx = w / 2 - r;
-  const by = h / 2 - r;
+  const { data } = img;
+  const bx = w / 2 - radius;
+  const by = h / 2 - radius;
 
   for (let y = 0; y < h; y++) {
-    const py = y - h / 2 + 0.5;
+    const py = y + 0.5 - h / 2;
+    const qy = Math.max(Math.abs(py) - by, 0);
     for (let x = 0; x < w; x++) {
-      const px = x - w / 2 + 0.5;
-      const qx = Math.abs(px) - bx;
-      const qy = Math.abs(py) - by;
-
-      const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
-      const inside = Math.min(Math.max(qx, qy), 0);
-      const distFromEdge = -(outside + inside - r);
-
-      let dx = 0;
-      let dy = 0;
-
-      if (distFromEdge > 0 && distFromEdge < bevelWidth) {
-        const t = distFromEdge / bevelWidth;
-        const profile = Math.pow(1 - t, 2.1);
-
-        let nx = 0;
-        let ny = 0;
-        if (qx > 0 && qy > 0) {
-          const len = Math.hypot(qx, qy) || 1;
-          nx = (qx / len) * Math.sign(px);
-          ny = (qy / len) * Math.sign(py);
-        } else if (qx > qy) {
-          nx = Math.sign(px);
-        } else {
-          ny = Math.sign(py);
-        }
-
-        dx = -nx * profile;
-        dy = -ny * profile;
-      }
-
+      const px = x + 0.5 - w / 2;
+      const qx = Math.max(Math.abs(px) - bx, 0);
       const idx = (y * w + x) * 4;
-      data[idx] = Math.max(0, Math.min(255, Math.round(128 + dx * 127)));
-      data[idx + 1] = Math.max(0, Math.min(255, Math.round(128 + dy * 127)));
-      data[idx + 2] = 128;
+      data[idx] = data[idx + 1] = 128;
       data[idx + 3] = 255;
+      if (!qx && !qy) continue;
+
+      // Distance and outward normal of the rounded box. Extend the edge
+      // slope through the clipped corners to avoid a seam at the mask.
+      const length = Math.hypot(qx, qy);
+      const depth = radius - length;
+      if (depth >= BEVEL) continue;
+
+      // Smoothstep eases the inward bend to zero at the flat center.
+      // Peak slope = 1.5 * 6 / 16 < 1, so samples never reverse direction.
+      const t = Math.max(0, depth) / BEVEL;
+      const slope = 1 - t * t * (3 - 2 * t);
+      const offset = 127 * slope / length;
+      data[idx] = 128 - Math.sign(px) * qx * offset;
+      data[idx + 1] = 128 - Math.sign(py) * qy * offset;
     }
   }
 
@@ -72,143 +55,124 @@ function buildLiquidDisplacementMap(
   return canvas.toDataURL('image/png');
 }
 
-const NAV_SCALES = [40, 35, 30] as const;
-const CARD_SCALES = [46, 40, 34] as const;
-const POPOVER_SCALES = [38, 33, 28] as const;
-
-function detectChromiumOpticalBackdrop(): boolean {
-  if (typeof navigator === 'undefined') return false;
+function detectChromiumOpticalBackdrop() {
   const ua = navigator.userAgent;
-  return /Chrome|Chromium|Edg\//i.test(ua) && !/Firefox|FxiOS/i.test(ua);
+  return /(?:Chrome|Chromium|Edg)\//i.test(ua)
+    && !/Firefox|FxiOS|iPhone|iPad|iPod|CriOS|EdgiOS/i.test(ua)
+    && typeof ResizeObserver !== 'undefined'
+    && CSS.supports('backdrop-filter', 'blur(1px) url(#glass)');
 }
 
-/**
- * In production builds, Vite extracts CSS into `/assets/index-*.css`, where
- * relative `url(#id)` references resolve against the stylesheet URL instead of
- * the HTML document. Injecting the SVG `backdrop-filter: url(#...)` rules via
- * an inline `<style>` tag guarantees `#wormhole-lg-*` resolves in both dev and
- * production builds.
- */
-const OPTICAL_INLINE_CSS = `
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-home :is(.home-radar, .home-projects, .home-writing),
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-content > .animate-page-enter > .mx-auto,
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-admin-stage {
-  -webkit-backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
-  backdrop-filter: url(#wormhole-lg-card) blur(var(--glass-blur)) saturate(205%) brightness(1.14) contrast(1.04);
+// Fragment URLs must resolve against the document after Vite extracts the CSS.
+// The shared glass filter diffuses the page before the final lens bend.
+function opticalInlineCSS(id: string, selector: string) {
+  return `
+    [data-theme="wormhole"] :is(${selector}) {
+      backdrop-filter: var(--glass-filter) url(#wormhole-lg-${id});
+    }`;
 }
-[data-theme="wormhole"][data-wormhole-optical="1"] .site-navbar,
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-admin > header,
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-admin > div > header {
-  -webkit-backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(195%) brightness(1.14);
-  backdrop-filter: url(#wormhole-lg-nav) blur(var(--glass-blur)) saturate(195%) brightness(1.14);
-}
-[data-theme="wormhole"][data-wormhole-optical="1"] .theme-switcher-popover,
-[data-theme="wormhole"][data-wormhole-optical="1"] dialog[aria-labelledby="subscription-title"],
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-admin > aside,
-[data-theme="wormhole"][data-wormhole-optical="1"] .wormhole-admin .max-w-md.bg-surface {
-  -webkit-backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(200%) brightness(1.14);
-  backdrop-filter: url(#wormhole-lg-popover) blur(var(--glass-blur)) saturate(200%) brightness(1.14);
-}
-`;
 
-export function WormholeLiquidGlassFilters() {
-  const { wormholeGlassTransparency } = useTheme();
-  const [maps, setMaps] = useState<{ nav: string; card: string; popover: string }>({
-    nav: '',
-    card: '',
-    popover: '',
-  });
-  const [opticalEnabled, setOpticalEnabled] = useState(false);
-  const svgRef = useRef<SVGSVGElement>(null);
+function OpticalFilters() {
+  const [maps, setMaps] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const enabled = detectChromiumOpticalBackdrop();
-    setOpticalEnabled(enabled);
-    const root = document.documentElement;
-    if (enabled) {
-      root.dataset.wormholeOptical = '1';
+    // One cached geometry per surface, including popovers reopened at the same size.
+    const sizes = new Map<string, string>();
+    const observed = new Set<Element>();
+    const pending = new Map<Element, number>();
+
+    function measure(element: Element, id: string) {
+      const { width, height } = element.getBoundingClientRect();
+      const w = Math.round(width / 8) * 8;
+      const h = Math.round(height / 2) * 2;
+      const radius = Math.min(parseFloat(getComputedStyle(element).borderTopLeftRadius), w / 2, h / 2);
+      if (!Number.isFinite(radius) || radius < BEVEL) return;
+      const key = `${w}x${h}:${radius}`;
+      if (sizes.get(id) === key) return;
+
+      const map = buildLiquidDisplacementMap(w, h, radius);
+      if (!map) return;
+      sizes.set(id, key);
+      setMaps((prev) => ({ ...prev, [id]: map }));
     }
+
+    const resize = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const surface = SURFACES.find(({ selector }) => target.matches(selector));
+        if (!surface || !target.isConnected) continue;
+        window.clearTimeout(pending.get(target));
+        // Coalesce live window resizes and the sidebar's width transition.
+        if (sizes.has(surface.id)) {
+          pending.set(target, window.setTimeout(() => measure(target, surface.id), 90));
+        } else {
+          measure(target, surface.id);
+        }
+      }
+    });
+
+    function observe(element: Element) {
+      if (!element.isConnected || observed.has(element)) return;
+      observed.add(element);
+      resize.observe(element, { box: 'border-box' });
+    }
+
+    // Routes, lazy admin panels and portals can mount after the filter host.
+    document.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
+    const mounts = new MutationObserver((records) => {
+      for (const element of observed) {
+        if (element.isConnected) continue;
+        window.clearTimeout(pending.get(element));
+        pending.delete(element);
+        resize.unobserve(element);
+        observed.delete(element);
+      }
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (node.matches(SURFACE_SELECTOR)) observe(node);
+          node.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
+        }
+      }
+    });
+    mounts.observe(document.body, { childList: true, subtree: true });
     return () => {
-      delete root.dataset.wormholeOptical;
+      mounts.disconnect();
+      resize.disconnect();
+      pending.forEach((timer) => window.clearTimeout(timer));
     };
   }, []);
 
-  useEffect(() => {
-    const updateMaps = () => {
-      const vw = Math.min(window.innerWidth * 0.9, 1240);
-      setMaps({
-        nav: buildLiquidDisplacementMap(Math.min(vw * 0.5, 560), 34, 17, 16),
-        card: buildLiquidDisplacementMap(Math.min(vw * 0.35, 440), 300, 12, 13),
-        popover: buildLiquidDisplacementMap(182, 210, 12, 15),
-      });
-    };
-
-    updateMaps();
-    let timer = 0;
-    const onResize = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(updateMaps, 160);
-    };
-    window.addEventListener('resize', onResize, { passive: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('resize', onResize);
-    };
-  }, []);
-
-  const factor = 0.25 + (wormholeGlassTransparency / 100) * 0.95;
-  const navS = NAV_SCALES.map((s) => Number((s * factor).toFixed(1)));
-  const cardS = CARD_SCALES.map((s) => Number((s * factor).toFixed(1)));
-  const popS = POPOVER_SCALES.map((s) => Number((s * factor).toFixed(1)));
-
+  const ready = SURFACES.filter(({ id }) => maps[id]);
+  if (!ready.length) return null;
   return (
     <>
-      {opticalEnabled && maps.nav && <style>{OPTICAL_INLINE_CSS}</style>}
-      <svg
-        ref={svgRef}
-        width="0"
-        height="0"
-        style={{ position: 'fixed', pointerEvents: 'none', width: 0, height: 0 }}
-        aria-hidden="true"
-      >
+      <style>{ready.map(({ id, selector }) => opticalInlineCSS(id, selector)).join('\n')}</style>
+      <svg width="0" height="0" style={{ position: 'fixed', pointerEvents: 'none' }} aria-hidden="true">
         <defs>
-          <filter id="wormhole-lg-nav" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-            <feImage href={maps.nav || undefined} result="dispMap" preserveAspectRatio="none" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={navS[0]} xChannelSelector="R" yChannelSelector="G" result="dispR" />
-            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={navS[1]} xChannelSelector="R" yChannelSelector="G" result="dispG" />
-            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={navS[2]} xChannelSelector="R" yChannelSelector="G" result="dispB" />
-            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
-            <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
-            <feBlend in="rg" in2="blueCh" mode="screen" />
-          </filter>
-
-          <filter id="wormhole-lg-card" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-            <feImage href={maps.card || undefined} result="dispMap" preserveAspectRatio="none" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={cardS[0]} xChannelSelector="R" yChannelSelector="G" result="dispR" />
-            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={cardS[1]} xChannelSelector="R" yChannelSelector="G" result="dispG" />
-            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={cardS[2]} xChannelSelector="R" yChannelSelector="G" result="dispB" />
-            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
-            <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
-            <feBlend in="rg" in2="blueCh" mode="screen" />
-          </filter>
-
-          <filter id="wormhole-lg-popover" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-            <feImage href={maps.popover || undefined} result="dispMap" preserveAspectRatio="none" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={popS[0]} xChannelSelector="R" yChannelSelector="G" result="dispR" />
-            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="redCh" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={popS[1]} xChannelSelector="R" yChannelSelector="G" result="dispG" />
-            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="greenCh" />
-            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={popS[2]} xChannelSelector="R" yChannelSelector="G" result="dispB" />
-            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blueCh" />
-            <feBlend in="redCh" in2="greenCh" mode="screen" result="rg" />
-            <feBlend in="rg" in2="blueCh" mode="screen" />
-          </filter>
+          {ready.map(({ id }) => (
+            <filter key={id} id={`wormhole-lg-${id}`} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+              <feImage href={maps[id]} result="dispMap" preserveAspectRatio="none" />
+              {/* SVG shifts by scale * (channel - 0.5). */}
+              <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={2 * MAX_SHIFT} xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+          ))}
         </defs>
       </svg>
     </>
   );
+}
+
+export function WormholeLiquidGlassFilters() {
+  const [opticalEnabled, setOpticalEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!detectChromiumOpticalBackdrop()) return;
+    const reduced = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    const sync = () => setOpticalEnabled(!reduced.matches);
+    sync();
+    reduced.addEventListener('change', sync);
+    return () => reduced.removeEventListener('change', sync);
+  }, []);
+
+  return opticalEnabled ? <OpticalFilters /> : null;
 }

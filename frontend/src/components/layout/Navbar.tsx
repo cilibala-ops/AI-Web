@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
@@ -39,7 +40,14 @@ function LiveClock() {
 
 export function Navbar({ site }: { site: SiteConfig | null }) {
   const { themeId } = useTheme();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
+  const wormhole = themeId === 'wormhole';
+  const headerRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const sheenFrame = useRef(0);
+  const [sheenEnabled, setSheenEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const [navPill, setNavPill] = useState<{ left: number; width: number; ready: boolean }>({
@@ -50,6 +58,97 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
 
   const isActive = (to: string) =>
     to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
+
+  function clearSheen() {
+    cancelAnimationFrame(sheenFrame.current);
+    headerRef.current?.style.removeProperty('--lg-sheen');
+  }
+
+  useEffect(() => {
+    if (!wormhole) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => {
+      setSheenEnabled(!reduced.matches);
+      if (reduced.matches) clearSheen();
+    };
+    sync();
+    reduced.addEventListener('change', sync);
+    return () => {
+      reduced.removeEventListener('change', sync);
+      clearSheen();
+      headerRef.current?.style.removeProperty('--lg-mx');
+      headerRef.current?.style.removeProperty('--lg-my');
+    };
+  }, [wormhole]);
+
+  function moveSheen({ currentTarget, clientX, clientY, pointerType }: ReactPointerEvent<HTMLElement>) {
+    if (pointerType === 'touch') return;
+    cancelAnimationFrame(sheenFrame.current);
+    sheenFrame.current = requestAnimationFrame(() => {
+      const { left, top } = currentTarget.getBoundingClientRect();
+      currentTarget.style.setProperty('--lg-mx', `${clientX - left}px`);
+      currentTarget.style.setProperty('--lg-my', `${clientY - top}px`);
+      currentTarget.style.setProperty('--lg-sheen', '1');
+    });
+  }
+
+  useLayoutEffect(() => {
+    if (wormhole) setOpen(false);
+  }, [location, wormhole]);
+
+  function dismissMenu() {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const header = headerRef.current;
+    if (!wormhole || !open || !menu || !header) return;
+
+    const position = () => {
+      const { left, bottom, width } = header.getBoundingClientRect();
+      menu.style.left = `${left}px`;
+      menu.style.top = `${bottom + 10}px`;
+      menu.style.width = `${width}px`;
+      menu.style.maxHeight = `calc(100dvh - ${bottom + 22}px)`;
+    };
+    const close = () => setOpen(false);
+    const onOutside = (event: Event) => {
+      const target = event.target as Node;
+      if (!menu.contains(target) && !triggerRef.current?.contains(target)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dismissMenu();
+      } else if (event.key === 'Tab') {
+        // Restore the disclosure's place in the tab order across the portal.
+        const items = menu.querySelectorAll('a, button, input');
+        if (event.shiftKey && event.target === items[0]) {
+          event.preventDefault();
+          dismissMenu();
+        } else if (!event.shiftKey && event.target === items[items.length - 1]) {
+          dismissMenu();
+        }
+      }
+    };
+
+    position();
+    menu.querySelector('a')?.focus({ preventScroll: true });
+    window.addEventListener('scroll', position, { passive: true });
+    window.addEventListener('resize', close);
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('focusin', onOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('scroll', position);
+      window.removeEventListener('resize', close);
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('focusin', onOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, wormhole]);
 
   useLayoutEffect(() => {
     if (themeId !== 'wormhole') {
@@ -82,8 +181,36 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
     };
   }, [themeId, pathname]);
 
+  const mobileItems = open && (
+    <>
+      {navItems.map((item) => {
+        const active = isActive(item.to);
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            {...(item.to === '/changelog' && changelogIntent)}
+            aria-current={active ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+            className={`flex items-center justify-between border-b border-line-subtle px-5 py-3.5 text-sm ${
+              active ? 'bg-surface-2 font-medium text-ink' : 'text-ink-muted'
+            }`}
+          >
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+      <ThemeSwitcherMobile onSelected={wormhole ? dismissMenu : undefined} />
+    </>
+  );
+
   return (
-    <header className="site-navbar sticky top-0 z-50 border-b border-line bg-bg-header backdrop-blur-sm">
+    <header
+      ref={headerRef}
+      onPointerMove={wormhole && sheenEnabled ? moveSheen : undefined}
+      onPointerLeave={wormhole && sheenEnabled ? clearSheen : undefined}
+      className="site-navbar sticky top-0 z-50 border-b border-line bg-bg-header backdrop-blur-sm"
+    >
       <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 sm:px-8">
         <Link
           to="/"
@@ -162,7 +289,10 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
 
           <button
             type="button"
-            aria-label="打开菜单"
+            ref={triggerRef}
+            aria-label={wormhole && open ? '关闭菜单' : '打开菜单'}
+            aria-expanded={wormhole ? open : undefined}
+            aria-controls={wormhole && open ? 'wormhole-mobile-menu' : undefined}
             onClick={() => setOpen((v) => !v)}
             className="flex h-9 w-9 items-center justify-center border border-line text-ink md:hidden"
           >
@@ -171,28 +301,18 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         </div>
       </div>
 
-      {open && (
+      {open && (wormhole ? createPortal(
+        <div ref={menuRef} id="wormhole-mobile-menu" className="wormhole-mobile-menu md:hidden">
+          <nav aria-label="移动导航" className="max-h-[inherit] overflow-y-auto overscroll-contain rounded-[inherit]">
+            {mobileItems}
+          </nav>
+        </div>,
+        document.body
+      ) : (
         <div className="max-h-[calc(100dvh-90px)] overflow-y-auto border-t border-line bg-bg md:hidden">
-          {navItems.map((item) => {
-            const active = isActive(item.to);
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                {...(item.to === '/changelog' && changelogIntent)}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => setOpen(false)}
-                className={`flex items-center justify-between border-b border-line-subtle px-5 py-3.5 text-sm ${
-                  active ? 'bg-surface-2 font-medium text-ink' : 'text-ink-muted'
-                }`}
-              >
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-          <ThemeSwitcherMobile />
+          {mobileItems}
         </div>
-      )}
+      ))}
     </header>
   );
 }
