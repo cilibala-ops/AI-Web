@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useTheme } from '../../lib/theme';
 import { embeddedLatestDate, history, mergeHistory, milestones, simulate, type Mode, type Result } from '../../lib/ndxHistory';
 import { chart, cutoff, downloadCard, metrics, money } from './ndxCard';
 
@@ -74,19 +75,20 @@ export function NdxTimeMachine() {
     ['2020 熔断抄底 ¥50,000', index('2020-03'), 50000, 'lump'],
     ['每月定投 ¥1,000 坚持 5 年', series.length - 61, 1000, 'dca'],
   ] as const;
+  const { theme } = useTheme();
   const [start, setStart] = useState<number>(presets[0][1]);
   const [amount, setAmount] = useState('5388');
   const [mode, setMode] = useState<Mode>('lump');
-  const [paper, setPaper] = useState(false);
   const [error, setError] = useState('');
   const valid = Number(amount) >= 1 && Number(amount) <= 1e8;
   const r = valid ? simulate(start, Number(amount), mode, series) : null;
   const months = series.length - start - 1;
+  const headline = `如果 ${Math.floor(months / 12) || ''}${months >= 12 ? ' 年' : ''}${months % 12 ? ' ' + months % 12 + ' 个月' : ''}前买了纳指`;
   const strategy = (mode === 'dca' ? '每月定投 ' : '一次投入 ') + money(Number(amount));
   return (
     <section>
       <div className="caption">02 &nbsp; / &nbsp; NASDAQ-100 TIME MACHINE</div>
-      <h2 className="mt-2">如果 {Math.floor(months / 12) || ''}{months >= 12 ? ' 年' : ''}{months % 12 ? ' ' + months % 12 + ' 个月' : ''}前买了纳指</h2>
+      <h2 className="mt-2">{headline}</h2>
       <div className="my-5 flex flex-wrap gap-2">
         {presets.map(([title, from, sum, type]) => (
           <button key={title} className="choice" aria-pressed={start === from && mode === type && +amount === sum}
@@ -124,13 +126,21 @@ export function NdxTimeMachine() {
             ].map(([label, value]) =>
               <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="font-mono text-ink">{value}</dd></div>)}
           </dl>}
-          <select aria-label="报告卡片风格" className="mt-auto" value={paper ? 'paper' : 'space'} onChange={e => setPaper(e.target.value === 'paper')}>
-            <option value="space">深空暗夜 · Dark Space</option><option value="paper">瑞士纸张 · Swiss Paper</option>
-          </select>
-          <button className="primary" disabled={!r} onClick={() => {
+          <button className="primary mt-auto" disabled={!r} onClick={() => {
             if (!r) return;
-            try { downloadCard(r, paper, strategy, cutoffLabel); setError(''); } catch { setError('导出失败，请检查浏览器下载设置。'); }
+            try {
+              downloadCard(
+                r,
+                { themeId: theme.id, themeName: theme.name, mode: theme.mode, headline, milestoneDates: milestones.map(([d]) => d) },
+                strategy,
+                cutoffLabel,
+              );
+              setError('');
+            } catch {
+              setError('导出失败，请检查浏览器下载设置。');
+            }
           }}><Download size={16} />下载时光机报告卡 · 2× PNG</button>
+          <p className="text-center text-xs text-ink-dim">卡片配色自动跟随当前皮肤（{theme.name}）</p>
           {error && <span role="alert">{error}</span>}
         </div>
       </div>

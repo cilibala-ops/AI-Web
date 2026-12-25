@@ -102,15 +102,17 @@ test('great-circle flight stays above the globe and arrives at Shanghai', async 
   assert.ok(geometry().dots.every(group => group.length > 500));
 });
 
-test('both report themes draw a 2x PNG and initiate one download each', async t => {
+test('report card inherits active site theme, draws a 2x PNG and initiates download', async t => {
   const { downloadCard } = await load('components/lab/ndxCard.ts');
   const noop = () => {};
   const scales = [], downloads = [], labels = [];
   const ctx = {
     scale: (...args) => scales.push(args),
     createRadialGradient: () => ({ addColorStop: noop }),
+    createLinearGradient: () => ({ addColorStop: noop }),
     fillText: text => labels.push(text), fillRect: noop, save: noop, restore: noop,
-    translate: noop, beginPath: noop, setLineDash: noop, lineTo: noop, stroke: noop,
+    translate: noop, beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop,
+    quadraticCurveTo: noop, arc: noop, fill: noop, setLineDash: noop, stroke: noop,
   };
   const canvas = { getContext: () => ctx, toDataURL: type => 'data:' + type };
   const old = globalThis.document;
@@ -120,13 +122,13 @@ test('both report themes draw a 2x PNG and initiate one download each', async t 
       click() { assert.equal(this.href, 'data:image/png'); downloads.push(this.download); },
     },
   };
-  downloadCard(simulate(0, 100, 'lump'), true, '一次投入 ¥100');
+  downloadCard(simulate(0, 100, 'lump'), { themeId: 'paper', themeName: '宣纸白', mode: 'light' }, '一次投入 ¥100');
   const series = mergeHistory(history, [{ month: '2027-01', close: 28000, rate: 6.8 }]);
   const cutoff = '截至 2027-01-04 收盘 · 每日自动同步';
-  downloadCard(simulate(0, 100, 'lump', series), false, '一次投入 ¥100', cutoff);
+  downloadCard(simulate(0, 100, 'lump', series), { themeId: 'wormhole', themeName: '时空虫洞', mode: 'dark' }, '一次投入 ¥100', cutoff);
   assert.deepEqual([canvas.width, canvas.height], [1440, 1120]);
   assert.deepEqual(scales, [[2, 2], [2, 2]]);
-  assert.deepEqual(downloads, ['NDX-2010-01-paper.png', 'NDX-2010-01-space.png']);
+  assert.deepEqual(downloads, ['NDX-2010-01-paper.png', 'NDX-2010-01-wormhole.png']);
   assert.ok(labels.some(label => label.includes('23 日指数')));
   assert.ok(labels.some(label => label.includes('2010-01  →  2027-01')));
   assert.ok(labels.some(label => label.includes(cutoff)));
