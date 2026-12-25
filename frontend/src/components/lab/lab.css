@@ -16,6 +16,6 @@
   font-size: 14px; font-weight: 600;
 }
 .lab .primary:hover { opacity: .88; }
-.lab .primary:disabled { cursor: wait; opacity: .55; }
+.lab .primary:disabled { cursor: default; opacity: .55; }
 .lab-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 32%); gap: clamp(20px, 3vw, 40px); }
 @media (max-width: 900px) { .lab-split { grid-template-columns: minmax(0, 1fr); } }

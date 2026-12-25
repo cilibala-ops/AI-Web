@@ -102,7 +102,7 @@ export function LiquidGlassStudio() {
           style={{ background: backdrop === 3 ? `#090f21 url("${photo}") center / cover` : backgrounds[backdrop][1] }}>
           {backdrop === 0 && <Orbits />}
           <div className="absolute inset-x-5 top-5 flex justify-between font-mono text-[11px] tracking-widest [text-shadow:0_1px_5px_black]">
-            <span>01 / OPTICS</span><span>{width} × 152</span>
+            <span>03 / OPTICS</span><span>{width} × 152</span>
           </div>
           <svg width="0" height="0" aria-hidden="true">
             <defs>

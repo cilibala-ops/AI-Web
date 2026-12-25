@@ -132,7 +132,7 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
           hint.style.left = Math.max(6, Math.min(x + 12, width - 184)) + 'px';
           hint.style.top = Math.max(8, y - 70) + 'px';
           hint.textContent = [point.country, point.city].join(' · ') + '\n' +
-            (baseMarker ? '观测站' : `${point.visits} 次访问 · ${point.uniqueIps} 个 IP`) + (online ? ' · 在线' : '');
+            (baseMarker ? '观测站' : `${point.visits} 次访问 · ${point.uniqueIps} 位访客`) + (online ? ' · 在线' : '');
         }
       }
       for (const item of cities) if (project(item.v)) marker(item.point, item.label);
@@ -236,9 +236,9 @@ export function VisitorGlobe() {
     <section className="lab-split">
       <GlobeCanvas data={data} />
       <div className="flex flex-col gap-5">
-        <div><div className="caption">02 &nbsp; / &nbsp; VISITOR RADAR</div><h2 className="mt-2">访客星球</h2></div>
+        <div><div className="caption">01 &nbsp; / &nbsp; VISITOR RADAR</div><h2 className="mt-2">访客星球</h2></div>
         <div className="grid grid-cols-3 border-y border-line py-5">
-          {[[data?.points.length, '城市'], [data?.uniqueIps, '独立 IP'], [data?.totalVisits, '访问次数']].map(([n, label]) => (
+          {[[data?.points.length, '城市'], [data?.uniqueIps, '访客数量'], [data?.totalVisits, '访问次数']].map(([n, label]) => (
             <div key={label}><strong className="block font-mono text-xl">{n?.toLocaleString() ?? '—'}</strong><span className="text-xs text-ink-muted">{label}</span></div>
           ))}
         </div>

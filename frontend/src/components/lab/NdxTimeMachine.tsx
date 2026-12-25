@@ -84,7 +84,7 @@ export function NdxTimeMachine() {
   const strategy = (mode === 'dca' ? '每月定投 ' : '一次投入 ') + money(Number(amount));
   return (
     <section>
-      <div className="caption">03 &nbsp; / &nbsp; NASDAQ-100 TIME MACHINE</div>
+      <div className="caption">02 &nbsp; / &nbsp; NASDAQ-100 TIME MACHINE</div>
       <h2 className="mt-2">如果 {Math.floor(months / 12) || ''}{months >= 12 ? ' 年' : ''}{months % 12 ? ' ' + months % 12 + ' 个月' : ''}前买了纳指</h2>
       <div className="my-5 flex flex-wrap gap-2">
         {presets.map(([title, from, sum, type]) => (

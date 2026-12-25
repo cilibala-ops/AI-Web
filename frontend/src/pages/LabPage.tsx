@@ -6,9 +6,9 @@ import { NdxTimeMachine } from '../components/lab/NdxTimeMachine';
 import '../components/lab/lab.css';
 
 const tabs = [
-  { id: 'glass', title: '液态玻璃', icon: Layers3, panel: LiquidGlassStudio },
   { id: 'globe', title: '访客星球', icon: Globe2, panel: VisitorGlobe },
   { id: 'ndx', title: '纳指时光机', icon: ChartSpline, panel: NdxTimeMachine },
+  { id: 'glass', title: '液态玻璃', icon: Layers3, panel: LiquidGlassStudio },
 ];
 
 export default function LabPage() {
