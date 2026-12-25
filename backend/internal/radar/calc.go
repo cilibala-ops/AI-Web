@@ -1164,7 +1164,7 @@ func ComputeDivChannel(cfg DivChannelConfig, bars []DailyBar) (*DivChannelSnapsh
 	return &DivChannelSnapshot{
 		Code:        cfg.IndexCode,
 		Name:        cfg.IndexName,
-		Source:      fmt.Sprintf("中证指数官网 perf/index-perf %s %s（含分红再投）", cfg.IndexCode, cfg.IndexName),
+		Source:      fmt.Sprintf("中证指数官网全收益日频数据（%s，含分红再投）", cfg.IndexName),
 		From:        filtered[0].Date,
 		To:          filtered[n-1].Date,
 		Days:        n,

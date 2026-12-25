@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Compass, RefreshCw, Radar as RadarIcon, Clock } from 'lucide-react';
+import { Compass, RefreshCw } from 'lucide-react';
 import {
   api,
   readSWRCache,
@@ -8,6 +8,12 @@ import {
   type RadarPublicDashboard,
 } from '../lib/api';
 import { Skeleton } from '../components/layout/MotionPrimitives';
+import { useTheme } from '../lib/theme';
+import {
+  localizeRadarText,
+  RADAR_MODULE_EYEBROW,
+  radarAdviceMeta,
+} from '../components/radar/radarLocale';
 import { RegimeMatrixSection } from '../components/radar/RegimeMatrixSection';
 import { DualMomentumSection } from '../components/radar/DualMomentumSection';
 import { RatioThermometerSection } from '../components/radar/RatioThermometerSection';
@@ -21,16 +27,12 @@ function formatSyncTime(iso?: string): string {
   if (!iso) return '等待首次同步';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  return d.toLocaleString('zh-CN', { hour12: false });
 }
 
 export function RadarPage() {
+  const { themeId } = useTheme();
+  const wormhole = themeId === 'wormhole';
   const [data, setData] = useState<RadarPublicDashboard | null>(() =>
     readSWRCache<RadarPublicDashboard>(RADAR_CACHE_KEY)
   );
@@ -39,6 +41,7 @@ export function RadarPage() {
   const [cooldown, setCooldown] = useState(0);
   const [bannerMsg, setBannerMsg] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [activeMod, setActiveMod] = useState<string>('');
 
   const loadRadar = useCallback(async (silent = false) => {
     try {
@@ -90,21 +93,25 @@ export function RadarPage() {
   };
 
   const scrollToModule = (key: string) => {
+    setActiveMod(key);
     const el = document.getElementById(`radar-${key}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const renderModule = (mod: RadarModuleConfig, idx: number) => {
-    const indexLabel = `${String(idx + 1).padStart(2, '0')} / ${mod.key.toUpperCase()}`;
+    const eyebrow = RADAR_MODULE_EYEBROW[mod.key] || '观测模块';
+    const indexLabel = `${String(idx + 1).padStart(2, '0')} · ${eyebrow}`;
     const health = data?.health?.[mod.key];
+    const cleanTitle = localizeRadarText(mod.title);
+    const cleanSubtitle = localizeRadarText(mod.subtitle);
     switch (mod.key) {
       case 'regime':
         return (
           <RegimeMatrixSection
             key={mod.key}
             indexLabel={indexLabel}
-            title={mod.title}
-            subtitle={mod.subtitle}
+            title={cleanTitle}
+            subtitle={cleanSubtitle}
             data={data?.regime}
             health={health}
           />
@@ -114,8 +121,8 @@ export function RadarPage() {
           <DualMomentumSection
             key={mod.key}
             indexLabel={indexLabel}
-            title={mod.title}
-            subtitle={mod.subtitle}
+            title={cleanTitle}
+            subtitle={cleanSubtitle}
             data={data?.dual}
             health={health}
           />
@@ -125,8 +132,8 @@ export function RadarPage() {
           <RatioThermometerSection
             key={mod.key}
             indexLabel={indexLabel}
-            title={mod.title}
-            subtitle={mod.subtitle}
+            title={cleanTitle}
+            subtitle={cleanSubtitle}
             data={data?.ratio}
             health={health}
           />
@@ -136,8 +143,8 @@ export function RadarPage() {
           <EquityBondSpreadSection
             key={mod.key}
             indexLabel={indexLabel}
-            title={mod.title}
-            subtitle={mod.subtitle}
+            title={cleanTitle}
+            subtitle={cleanSubtitle}
             data={data?.sg}
             health={health}
           />
@@ -147,8 +154,8 @@ export function RadarPage() {
           <DivChannelSection
             key={mod.key}
             indexLabel={indexLabel}
-            title={mod.title}
-            subtitle={mod.subtitle}
+            title={cleanTitle}
+            subtitle={cleanSubtitle}
             data={data?.divChannel}
             health={health}
           />
@@ -158,8 +165,8 @@ export function RadarPage() {
           <FedCycleSection
             key={mod.key}
             indexLabel={indexLabel}
-            title={mod.title}
-            subtitle={mod.subtitle}
+            title={cleanTitle}
+            subtitle={cleanSubtitle}
             data={data?.fed}
             health={health}
           />
@@ -171,147 +178,306 @@ export function RadarPage() {
 
   if (loading && !data) {
     return (
-      <div className="mx-auto max-w-[1280px] border-x border-line-subtle px-4 py-10 sm:px-8">
-        <div className="space-y-6">
-          <Skeleton className="h-24 w-full" />
-          <div className="grid gap-4 md:grid-cols-3">
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-44 w-full" />
-          </div>
-          <Skeleton className="h-64 w-full" />
+      <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
+        <div className="border-b border-line px-6 py-10 sm:px-10 sm:py-12">
+          <Skeleton className="h-6 w-56 rounded-full" />
+          <Skeleton className="mt-4 h-10 w-64" />
+          <Skeleton className="mt-3 h-4 w-96 max-w-full" />
+        </div>
+        <div className="grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-3 p-6 sm:px-8">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-8 w-36" />
+              <Skeleton className="h-3 w-40" />
+            </div>
+          ))}
+        </div>
+        <div className="space-y-6 px-6 py-10 sm:px-10">
+          <Skeleton className="h-64 w-full rounded-xl" />
+          <Skeleton className="h-64 w-full rounded-xl" />
         </div>
       </div>
     );
   }
 
   const modules = data?.modules ?? [];
+  const regimeTotal = (data?.regime?.bull ?? 0) + (data?.regime?.range ?? 0) + (data?.regime?.bear ?? 0);
+  const bullPct = regimeTotal > 0 ? ((data?.regime?.bull ?? 0) / regimeTotal) * 100 : 0;
+  const rangePct = regimeTotal > 0 ? ((data?.regime?.range ?? 0) / regimeTotal) * 100 : 0;
+  const bearPct = regimeTotal > 0 ? ((data?.regime?.bear ?? 0) / regimeTotal) * 100 : 0;
+
+  const dualAdvice = radarAdviceMeta(data?.dual?.advice?.type);
+  const dualWeightPct = data?.dual ? Math.round(data.dual.blend.curW * 100) : 0;
+
+  const sgWin = data?.sg?.w10 ?? data?.sg?.w5 ?? null;
+  const ratioPct = data?.ratio?.pct ?? null;
+  const fedPeakRatio =
+    data?.fed && data.fed.peakLower > 0
+      ? Math.max(0, Math.min(100, (data.fed.rate / data.fed.peakLower) * 100))
+      : 0;
 
   return (
     <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
-      {/* Observatory Telemetry Hero */}
-      <header className="border-b border-line-subtle px-4 py-8 sm:px-8 sm:py-10">
-        <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-ink-dim">
-              <RadarIcon className="h-3.5 w-3.5 text-accent" />
-              <span>MACRO &amp; QUANT OBSERVATORY</span>
+      {/* Editorial Hero Header — aligned with FundsPage & site pages */}
+      <header className="relative overflow-hidden border-b border-line px-6 py-10 sm:px-10 sm:py-12">
+        <div
+          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full opacity-[0.06] blur-3xl"
+          style={{ background: 'var(--accent)' }}
+        />
+        <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-xs tracking-[0.18em] text-ink-muted">
+              <span className={wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'} />
+              跨市场宏观量化观测台 · 自动定时巡检
             </div>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              {data?.meta?.title || '市场雷达'}
+            <h1 className="mt-4 flex items-center gap-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
+              {wormhole && (
+                <svg
+                  className="wormhole-radar-emblem wormhole-radar-emblem-lg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9.5" opacity=".85" />
+                  <circle cx="12" cy="12" r="5.6" opacity=".55" />
+                  <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+                  <g className="wormhole-radar-spin">
+                    <path d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z" fill="#7be8ff" fillOpacity=".18" stroke="none" />
+                    <path d="M12 12h9.5" strokeWidth="1.5" />
+                  </g>
+                  <circle cx="8" cy="17" r="1" fill="currentColor" />
+                  <circle cx="16" cy="8" r="1" fill="currentColor" />
+                </svg>
+              )}
+              <span>{localizeRadarText(data?.meta?.title) || '市场雷达'}</span>
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-              {data?.meta?.subtitle || '跨市场牛熊周期 · 双动量低波轮动 · 红利估值与股债温度计 · 美联储利率周期'}
+            <p className="mt-2.5 max-w-2xl text-xs leading-relaxed text-ink-muted sm:text-[13px]">
+              {localizeRadarText(data?.meta?.subtitle) ||
+                '跨市场牛熊周期 · 双动量低波轮动 · 红利估值与股债温度计 · 美联储利率周期'}
             </p>
           </div>
 
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-3 py-1.5 font-mono text-xs text-ink-muted">
-                <Clock className="h-3.5 w-3.5 text-ink-dim" />
-                同步 {formatSyncTime(data?.lastUpdated)}
-              </span>
-              <button
-                type="button"
-                disabled={refreshing || cooldown > 0}
-                onClick={handleLiveRefresh}
-                className="inline-flex items-center gap-1.5 border border-line-strong bg-surface px-3.5 py-1.5 font-mono text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-55"
-              >
+          <div className="flex shrink-0 flex-wrap items-stretch gap-2.5">
+            <button
+              type="button"
+              disabled={refreshing || cooldown > 0}
+              onClick={handleLiveRefresh}
+              className="group inline-flex items-center gap-3 rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-left transition-all hover:border-accent/50 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/20 bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                {refreshing ? '刷新中…' : cooldown > 0 ? `冷却 ${cooldown}s` : '刷新实时行情'}
-              </button>
+              </span>
+              <span className="flex flex-col gap-0.5">
+                <span className="font-mono text-xs tracking-[0.12em] text-ink-dim">
+                  盘中行情 · 手动触发
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition-colors group-hover:text-accent">
+                  {refreshing ? '正在刷新…' : cooldown > 0 ? `冷却 ${cooldown} 秒` : '刷新实时行情'}
+                </span>
+              </span>
+            </button>
+
+            <div className="flex shrink-0 flex-col justify-center gap-1 rounded-xl border border-line bg-surface/80 px-4 py-2.5 sm:items-end">
+              <span className="font-mono text-xs tracking-[0.14em] text-ink-dim">
+                最近同步 · 后台自动巡检
+              </span>
+              <span className="font-mono text-xs font-medium tabular-nums text-ink">
+                {formatSyncTime(data?.lastUpdated)}
+              </span>
             </div>
-            {bannerMsg && (
-              <span className="font-mono text-[11px] text-ink-muted">{bannerMsg}</span>
-            )}
           </div>
         </div>
 
-        {/* High-signal Telemetry Strip */}
-        {data && (
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <div className="border border-line bg-surface p-3.5">
-              <div className="font-mono text-[10.5px] uppercase tracking-wider text-ink-dim">
-                跨市场状态分布
-              </div>
-              {data.regime ? (
-                <div className="mt-1.5 flex items-baseline gap-3 font-mono text-sm">
-                  <span className="font-semibold text-gain">牛 {data.regime.bull}</span>
-                  <span className="text-status-limited">震荡 {data.regime.range}</span>
-                  <span className="font-semibold text-loss">熊 {data.regime.bear}</span>
-                </div>
-              ) : (
-                <div className="mt-1.5 font-mono text-xs text-ink-dim">同步中…</div>
-              )}
-            </div>
-
-            <div className="border border-line bg-surface p-3.5">
-              <div className="font-mono text-[10.5px] uppercase tracking-wider text-ink-dim">
-                双动量当前信号
-              </div>
-              {data.dual ? (
-                <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                  <span className="truncate text-sm font-semibold text-ink">
-                    {data.dual.targetName}
-                  </span>
-                  <span className="shrink-0 font-mono text-xs text-ink-muted">
-                    {data.dual.advice.type} · 仓位 {Math.round(data.dual.blend.curW * 100)}%
-                  </span>
-                </div>
-              ) : (
-                <div className="mt-1.5 font-mono text-xs text-ink-dim">同步中…</div>
-              )}
-            </div>
-
-            <div className="border border-line bg-surface p-3.5">
-              <div className="font-mono text-[10.5px] uppercase tracking-wider text-ink-dim">
-                美联储联邦基金利率
-              </div>
-              {data.fed ? (
-                <div className="mt-1.5 flex items-baseline justify-between gap-2 font-mono text-sm">
-                  <span className="font-semibold text-ink">{data.fed.range}</span>
-                  <span className="text-xs text-ink-muted">
-                    {data.fed.nextMeeting ? `FOMC ${data.fed.nextMeeting}` : data.fed.current.type}
-                  </span>
-                </div>
-              ) : (
-                <div className="mt-1.5 font-mono text-xs text-ink-dim">同步中…</div>
-              )}
-            </div>
+        {bannerMsg && (
+          <div className="relative mt-4 inline-flex items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 py-1 font-mono text-xs text-ink-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+            <span>{bannerMsg}</span>
           </div>
         )}
+      </header>
 
-        {/* Quick Section Anchor Dock */}
-        {modules.length > 0 && (
-          <nav
-            aria-label="雷达模块导航"
-            className="mt-6 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-4"
-          >
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-dim">
-              <Compass className="h-3.5 w-3.5" /> 快速定位
-            </span>
-            {modules.map((m, idx) => (
+      {/* Seamless 4-Column Telemetry KPI Bar — aligned with FundsPage */}
+      <div className="grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+        {/* KPI 1: Cross-market Regime Distribution */}
+        <div className="flex flex-col justify-between p-6 sm:px-8">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs text-ink-dim">跨市场状态分布</span>
+              {regimeTotal > 0 && (
+                <span className="font-mono text-xs text-ink-muted tabular-nums">
+                  共 {regimeTotal} 个市场
+                </span>
+              )}
+            </div>
+            {data?.regime ? (
+              <>
+                <div className="mt-2.5 flex flex-wrap items-baseline gap-3 font-mono text-2xl font-semibold tracking-tight tabular-nums">
+                  <span className="text-gain">牛 {data.regime.bull}</span>
+                  <span className="text-status-limited">震 {data.regime.range}</span>
+                  <span className="text-loss">熊 {data.regime.bear}</span>
+                </div>
+                <div className="mt-1.5 font-mono text-xs text-ink-muted">
+                  最新收盘 {data.regime.at}
+                </div>
+              </>
+            ) : (
+              <div className="mt-2.5 font-mono text-sm text-ink-dim">等待同步…</div>
+            )}
+          </div>
+          <div className="mt-4 flex h-1 w-full overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full bg-gain transition-all duration-700" style={{ width: `${bullPct}%` }} />
+            <div className="h-full bg-status-limited transition-all duration-700" style={{ width: `${rangePct}%` }} />
+            <div className="h-full bg-loss transition-all duration-700" style={{ width: `${bearPct}%` }} />
+          </div>
+        </div>
+
+        {/* KPI 2: Dual Momentum Signal */}
+        <div className="flex flex-col justify-between p-6 sm:px-8">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs text-ink-dim">双动量当前信号</span>
+              {data?.dual && (
+                <span className="font-mono text-xs text-accent">{dualAdvice.label}</span>
+              )}
+            </div>
+            {data?.dual ? (
+              <>
+                <div className="mt-2.5 truncate text-2xl font-semibold tracking-tight text-ink">
+                  {localizeRadarText(data.dual.targetName)}
+                </div>
+                <div className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
+                  策略仓位 {dualWeightPct}% · {localizeRadarText(data.dual.blend.cashName)}{' '}
+                  {100 - dualWeightPct}%
+                </div>
+              </>
+            ) : (
+              <div className="mt-2.5 font-mono text-sm text-ink-dim">等待同步…</div>
+            )}
+          </div>
+          <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-surface-2">
+            <div
+              className="h-full rounded-full bg-accent transition-all duration-700"
+              style={{ width: `${dualWeightPct}%` }}
+            />
+          </div>
+        </div>
+
+        {/* KPI 3: Valuation & Equity-Bond Thermometer */}
+        <div className="flex flex-col justify-between p-6 sm:px-8">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs text-ink-dim">估值与股债温度</span>
+              {data?.ratio && (
+                <span className="font-mono text-xs text-status-limited">{data.ratio.zone}</span>
+              )}
+            </div>
+            {ratioPct !== null ? (
+              <>
+                <div className="mt-2.5 flex items-baseline gap-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-ink">
+                  <span>{ratioPct.toFixed(1)}%</span>
+                  <span className="text-xs font-normal text-ink-dim">红利比价分位</span>
+                </div>
+                <div className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
+                  {sgWin
+                    ? `股债收益差 ${sgWin.zone} · 分位 ${sgWin.pct.toFixed(1)}%`
+                    : `比值 ${data?.ratio?.current.toFixed(4)} 倍`}
+                </div>
+              </>
+            ) : (
+              <div className="mt-2.5 font-mono text-sm text-ink-dim">等待同步…</div>
+            )}
+          </div>
+          <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-surface-2">
+            <div
+              className="h-full rounded-full bg-status-limited transition-all duration-700"
+              style={{ width: `${Math.max(0, Math.min(100, ratioPct ?? 0))}%` }}
+            />
+          </div>
+        </div>
+
+        {/* KPI 4: Federal Reserve Rate */}
+        <div className="flex flex-col justify-between p-6 sm:px-8">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs text-ink-dim">美联储目标利率</span>
+              {data?.fed && (
+                <span
+                  className={`font-mono text-xs ${
+                    data.fed.current.type === '加息' ? 'text-gain' : 'text-loss'
+                  }`}
+                >
+                  {data.fed.current.type}周期
+                </span>
+              )}
+            </div>
+            {data?.fed ? (
+              <>
+                <div className="mt-2.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-ink">
+                  {data.fed.range}
+                </div>
+                <div className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
+                  {data.fed.nextMeeting
+                    ? `下次议息 ${data.fed.nextMeeting}`
+                    : `历史峰值 ${data.fed.peakRange}`}
+                </div>
+              </>
+            ) : (
+              <div className="mt-2.5 font-mono text-sm text-ink-dim">等待同步…</div>
+            )}
+          </div>
+          <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-surface-2">
+            <div
+              className="h-full rounded-full bg-status-open transition-all duration-700"
+              style={{ width: `${fedPeakRatio}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Refined Pill Anchor Navigation Toolbar — aligned with FundsPage */}
+      {modules.length > 0 && (
+        <nav
+          aria-label="雷达模块导航"
+          className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/85 px-6 py-4 sm:px-10"
+        >
+          <span className="mr-1 inline-flex items-center gap-1.5 font-mono text-xs text-ink-dim">
+            <Compass className="h-3.5 w-3.5" />
+            快速定位
+          </span>
+          {modules.map((m, idx) => {
+            const active = activeMod === m.key;
+            return (
               <button
                 key={m.key}
                 type="button"
                 onClick={() => scrollToModule(m.key)}
-                className="border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs transition-all ${
+                  active
+                    ? 'bg-accent font-semibold text-accent-ink shadow-xs'
+                    : 'border border-line bg-bg/70 text-ink-muted hover:border-line-strong hover:text-ink'
+                }`}
               >
-                {String(idx + 1).padStart(2, '0')} {m.title}
+                <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}>
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <span>{localizeRadarText(m.title)}</span>
               </button>
-            ))}
-          </nav>
-        )}
-      </header>
+            );
+          })}
+        </nav>
+      )}
 
       {error && (
-        <div className="mx-4 mt-6 border border-danger-border bg-danger-bg px-4 py-3 text-xs text-danger sm:mx-8">
+        <div className="border-b border-danger-border bg-danger-bg px-6 py-3 text-xs text-danger sm:px-10">
           {error}
         </div>
       )}
 
       {modules.length === 0 ? (
-        <div className="px-4 py-16 text-center font-mono text-sm text-ink-muted sm:px-8">
+        <div className="px-6 py-20 text-center font-mono text-sm text-ink-muted sm:px-10">
           当前没有启用的雷达模块，请在管理后台「市场雷达」面板开启。
         </div>
       ) : (
@@ -319,8 +485,8 @@ export function RadarPage() {
       )}
 
       {/* Unified Disclaimer Footer */}
-      <footer className="px-4 py-6 font-mono text-[11px] leading-relaxed text-ink-dim sm:px-8">
-        {data?.meta?.disclaimer ||
+      <footer className="px-6 py-6 font-mono text-xs leading-relaxed text-ink-dim sm:px-10">
+        {localizeRadarText(data?.meta?.disclaimer) ||
           '公开市场数据由服务端定时抓取并缓存，仅供研究与观测，不构成任何投资建议。'}
       </footer>
     </div>

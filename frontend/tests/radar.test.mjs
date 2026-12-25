@@ -126,12 +126,15 @@ const sampleDashboard = {
   cooldownRemaining: 0,
 };
 
-test('RadarPage renders all 6 market radar modules with key quantitative readouts', () => {
+test('RadarPage renders all 6 market radar modules with key quantitative readouts in Chinese', () => {
   const { RadarPage } = loadTsModule(path.join(srcRoot, 'pages/RadarPage.tsx'), {
     '../lib/api': {
       api: { getRadar: async () => sampleDashboard, refreshRadarLive: async () => ({ dashboard: sampleDashboard, executed: true }) },
       readSWRCache: () => sampleDashboard,
       writeSWRCache: () => {},
+    },
+    '../lib/theme': {
+      useTheme: () => ({ themeId: 'obsidian' }),
     },
     '../components/layout/MotionPrimitives': {
       Skeleton: () => React.createElement('div'),
@@ -140,14 +143,19 @@ test('RadarPage renders all 6 market radar modules with key quantitative readout
   const html = renderToStaticMarkup(React.createElement(RadarPage)).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
   assert.ok(html.includes('市场雷达'));
+  assert.ok(html.includes('跨市场宏观量化观测台'));
   assert.ok(html.includes('银行板块'));
-  assert.ok(html.includes('红利低波50ETF'));
+  assert.ok(html.includes('红利低波50基金'));
+  assert.ok(html.includes('维持持有'));
   assert.ok(html.includes('溢价超限'));
   assert.ok(html.includes('0.4227'));
   assert.ok(html.includes('沪深300全收益'));
   assert.ok(html.includes('中证红利全收益指数'));
   assert.ok(html.includes('4.00%-4.25%'));
   assert.ok(html.includes('2027-01-27'));
+  for (const forbidden of ['MACRO', 'OBSERVATORY', 'REGIME', 'HOLD', 'FOMC', 'EFFR', '52W', 'MA20', 'ETF', 'QDII']) {
+    assert.ok(!html.includes(forbidden), `expected no English token ${forbidden} in rendered RadarPage`);
+  }
 });
 
 test('RadarPage degrades cleanly when snapshots are still syncing', () => {
@@ -157,6 +165,9 @@ test('RadarPage degrades cleanly when snapshots are still syncing', () => {
       api: { getRadar: async () => emptyDash },
       readSWRCache: () => emptyDash,
       writeSWRCache: () => {},
+    },
+    '../lib/theme': {
+      useTheme: () => ({ themeId: 'wormhole' }),
     },
     '../components/layout/MotionPrimitives': {
       Skeleton: () => React.createElement('div'),

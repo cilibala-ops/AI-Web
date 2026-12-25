@@ -41,7 +41,7 @@ export function StaleNotice({ dateStr, errorMsg }: { dateStr?: string; errorMsg?
   const severe = lag >= 10 || Boolean(errorMsg);
   return (
     <div
-      className={`mb-4 flex flex-wrap items-center gap-2 border px-3 py-2 text-xs ${
+      className={`mb-5 flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-xs ${
         severe
           ? 'border-danger-border bg-danger-bg text-danger'
           : 'border-line-strong bg-surface-2 text-status-limited'
@@ -80,17 +80,17 @@ export function ModuleShell({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-20 border-b border-line-subtle px-4 py-8 sm:px-8 sm:py-10">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <section id={id} className="scroll-mt-20 border-b border-line px-6 py-8 sm:px-10 sm:py-10">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-ink-dim">
+          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">
             {indexLabel}
           </div>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+          <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl">
             {title}
           </h2>
           {subtitle && (
-            <p className="mt-1 text-xs leading-relaxed text-ink-muted">{subtitle}</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{subtitle}</p>
           )}
         </div>
         {rightSlot && <div className="flex flex-wrap items-center gap-2">{rightSlot}</div>}
@@ -101,15 +101,15 @@ export function ModuleShell({
       {children}
 
       {methodology && (
-        <details className="group mt-5 border border-line-subtle bg-surface/60">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs text-ink-muted transition-colors hover:text-ink">
+        <details className="group mt-5 overflow-hidden rounded-xl border border-line-subtle bg-surface/60">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs text-ink-muted transition-colors hover:text-ink">
             <span className="inline-flex items-center gap-1.5">
               <Info className="h-3.5 w-3.5 text-ink-dim" />
               <span>数据口径与量化算法说明</span>
             </span>
             <ChevronDown className="h-3.5 w-3.5 text-ink-dim transition-transform group-open:rotate-180" />
           </summary>
-          <div className="space-y-1.5 border-t border-line-subtle px-3.5 py-3 text-xs leading-relaxed text-ink-muted">
+          <div className="space-y-1.5 border-t border-line-subtle px-4 py-3.5 text-xs leading-relaxed text-ink-muted">
             {methodology}
           </div>
         </details>
@@ -141,16 +141,16 @@ export function PercentileGauge({
 
   return (
     <div className="space-y-2">
-      <div className="relative h-2.5 w-full overflow-visible border border-line bg-surface-2">
-        <div className="h-full w-full opacity-75" style={{ background: gradient }} />
+      <div className="relative h-2.5 w-full overflow-visible rounded-full border border-line bg-surface-2">
+        <div className="h-full w-full rounded-full opacity-75" style={{ background: gradient }} />
         <span
           title={`买入参考分位 ${buyPct}%`}
-          className="absolute top-[-3px] bottom-[-3px] w-[2px] bg-loss"
+          className="absolute top-[-3px] bottom-[-3px] w-[2px] rounded-full bg-loss"
           style={{ left: `${Math.max(0, Math.min(100, buyPct))}%` }}
         />
         <span
           title={`卖出参考分位 ${sellPct}%`}
-          className="absolute top-[-3px] bottom-[-3px] w-[2px] bg-gain"
+          className="absolute top-[-3px] bottom-[-3px] w-[2px] rounded-full bg-gain"
           style={{ left: `${Math.max(0, Math.min(100, sellPct))}%` }}
         />
         <span
@@ -158,9 +158,9 @@ export function PercentileGauge({
           style={{ left: `${clamped}%` }}
         />
       </div>
-      <div className="flex items-center justify-between font-mono text-[11px] text-ink-dim">
+      <div className="flex items-center justify-between font-mono text-xs text-ink-dim">
         <span>{leftLabel}</span>
-        <span className="font-semibold text-ink">当前分位 {clamped.toFixed(1)}%</span>
+        <span className="font-semibold text-ink tabular-nums">当前分位 {clamped.toFixed(1)}%</span>
         <span>{rightLabel}</span>
       </div>
     </div>
@@ -189,7 +189,7 @@ export function InteractiveAreaChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   if (!points || points.length < 2) {
     return (
-      <div className="flex h-36 items-center justify-center border border-line-subtle bg-surface-2/40 font-mono text-xs text-ink-dim">
+      <div className="flex h-36 items-center justify-center rounded-xl border border-line-subtle bg-surface-2/40 font-mono text-xs text-ink-dim">
         暂无走势序列
       </div>
     );
@@ -241,7 +241,7 @@ export function InteractiveAreaChart({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-ink-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-ink-muted tabular-nums">
         <span>{activePt.d}</span>
         <span className="font-semibold text-ink">
           {activePt.v.toFixed(valueDigits)}
@@ -442,7 +442,7 @@ export function InteractiveDualSpreadChart({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
         <span className="text-ink-dim">{active.d}</span>
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5 text-ink-2">
@@ -454,7 +454,7 @@ export function InteractiveDualSpreadChart({
             {bondName} <b className="text-ink">{active.b.toFixed(1)}</b>
           </span>
           <span className={chgTone(spread)}>
-            差值 {fmtSigned(spread, 2, ' pp')}
+            差值 {fmtSigned(spread, 2, ' 百分点')}
           </span>
         </div>
       </div>
@@ -601,13 +601,13 @@ export function InteractiveChannelChart({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
         <span className="text-ink-dim">{active.d}</span>
         <div className="flex flex-wrap items-center gap-4">
           <span className="text-ink">指数 <b>{active.c.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</b></span>
           <span className="text-status-limited">中轨 {active.m.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}</span>
-          <span className="text-ink-dim">上轨 +{kSigma}σ {active.u.toFixed(0)}</span>
-          <span className="text-ink-dim">下轨 -{kSigma}σ {active.l.toFixed(0)}</span>
+          <span className="text-ink-dim">上轨 +{kSigma}倍标准差 {active.u.toFixed(0)}</span>
+          <span className="text-ink-dim">下轨 -{kSigma}倍标准差 {active.l.toFixed(0)}</span>
         </div>
       </div>
 
@@ -724,11 +724,11 @@ export function FedStepTimelineChart({ moves }: { moves: RadarFedMove[] }) {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
         <span className="text-ink-dim">{active.date}</span>
         <span className="text-ink">
           <span className={active.bp > 0 ? 'text-gain' : 'text-loss'}>
-            {active.bp > 0 ? `加息 +${active.bp}bp` : `降息 ${active.bp}bp`}
+            {active.bp > 0 ? `加息 +${active.bp} 基点` : `降息 ${active.bp} 基点`}
           </span>
           <span className="ml-2 font-semibold">
             目标区间 {active.to.toFixed(2)}%-{active.upper.toFixed(2)}%

@@ -157,15 +157,15 @@ func DefaultConfig() Config {
 		Meta: MetaConfig{
 			Title:      "市场雷达",
 			Subtitle:   "跨市场牛熊周期 · 双动量低波轮动 · 红利估值与股债温度计 · 美联储利率周期",
-			Disclaimer: "所有数据均来自公开市场接口（腾讯财经、新浪期货、中证指数官网、东方财富、FRED 与纽约联储），由服务端定时计算并缓存，仅供个人研究与观测，不构成任何投资建议。",
+			Disclaimer: "所有数据均来自公开市场接口（腾讯财经、新浪期货、中证指数官网、东方财富、美联储圣路易斯分行与纽约联储），由服务端定时计算并缓存，仅供个人研究与观测，不构成任何投资建议。",
 		},
 		Modules: []ModuleConfig{
-			{Key: ModuleRegime, Title: "市场状态矩阵", Subtitle: "跨市场牛熊震荡与价格压力四检", Enabled: true, SortOrder: 1},
-			{Key: ModuleDual, Title: "双动量低波轮动", Subtitle: "ETF 动量择优 · QDII 溢价过滤 · 波动率目标账户", Enabled: true, SortOrder: 2},
+			{Key: ModuleRegime, Title: "市场状态矩阵", Subtitle: "跨市场牛熊震荡与价格压力四项体检", Enabled: true, SortOrder: 1},
+			{Key: ModuleDual, Title: "双动量低波轮动", Subtitle: "场内基金动量择优 · 跨境溢价过滤 · 波动率目标账户", Enabled: true, SortOrder: 2},
 			{Key: ModuleRatio, Title: "风格温度计 · 红利比价", Subtitle: "创业板指 ÷ 中证红利近十年历史分位", Enabled: true, SortOrder: 3},
 			{Key: ModuleSG, Title: "股债收益差温度计", Subtitle: "沪深300全收益 × 二级债归一化叠加", Enabled: true, SortOrder: 4},
-			{Key: ModuleDivChannel, Title: "红利指数长期通道", Subtitle: "中证红利全收益线性回归中轨 ±1.5σ", Enabled: true, SortOrder: 5},
-			{Key: ModuleFed, Title: "美联储利率周期", Subtitle: "近十年加息降息全表与 EFFR 核验", Enabled: true, SortOrder: 6},
+			{Key: ModuleDivChannel, Title: "红利指数长期通道", Subtitle: "中证红利全收益线性回归中轨与上下轨", Enabled: true, SortOrder: 5},
+			{Key: ModuleFed, Title: "美联储利率周期", Subtitle: "近十年加息降息全表与有效利率核验", Enabled: true, SortOrder: 6},
 		},
 		Regime: RegimeConfig{
 			Rule: RegimeRuleConfig{
@@ -189,11 +189,11 @@ func DefaultConfig() Config {
 				{Key: "cnCy", Group: "A股", Name: "创业板", Bench: "创业板指", Code: "399006", Sym: "sz399006", TZ: "cn", Src: "tencent", Enabled: true, SortOrder: 2},
 				{Key: "cnKc", Group: "A股", Name: "科创50", Bench: "科创50", Code: "000688", Sym: "sh000688", TZ: "cn", Src: "tencent", Enabled: true, SortOrder: 3},
 				{Key: "cnBk", Group: "A股", Name: "银行板块", Bench: "中证银行指数", Code: "399986", Sym: "sz399986", TZ: "cn", Src: "tencent", Enabled: true, SortOrder: 4},
-				{Key: "cnBond30", Group: "固收", Name: "30年国债", Bench: "30年国债期货TL0", Code: "TL0", Sym: "TL0", TZ: "cn", Src: "sina", Enabled: true, SortOrder: 5},
+				{Key: "cnBond30", Group: "固收", Name: "30年国债", Bench: "30年国债期货主力", Code: "TL0", Sym: "TL0", TZ: "cn", Src: "sina", Enabled: true, SortOrder: 5},
 				{Key: "hkTech", Group: "港股", Name: "恒生科技", Bench: "恒生科技指数", Code: "HSTECH", Sym: "hkHSTECH", TZ: "hk", Src: "tencent", Enabled: true, SortOrder: 6},
 				{Key: "us", Group: "美股", Name: "标普500", Bench: "标普500", Code: "INX", Sym: "usINX", TZ: "us", Src: "tencent", Enabled: true, SortOrder: 7},
 				{Key: "usNd", Group: "美股", Name: "纳指100", Bench: "纳斯达克100", Code: "NDX", Sym: "usNDX", TZ: "us", Src: "tencent", Enabled: true, SortOrder: 8},
-				{Key: "gold", Group: "商品", Name: "国内金价", Bench: "沪金主力AU0", Code: "AU0", Sym: "AU0", TZ: "cn", Src: "sina", Enabled: true, SortOrder: 9},
+				{Key: "gold", Group: "商品", Name: "国内金价", Bench: "沪金主力连续", Code: "AU0", Sym: "AU0", TZ: "cn", Src: "sina", Enabled: true, SortOrder: 9},
 			},
 		},
 		Dual: DualConfig{
