@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -13,6 +15,7 @@ import (
 func (s *Server) handleStocksOverview(w http.ResponseWriter, r *http.Request) {
 	writeCachedJSON(w, r, http.StatusOK, s.stocksSvc.Overview())
 }
+
 func (s *Server) handleStocksManager(w http.ResponseWriter, r *http.Request) {
 	d, ok := s.stocksSvc.Manager(chi.URLParam(r, "cik"))
 	if !ok {
@@ -21,12 +24,15 @@ func (s *Server) handleStocksManager(w http.ResponseWriter, r *http.Request) {
 	}
 	writeCachedJSON(w, r, http.StatusOK, d)
 }
+
 func (s *Server) handleStocksChains(w http.ResponseWriter, r *http.Request) {
 	writeCachedJSON(w, r, http.StatusOK, s.stocksSvc.Chains())
 }
+
 func (s *Server) handleStocksEarnings(w http.ResponseWriter, r *http.Request) {
 	writeCachedJSON(w, r, http.StatusOK, s.stocksSvc.Earnings())
 }
+
 func (s *Server) handleStocksLive(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
@@ -37,6 +43,7 @@ func (s *Server) handleStocksLive(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, result)
 }
+
 func (s *Server) handleStocksSync(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Scope string `json:"scope"`
@@ -57,4 +64,43 @@ func (s *Server) handleStocksSync(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, map[string]string{"scope": req.Scope, "status": "ok"})
 	}
+}
+
+func stockIP(r *http.Request) string {
+	if ip, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return ip
+	}
+	return r.RemoteAddr
+}
+
+func stockResponse(w http.ResponseWriter, data any, err error) {
+	if err == nil {
+		writeJSON(w, http.StatusOK, data)
+		return
+	}
+	status, msg := http.StatusBadGateway, "股票数据源暂时不可用，请稍后重试"
+	switch {
+	case errors.Is(err, stocks.ErrRateLimit):
+		status, msg = http.StatusTooManyRequests, stocks.ErrRateLimit.Error()
+	case errors.Is(err, stocks.ErrNoData):
+		status, msg = http.StatusNotFound, stocks.ErrNoData.Error()
+	case errors.Is(err, stocks.ErrQuery), errors.Is(err, stocks.ErrCompare), errors.Is(err, stocks.ErrSymbol):
+		status, msg = http.StatusBadRequest, err.Error()
+	}
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func (s *Server) handleStocksSearch(w http.ResponseWriter, r *http.Request) {
+	data, err := s.stocksSvc.SearchStocks(r.Context(), r.URL.Query().Get("q"))
+	stockResponse(w, data, err)
+}
+
+func (s *Server) handleStocksXRay(w http.ResponseWriter, r *http.Request) {
+	data, err := s.stocksSvc.GetXRay(r.Context(), r.URL.Query().Get("symbol"), stockIP(r))
+	stockResponse(w, data, err)
+}
+
+func (s *Server) handleStocksCompare(w http.ResponseWriter, r *http.Request) {
+	data, err := s.stocksSvc.CompareStocks(r.Context(), strings.Split(r.URL.Query().Get("symbols"), ","), stockIP(r))
+	stockResponse(w, data, err)
 }

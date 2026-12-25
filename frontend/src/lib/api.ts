@@ -1,6 +1,6 @@
 export type * from './radarTypes';
 export type * from './stocksTypes';
-import type { Stocks13F, StocksManagerDetail, StocksChains, StocksEarnings } from './stocksTypes';
+import type { Stocks13F, StocksManagerDetail, StocksChains, StocksEarnings, StockMatch, StockXRayData } from './stocksTypes';
 import type {
   RadarAdminOverview,
   RadarConfig,
@@ -879,6 +879,14 @@ const fundsCache = createReadCache<FundsDashboard>(
   'funds',
   'no-cache'
 );
+const stockXRay = createKeyedReadCache<StockXRayData>(
+  symbol => `/api/stocks/xray?symbol=${encodeURIComponent(symbol)}`,
+  (v): v is StockXRayData => Boolean(v?.reports?.length && v.quote && v.band && v.dcf)
+);
+const stockComparisons = createKeyedReadCache<StockXRayData[]>(
+  symbols => `/api/stocks/compare?symbols=${encodeURIComponent(symbols)}`,
+  (v): v is StockXRayData[] => Array.isArray(v) && v.every(x => x.reports?.length)
+);
 const stocks13F = createReadCache<Stocks13F>(
   '/api/stocks/13f',
   (v): v is Stocks13F => Boolean(v && Array.isArray(v.managers) && Array.isArray(v.consensus)),
@@ -1308,6 +1316,12 @@ export const api = {
     }).finally(() => fundsCache.invalidate());
   },
 
+  searchStocks: (q: string, signal?: AbortSignal) =>
+    request<StockMatch[]>(`/api/stocks/search?q=${encodeURIComponent(q)}`, { silent: true, signal }),
+  getStockXRay: stockXRay.get,
+  readCachedStockXRay: stockXRay.read,
+  compareStocks: (symbols: string[], options?: ReadCacheOptions) => stockComparisons.get(symbols.join(','), options),
+  readCachedStockComparison: (symbols: string[]) => stockComparisons.read(symbols.join(',')),
   getStocks13F: stocks13F.get,
   prefetchStocks13F: stocks13F.prefetch,
   readCachedStocks13F: stocks13F.read,

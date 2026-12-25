@@ -98,6 +98,8 @@ function Topology({ chain }: { chain: SupplyChain }) {
           </dl>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+          {active.symbol !== 'sh518880' && !/ETF/i.test(active.name) &&
+            <a className="font-semibold text-accent hover:underline" href={`/stocks?tab=xray&symbol=${encodeURIComponent(active.symbol)}`}>个股体检 ↗</a>}
           <span className="text-ink-muted">关联逻辑</span>
           {related.map(e => <span className="rounded-md border border-line px-2 py-1" key={e.from + e.to}>
             {e.from === active.symbol ? '→ ' + byId.get(e.to)?.node.name : byId.get(e.from)?.node.name + ' →'} · {e.relation}

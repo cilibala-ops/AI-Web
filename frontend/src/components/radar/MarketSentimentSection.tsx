@@ -107,8 +107,9 @@ function heatColor(change: number) {
     : `hsl(162 ${30 + 55 * intensity}% ${23 + 5 * intensity}%)`;
 }
 
-function HeatDetail({ item, market }: { item: RadarHeatmapItem; market: Market }) {
+export function HeatDetail({ item, market }: { item: RadarHeatmapItem; market: Market }) {
   const industry = market === 'industries';
+  const symbol = industry ? item.leaderCode : item.code;
   return (
     <div className={`${panel} flex flex-col justify-center gap-4 text-ink`}>
       <div>
@@ -129,6 +130,8 @@ function HeatDetail({ item, market }: { item: RadarHeatmapItem; market: Market }
       ) : (
         <p className="border-t border-line-subtle pt-4 text-sm">最新价 <strong className={numeric}>{fmtNum(item.price)}</strong> {market === 'hkTech' ? '港元' : '美元'}</p>
       )}
+      {symbol && <a className="self-start text-sm font-semibold text-accent hover:underline"
+        href={`/stocks?tab=xray&symbol=${encodeURIComponent(symbol)}`}>深度体检</a>}
       <p className="text-[11px] text-ink-dim">悬停查看详情，点击选中方块</p>
     </div>
   );

@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS stocks_cache (
 	updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS stocks_xray_cache (
+	symbol TEXT PRIMARY KEY,
+	payload_json TEXT NOT NULL,
+	fetched_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_stocks_xray_fetched ON stocks_xray_cache(fetched_at);
+
 CREATE TABLE IF NOT EXISTS kline_bars (
 	symbol TEXT NOT NULL,
 	market TEXT NOT NULL,

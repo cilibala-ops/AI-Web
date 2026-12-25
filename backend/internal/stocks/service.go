@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"observatory/internal/radar"
 )
 
@@ -18,6 +20,11 @@ var ErrBusy = errors.New("同步进行中")
 var ErrScope = errors.New("无效的同步范围")
 
 type Service struct {
+	xray                   XRayUpstream
+	xraySF                 singleflight.Group
+	xrayMu                 sync.Mutex
+	xrayVisits             map[string][]time.Time
+	xraySlots              chan struct{}
 	db                     *sql.DB
 	market                 radar.Upstream
 	sec                    SECUpstream
@@ -43,7 +50,12 @@ func NewService(db *sql.DB, market radar.Upstream, sec SECUpstream) *Service {
 	if sec == nil {
 		sec = NewHTTPSECUpstream()
 	}
-	s := &Service{db: db, market: market, sec: sec, now: time.Now, barDelay: 150 * time.Millisecond, managerDelay: 350 * time.Millisecond, details: map[string]Detail{}, chains: topology()}
+	s := &Service{
+		db: db, market: market, sec: sec, now: time.Now,
+		xray: NewHTTPXRayUpstream(), xrayVisits: make(map[string][]time.Time), xraySlots: make(chan struct{}, 8),
+		barDelay: 150 * time.Millisecond, managerDelay: 350 * time.Millisecond,
+		details: map[string]Detail{}, chains: topology(),
+	}
 	for _, m := range managers {
 		d := Detail{Summary: Summary{Manager: m, Status: "pending"}, Holdings: []Holding{}, Exited: []Holding{}}
 		var payload, status string

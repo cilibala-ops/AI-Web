@@ -14,6 +14,11 @@ export function filterHoldings(rows: StocksHolding[], filter: Filter, query: str
     [h.name, h.issuer, h.ticker, h.cusip].some(s => s.toLowerCase().includes(term)));
 }
 
+function HoldingCode({ ticker, cusip }: { ticker: string; cusip: string }) {
+  return ticker ? <a className="font-semibold text-accent hover:underline" title="查看个股体检"
+    href={`/stocks?tab=xray&symbol=us${encodeURIComponent(ticker)}`}>{ticker} ↗</a> : <strong>{cusip}</strong>;
+}
+
 function Action({ action }: { action: HoldingAction }) {
   return <span className={`stock-action stock-${action}`}>{action === 'NEW' ? '新建' : actions[action]}</span>;
 }
@@ -66,7 +71,7 @@ export function ManagerDetail({ manager }: { manager: StocksManager }) {
             <tbody>{rows.slice(0, limit).map(h => (
               <tr key={h.cusip + h.putCall}>
                 <td title={h.issuer + ' · ' + h.class + ' · ' + h.cusip}>
-                  <strong>{h.ticker || h.cusip}</strong>
+                  <HoldingCode ticker={h.ticker} cusip={h.cusip} />
                   {h.putCall && <span className="ml-2 rounded border border-line px-1 text-xs text-accent">{h.putCall === 'PUT' ? '看跌' : '看涨'}期权</span>}
                   <span className="block max-w-56 truncate text-xs text-ink-muted">{h.name}</span>
                 </td>
@@ -147,7 +152,7 @@ export function Superinvestor13F() {
               <tr key={item.cusip}>
                 <td><div className="flex items-center gap-3">
                   <span className="font-mono text-xs text-ink-dim">{String(index + 1).padStart(2, '0')}</span>
-                  <div><strong>{item.ticker || item.cusip}</strong><span className="block max-w-44 truncate text-xs text-ink-muted" title={item.name}>{item.name}</span></div>
+                  <div><HoldingCode ticker={item.ticker} cusip={item.cusip} /><span className="block max-w-44 truncate text-xs text-ink-muted" title={item.name}>{item.name}</span></div>
                 </div></td>
                 <td><strong>{item.holderCount}</strong></td>
                 <td>{usd(item.totalValueUSD)}</td>

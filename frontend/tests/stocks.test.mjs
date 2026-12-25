@@ -8,6 +8,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { api } from '../src/lib/api.ts';
 import { usd, quarter, percent, tone } from '../src/components/stocks/shared.ts';
+import { buildSensitivityMatrix, solveReverseDCF, growthVerdict } from '../src/components/stocks/xrayMath.ts';
 import { parseCommand } from '../src/components/terminal/commands.ts';
 
 const require = createRequire(import.meta.url);
@@ -32,12 +33,12 @@ const earnings = { updatedAt: chains.updatedAt, items: [{ ...node, quarter: 'FY2
   windowStart: '2027-02-18', windowEnd: '2027-03-03', daysUntil: 54, sampleCount: 3,
   postEarningsAvgAbs: 4.5, volatility20d: 21, maxAbs1y: 12 }] };
 
-function modules(tab = '13f', initial = overview, detail = null) {
+function modules(tab = '13f', initial = overview, detail = null, params = {}, overrides = {}) {
   const cache = new Map();
   const mocks = {
-    'react-router-dom': { useSearchParams: () => [new URLSearchParams({ tab }), () => {}] },
+    'react-router-dom': { useSearchParams: () => [new URLSearchParams({ tab, ...params }), () => {}] },
     theme: { useTheme: () => ({ themeId: 'wormhole' }), isWormholeTheme: () => true },
-    api: { api: { ...api, readCachedStocks13FManager: () => detail, readCachedStocks13F: () => initial, readCachedStocksChains: () => chains, readCachedStocksEarnings: () => earnings } },
+    api: { api: { ...api, readCachedStocks13FManager: () => detail, readCachedStocks13F: () => initial, readCachedStocksChains: () => chains, readCachedStocksEarnings: () => earnings, ...overrides } },
   };
   function load(name) {
     if (cache.has(name)) return cache.get(name);
@@ -80,6 +81,7 @@ test('stock formatters, terminal route and manager filters', () => {
 test('13F consensus and cold snapshots render on the server', () => {
   const html = render('13f');
   for (const text of ['个股研报', '大佬共识重仓榜', '单机构持仓透视', '巴菲特', 'AAPL', '加仓', '12.31%', 'wormhole-segmented-pill']) assert.ok(html.includes(text), text);
+  assert.match(html, /href="\/stocks\?tab=xray&amp;symbol=usAAPL"/);
   assert.match(render('13f', null), /季报同步中/);
   assert.match(render('bad', { managers: [{ status: 'pending' }], synced: 0, consensus: [] }), /季报同步中/);
 });
@@ -91,12 +93,14 @@ test('manager detail renders filters, option badges and position weights', () =>
   ] };
   const { ManagerDetail } = modules('13f', overview, detail)('components/stocks/Superinvestor13F');
   const html = renderToStaticMarkup(React.createElement(ManagerDetail, { manager }));
+  assert.match(html, /href="\/stocks\?tab=xray&amp;symbol=usAAPL"/);
   for (const text of ['已清仓', '新建仓', '看涨期权', '$125.00', '2.50%', '-10.00%', '搜索持仓']) assert.ok(html.includes(text), text);
 });
 
 test('chain renders paths, node detail and historical earnings metrics', () => {
   const html = render('chain');
   for (const text of ['跨市场产业链传导地图', '海内外共振走强', '加速卡竞争', '核心财报日历', '54 天后', '4.50%', 'FY2027 Q4', 'sh688041'.slice(2)]) assert.ok(html.includes(text), text);
+  assert.match(html, /href="\/stocks\?tab=xray&amp;symbol=usNVDA\.OQ"/);
   assert.match(html, /<path d="M240,.* C308,/);
   const { connectedPath } = modules()('components/stocks/SupplyChainMap');
   assert.deepEqual([...connectedPath(chain, node.symbol)], [node.symbol, 'usAMD.OQ', 'sh688041']);
@@ -123,4 +127,96 @@ test('stocks API coalesces prefetch, encodes CIK and replaces the chain snapshot
     ['GET', '/api/stocks/13f'], ['GET', '/api/stocks/chains'], ['GET', '/api/stocks/13f/1%2F2'],
     ['GET', '/api/stocks/earnings'], ['POST', '/api/stocks/chains/refresh'],
   ]);
+});
+
+test('reverse DCF discounts earnings plus terminal value and handles losses', () => {
+  for (const growth of [-15, 0, 9, 23.5]) {
+    const pv = Array.from({ length: 10 }, (_, i) => 100 * ((100 + growth) / 109) ** (i + 1));
+    const cap = pv.reduce((a, b) => a + b) + pv[9] * 15;
+    assert.ok(Math.abs(solveReverseDCF(cap, 100) - growth) < 1e-7);
+  }
+  const matrix = buildSensitivityMatrix(2500, 100);
+  assert.deepEqual(matrix.map(row => row.length), [3, 3, 3]);
+  assert.ok(Math.abs(matrix[1][1] - 9) < 1e-7);
+  assert.ok(matrix[0][1] < matrix[2][1] && matrix[1][0] > matrix[1][2]);
+  for (const earnings of [-5, 0, null, NaN]) assert.equal(solveReverseDCF(2500, earnings), null);
+  assert.ok(buildSensitivityMatrix(2500, -5).flat().every(x => x === null));
+  assert.match(growthVerdict(null, null), /暂不能/);
+  assert.match(growthVerdict(20, 5), /高出历史/);
+});
+
+const xray = {
+  symbol: 'usNVDA.OQ', market: 'us', name: '英伟达', fetchedAt: '2026-12-26T00:00:00Z',
+  healthScore: 90, healthGrade: '优等白马', drawdown52w: -8,
+  quote: { price: 25, changePct: 1.3, marketCapYi: 250, peTtm: 25, pb: 5 },
+  reports: [2023, 2024, 2025].map(year => ({
+    date: year + '-12-31', revenue: 3e9, profit: year === 2023 ? -1e8 : 1e9,
+    revenueYoY: 20, profitYoY: 10, grossMargin: 60, netMargin: 30, roe: 20, debtRatio: 40,
+  })),
+  healthChecks: Array.from({ length: 10 }, (_, i) => ({ title: '指标' + i, status: 'green', verdict: '良好' })),
+  dcf: { marketCap: 250e8, baseEarnings: 1e9, histCagr: 10, currency: 'USD' },
+  band: { pePct: 42, peMin: 10, peMedian: 25, peMax: 55,
+    points: [1, 2, 3].map(i => ({ date: '2026-01-0' + i, price: 21 + i, pe: 21 + i, p20: 15, p50: 25, p80: 35 })) },
+};
+
+function renderXRay(params, overrides) {
+  const { StocksPage } = modules('xray', overview, null, params, overrides)('pages/StocksPage');
+  return renderToStaticMarkup(React.createElement(StocksPage));
+}
+
+test('stock analysis SSR reads deep links, draws all panels and degrades on losses', () => {
+  const html = renderXRay({ symbol: 'NVDA' }, { readCachedStockXRay: s => s === 'NVDA' ? xray : null });
+  for (const label of ['个股 X 光机', '单股 X 光体检', '优等白马', '42% 分位', '多年财报趋势', '营收与净利润',
+    '近 3 年估值河流图', '隐含未来 10 年年化增速', '反向 DCF', '敏感性分析', '+9.00%', '折现率 WACC']) {
+    assert.ok(html.includes(label), label);
+  }
+  assert.equal(html.match(/class="xr-light"/g).length, 10);
+  assert.equal(html.match(/type="range"/g).length, 2);
+  assert.equal(html.match(/class="xr-plot"/g).length, 3);
+  const loss = renderXRay({}, { readCachedStockXRay: () => ({
+    ...xray, dcf: { ...xray.dcf, baseEarnings: null }, band: { points: [], pePct: null },
+  }) });
+  assert.match(loss, /暂不能反推增速/);
+  assert.match(loss, /历史行情不足/);
+  assert.doesNotMatch(html + loss, /NaN|Infinity/);
+});
+
+test('peer SSR shows ordered peers, presets and direction-aware highlights', () => {
+  const other = { ...xray, symbol: 'usAMD.OQ', name: '超威半导体', healthScore: 70, quote: { ...xray.quote, peTtm: 20 } };
+  const html = renderXRay({ peers: 'usNVDA.OQ,usAMD.OQ' }, { readCachedStockComparison: keys => {
+    assert.deepEqual(keys, [xray.symbol, other.symbol]);
+    return [xray, other];
+  } });
+  for (const label of ['同行横评', '腾讯 vs 阿里', '茅台 vs 五粮液', '宁德时代 vs 比亚迪', '英伟达 vs 超威',
+    '超威半导体', '资产负债率', '营收增速', '利润增速', '体检得分']) assert.ok(html.includes(label), label);
+  assert.match(html, /data-best="true">20\.00<svg/);
+  assert.match(html, /data-best="true">90<svg/);
+  assert.doesNotMatch(html, /NaN|Infinity/);
+});
+
+test('chain skips fund links and radar exposes Chinese health links without a router', () => {
+  const fund = { ...node, symbol: 'sh518880', name: '黄金ETF' };
+  const { SupplyChainMap } = modules('chain', overview, null, {}, {
+    readCachedStocksChains: () => ({ ...chains, chains: [{ ...chain, nodes: [fund], edges: [] }] }),
+  })('components/stocks/SupplyChainMap');
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(SupplyChainMap)), /symbol=sh518880/);
+  const { HeatDetail } = modules()('components/radar/MarketSentimentSection');
+  for (const [market, symbol] of [['industries', 'sh600120'], ['hkTech', 'hk00700'], ['usMega', 'usNVDA.OQ']]) {
+    const item = { code: market === 'industries' ? 'pt000' : symbol, name: '样本', leaderCode: 'sh600120', leaderName: '浙江东方', totalCount: 18, upCount: 12, price: 2, chg: 1 };
+    const html = renderToStaticMarkup(React.createElement(HeatDetail, { item, market }));
+    assert.ok(html.includes(`href="/stocks?tab=xray&amp;symbol=${symbol}">深度体检</a>`));
+  }
+});
+
+test('stock lookup clients encode queries and comparison symbols', async t => {
+  const paths = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    paths.push(url);
+    return Response.json(url.includes('xray?') ? xray : [xray]);
+  });
+  await api.searchStocks('茅&台');
+  await api.getStockXRay('usNVDA.OQ');
+  await api.compareStocks(['usNVDA.OQ', 'usAMD.OQ']);
+  assert.deepEqual(paths, ['/api/stocks/search?q=' + encodeURIComponent('茅&台'),
+    '/api/stocks/xray?symbol=usNVDA.OQ', '/api/stocks/compare?symbols=usNVDA.OQ%2CusAMD.OQ']);
 });

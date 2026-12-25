@@ -100,3 +100,74 @@ export interface StocksEarnings {
     maxAbs1y: number | null;
   }[];
 }
+
+export interface StockMatch {
+  symbol: string;
+  market: 'sh' | 'sz' | 'hk' | 'us';
+  name: string;
+}
+
+export interface AnnualReport {
+  date: string;
+  revenue: number | null;
+  revenueYoY: number | null;
+  profit: number | null;
+  profitYoY: number | null;
+  adjustedProfit: number | null;
+  roe: number | null;
+  grossMargin: number | null;
+  netMargin: number | null;
+  debtRatio: number | null;
+  eps: number | null;
+  bps: number | null;
+  ocf: number | null;
+  ocfToProfit: number | null;
+}
+
+export interface HealthCheck {
+  title: string;
+  status: 'green' | 'amber' | 'red' | 'na';
+  verdict: string;
+}
+
+export interface ValuationBand {
+  points: {
+    date: string;
+    price: number;
+    pe: number | null;
+    p20: number | null;
+    p50: number | null;
+    p80: number | null;
+  }[];
+  peMin: number | null;
+  peMax: number | null;
+  peMedian: number | null;
+  pePct: number | null;
+}
+
+export interface DCFBaseline {
+  marketCap: number | null;
+  baseEarnings: number | null;
+  histCagr: number | null;
+  currency: 'CNY' | 'HKD' | 'USD';
+  impliedGrowth10y: number | null;
+}
+
+export interface StockXRayData extends StockMatch {
+  quote: {
+    price: number;
+    prevClose: number | null;
+    changePct: number | null;
+    peTtm: number | null;
+    marketCapYi: number | null;
+    pb: number | null;
+  };
+  reports: AnnualReport[];
+  drawdown52w: number | null;
+  healthChecks: HealthCheck[];
+  healthScore: number;
+  healthGrade: string;
+  band: ValuationBand;
+  dcf: DCFBaseline;
+  fetchedAt: string;
+}

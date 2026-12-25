@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Network, Landmark } from 'lucide-react';
+import { Network, Landmark, ScanSearch } from 'lucide-react';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 import { Superinvestor13F } from '../components/stocks/Superinvestor13F';
 import { SupplyChainMap } from '../components/stocks/SupplyChainMap';
+import { StockXRay } from '../components/stocks/StockXRay';
 import '../components/stocks/stocks.css';
 
 const tabs = [
   { id: '13f', label: '大佬 13F 持仓', icon: Landmark, panel: Superinvestor13F },
   { id: 'chain', label: '产业链传导 & 财报日历', icon: Network, panel: SupplyChainMap },
+  { id: 'xray', label: '个股 X 光机', icon: ScanSearch, panel: StockXRay },
 ];
 
 export function StocksPage() {
@@ -41,17 +43,18 @@ export function StocksPage() {
             <span className="h-px w-7 bg-accent" /> 观测站 · EQUITY RESEARCH
           </div>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">个股研报</h1>
-          <p className="mt-2 text-sm text-ink-muted">追踪机构季度调仓，观察海外龙头与 A 股、港股的联动。</p>
+          <p className="mt-2 text-sm text-ink-muted">追踪机构调仓与产业链联动，透视个股财报与估值。</p>
         </div>
         <nav aria-label="研报模块" className="wormhole-segmented relative inline-flex w-fit max-w-full rounded-full border border-line p-1 text-xs">
           {isWormholeTheme(themeId) && <span ref={pill} aria-hidden="true" className="wormhole-segmented-pill" />}
           {tabs.map(({ id, label, icon: Icon }) => (
             <button key={id} aria-pressed={tab.id === id} onClick={() => setParams(prev => {
               prev.set('tab', id);
+              if (id !== 'xray') { prev.delete('symbol'); prev.delete('peers'); }
               return prev;
             })}
-              className={`relative flex items-center justify-center gap-2 rounded-full px-2 py-2.5 transition-colors sm:px-5 sm:text-sm ${tab.id === id ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-muted hover:text-ink'}`}>
-              <Icon size={16} aria-hidden className="hidden min-[420px]:block" />{label}
+              className={`relative flex items-center justify-center gap-2 rounded-full px-2 py-2.5 transition-colors sm:px-3 sm:text-sm xl:px-5 ${tab.id === id ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-muted hover:text-ink'}`}>
+              <Icon size={16} aria-hidden className="hidden sm:block" />{label}
             </button>
           ))}
         </nav>
