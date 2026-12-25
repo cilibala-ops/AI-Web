@@ -587,11 +587,7 @@ html.theme-switching * {
 }
 
 .nav-loading-glow {
-  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.nav-loading-glow[data-phase="loading"] {
-  transition: opacity 0.16s ease-out;
+  will-change: opacity;
 }
 
 .nav-loading-beam {
@@ -600,15 +596,6 @@ html.theme-switching * {
   bottom: 0;
   height: 14px;
   will-change: transform;
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.nav-loading-glow[data-phase="idle"] .nav-loading-beam {
-  transition: none;
-}
-
-.nav-loading-glow[data-phase="finishing"] .nav-loading-beam {
-  transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-loading-bloom {
@@ -708,9 +695,6 @@ html.theme-switching * {
   .animate-page-enter,
   .apple-shimmer {
     animation: none !important;
-  }
-  .nav-loading-beam {
-    transition-duration: 0.12s !important;
   }
   .reveal-hidden {
     opacity: 1;

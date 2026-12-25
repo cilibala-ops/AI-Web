@@ -2,142 +2,138 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { subscribeLoading } from '../../lib/api';
 
-type ProgressPhase = 'idle' | 'loading' | 'finishing' | 'fading';
+type ProgressMode = 'idle' | 'running' | 'finishing' | 'holding' | 'fading';
 
 /**
  * Luminous left-to-right white progress glow along the bottom rim of the navbar
  * (or fixed at the viewport top on admin routes) on every tab switch and API load.
+ * Driven by a monotonic requestAnimationFrame loop so mid-flight API arrivals
+ * never snap the beam backwards or cause CSS transition kinks.
  */
 export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fixed' }) {
   const { key: locationKey } = useLocation();
-  const [phase, setPhase] = useState<ProgressPhase>('idle');
-  const [progress, setProgress] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const beamRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<{ triggerRouteSweep: () => void } | null>(null);
   const lastKeyRef = useRef(locationKey);
 
   useEffect(() => {
-    let currentPhase: ProgressPhase = 'idle';
+    let mode: ProgressMode = 'idle';
     let pending = 0;
-    let trickleTimer: ReturnType<typeof setInterval> | null = null;
-    let fadeTimer: ReturnType<typeof setTimeout> | null = null;
-    let resetTimer: ReturnType<typeof setTimeout> | null = null;
-    let rafA: number | null = null;
-    let rafB: number | null = null;
+    let progress = 0;
+    let opacity = 0;
+    let holdElapsed = 0;
+    let rafId: number | null = null;
+    let lastTs = 0;
 
-    const clearTimers = () => {
-      if (trickleTimer) {
-        clearInterval(trickleTimer);
-        trickleTimer = null;
+    const reducedMotion = () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const paint = () => {
+      const container = containerRef.current;
+      const beam = beamRef.current;
+      if (container) container.style.opacity = opacity > 0.001 ? opacity.toFixed(3) : '0';
+      if (beam) beam.style.transform = `translate3d(${((progress - 1) * 100).toFixed(3)}%, 0, 0)`;
+    };
+
+    const stopLoop = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
       }
-      if (fadeTimer) {
-        clearTimeout(fadeTimer);
-        fadeTimer = null;
+      lastTs = 0;
+    };
+
+    const tick = (now: number) => {
+      rafId = null;
+      const dt = lastTs ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) : 1 / 60;
+      lastTs = now;
+      const fast = reducedMotion();
+
+      if (mode === 'running') {
+        opacity = Math.min(1, opacity + dt / 0.12);
+        const cap = 0.9;
+        if (progress < cap) {
+          const step = (cap - progress) * (1 - Math.exp(-(fast ? 12 : 3.2) * dt));
+          progress = Math.min(cap, progress + Math.max(0.08 * dt, step));
+        }
+      } else if (mode === 'finishing') {
+        opacity = Math.min(1, opacity + dt / 0.12);
+        const step = (1 - progress) * (1 - Math.exp(-(fast ? 18 : 7.5) * dt));
+        progress = Math.min(1, progress + Math.max((fast ? 2.4 : 0.72) * dt, step));
+        if (progress >= 0.999) {
+          progress = 1;
+          mode = 'holding';
+          holdElapsed = 0;
+        }
+      } else if (mode === 'holding') {
+        holdElapsed += dt;
+        if (holdElapsed >= (fast ? 0.04 : 0.09)) {
+          mode = 'fading';
+        }
+      } else if (mode === 'fading') {
+        opacity = Math.max(0, opacity - dt / (fast ? 0.14 : 0.34));
+        if (opacity <= 0.001) {
+          opacity = 0;
+          progress = 0;
+          mode = 'idle';
+          paint();
+          stopLoop();
+          return;
+        }
       }
-      if (resetTimer) {
-        clearTimeout(resetTimer);
-        resetTimer = null;
-      }
-      if (rafA !== null) {
-        cancelAnimationFrame(rafA);
-        rafA = null;
-      }
-      if (rafB !== null) {
-        cancelAnimationFrame(rafB);
-        rafB = null;
+
+      paint();
+      if (mode !== 'idle') {
+        rafId = requestAnimationFrame(tick);
       }
     };
 
-    const startTrickle = () => {
-      if (trickleTimer) clearInterval(trickleTimer);
-      trickleTimer = setInterval(() => {
-        setProgress((prev) => {
-          if (prev >= 90) return prev;
-          return Math.min(90, prev + Math.max(1.2, (90 - prev) * 0.2));
-        });
-      }, 240);
+    const ensureLoop = () => {
+      if (rafId === null) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
-    const scheduleFadeOut = (delayMs: number) => {
-      fadeTimer = setTimeout(() => {
-        fadeTimer = null;
-        currentPhase = 'fading';
-        setPhase('fading');
-        resetTimer = setTimeout(() => {
-          resetTimer = null;
-          currentPhase = 'idle';
-          setPhase('idle');
-          setProgress(0);
-        }, 360);
-      }, delayMs);
-    };
-
-    const beginLoading = (forceRestart: boolean) => {
-      if (fadeTimer) {
-        clearTimeout(fadeTimer);
-        fadeTimer = null;
-      }
-      if (resetTimer) {
-        clearTimeout(resetTimer);
-        resetTimer = null;
-      }
-      if (!forceRestart && currentPhase === 'loading') return;
-
-      clearTimers();
-      const needsReset = forceRestart || currentPhase === 'idle' || currentPhase === 'fading';
-      if (needsReset) {
-        currentPhase = 'idle';
-        setPhase('idle');
-        setProgress(0);
-      }
-
-      rafA = requestAnimationFrame(() => {
-        rafA = null;
-        currentPhase = 'loading';
-        setPhase('loading');
-        rafB = requestAnimationFrame(() => {
-          rafB = null;
-          if (currentPhase !== 'loading') return;
-          if (pending > 0) {
-            setProgress(28);
-            startTrickle();
-          } else {
-            currentPhase = 'finishing';
-            setPhase('finishing');
-            setProgress(100);
-            scheduleFadeOut(460);
-          }
-        });
-      });
-    };
-
-    const finishLoading = () => {
-      if (currentPhase !== 'loading') return;
-      clearTimers();
-      currentPhase = 'finishing';
-      setPhase('finishing');
-      rafA = requestAnimationFrame(() => {
-        rafA = null;
-        setProgress(100);
-      });
-      scheduleFadeOut(440);
+    const startFreshSweep = () => {
+      progress = 0;
+      opacity = 1;
+      holdElapsed = 0;
+      mode = pending > 0 ? 'running' : 'finishing';
+      paint();
+      ensureLoop();
     };
 
     controllerRef.current = {
-      triggerRouteSweep: () => beginLoading(true),
+      triggerRouteSweep: startFreshSweep,
     };
 
     const unsubscribe = subscribeLoading((pendingCount) => {
       pending = pendingCount;
       if (pendingCount > 0) {
-        beginLoading(false);
-      } else {
-        finishLoading();
+        if (mode === 'idle' || mode === 'fading') {
+          progress = 0;
+          opacity = 0;
+          mode = 'running';
+          paint();
+          ensureLoop();
+        } else if (mode === 'finishing' && progress < 0.88) {
+          // Keep advancing monotonically from current progress — never snap backwards.
+          mode = 'running';
+          ensureLoop();
+        }
+      } else if (mode === 'running') {
+        mode = 'finishing';
+        ensureLoop();
       }
     });
 
+    paint();
     return () => {
       controllerRef.current = null;
-      clearTimers();
+      stopLoop();
       unsubscribe();
     };
   }, []);
@@ -150,7 +146,6 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
     }
   }, [locationKey, variant]);
 
-  const visible = phase === 'loading' || phase === 'finishing';
   const containerClass =
     variant === 'navbar'
       ? 'nav-loading-glow pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]'
@@ -158,13 +153,15 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
 
   return (
     <div
+      ref={containerRef}
       aria-hidden="true"
-      data-phase={phase}
-      className={`${containerClass} ${visible ? 'opacity-100' : 'opacity-0'}`}
+      className={containerClass}
+      style={{ opacity: 0 }}
     >
       <div
+        ref={beamRef}
         className="nav-loading-beam"
-        style={{ transform: `translate3d(${progress - 100}%, 0, 0)` }}
+        style={{ transform: 'translate3d(-100%, 0, 0)' }}
       >
         <span className="nav-loading-bloom" />
         <span className="nav-loading-edge" />

@@ -11,6 +11,7 @@ const formatCoord = (value: number, pos: string, neg: string) =>
 let cachedGlobeData: VisitorGlobeData | null = null;
 
 const tau = Math.PI * 2;
+const haloScale = 1.32;
 const pingDuration = 1800;
 const gold = '#ffd27d', mint = '#6ef7d8', ice = '#eaf6ff', cyan = '#68daff';
 const initialView = { yaw: 1.56, pitch: .36 };
@@ -26,36 +27,82 @@ function buildSceneData(data: VisitorGlobeData | null) {
   return { base, origin, cities, arcs };
 }
 
-// Bake the entire stationary light field at display resolution on resize.
+const starColors = ['#dcefff', '#9bcaff', '#dcefff', '#ffe8c2', '#d8ccff'];
+function starRandom(seed: number) {
+  return () => (seed = seed * 16807 % 2147483647) / 2147483647;
+}
+
+// Both stationary layers are painted at display resolution only on resize.
 function paintStage(ctx: CanvasRenderingContext2D, width: number, height: number, r: number) {
   const w = width / 2, h = height / 2;
-  const space = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.hypot(w, h));
+  const random = starRandom(73);
+  ctx.save();
+  // Normalized coordinates keep the dust lane on the same diagonal on mobile.
+  ctx.scale(w, h);
+  const space = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.32);
   space.addColorStop(0, '#081329');
-  space.addColorStop(1, '#030712');
+  space.addColorStop(1, '#020611');
   ctx.fillStyle = space;
-  ctx.fillRect(-w, -h, width, height);
+  ctx.fillRect(-1, -1, 2, 2);
 
-  // Deterministic placement keeps the stars still through data refreshes.
-  let seed = 73;
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let i = 0; i < 80;) {
-    const x = (random() - .5) * width, y = (random() - .5) * height;
-    if (x*x + y*y < (r * 1.03) ** 2) continue;
-    const depth = random() ** 2;
-    ctx.globalAlpha = .28 + .62 * depth;
-    ctx.fillStyle = i % 3 ? '#dcefff' : '#85caff';
+  const slope = -.56, angle = Math.atan(slope);
+  function cloud(x: number, y: number, rx: number, ry: number, rgb: string, opacity: number) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(rx, ry);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    glow.addColorStop(0, `rgba(${rgb},${opacity})`);
+    glow.addColorStop(.55, `rgba(${rgb},${opacity * .38})`);
+    glow.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  cloud(-.69, .34, 1.04, .56, '26,52,118', .28);
+  cloud(.67, -.45, .93, .51, '54,34,108', .18);
+  cloud(.82, -.25, .86, .45, '18,74,106', .16);
+  cloud(-.81, .59, .66, .31, '88,52,76', .09);
+
+  // Break up the band with wisps of light and a narrower, winding dust shadow.
+  const band = (x: number) => slope * x + .04 * Math.sin(12 * x);
+  for (let i = 0; i < 150; i++) {
+    const x = random() * 2 - 1;
+    const spread = random() - random();
+    cloud(x, band(x) + spread * .24, .06 + random() * .22, .016 + random() * .1, '104,135,208', .038);
+  }
+  for (let x = -1; x <= 1; x += .055) {
+    cloud(x, band(x) + .045, .15, .025 + random() * .05, '2,6,17', .21);
+  }
+  const vignette = ctx.createRadialGradient(0, 0, 1.13, 0, 0, 1.4);
+  vignette.addColorStop(0, 'rgba(2,6,17,0)');
+  vignette.addColorStop(1, '#020611');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+
+  for (let i = 0; i < 280;) {
+    const x = random() * 2 - 1;
+    const y = i < 80 ? band(x) + (random() - random()) * .36 : random() * 2 - 1;
+    if ((x*w) ** 2 + (y*h) ** 2 < (r * 1.015) ** 2) continue;
+    const light = random() ** 2;
+    ctx.globalAlpha = .25 + .58 * light;
+    ctx.fillStyle = starColors[Math.floor(random() * starColors.length)];
     ctx.beginPath();
-    ctx.arc(x, y, .45 + .65 * depth, 0, tau);
+    ctx.arc(x*w, y*h, .35 + .6 * light, 0, tau);
     ctx.fill();
     i++;
   }
   ctx.globalAlpha = 1;
-  const halo = ctx.createRadialGradient(0, 0, r, 0, 0, r * 1.32);
+}
+
+function paintGlobeBody(ctx: CanvasRenderingContext2D, width: number, height: number, r: number) {
+  const halo = ctx.createRadialGradient(0, 0, r, 0, 0, r * haloScale);
   halo.addColorStop(0, 'rgba(56,178,255,.24)');
   halo.addColorStop(.35, 'rgba(28,92,210,.08)');
   halo.addColorStop(1, 'rgba(28,92,210,0)');
   ctx.fillStyle = halo;
-  ctx.fillRect(-w, -h, width, height);
+  ctx.fillRect(-width / 2, -height / 2, width, height);
 
   const ocean = ctx.createRadialGradient(-.42*r, -.49*r, 0, -.15*r, -.2*r, r * 1.22);
   ocean.addColorStop(0, '#122d5a');
@@ -90,6 +137,98 @@ function bloom(color: string) {
   ctx.fillStyle = light;
   ctx.fillRect(0, 0, 96, 96);
   return sprite;
+}
+
+function createStars() {
+  const random = starRandom(1789);
+  // Keep the brightest stars apart and clear of the initial limb, even on a square canvas.
+  const anchors = [[-.88, -.17], [-.56, -.68], [-.77, .49], [.29, -.86], [.81, -.42], [.9, .23], [.52, .75]];
+  return Array.from({ length: 45 }, (_, i) => {
+    const hero = i < anchors.length;
+    const [x, y] = anchors[i] ?? [random() * 2 - 1, random() * 2 - 1];
+    const depth = 10 + random() * 16;
+    return {
+      x, y, depth, hero, size: (hero ? 1.05 : .5) + depth * .026,
+      color: starColors[Math.floor(random() * starColors.length)],
+      phase: random() * tau, speed: .00085 + random() * .0015,
+    };
+  });
+}
+const stars = createStars();
+
+function diffractionFlare() {
+  const sprite = bloom('#89bcff');
+  const ctx = sprite.getContext('2d')!;
+  ctx.translate(48, 48);
+  ctx.fillStyle = 'rgba(220,239,255,.8)';
+  ctx.beginPath();
+  ctx.moveTo(0, -48);
+  ctx.lineTo(4, -4);
+  ctx.lineTo(42, 0);
+  ctx.lineTo(4, 4);
+  ctx.lineTo(0, 48);
+  ctx.lineTo(-4, 4);
+  ctx.lineTo(-42, 0);
+  ctx.lineTo(-4, -4);
+  ctx.fill();
+  return sprite;
+}
+
+// Wrap beyond the edge so the entire flare can leave before reappearing.
+function wrapStar(value: number, span: number) {
+  const period = span + 20;
+  return value - period * Math.round(value / period);
+}
+
+function drawStars(ctx: CanvasRenderingContext2D, flare: HTMLCanvasElement, width: number, height: number,
+  yaw: number, pitch: number, now: number, motion: boolean) {
+  const dx = motion ? initialView.yaw - yaw : 0;
+  const dy = motion ? pitch - initialView.pitch : 0;
+  for (const star of stars) {
+    const x = wrapStar(star.x * width / 2 + dx * star.depth, width);
+    const y = wrapStar(star.y * height / 2 + dy * star.depth, height);
+    const t = now * star.speed + star.phase;
+    const twinkle = motion ? .2 * Math.sin(t) + .09 * Math.sin(t * 2.37 + star.phase) : 0;
+    ctx.globalAlpha = (star.hero ? .71 : .59) + twinkle;
+    if (star.hero) {
+      const r = star.size * 5.5;
+      ctx.drawImage(flare, x - r, y - r, 2*r, 2*r);
+    }
+    ctx.fillStyle = star.color;
+    ctx.beginPath();
+    ctx.arc(x, y, star.size, 0, tau);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawMeteor(ctx: CanvasRenderingContext2D, width: number, height: number, elapsed: number) {
+  // Jitter each nine-second slot by up to a second without scheduling timers.
+  const slot = Math.floor(elapsed / 9000);
+  const t = (elapsed % 9000 - 1000 * (1 + Math.sin(slot * 2.4))) / 1100;
+  if (slot < 1 || t < 0 || t >= 1) return;
+
+  const side = slot % 2 ? 1 : -1;
+  const dx = -side * width * .32, dy = height * (.18 + .06 * Math.cos(slot));
+  const x = side * width * .5 + dx * t;
+  const y = height * (-.34 + .06 * Math.sin(slot * 4)) + dy * t;
+  const tx = x - dx * .36, ty = y - dy * .36;
+  const trail = ctx.createLinearGradient(tx, ty, x, y);
+  trail.addColorStop(0, 'rgba(129,180,255,0)');
+  trail.addColorStop(.8, 'rgba(155,211,255,.48)');
+  trail.addColorStop(1, ice);
+  ctx.globalAlpha = .85 * Math.sin(Math.PI * t);
+  ctx.strokeStyle = trail;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(tx, ty);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.fillStyle = ice;
+  ctx.beginPath();
+  ctx.arc(x, y, 1.35, 0, tau);
+  ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 function homeBadge(ctx: CanvasRenderingContext2D, city: string, x: number, y: number, width: number, height: number) {
@@ -150,9 +289,13 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     const hint = tooltip.current!;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const { dots, grid } = geometry();
-    const background = document.createElement('canvas');
+    const skyCanvas = document.createElement('canvas');
+    const globeBodyCanvas = document.createElement('canvas');
+    const flare = diffractionFlare();
+    const started = performance.now();
     const lights = { gold: bloom(gold), mint: bloom(mint), cyan: bloom(cyan) };
     let landLight: CanvasGradient;
+    let bodyWidth = 0, bodyHeight = 0;
     let width = 0, height = 0, radius = 0, vx = 0, vy = 0;
     let { yaw, pitch } = view.current;
     let x = -100, y = -100, drag = false, hover = false, frame = 0, previous = 0;
@@ -204,7 +347,10 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         ctx.globalAlpha = 1;
       }
 
-      ctx.drawImage(background, -width / 2, -height / 2, width, height);
+      ctx.drawImage(skyCanvas, -width / 2, -height / 2, width, height);
+      drawStars(ctx, flare, width, height, yaw, pitch, now, motion);
+      if (motion) drawMeteor(ctx, width, height, now - started);
+      ctx.drawImage(globeBodyCanvas, -bodyWidth / 2, -bodyHeight / 2, bodyWidth, bodyHeight);
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, tau);
@@ -368,15 +514,25 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       width = nextWidth;
       height = nextHeight;
       radius = Math.min(width, height) * .414;
-      el.width = pixelW;
-      el.height = pixelH;
-      background.width = pixelW;
-      background.height = pixelH;
-      const stage = background.getContext('2d')!;
-      for (const layer of [ctx, stage]) {
-        layer.setTransform(pixelW / width, 0, 0, pixelH / height, pixelW / 2, pixelH / 2);
+      const scaleX = pixelW / width, scaleY = pixelH / height;
+      function sizeLayer(layer: CanvasRenderingContext2D, w: number, h: number) {
+        layer.canvas.width = w;
+        layer.canvas.height = h;
+        layer.setTransform(scaleX, 0, 0, scaleY, w / 2, h / 2);
       }
-      paintStage(stage, width, height, radius);
+      sizeLayer(ctx, pixelW, pixelH);
+      const sky = skyCanvas.getContext('2d')!;
+      sizeLayer(sky, pixelW, pixelH);
+      paintStage(sky, width, height, radius);
+
+      // Trim transparent margins in whole device pixels to keep the blit aligned 1:1.
+      const body = globeBodyCanvas.getContext('2d')!;
+      const padX = Math.max(0, Math.floor(pixelW / 2 - radius * haloScale * scaleX));
+      const padY = Math.max(0, Math.floor(pixelH / 2 - radius * haloScale * scaleY));
+      sizeLayer(body, pixelW - 2 * padX, pixelH - 2 * padY);
+      bodyWidth = globeBodyCanvas.width / scaleX;
+      bodyHeight = globeBodyCanvas.height / scaleY;
+      paintGlobeBody(body, bodyWidth, bodyHeight, radius);
       landLight = ctx.createLinearGradient(-radius * .6, -radius * .8, radius * .6, radius * .8);
       landLight.addColorStop(0, '#cbeaff');
       landLight.addColorStop(.55, '#9ad8ff');
