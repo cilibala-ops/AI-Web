@@ -10,7 +10,7 @@ async function load(path) {
   });
   return import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 }
-const { history, simulate } = await load('lib/ndxHistory.ts');
+const { history, mergeHistory, simulate } = await load('lib/ndxHistory.ts');
 const { parseCommand, completions } = await load('components/terminal/commands.ts');
 
 test('monthly NDX and reference rate coverage', () => {
@@ -21,6 +21,41 @@ test('monthly NDX and reference rate coverage', () => {
   const r = simulate(history.length - 61, 1000, 'dca');
   assert.equal(r.principal, 60000);
   assert.throws(() => simulate(203, 1000, 'lump'), RangeError);
+});
+
+test('mergeHistory revises a partial month and orders later months without changing the embedded data', () => {
+  const original = { ...history.at(-1) };
+  const series = mergeHistory(history, [
+    { month: '2027-02', close: 30000, rate: 7 },
+    { month: '2026-12', close: 28000, rate: 6.75, asOfDate: '2026-12-24' },
+    { month: '2027-01', close: 28500, rate: 6.8 },
+    { month: '2027-01', close: 29000, rate: 6.9 },
+  ]);
+  assert.equal(series.length, history.length + 2);
+  assert.deepEqual(series.slice(-3), [
+    { month: '2026-12', close: 28000, rate: 6.75, price: 189000 },
+    { month: '2027-01', close: 29000, rate: 6.9, price: 200100 },
+    { month: '2027-02', close: 30000, rate: 7, price: 210000 },
+  ]);
+  assert.deepEqual(history.at(-1), original);
+  const result = simulate(series.length - 3, 189000, 'lump', series);
+  assert.equal(result.value, 210000);
+  assert.equal(result.points.at(-1).month, '2027-02');
+  assert.equal(simulate(series.length - 61, 1000, 'dca', series).principal, 60000);
+});
+
+test('mergeHistory ignores empty input, malformed months and invalid quotes', () => {
+  assert.deepEqual(mergeHistory(history, []), history);
+  const invalid = [
+    null, {}, { month: '2026-12', close: 0, rate: 7 },
+    { month: '2026-12', close: 28000, rate: -7 },
+    { month: '2026-12', close: '28000', rate: 7 },
+    { month: '2027-01', close: NaN, rate: 7 },
+    { month: '2027-01', close: 28000, rate: Infinity },
+    { month: '2027-01', close: Number.MAX_VALUE, rate: 7 },
+    ...['2027-00', '2027-13', '2027-2', '2027-01-01', 'bad'].map(month => ({ month, close: 28000, rate: 7 })),
+  ];
+  assert.deepEqual(mergeHistory(history, invalid), history);
 });
 
 test('lump sum tracks CNY return, annual growth and matching deposit benchmark', () => {
@@ -85,9 +120,14 @@ test('both report themes draw a 2x PNG and initiate one download each', async t 
       click() { assert.equal(this.href, 'data:image/png'); downloads.push(this.download); },
     },
   };
-  for (const paper of [true, false]) downloadCard(simulate(0, 100, 'lump'), paper, '一次投入 ¥100');
+  downloadCard(simulate(0, 100, 'lump'), true, '一次投入 ¥100');
+  const series = mergeHistory(history, [{ month: '2027-01', close: 28000, rate: 6.8 }]);
+  const cutoff = '截至 2027-01-04 收盘 · 每日自动同步';
+  downloadCard(simulate(0, 100, 'lump', series), false, '一次投入 ¥100', cutoff);
   assert.deepEqual([canvas.width, canvas.height], [1440, 1120]);
   assert.deepEqual(scales, [[2, 2], [2, 2]]);
   assert.deepEqual(downloads, ['NDX-2010-01-paper.png', 'NDX-2010-01-space.png']);
   assert.ok(labels.some(label => label.includes('23 日指数')));
+  assert.ok(labels.some(label => label.includes('2010-01  →  2027-01')));
+  assert.ok(labels.some(label => label.includes(cutoff)));
 });

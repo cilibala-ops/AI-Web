@@ -15,7 +15,7 @@ export function chart(r: Result, w: number, h: number) {
   return { max, x, y };
 }
 
-export function downloadCard(r: Result, paper: boolean, strategy: string) {
+export function downloadCard(r: Result, paper: boolean, strategy: string, cutoffLabel = cutoff) {
   const canvas = document.createElement('canvas');
   canvas.width = 1440;
   canvas.height = 1120;
@@ -43,7 +43,7 @@ export function downloadCard(r: Result, paper: boolean, strategy: string) {
   }
   text('OBSERVATORY    /    NDX     +     03', 40, 44, 13, accent, true);
   text('纳指 100  ·  时光机报告', 40, 91, 32, ink, true);
-  text(r.points[0].month + '  →  2026-12     /     ' + strategy, 40, 126, 16, muted);
+  text(r.points[0].month + '  →  ' + r.points[r.points.length - 1].month + '     /     ' + strategy, 40, 126, 16, muted);
   metrics(r).forEach(([title, value], i) => {
     const left = [40, 247, 402, 551][i];
     text(title, left, 176, 14, muted);
@@ -67,7 +67,7 @@ export function downloadCard(r: Result, paper: boolean, strategy: string) {
   text('虚线   /   定存 2.2%   ' + money(r.bank), 390, 430, 15, muted, false, 288);
   ctx.fillStyle = accent;
   ctx.fillRect(40, 458, 47, 4);
-  text('FRED   /   NASDAQ100 × USD/CNY   ·   ' + cutoff, 40, 497, 13, muted);
+  text('NASDAQ-100 × 美元兑人民币   ·   ' + cutoffLabel, 40, 497, 13, muted);
   text('月度人民币净值模拟，未计股息、税费及跟踪误差。历史表现不代表未来收益。', 40, 524, 13, muted);
   const link = document.createElement('a');
   link.href = canvas.toDataURL('image/png');

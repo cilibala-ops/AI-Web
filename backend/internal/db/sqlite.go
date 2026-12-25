@@ -46,6 +46,15 @@ func Open(dbPath string) (*sql.DB, error) {
 
 func migrate(conn *sql.DB) error {
 	schema := `
+CREATE TABLE IF NOT EXISTS ndx_monthly_points (
+	month TEXT PRIMARY KEY,
+	close REAL NOT NULL,
+	rate REAL NOT NULL,
+	as_of_date TEXT NOT NULL DEFAULT '',
+	source TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS watchlist_funds (
 	code TEXT PRIMARY KEY,
 	index_type TEXT NOT NULL DEFAULT 'nasdaq100',

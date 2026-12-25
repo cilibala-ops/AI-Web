@@ -20,6 +20,7 @@ import (
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/funds"
+	"observatory/internal/ndx"
 	"observatory/internal/presence"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
@@ -32,6 +33,7 @@ type Server struct {
 	neo            map[string]any
 	db             *sql.DB
 	fundService    *funds.Service
+	ndxSvc         *ndx.Service
 	subSvc         *funds.SubscriptionService
 	changelog      *changelog.Service
 	content        *content.Loader
@@ -48,6 +50,7 @@ type Server struct {
 func NewServer(
 	conn *sql.DB,
 	fundSvc *funds.Service,
+	ndxSvc *ndx.Service,
 	subSvc *funds.SubscriptionService,
 	logSvc *changelog.Service,
 	contentLoader *content.Loader,
@@ -62,6 +65,7 @@ func NewServer(
 		hub:            hub,
 		db:             conn,
 		fundService:    fundSvc,
+		ndxSvc:         ndxSvc,
 		subSvc:         subSvc,
 		changelog:      logSvc,
 		content:        contentLoader,
@@ -102,6 +106,7 @@ func (s *Server) Router() http.Handler {
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", s.handleHealth)
+		r.Get("/ndx/history", s.handleNdxHistory)
 		r.Get("/presence/stream", s.handleStream)
 		r.Post("/presence/ping", s.handlePing)
 		r.Get("/visitors/globe", s.handleGlobe)

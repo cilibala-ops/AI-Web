@@ -40,10 +40,26 @@ const fx = [
   /* 2026 */ 6.951, 6.8579, 6.898, 6.8273, 6.7662, 6.7851, 6.7509, 6.7197, 6.7045, 6.6538, 6.6522, 6.703,
 ];
 
+export const embeddedLatestDate = '2026-12-23';
 export const history = closes.map((close, i) => ({
   month: `${2010 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`,
   close, rate: fx[i], price: close * fx[i],
 }));
+
+type MonthlyPrice = (typeof history)[number];
+type MonthlyQuote = Omit<MonthlyPrice, 'price'> & { asOfDate?: string };
+
+export function mergeHistory(base: readonly MonthlyPrice[], dynamicPoints: readonly MonthlyQuote[]) {
+  const byMonth = new Map(base.map(p => [p.month, p]));
+  for (const row of dynamicPoints) {
+    if (!row || typeof row.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month)) continue;
+    const { month, close, rate } = row;
+    if (!Number.isFinite(close) || !Number.isFinite(rate) || close <= 0 || rate <= 0) continue;
+    const price = close * rate;
+    if (Number.isFinite(price) && price > 0) byMonth.set(month, { month, close, rate, price });
+  }
+  return Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month));
+}
 
 export const milestones = [
   ['2011-08', '美债评级下调'], ['2015-08', '全球市场震荡'], ['2018-12', '科技股回调'],

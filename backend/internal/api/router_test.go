@@ -23,6 +23,7 @@ import (
 	"observatory/internal/db"
 	"observatory/internal/funds"
 	"observatory/internal/mailer"
+	"observatory/internal/ndx"
 	"observatory/internal/presence"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
@@ -45,7 +46,7 @@ func testServer(t *testing.T) *Server {
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
 	vis := visitors.NewService(conn, noopGeoResolver{})
-	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, ndx.NewService(conn), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -661,5 +662,34 @@ func TestPresenceStreamEvents(t *testing.T) {
 	<-done
 	if !w.cleared || w.Header().Get("X-Accel-Buffering") != "no" || w.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatal("SSE configuration")
+	}
+}
+
+func TestNdxHistoryPublicReadOnly(t *testing.T) {
+	s := testServer(t)
+	_, err := s.db.Exec(`INSERT INTO ndx_monthly_points (month, close, rate, as_of_date, source, updated_at)
+		VALUES ('2027-01', 28000, 6.8, '2027-01-04', 'EastMoney', '2027-01-05T00:00:00Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Router()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/ndx/history", nil))
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("response: %d %s", w.Code, w.Body.String())
+	}
+	var got ndx.Response
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := ndx.Point{Month: "2027-01", Close: 28000, Rate: 6.8, AsOfDate: "2027-01-04"}
+	if len(got.Points) != 1 || got.Points[0] != want || got.LatestDate != want.AsOfDate ||
+		got.UpdatedAt != "2027-01-05T00:00:00Z" || got.Source != "EastMoney" {
+		t.Fatalf("unexpected history: %+v", got)
+	}
+	request(t, h, "POST", "/api/ndx/history", "", http.StatusMethodNotAllowed)
+	s.ndxSvc = nil
+	if body := request(t, h, "GET", "/api/ndx/history", "", 200); !strings.Contains(body, `"points":[]`) {
+		t.Fatalf("nil service: %s", body)
 	}
 }

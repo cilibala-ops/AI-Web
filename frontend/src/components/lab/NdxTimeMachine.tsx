@@ -1,15 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
-import { history, milestones, simulate, type Mode, type Result } from '../../lib/ndxHistory';
+import { api } from '../../lib/api';
+import { embeddedLatestDate, history, mergeHistory, milestones, simulate, type Mode, type Result } from '../../lib/ndxHistory';
 import { chart, cutoff, downloadCard, metrics, money } from './ndxCard';
-
-const presets = [
-  ['2016 买 iPhone 7 的 ¥5,388', '2016-09', 5388, 'lump'],
-  ['2019 毕业第一笔 ¥20,000', '2019-06', 20000, 'lump'],
-  ['2020 熔断抄底 ¥50,000', '2020-03', 50000, 'lump'],
-  ['每月定投 ¥1,000 坚持 5 年', '2021-12', 1000, 'dca'],
-] as const;
-const index = (month: string) => history.findIndex(p => p.month === month);
 
 function Curve({ result }: { result: Result }) {
   const { points } = result;
@@ -43,7 +36,7 @@ function Curve({ result }: { result: Result }) {
         <polyline points={path('value')} stroke="var(--accent)" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
         {events.map(({ i, date, label }) => (
           <circle key={i} cx={x(i)} cy={y(points[i].value)} r="5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2">
-            <title>{date} · {label}</title>
+            <title>{`${date} · ${label}`}</title>
           </circle>
         ))}
         <line x1={x(current)} x2={x(current)} y2="230" stroke="var(--ink-muted)" strokeDasharray="3 4" />
@@ -59,23 +52,44 @@ function Curve({ result }: { result: Result }) {
 }
 
 export function NdxTimeMachine() {
-  const [start, setStart] = useState(index('2016-09'));
+  const [{ series, cutoffLabel, source }, setHistory] = useState({ series: history, cutoffLabel: cutoff, source: '' });
+  useEffect(() => {
+    let active = true;
+    api.getNdxHistory().then(data => {
+      if (!active || !Array.isArray(data.points) || !data.points.length) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data.latestDate) || data.latestDate < embeddedLatestDate) return;
+      const series = mergeHistory(history, data.points);
+      const last = series[series.length - 1];
+      if (last === history[history.length - 1] || !data.latestDate.startsWith(last.month + '-')) return;
+      setHistory({ series, cutoffLabel: `截至 ${data.latestDate} 收盘 · 每日自动同步`, source: data.source });
+    }).catch(() => { /* The embedded series remains usable offline. */ });
+    return () => { active = false; };
+  }, []);
+
+  const index = (month: string) => series.findIndex(p => p.month === month);
+  const presets = [
+    ['2016 买 iPhone 7 的 ¥5,388', index('2016-09'), 5388, 'lump'],
+    ['2019 毕业第一笔 ¥20,000', index('2019-06'), 20000, 'lump'],
+    ['2020 熔断抄底 ¥50,000', index('2020-03'), 50000, 'lump'],
+    ['每月定投 ¥1,000 坚持 5 年', series.length - 61, 1000, 'dca'],
+  ] as const;
+  const [start, setStart] = useState<number>(presets[0][1]);
   const [amount, setAmount] = useState('5388');
   const [mode, setMode] = useState<Mode>('lump');
   const [paper, setPaper] = useState(false);
   const [error, setError] = useState('');
   const valid = Number(amount) >= 1 && Number(amount) <= 1e8;
-  const r = valid ? simulate(start, Number(amount), mode) : null;
-  const months = history.length - start - 1;
+  const r = valid ? simulate(start, Number(amount), mode, series) : null;
+  const months = series.length - start - 1;
   const strategy = (mode === 'dca' ? '每月定投 ' : '一次投入 ') + money(Number(amount));
   return (
     <section>
       <div className="caption">03 &nbsp; / &nbsp; NASDAQ-100 TIME MACHINE</div>
       <h2 className="mt-2">如果 {Math.floor(months / 12) || ''}{months >= 12 ? ' 年' : ''}{months % 12 ? ' ' + months % 12 + ' 个月' : ''}前买了纳指</h2>
       <div className="my-5 flex flex-wrap gap-2">
-        {presets.map(([title, date, sum, type]) => (
-          <button key={date} className="choice" aria-pressed={start === index(date) && mode === type && +amount === sum}
-            onClick={() => { setStart(index(date)); setAmount(String(sum)); setMode(type); }}>{title}</button>
+        {presets.map(([title, from, sum, type]) => (
+          <button key={title} className="choice" aria-pressed={start === from && mode === type && +amount === sum}
+            onClick={() => { setStart(from); setAmount(String(sum)); setMode(type); }}>{title}</button>
         ))}
       </div>
       <div className="lab-split">
@@ -95,8 +109,8 @@ export function NdxTimeMachine() {
             <button className="choice" aria-pressed={mode === 'lump'} onClick={() => setMode('lump')}>一次投入</button>
             <button className="choice" aria-pressed={mode === 'dca'} onClick={() => setMode('dca')}>每月定投</button>
           </div>
-          <label className="flex flex-col gap-2">起始月份 · {history[start].month}
-            <input type="range" min={0} max={history.length - 2} value={start} onChange={e => setStart(+e.target.value)} />
+          <label className="flex flex-col gap-2">起始月份 · {series[start].month}
+            <input type="range" min={0} max={series.length - 2} value={start} onChange={e => setStart(+e.target.value)} />
           </label>
           <label className="flex flex-col gap-2">{mode === 'dca' ? '每月投入' : '投入金额'}（人民币）
             <input type="number" min={1} max={1e8} value={amount} onChange={e => setAmount(e.target.value)} />
@@ -110,13 +124,15 @@ export function NdxTimeMachine() {
           </select>
           <button className="primary" disabled={!r} onClick={() => {
             if (!r) return;
-            try { downloadCard(r, paper, strategy); setError(''); } catch { setError('导出失败，请检查浏览器下载设置。'); }
+            try { downloadCard(r, paper, strategy, cutoffLabel); setError(''); } catch { setError('导出失败，请检查浏览器下载设置。'); }
           }}><Download size={16} />下载时光机报告卡 · 2× PNG</button>
           {error && <span role="alert">{error}</span>}
         </div>
       </div>
       <p className="mt-6 text-xs leading-6 text-ink-muted">
-        * {cutoff}。数据来自 FRED 的 <a className="underline" href="https://fred.stlouisfed.org/series/NASDAQ100">NASDAQ-100</a> 与 <a className="underline" href="https://fred.stlouisfed.org/series/DEXCHUS">美元兑人民币</a> 每月末次观测。定投从起始月末买入，末月只估值。定存按年化 2.2% 模拟复利。<br />
+        * {cutoffLabel}。历史数据取自 FRED 的 <a className="underline" href="https://fred.stlouisfed.org/series/NASDAQ100">NASDAQ-100</a> 与 <a className="underline" href="https://fred.stlouisfed.org/series/DEXCHUS">美元兑人民币</a> 每月末次观测。
+        {source && <>最新数据来自{source === 'EastMoney' ? '东方财富（离岸人民币）' : ' FRED（在岸人民币）'}，当月汇率尚未发布时沿用上次汇率。</>}
+        定投从起始月末买入，末月只估值。定存按年化 2.2% 模拟复利。<br />
         累计收益率以全部本金为基数，CAGR 和最大回撤按人民币月度单位净值计算，剔除追加本金影响。未计股息、税费及跟踪误差，历史表现不代表未来收益。
       </p>
     </section>

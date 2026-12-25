@@ -679,6 +679,13 @@ export interface GlobePoint {
   uniqueIps: number;
 }
 
+export interface NdxHistoryResponse {
+  points: { month: string; close: number; rate: number; asOfDate: string }[];
+  latestDate: string;
+  updatedAt: string;
+  source: string;
+}
+
 export interface VisitorGlobeData {
   home: GlobePoint;
   points: GlobePoint[];
@@ -710,6 +717,7 @@ export interface SystemNeofetch {
 }
 
 export const api = {
+  getNdxHistory: () => request<NdxHistoryResponse>('/api/ndx/history', { silent: true, cache: 'no-store' }),
   getVisitorGlobe: () => request<VisitorGlobeData>('/api/visitors/globe', { silent: true }),
   getSystemNeofetch: () => request<SystemNeofetch>('/api/system/neofetch', { silent: true }),
   sendPresencePing: (x?: number, y?: number) => request<PingEvent>('/api/presence/ping', {
