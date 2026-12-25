@@ -26,7 +26,7 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const easeInOut = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * u);
+    const easeInOut = (u: number) => 0.5 * u + 0.5 * (0.5 - 0.5 * Math.cos(Math.PI * u));
 
     const paint = () => {
       const container = containerRef.current;
@@ -67,7 +67,7 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       lastTs = now;
 
       const fast = reducedMotion();
-      const duration = mode === 'running' ? (fast ? 0.35 : 0.88) : (fast ? 0.25 : 0.64);
+      const duration = mode === 'running' ? (fast ? 0.55 : 1.28) : (fast ? 0.45 : 1.05);
       t += dt / duration;
 
       if (t >= 1) {
