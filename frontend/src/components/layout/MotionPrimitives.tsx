@@ -2,13 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { subscribeLoading } from '../../lib/api';
 
-type ProgressMode = 'idle' | 'running' | 'finishing' | 'holding' | 'fading';
+type ProgressMode = 'idle' | 'running' | 'finishing';
 
 /**
- * Luminous left-to-right white progress glow along the bottom rim of the navbar
- * (or fixed at the viewport top on admin routes) on every tab switch and API load.
- * Driven by a monotonic requestAnimationFrame loop so mid-flight API arrivals
- * never snap the beam backwards or cause CSS transition kinks.
+ * Compact luminous white light segment gliding smoothly from left to right
+ * along the bottom rim of the navbar on every tab switch and API load.
  */
 export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fixed' }) {
   const { key: locationKey } = useLocation();
@@ -20,9 +18,7 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
   useEffect(() => {
     let mode: ProgressMode = 'idle';
     let pending = 0;
-    let progress = 0;
-    let opacity = 0;
-    let holdElapsed = 0;
+    let t = 0;
     let rafId: number | null = null;
     let lastTs = 0;
 
@@ -30,11 +26,31 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const easeInOut = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * u);
+
     const paint = () => {
       const container = containerRef.current;
       const beam = beamRef.current;
-      if (container) container.style.opacity = opacity > 0.001 ? opacity.toFixed(3) : '0';
-      if (beam) beam.style.transform = `translate3d(${((progress - 1) * 100).toFixed(3)}%, 0, 0)`;
+      if (!container || !beam) return;
+
+      if (mode === 'idle') {
+        container.style.opacity = '0';
+        beam.style.transform = 'translate3d(-100%, 0, 0)';
+        return;
+      }
+
+      const trackWidth = container.clientWidth || window.innerWidth;
+      const beamWidth = beam.offsetWidth || Math.max(140, trackWidth * 0.24);
+      const pos = easeInOut(Math.min(1, Math.max(0, t)));
+      const x = pos * (trackWidth + beamWidth) - beamWidth;
+
+      // Softly feather opacity as the segment enters the left rim and exits the right rim.
+      const fadeIn = Math.min(1, t / 0.1);
+      const fadeOut = Math.min(1, (1 - t) / 0.12);
+      const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+
+      container.style.opacity = alpha > 0.001 ? alpha.toFixed(3) : '0';
+      beam.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
     };
 
     const stopLoop = () => {
@@ -49,34 +65,17 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       rafId = null;
       const dt = lastTs ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) : 1 / 60;
       lastTs = now;
-      const fast = reducedMotion();
 
-      if (mode === 'running') {
-        opacity = Math.min(1, opacity + dt / 0.12);
-        const cap = 0.9;
-        if (progress < cap) {
-          const step = (cap - progress) * (1 - Math.exp(-(fast ? 12 : 3.2) * dt));
-          progress = Math.min(cap, progress + Math.max(0.08 * dt, step));
-        }
-      } else if (mode === 'finishing') {
-        opacity = Math.min(1, opacity + dt / 0.12);
-        const step = (1 - progress) * (1 - Math.exp(-(fast ? 18 : 7.5) * dt));
-        progress = Math.min(1, progress + Math.max((fast ? 2.4 : 0.72) * dt, step));
-        if (progress >= 0.999) {
-          progress = 1;
-          mode = 'holding';
-          holdElapsed = 0;
-        }
-      } else if (mode === 'holding') {
-        holdElapsed += dt;
-        if (holdElapsed >= (fast ? 0.04 : 0.09)) {
-          mode = 'fading';
-        }
-      } else if (mode === 'fading') {
-        opacity = Math.max(0, opacity - dt / (fast ? 0.14 : 0.34));
-        if (opacity <= 0.001) {
-          opacity = 0;
-          progress = 0;
+      const fast = reducedMotion();
+      const duration = mode === 'running' ? (fast ? 0.35 : 0.88) : (fast ? 0.25 : 0.64);
+      t += dt / duration;
+
+      if (t >= 1) {
+        if (pending > 0) {
+          t = 0;
+          mode = 'running';
+        } else {
+          t = 0;
           mode = 'idle';
           paint();
           stopLoop();
@@ -85,9 +84,7 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       }
 
       paint();
-      if (mode !== 'idle') {
-        rafId = requestAnimationFrame(tick);
-      }
+      rafId = requestAnimationFrame(tick);
     };
 
     const ensureLoop = () => {
@@ -98,9 +95,7 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
     };
 
     const startFreshSweep = () => {
-      progress = 0;
-      opacity = 1;
-      holdElapsed = 0;
+      t = 0;
       mode = pending > 0 ? 'running' : 'finishing';
       paint();
       ensureLoop();
@@ -113,14 +108,13 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
     const unsubscribe = subscribeLoading((pendingCount) => {
       pending = pendingCount;
       if (pendingCount > 0) {
-        if (mode === 'idle' || mode === 'fading') {
-          progress = 0;
-          opacity = 0;
+        if (mode === 'idle') {
+          t = 0;
           mode = 'running';
           paint();
           ensureLoop();
-        } else if (mode === 'finishing' && progress < 0.88) {
-          // Keep advancing monotonically from current progress — never snap backwards.
+        } else {
+          // Keep current segment gliding forward monotonically without jumping.
           mode = 'running';
           ensureLoop();
         }
