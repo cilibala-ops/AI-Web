@@ -242,6 +242,7 @@ export function KnowledgeGraph({
     let height = canvas.clientHeight || 480;
 
     let pulses: EdgePulse[] = [];
+    let edgeRestLens: number[] = [];
     const dust = createDustField();
     let meteor: Meteor | null = null;
     let nextMeteorAt = 3.8;
@@ -270,6 +271,12 @@ export function KnowledgeGraph({
         orbitAngle: idx * 1.15,
         orbitSpeed: (idx % 2 === 0 ? 1 : -1) * (0.24 + (idx % 3) * 0.07),
       }));
+
+      edgeRestLens = computed.edges.map((e) => {
+        const s = computed.nodes[e.sourceIdx];
+        const t = computed.nodes[e.targetIdx];
+        return Math.hypot(t.x - s.x, t.y - s.y) || 1;
+      });
 
       pulses = computed.edges.map((e, idx) => ({
         edgeIdx: idx,
@@ -338,43 +345,83 @@ export function KnowledgeGraph({
       return { x: rx, y: ry };
     };
 
-    // Elastic spring physics keeps clusters cohesive while giving tactile drag & cursor wake
+    // Real multi-hop Hooke spring network + soft short-range repulsion + gentle cluster tether:
+    // Zero force at rest (preserves clean cluster layout), fluid chain reaction when dragging any star.
     const tickElasticPhysics = () => {
       const nodes = liveNodesRef.current;
       const layout = layoutRef.current;
       if (!layout) return;
 
-      // Neighbor elasticity when dragging a node
-      if (draggingNode) {
-        const neighborIds = layout.adjacency.get(draggingNode.id);
-        if (neighborIds) {
-          for (const n of nodes) {
-            if (!neighborIds.has(n.id)) continue;
-            const targetX = n.restX + (draggingNode.x - draggingNode.restX) * 0.22;
-            const targetY = n.restY + (draggingNode.y - draggingNode.restY) * 0.22;
-            n.vx += (targetX - n.x) * 0.045;
-            n.vy += (targetY - n.y) * 0.045;
+      // 1. Elastic edge springs (propagates naturally across 1-hop, 2-hop, 3-hop connected stars)
+      for (let i = 0; i < layout.edges.length; i++) {
+        const e = layout.edges[i];
+        const s = nodes[e.sourceIdx];
+        const t = nodes[e.targetIdx];
+        const dx = t.x - s.x;
+        const dy = t.y - s.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const restLen = edgeRestLens[i] || 110;
+        const stretch = dist - restLen;
+        const stiffness = e.kind === 'related' ? 0.072 : 0.055;
+        const force = stretch * stiffness;
+        const fx = (dx / dist) * force;
+        const fy = (dy / dist) * force;
+
+        if (s !== draggingNode) {
+          s.vx += fx;
+          s.vy += fy;
+        }
+        if (t !== draggingNode) {
+          t.vx -= fx;
+          t.vy -= fy;
+        }
+      }
+
+      // 2. Soft short-range repulsion so dragged or displaced stars gently nudge nearby stars aside
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 0.5;
+          const restDist = Math.hypot(b.restX - a.restX, b.restY - a.restY);
+          const clearance = Math.min(restDist, a.type === 'note' && b.type === 'note' ? 96 : 68);
+          if (dist < clearance) {
+            const push = (clearance - dist) * 0.095;
+            const fx = (dx / dist) * push;
+            const fy = (dy / dist) * push;
+            if (a !== draggingNode) {
+              a.vx -= fx;
+              a.vy -= fy;
+            }
+            if (b !== draggingNode) {
+              b.vx += fx;
+              b.vy += fy;
+            }
           }
         }
       }
 
+      // 3. Soft cluster tether + silky damping so the whole constellation breathes back into order
       let energy = 0;
       for (const n of nodes) {
         if (n === draggingNode) continue;
-        // Gentle spring back to settled cluster rest coordinates
-        n.vx += (n.restX - n.x) * 0.036;
-        n.vy += (n.restY - n.y) * 0.036;
-        n.vx *= 0.84;
-        n.vy *= 0.84;
+        const tether = draggingNode ? 0.012 : 0.022;
+        n.vx += (n.restX - n.x) * tether;
+        n.vy += (n.restY - n.y) * tether;
+        n.vx *= 0.85;
+        n.vy *= 0.85;
 
         const speed = Math.hypot(n.vx, n.vy);
-        if (speed > 8) {
-          n.vx = (n.vx / speed) * 8;
-          n.vy = (n.vy / speed) * 8;
+        if (speed > 12) {
+          n.vx = (n.vx / speed) * 12;
+          n.vy = (n.vy / speed) * 12;
         }
         n.x = Math.max(44, Math.min(width - 44, n.x + n.vx));
         n.y = Math.max(40, Math.min(height - 36, n.y + n.vy));
-        energy += n.vx * n.vx + n.vy * n.vy;
+        energy +=
+          n.vx * n.vx + n.vy * n.vy + (n.restX - n.x) ** 2 * 0.01 + (n.restY - n.y) ** 2 * 0.01;
       }
       kineticEnergy = energy;
     };
@@ -435,19 +482,19 @@ export function KnowledgeGraph({
       const p = getCanvasPos(e);
       const elapsedSec = (performance.now() - mountStart) / 1000;
 
-      // Subtle wake breeze when gliding cursor across the starfield
+      // Responsive wake breeze when gliding cursor across the starfield
       if (!draggingNode && !isPanning && lastPointerPos && !reducedMotion) {
-        const swipeVx = (p.x - lastPointerPos.x) * 0.032;
-        const swipeVy = (p.y - lastPointerPos.y) * 0.032;
+        const swipeVx = (p.x - lastPointerPos.x) * 0.045;
+        const swipeVy = (p.y - lastPointerPos.y) * 0.045;
         if (Math.hypot(swipeVx, swipeVy) > 0.14) {
           const wp = screenToWorld(p.x, p.y);
           for (const n of liveNodesRef.current) {
             const d = Math.hypot(n.x - wp.x, n.y - wp.y);
-            if (d < 120) {
-              const influence = (1 - d / 120) * 0.36;
+            if (d < 145) {
+              const influence = (1 - d / 145) * 0.55;
               n.vx += swipeVx * influence;
               n.vy += swipeVy * influence;
-              kineticEnergy = Math.max(kineticEnergy, 1.2);
+              kineticEnergy = Math.max(kineticEnergy, 2.5);
             }
           }
         }
@@ -509,9 +556,8 @@ export function KnowledgeGraph({
       }
 
       if (draggingNode && dragMoved) {
-        // Persist user's dragged position gently as the new rest point
-        draggingNode.restX = draggingNode.x;
-        draggingNode.restY = draggingNode.y;
+        // Keep physics alive so the dragged star and connected constellation elastically settle back
+        kineticEnergy = Math.max(kineticEnergy, 6);
       }
 
       if (!dragMoved) {
