@@ -7,7 +7,7 @@ import {
   type RadarPublicDashboard,
 } from '../lib/api';
 import { Skeleton } from '../components/layout/MotionPrimitives';
-import { useTheme } from '../lib/theme';
+import { isWormholeTheme, useTheme } from '../lib/theme';
 import {
   localizeRadarText,
   RADAR_MODULE_EYEBROW,
@@ -35,7 +35,7 @@ function readInitialRadar(): RadarPublicDashboard | null {
 
 export function RadarPage() {
   const { themeId } = useTheme();
-  const wormhole = themeId === 'wormhole';
+  const wormhole = isWormholeTheme(themeId);
   const [data, setData] = useState<RadarPublicDashboard | null>(readInitialRadar);
   const [loading, setLoading] = useState(() => !readInitialRadar());
   const [refreshing, setRefreshing] = useState(false);

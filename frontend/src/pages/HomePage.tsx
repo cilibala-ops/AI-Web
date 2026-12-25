@@ -8,7 +8,7 @@ import {
   type BootstrapMilestone,
   type BootstrapPayload,
 } from '../lib/api';
-import { useTheme, useWormholeMotion } from '../lib/theme';
+import { isWormholeTheme, useTheme, useWormholeMotion } from '../lib/theme';
 import {
   changelogIntent,
   fundsIntent,
@@ -24,7 +24,7 @@ const MonochromeField = lazy(loadMonochromeField);
 if (
   typeof document !== 'undefined' &&
   document.documentElement.dataset.theme &&
-  document.documentElement.dataset.theme !== 'wormhole'
+  !isWormholeTheme(document.documentElement.dataset.theme)
 ) {
   void loadMonochromeField();
 }
@@ -121,7 +121,7 @@ function WormholeOrbit({ milestones }: { milestones?: BootstrapMilestone[] }) {
 
 export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { themeId } = useTheme();
-  const wormhole = themeId === 'wormhole';
+  const wormhole = isWormholeTheme(themeId);
   const site = bootstrap?.site ?? null;
   const title = site?.heroTitle || '工程、市场数据与长期笔记。';
   const sections = {

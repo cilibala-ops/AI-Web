@@ -27,7 +27,7 @@ import {
 } from '../lib/api';
 import { SubscribeModal } from '../components/funds/SubscribeModal';
 import { Skeleton } from '../components/layout/MotionPrimitives';
-import { useTheme } from '../lib/theme';
+import { isWormholeTheme, useTheme } from '../lib/theme';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
 type StatusFilter = 'all' | 'purchasable' | FundItem['status'];
@@ -749,7 +749,7 @@ const FundRow = memo(function FundRow({
 
 export function FundsPage() {
   const { themeId } = useTheme();
-  const wormhole = themeId === 'wormhole';
+  const wormhole = isWormholeTheme(themeId);
   const [data, setData] = useState<FundsDashboard | null>(readInitialFunds);
   const [loading, setLoading] = useState(() => !readInitialFunds());
   const [error, setError] = useState('');

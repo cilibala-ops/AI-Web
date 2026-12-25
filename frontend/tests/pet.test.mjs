@@ -572,7 +572,7 @@ test('speech recognizes nested routes, themes, times, actions and wake-up withou
     '/changelog': /日志/, '/admin': /后台/,
   })) check({ pathname }, pattern, 0, 'route');
   for (const [themeId, pattern] of Object.entries({
-    wormhole: /星云/, terminal: /终端/, obsidian: /黑白/, paper: /纸/, pine: /翠绿/,
+    wormhole: /星云/, 'wormhole-void': /虚空/, terminal: /终端/, obsidian: /黑白/, paper: /纸/, pine: /翠绿/,
     blueprint: /深海/, porcelain: /钴蓝/,
   })) check({ themeId }, pattern, .99);
   for (const [hour, pattern] of [[8, /早上/], [14, /午后/], [21, /晚上/], [2, /夜深/]]) {

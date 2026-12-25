@@ -19,6 +19,7 @@
             pine: 'dark',
             porcelain: 'light',
             wormhole: 'dark',
+            'wormhole-void': 'dark',
           };
           var id = Object.prototype.hasOwnProperty.call(valid, saved) ? saved : 'wormhole';
           var mode = valid[id];
@@ -26,8 +27,8 @@
           el.dataset.theme = id;
           el.classList.toggle('dark', mode === 'dark');
           el.classList.toggle('light', mode === 'light');
-          if (id === 'wormhole') {
-            document.querySelector('meta[name="theme-color"]').content = '#030611';
+          if (id === 'wormhole' || id === 'wormhole-void') {
+            document.querySelector('meta[name="theme-color"]').content = id === 'wormhole-void' ? '#000000' : '#030611';
             var prefs = JSON.parse(localStorage.getItem('yellven_wormhole_prefs') || '{}') || {};
             var wormholeMode = prefs.mode === 'reading' ? 'reading' : 'immersive';
             var brightness = Number.isFinite(prefs.brightness)

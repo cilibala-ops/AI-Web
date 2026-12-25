@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeGraph as GraphData } from '../../lib/api';
-import { useTheme } from '../../lib/theme';
+import { isWormholeTheme, useTheme } from '../../lib/theme';
 import milkyWaySky from '../../assets/milky-way-sky.jpg';
 import wormholeSky from '../../assets/wormhole-sky.jpg';
 
@@ -71,7 +71,8 @@ interface Props {
 
 export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
   const { themeId, wormholeMode, wormholeBrightness } = useTheme();
-  const wormhole = themeId === 'wormhole';
+  const wormhole = isWormholeTheme(themeId);
+  const voidWormhole = themeId === 'wormhole-void';
   const reading = wormhole && wormholeMode === 'reading';
   const brightness = wormholeBrightness / 100;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -946,32 +947,36 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           {hoveredLabel || '滑动 · 拖拽 · 点击节点探索'}
         </div>
       </div>
-      <div className={`relative h-[440px] w-full overflow-hidden sm:h-[520px] ${wormhole ? 'bg-[#030611]' : 'bg-[#040814]'}`}>
-        {/* Wormhole deep-space sky under wormhole skin, Milky Way photo under other skins */}
-        <div
-          ref={bgLayerRef}
-          aria-hidden="true"
-          style={
-            wormhole
-              ? {
-                  backgroundImage: `url(${wormholeSky})`,
-                  opacity: reading ? 0.42 + brightness * 0.25 : 0.42 + brightness * 0.58,
-                  transform: 'translate3d(0, 0, 0) scale(1.07)',
-                }
-              : {
-                  backgroundImage: `url(${milkyWaySky})`,
-                  transform: 'translate3d(0, 0, 0) scale(1.07)',
-                }
-          }
-          className="pointer-events-none absolute inset-0 bg-cover bg-center will-change-transform"
-        />
+      <div className={`relative h-[440px] w-full overflow-hidden sm:h-[520px] ${voidWormhole ? 'bg-[#000000]' : wormhole ? 'bg-[#030611]' : 'bg-[#040814]'}`}>
+        {/* Wormhole deep-space sky under wormhole skin, pure black void under wormhole-void, Milky Way photo under other skins */}
+        {!voidWormhole && (
+          <div
+            ref={bgLayerRef}
+            aria-hidden="true"
+            style={
+              wormhole
+                ? {
+                    backgroundImage: `url(${wormholeSky})`,
+                    opacity: reading ? 0.42 + brightness * 0.25 : 0.42 + brightness * 0.58,
+                    transform: 'translate3d(0, 0, 0) scale(1.07)',
+                  }
+                : {
+                    backgroundImage: `url(${milkyWaySky})`,
+                    transform: 'translate3d(0, 0, 0) scale(1.07)',
+                  }
+            }
+            className="pointer-events-none absolute inset-0 bg-cover bg-center will-change-transform"
+          />
+        )}
         {/* Subtle observatory vignette for crisp foreground contrast & seamless dark border blend */}
         <div
           aria-hidden="true"
           style={{
-            background: wormhole
-              ? 'radial-gradient(ellipse at center, transparent 55%, rgba(3, 6, 17, 0.58) 100%)'
-              : 'radial-gradient(ellipse at center, rgba(4, 9, 20, 0.18) 25%, rgba(4, 7, 14, 0.68) 100%)',
+            background: voidWormhole
+              ? 'radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, 0.5) 100%)'
+              : wormhole
+                ? 'radial-gradient(ellipse at center, transparent 55%, rgba(3, 6, 17, 0.58) 100%)'
+                : 'radial-gradient(ellipse at center, rgba(4, 9, 20, 0.18) 25%, rgba(4, 7, 14, 0.68) 100%)',
           }}
           className="pointer-events-none absolute inset-0"
         />

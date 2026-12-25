@@ -380,9 +380,10 @@
   }
 
   /* ==========================================================================
-     SKIN 07: WORMHOLE — 时空虫洞
+     SKIN 07 & 08: WORMHOLE — 时空虫洞 / VOID WORMHOLE — 虚空虫洞
      ========================================================================== */
-  [data-theme="wormhole"] {
+  [data-theme="wormhole"],
+  [data-theme="wormhole-void"] {
     color-scheme: dark;
     --bg: #030611;
     /* The slider changes absorption only. Diffusion and the bevel stay stable. */
@@ -448,6 +449,11 @@
     --scroll-thumb: rgb(255 255 255 / 0.22);
     --scroll-thumb-hover: rgb(255 255 255 / 0.36);
     --wormhole-width: min(87.4%, 1240px);
+  }
+
+  [data-theme="wormhole-void"] {
+    --bg: #000000;
+    --overlay: rgba(0, 0, 0, 0.84);
   }
 
   html {
@@ -1162,8 +1168,30 @@ html.theme-switching * {
   background: radial-gradient(ellipse, #030611 0 12%, #ffd27d 14%, #364b9a 19%, #7be8ff 23%,
     #23378e 28%, #9e79ba 37%, #172859 43%, transparent 68%);
 }
+.wormhole-void-preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #95d9ff44;
+  background:
+    radial-gradient(circle, #ffd27d 0.7px, transparent 1.1px) 9px 11px / 43px 21px,
+    radial-gradient(circle, #b5edff 0.65px, transparent 1px) 0 0 / 29px 17px,
+    #000000;
+}
+.wormhole-void-preview::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -40% 6% -40% 48%;
+  transform: rotate(-18deg);
+  background:
+    linear-gradient(96deg, transparent 22%, #7be8ff45 48%, #e4fbff8c 51%, transparent 56%) 0 32% / 100% 2px no-repeat,
+    linear-gradient(84deg, transparent 34%, #ffd27d42 60%, #fff0cf85 63%, transparent 68%) 0 68% / 100% 2px no-repeat,
+    linear-gradient(104deg, transparent 42%, #7be8ff33 70%, #b8f4ff70 73%, transparent 78%) 0 50% / 100% 1.5px no-repeat;
+}
 
-[data-theme="wormhole"] {
+[data-theme="wormhole"],
+[data-theme="wormhole-void"] {
   scroll-padding-top: 110px;
 
   /* Apply to both the viewport and nested scrollers, including the log stage. */
@@ -2078,7 +2106,29 @@ html.theme-switching * {
   }
 }
 
-[data-theme="wormhole"][data-wormhole-mode="reading"] {
+[data-theme="wormhole-void"] {
+  .wormhole-cosmos {
+    background: #000000;
+  }
+  .wormhole-top-scrim {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.78) 0%,
+      rgba(0, 0, 0, 0.3) 52%,
+      transparent 100%
+    );
+  }
+  .wormhole-hero::before {
+    background: radial-gradient(ellipse at 36% 47%, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.38) 35%, transparent 72%);
+  }
+  @media (max-width: 670px) {
+    .wormhole-hero::before {
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.66) 33%, rgba(0, 0, 0, 0.72) 70%, transparent);
+    }
+  }
+}
+
+:is([data-theme="wormhole"], [data-theme="wormhole-void"])[data-wormhole-mode="reading"] {
   --ink-muted: #c9dcef;
   .wormhole-reticle, .path-map, .beacon { opacity: .4; }
   .wormhole-radar-spin, .wormhole-live-dot::after { animation-play-state: paused; }
@@ -2097,21 +2147,21 @@ html.theme-switching * {
   55% { transform: scale(1.1); opacity: .7; }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-theme="wormhole"] { scroll-behavior: auto; }
-  [data-theme="wormhole"] .wormhole-copy a,
-  [data-theme="wormhole"] .site-navbar nav a,
-  [data-theme="wormhole"] .wormhole-segmented > button,
-  [data-theme="wormhole"] .wormhole-orbit .log-node {
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) { scroll-behavior: auto; }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-copy a,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-navbar nav a,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-segmented > button,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-orbit .log-node {
     transition: none;
     transform: none !important;
   }
-  [data-theme="wormhole"] .wormhole-cosmos,
-  [data-theme="wormhole"] .wormhole-nav-pill,
-  [data-theme="wormhole"] .wormhole-segmented-pill { transition: none; }
-  [data-theme="wormhole"] .orbit-track.flow,
-  [data-theme="wormhole"] .beacon::after,
-  [data-theme="wormhole"] .wormhole-radar-spin,
-  [data-theme="wormhole"] .wormhole-live-dot::after { animation: none; }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-cosmos,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-nav-pill,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-segmented-pill { transition: none; }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .orbit-track.flow,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .beacon::after,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-radar-spin,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-live-dot::after { animation: none; }
 }
 
 /* Site companion */
@@ -2130,7 +2180,7 @@ html.theme-switching * {
   outline-offset: 2px;
 }
 .site-pet-glass { box-shadow: 0 5px 20px #03081924, inset 0 1px #ffffff18; }
-[data-theme="wormhole"] .site-pet-glass {
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-pet-glass {
   background: linear-gradient(135deg, #c6efff14, transparent 65%), var(--glass-content-fill);
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   backdrop-filter: blur(var(--glass-content-blur)) saturate(145%);
@@ -2159,7 +2209,7 @@ html.theme-switching * {
 .site-pet-robot[data-direction="left"] { --look: -1.9px; --lean: -4deg; }
 .site-pet-chassis { filter: drop-shadow(0 2px 2px #040c2038); transform-origin: 34px 34px; }
 .site-pet-robot[data-variant="overdrive"] .site-pet-chassis { transform-origin: 34px 42px; }
-[data-theme="wormhole"] .site-pet-chassis { filter: drop-shadow(0 0 5px #75cfff55); }
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-pet-chassis { filter: drop-shadow(0 0 5px #75cfff55); }
 /* The entry layer pivots at the soles, independently of banking and impact squash. */
 .site-pet-pose { transform-origin: 34px 77.5px; }
 .site-pet-pose[data-entry="turn-in"] { animation: site-pet-turn-in .22s ease-out; }
@@ -2176,7 +2226,7 @@ html.theme-switching * {
 .site-pet-face { transform: translateX(var(--look)); }
 .site-pet-aerial { transform: translateX(calc(-1 * var(--look))); }
 .site-pet-eyes { filter: drop-shadow(0 0 2px var(--accent)); }
-[data-theme="wormhole"] .site-pet-eyes { filter: drop-shadow(0 0 3px var(--accent)); }
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-pet-eyes { filter: drop-shadow(0 0 3px var(--accent)); }
 .site-pet-blink { animation: site-pet-blink 5.4s infinite; }
 .site-pet-pulse { transform-origin: 27px 5px; animation: site-pet-pulse 2s ease-in-out infinite alternate; }
 .site-pet-fast { animation-duration: .42s; }
@@ -2407,6 +2457,6 @@ html.theme-switching * {
   to { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
 }
 @media (min-width: 768px) and (max-width: 1150px) {
-  [data-theme="wormhole"] .site-navbar nav { gap: 2px; }
-  [data-theme="wormhole"] .site-navbar nav a { padding-inline: 9px; }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-navbar nav { gap: 2px; }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-navbar nav a { padding-inline: 9px; }
 }

@@ -37,7 +37,7 @@ function detectChromiumOpticalBackdrop() {
 // The shared glass filter diffuses the page before the final lens bend.
 function opticalInlineCSS(id: string, selector: string) {
   return `
-    [data-theme="wormhole"] :is(${selector}) {
+    :is([data-theme="wormhole"], [data-theme="wormhole-void"]) :is(${selector}) {
       backdrop-filter: var(--glass-filter) url(#wormhole-lg-${id});
     }`;
 }

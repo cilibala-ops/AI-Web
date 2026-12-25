@@ -16,7 +16,12 @@ export type ThemeId =
   | 'terminal'
   | 'pine'
   | 'porcelain'
-  | 'wormhole';
+  | 'wormhole'
+  | 'wormhole-void';
+
+export function isWormholeTheme(id: unknown): id is 'wormhole' | 'wormhole-void' {
+  return id === 'wormhole' || id === 'wormhole-void';
+}
 
 export type WormholeMode = 'immersive' | 'reading';
 const WORMHOLE_PREFS_KEY = 'yellven_wormhole_prefs';
@@ -191,6 +196,22 @@ export const THEMES: ThemeDefinition[] = [
       isLight: 0,
     },
   },
+  {
+    id: 'wormhole-void',
+    name: '虚空虫洞',
+    enName: 'VOID WORMHOLE',
+    tagline: '纯黑流光 · 冰蓝琥珀',
+    mode: 'dark',
+    metaColor: '#000000',
+    swatches: ['#000000', '#0c0f16', '#7be8ff', '#ffd27d'],
+    shader: {
+      bg: [0, 0, 0],
+      shade: [0.03, 0.04, 0.08],
+      line: [0.482, 0.91, 1],
+      accent: [1, 0.824, 0.49],
+      isLight: 0,
+    },
+  },
 ];
 
 const THEME_MAP: Record<ThemeId, ThemeDefinition> = THEMES.reduce(
@@ -289,7 +310,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useLayoutEffect(() => {
-    if (themeId !== 'wormhole') return;
+    if (!isWormholeTheme(themeId)) return;
     const root = document.documentElement;
     root.dataset.wormholeMode = prefs.mode;
     root.style.setProperty('--wormhole-atmosphere', String(prefs.brightness / 100));

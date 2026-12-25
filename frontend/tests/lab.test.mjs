@@ -126,9 +126,10 @@ test('report card inherits active site theme, draws a 2x PNG and initiates downl
   const series = mergeHistory(history, [{ month: '2027-01', close: 28000, rate: 6.8 }]);
   const cutoff = '截至 2027-01-04 收盘 · 每日自动同步';
   downloadCard(simulate(0, 100, 'lump', series), { themeId: 'wormhole', themeName: '时空虫洞', mode: 'dark' }, '一次投入 ¥100', cutoff);
+  downloadCard(simulate(0, 100, 'lump', series), { themeId: 'wormhole-void', themeName: '虚空虫洞', mode: 'dark' }, '一次投入 ¥100', cutoff);
   assert.deepEqual([canvas.width, canvas.height], [1440, 1120]);
-  assert.deepEqual(scales, [[2, 2], [2, 2]]);
-  assert.deepEqual(downloads, ['NDX-2010-01-paper.png', 'NDX-2010-01-wormhole.png']);
+  assert.deepEqual(scales, [[2, 2], [2, 2], [2, 2]]);
+  assert.deepEqual(downloads, ['NDX-2010-01-paper.png', 'NDX-2010-01-wormhole.png', 'NDX-2010-01-wormhole-void.png']);
   assert.ok(labels.some(label => label.includes('23 日指数')));
   assert.ok(labels.some(label => label.includes('2010-01  →  2027-01')));
   assert.ok(labels.some(label => label.includes(cutoff)));

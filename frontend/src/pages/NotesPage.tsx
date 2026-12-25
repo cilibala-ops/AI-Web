@@ -9,7 +9,7 @@ import {
 import { noteDetailIntent } from '../lib/routePrefetch';
 import { KnowledgeGraph } from '../components/notes/KnowledgeGraph';
 import { Skeleton } from '../components/layout/MotionPrimitives';
-import { useTheme } from '../lib/theme';
+import { isWormholeTheme, useTheme } from '../lib/theme';
 
 export function NotesPage() {
   const navigate = useNavigate();
@@ -32,7 +32,7 @@ export function NotesPage() {
   });
 
   useLayoutEffect(() => {
-    if (themeId !== 'wormhole') {
+    if (!isWormholeTheme(themeId)) {
       setSegPill((prev) => (prev.ready ? { left: 0, width: 0, ready: false } : prev));
       return;
     }
@@ -105,7 +105,7 @@ export function NotesPage() {
         </div>
 
         <div ref={segRef} className="wormhole-segmented relative inline-flex border border-line text-xs">
-          {themeId === 'wormhole' && (
+          {isWormholeTheme(themeId) && (
             <span
               aria-hidden="true"
               className="wormhole-segmented-pill"

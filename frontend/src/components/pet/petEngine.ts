@@ -85,6 +85,7 @@ const routes: Record<string, string[]> = {
 };
 const themes: Record<string, string[]> = {
   wormhole: ['穿过虫洞，星光落在面罩上了。', '星云航线已校准。'],
+  'wormhole-void': ['纯黑虚空里，流光轨迹格外清晰。', '已切入虚空航道，星光全速推进。'],
   paper: ['宣纸上的朱砂，像我的信号灯。', '纸张暖暖的，适合写字。'],
   terminal: ['琥珀终端在线，等待指令。', '滴，终端自检通过！'],
   blueprint: ['蓝图铺好了，下一笔画哪里？', '深海坐标已标记。'],

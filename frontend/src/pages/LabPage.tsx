@@ -4,7 +4,7 @@ import { ChartSpline, Globe2, Layers3 } from 'lucide-react';
 import { LiquidGlassStudio } from '../components/lab/LiquidGlassStudio';
 import { VisitorGlobe } from '../components/lab/VisitorGlobe';
 import { NdxTimeMachine } from '../components/lab/NdxTimeMachine';
-import { useTheme } from '../lib/theme';
+import { isWormholeTheme, useTheme } from '../lib/theme';
 import '../components/lab/lab.css';
 
 const tabs = [
@@ -54,7 +54,7 @@ export default function LabPage() {
           </p>
         </div>
         <nav ref={segmented} aria-label="实验项目" className="wormhole-segmented relative inline-flex shrink-0 border border-line text-xs">
-          {themeId === 'wormhole' && (
+          {isWormholeTheme(themeId) && (
             <span ref={pill} aria-hidden="true" className="wormhole-segmented-pill" />
           )}
           {tabs.map(({ id, title, icon: Icon }) => (

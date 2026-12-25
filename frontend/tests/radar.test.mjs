@@ -135,6 +135,7 @@ test('RadarPage renders all 6 market radar modules with key quantitative readout
     },
     '../lib/theme': {
       useTheme: () => ({ themeId: 'obsidian' }),
+      isWormholeTheme: id => id === 'wormhole' || id === 'wormhole-void',
     },
     '../components/layout/MotionPrimitives': {
       Skeleton: () => React.createElement('div'),
@@ -168,6 +169,7 @@ test('RadarPage degrades cleanly when snapshots are still syncing', () => {
     },
     '../lib/theme': {
       useTheme: () => ({ themeId: 'wormhole' }),
+      isWormholeTheme: id => id === 'wormhole' || id === 'wormhole-void',
     },
     '../components/layout/MotionPrimitives': {
       Skeleton: () => React.createElement('div'),

@@ -21,7 +21,7 @@ import {
   loadProjectsPage,
   loadRadarPage,
 } from './lib/routePrefetch';
-import { ThemeProvider, useTheme } from './lib/theme';
+import { isWormholeTheme, ThemeProvider, useTheme } from './lib/theme';
 import { PresenceProvider } from './lib/presence';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
@@ -260,7 +260,8 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { pathname } = useLocation();
   const { themeId } = useTheme();
   const isAdminRoute = pathname.startsWith('/admin');
-  const showWormhole = themeId === 'wormhole';
+  const showWormhole = isWormholeTheme(themeId);
+  const showNebula = themeId === 'wormhole';
   const site = bootstrap?.site ?? null;
 
   return (
@@ -268,7 +269,7 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
       {showWormhole && (
         <>
           <Suspense fallback={null}>
-            <WormholeBackdrop />
+            <WormholeBackdrop showNebula={showNebula} />
           </Suspense>
           <WormholeLiquidGlassFilters />
           {!isAdminRoute && <div className="wormhole-top-scrim" aria-hidden="true" />}

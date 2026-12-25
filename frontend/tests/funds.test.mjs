@@ -25,7 +25,7 @@ function renderFund(fund) {
     // Start with the fixture's detail row expanded.
     if (id === 'react') return { ...React, useState: initial => React.useState(initial === null ? '100003' : initial) };
     if (id === '../lib/api') return { ...api, readSWRCache: () => data };
-    if (id === '../lib/theme') return { useTheme: () => ({ themeId: 'paper' }) };
+    if (id === '../lib/theme') return { useTheme: () => ({ themeId: 'paper' }), isWormholeTheme: v => v === 'wormhole' || v === 'wormhole-void' };
     return id.startsWith('.') ? {} : require(id);
   } });
   return renderToStaticMarkup(React.createElement(page.FundsPage)).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');

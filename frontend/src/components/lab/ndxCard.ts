@@ -59,13 +59,16 @@ export function downloadCard(
   ctx.scale(2, 2);
 
   const themeId = theme.themeId || 'wormhole';
-  const wormhole = themeId === 'wormhole';
+  const wormhole = themeId === 'wormhole' || themeId === 'wormhole-void';
+  const voidWormhole = themeId === 'wormhole-void';
   const light = theme.mode === 'light' || themeId === 'paper' || themeId === 'porcelain';
 
-  const bg = wormhole ? '#060c1b' : readVar('--bg', light ? '#f8f5ed' : '#0b0e14');
-  const surface = wormhole
-    ? 'rgba(13, 21, 41, 0.74)'
-    : readVar('--surface', light ? '#ffffff' : '#121722');
+  const bg = voidWormhole ? '#000000' : wormhole ? '#060c1b' : readVar('--bg', light ? '#f8f5ed' : '#0b0e14');
+  const surface = voidWormhole
+    ? 'rgba(15, 17, 23, 0.78)'
+    : wormhole
+      ? 'rgba(13, 21, 41, 0.74)'
+      : readVar('--surface', light ? '#ffffff' : '#121722');
   const ink = readVar('--ink', light ? '#191915' : '#f4f8ff');
   const accent = readVar('--accent', light ? '#c63e21' : '#79ecff');
   const muted = readVar('--ink-muted', light ? '#615e56' : '#9fb3cf');
@@ -79,18 +82,20 @@ export function downloadCard(
   ctx.fillRect(0, 0, 720, 560);
 
   if (wormhole) {
-    const g1 = ctx.createRadialGradient(590, 95, 0, 590, 95, 360);
-    g1.addColorStop(0, 'rgba(56, 152, 255, 0.34)');
-    g1.addColorStop(0.55, 'rgba(34, 62, 138, 0.16)');
-    g1.addColorStop(1, 'rgba(6, 12, 27, 0)');
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, 720, 560);
+    if (!voidWormhole) {
+      const g1 = ctx.createRadialGradient(590, 95, 0, 590, 95, 360);
+      g1.addColorStop(0, 'rgba(56, 152, 255, 0.34)');
+      g1.addColorStop(0.55, 'rgba(34, 62, 138, 0.16)');
+      g1.addColorStop(1, 'rgba(6, 12, 27, 0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, 720, 560);
 
-    const g2 = ctx.createRadialGradient(130, 470, 0, 130, 470, 320);
-    g2.addColorStop(0, 'rgba(104, 86, 214, 0.24)');
-    g2.addColorStop(1, 'rgba(6, 12, 27, 0)');
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, 720, 560);
+      const g2 = ctx.createRadialGradient(130, 470, 0, 130, 470, 320);
+      g2.addColorStop(0, 'rgba(104, 86, 214, 0.24)');
+      g2.addColorStop(1, 'rgba(6, 12, 27, 0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, 720, 560);
+    }
 
     ctx.fillStyle = 'rgba(182, 224, 255, 0.42)';
     for (let i = 0; i < 140; i++) {

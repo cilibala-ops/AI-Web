@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { usePresence } from '../../lib/presence';
-import { useTheme } from '../../lib/theme';
+import { isWormholeTheme, useTheme } from '../../lib/theme';
 import type { SiteConfig } from '../../lib/api';
 import { labGlobeIntent, navRouteIntent } from '../../lib/routePrefetch';
 import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
@@ -70,7 +70,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
   const { themeId } = useTheme();
   const location = useLocation();
   const { pathname } = location;
-  const wormhole = themeId === 'wormhole';
+  const wormhole = isWormholeTheme(themeId);
   const headerRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -144,7 +144,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
   }, [open, wormhole]);
 
   useLayoutEffect(() => {
-    if (themeId !== 'wormhole') {
+    if (!wormhole) {
       setNavPill((prev) => (prev.ready ? { left: 0, width: 0, ready: false } : prev));
       return;
     }
@@ -207,7 +207,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           to="/"
           className="site-brand group flex items-baseline gap-3 text-base font-semibold tracking-[0.12em] text-ink"
         >
-          {themeId === 'wormhole' && (
+          {wormhole && (
             <svg viewBox="0 0 42 42" className="h-8 w-8 shrink-0 drop-shadow-[0_0_7px_#61dafb47]" aria-hidden="true">
               <defs>
                 <linearGradient id="brandGradient" x2="1" y2="1">
@@ -236,7 +236,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         </Link>
 
         <nav ref={navRef} className="relative hidden h-full items-center md:flex">
-          {themeId === 'wormhole' && (
+          {wormhole && (
             <span
               aria-hidden="true"
               className="wormhole-nav-pill"

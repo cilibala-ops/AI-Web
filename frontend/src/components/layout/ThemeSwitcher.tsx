@@ -2,15 +2,21 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Moon, Orbit, Palette, Sun } from 'lucide-react';
 import { prefetchMonochromeField } from '../../lib/routePrefetch';
-import { useTheme, type ThemeDefinition } from '../../lib/theme';
+import { isWormholeTheme, useTheme, type ThemeDefinition, type ThemeId } from '../../lib/theme';
+
+function featuredRank(id: ThemeId) {
+  if (id === 'wormhole') return 2;
+  if (id === 'wormhole-void') return 1;
+  return 0;
+}
 
 function featuredFirst(themes: ThemeDefinition[]) {
-  return [...themes].sort((a, b) => Number(b.id === 'wormhole') - Number(a.id === 'wormhole'));
+  return [...themes].sort((a, b) => featuredRank(b.id) - featuredRank(a.id));
 }
 
 function WormholeControls() {
   const {
-    wormholeMode, wormholeBrightness, wormholeGlassTransparency,
+    themeId, wormholeMode, wormholeBrightness, wormholeGlassTransparency,
     setWormholeMode, setWormholeBrightness, setWormholeGlassTransparency,
   } = useTheme();
 
@@ -28,7 +34,7 @@ function WormholeControls() {
         </button>
       ))}
       <label className="col-span-2 flex items-center gap-3 text-ink-body">
-        星云亮度
+        {themeId === 'wormhole-void' ? '星光亮度' : '星云亮度'}
         <input
           className="min-w-0 flex-1 cursor-pointer accent-accent"
           type="range"
@@ -59,9 +65,12 @@ function WormholeControls() {
 }
 
 function MiniPreview({ item }: { item: ThemeDefinition }) {
-  if (item.id === 'wormhole') {
+  if (item.id === 'wormhole' || item.id === 'wormhole-void') {
     return (
-      <div aria-hidden="true" className="wormhole-preview mb-2.5 flex h-9 w-full items-center px-3">
+      <div
+        aria-hidden="true"
+        className={`${item.id === 'wormhole-void' ? 'wormhole-void-preview' : 'wormhole-preview'} mb-2.5 flex h-9 w-full items-center px-3`}
+      >
         <span className="font-mono text-[10px] tracking-[0.22em] text-[#7be8ff]">{item.enName}</span>
       </div>
     );
@@ -101,6 +110,7 @@ function MiniPreview({ item }: { item: ThemeDefinition }) {
 
 export function ThemeSwitcher() {
   const { themeId, theme, themes, setTheme } = useTheme();
+  const wormhole = isWormholeTheme(themeId);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -114,7 +124,7 @@ export function ThemeSwitcher() {
       if (!trigger || !popover) return;
       const { right, bottom } = trigger.getBoundingClientRect();
       const margin = 12;
-      const top = bottom + (themeId === 'wormhole' ? 22 : 8);
+      const top = bottom + (wormhole ? 22 : 8);
       const maxRight = document.documentElement.clientWidth - margin;
       const left = Math.max(margin, Math.min(right, maxRight) - popover.offsetWidth);
       popover.style.left = `${left}px`;
@@ -128,7 +138,7 @@ export function ThemeSwitcher() {
       window.removeEventListener('resize', positionPopover);
       window.removeEventListener('scroll', positionPopover);
     };
-  }, [open, themeId]);
+  }, [open, wormhole]);
 
   useEffect(() => {
     if (!open) return;
@@ -171,7 +181,7 @@ export function ThemeSwitcher() {
             : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
         }`}
       >
-        {themeId === 'wormhole' ? (
+        {wormhole ? (
           <>
             <Orbit className="h-4 w-4" />
             <span className="hidden min-[370px]:inline">{theme.name}</span>
@@ -217,7 +227,7 @@ export function ThemeSwitcher() {
               </span>
             </div>
 
-            {themeId === 'wormhole' && <WormholeControls />}
+            {wormhole && <WormholeControls />}
             <div className="grid grid-cols-2 gap-2 p-3">
               {featuredFirst(themes).map((item) => {
                 const active = item.id === themeId;
@@ -227,7 +237,7 @@ export function ThemeSwitcher() {
                     type="button"
                     onClick={() => setTheme(item.id)}
                     aria-pressed={active}
-                    className={`${item.id === 'wormhole' ? 'col-span-2' : ''} group flex min-w-0 flex-col border p-2.5 text-left transition-colors ${
+                    className={`${isWormholeTheme(item.id) ? 'col-span-2' : ''} group flex min-w-0 flex-col border p-2.5 text-left transition-colors ${
                       active
                         ? 'border-accent bg-surface-2'
                         : 'border-line bg-surface hover:border-line-strong hover:bg-surface-hover'
@@ -270,6 +280,7 @@ export function ThemeSwitcher() {
 
 export function ThemeSwitcherMobile({ onSelected }: { onSelected?: () => void }) {
   const { themeId, themes, setTheme } = useTheme();
+  const wormhole = isWormholeTheme(themeId);
 
   return (
     <div className="border-t border-line bg-surface px-5 py-4">
@@ -277,7 +288,7 @@ export function ThemeSwitcherMobile({ onSelected }: { onSelected?: () => void })
         <span>皮肤切换</span>
         <span>{themes.length} 套</span>
       </div>
-      {themeId === 'wormhole' && <WormholeControls />}
+      {wormhole && <WormholeControls />}
       <div className="grid grid-cols-2 gap-2">
         {featuredFirst(themes).map((item) => {
           const active = item.id === themeId;
@@ -290,7 +301,7 @@ export function ThemeSwitcherMobile({ onSelected }: { onSelected?: () => void })
                 onSelected?.();
               }}
               aria-pressed={active}
-              className={`${item.id === 'wormhole' ? 'col-span-2' : ''} flex items-center justify-between gap-2 border px-3 py-2 text-left text-xs transition-colors ${
+              className={`${isWormholeTheme(item.id) ? 'col-span-2' : ''} flex items-center justify-between gap-2 border px-3 py-2 text-left text-xs transition-colors ${
                 active
                   ? 'border-accent bg-surface-2 font-semibold text-ink'
                   : 'border-line bg-bg text-ink-muted hover:border-line-strong hover:text-ink'

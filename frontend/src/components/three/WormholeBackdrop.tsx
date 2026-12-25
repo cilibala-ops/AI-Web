@@ -32,11 +32,14 @@ function measureScene(bounds: DOMRect): Scene {
 }
 
 // AppShell unmounts the entire scene on admin and changelog routes.
-export default function WormholeBackdrop() {
+export default function WormholeBackdrop({ showNebula = true }: { showNebula?: boolean }) {
   const { pathname } = useLocation();
   const home = pathname === '/';
   const { playing } = useWormholeMotion();
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   const cosmosRef = useRef<HTMLDivElement>(null);
+  const universeRef = useRef<HTMLDivElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
   const nebulaRef = useRef<HTMLCanvasElement>(null);
   const lightsRef = useRef<HTMLCanvasElement>(null);
@@ -70,19 +73,19 @@ export default function WormholeBackdrop() {
 
   useEffect(() => {
     const cosmos = cosmosRef.current!;
+    const universe = universeRef.current!;
     const shade = shadeRef.current!;
-    const nebula = nebulaRef.current!;
+    const nebula = showNebula ? nebulaRef.current : null;
     const lights = lightsRef.current!;
-    const universe = nebula.parentElement!;
-    const backdrop = nebula.getContext('2d', { alpha: false });
+    const backdrop = nebula?.getContext('2d', { alpha: false }) ?? null;
     const fx = lights.getContext('2d');
-    if (!backdrop || !fx) return;
+    if (!fx || (showNebula && !backdrop)) return;
 
     let drawLights: ReturnType<typeof createLights>;
     let worker: Worker | undefined;
     let resizeTimer: number | undefined;
     let frameId = 0;
-    let enabled = false;
+    let enabled = playingRef.current;
     let previous = 0;
     let time = 0;
     let mouseX = 0, mouseY = 0, parallaxX = 0, parallaxY = 0;
@@ -101,14 +104,16 @@ export default function WormholeBackdrop() {
       drawLights = createLights(fx, scene);
       drawLights(time, parallaxX, parallaxY, flight);
 
-      worker?.terminate();
-      worker = new Worker(new URL('./wormholeField.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
-        nebula.width = data.width;
-        nebula.height = data.height;
-        backdrop.putImageData(data, 0, 0);
-      };
-      worker.postMessage(scene);
+      if (showNebula && nebula && backdrop) {
+        worker?.terminate();
+        worker = new Worker(new URL('./wormholeField.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
+          nebula.width = data.width;
+          nebula.height = data.height;
+          backdrop.putImageData(data, 0, 0);
+        };
+        worker.postMessage(scene);
+      }
     };
 
     const frame = (now: number) => {
@@ -162,6 +167,7 @@ export default function WormholeBackdrop() {
 
     resize();
     onScroll();
+    syncPlayback();
     window.addEventListener('resize', onResize);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -178,15 +184,15 @@ export default function WormholeBackdrop() {
       document.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', syncPlayback);
     };
-  }, []);
+  }, [showNebula]);
 
   useEffect(() => { playback.current?.(playing); }, [playing]);
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <div ref={cosmosRef} className="wormhole-cosmos">
-        <div className="absolute inset-0">
-          <canvas ref={nebulaRef} />
+        <div ref={universeRef} className="absolute inset-0">
+          {showNebula && <canvas ref={nebulaRef} />}
           <canvas ref={lightsRef} className="mix-blend-screen" />
         </div>
       </div>
