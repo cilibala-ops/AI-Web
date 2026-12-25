@@ -1,10 +1,13 @@
 // Fluid 3-stage optical cosmic genesis for the wormhole nebula:
 //   1) Singularity spark & spiraling stardust trails (drawn frame-locked on lights canvas)
 //   2) Soft-focus cosmic mist billowing & uncoiling outward from the wormhole throat
-//   3) Full-resolution nebula smoothly focusing in inside the mist with multi-stop
-//      Gaussian radial feathering — zero hard edges, zero pixel-threshold blotches.
+//   3) Nebula smoothly focusing in inside the mist using a pre-baked Gaussian
+//      radial mask sprite at animation resolution (zero per-frame gradient allocations,
+//      ~6x lower fill rate during motion, instant synchronous swap to full-res on finish).
 
 export const REVEAL_DURATION_MS = 3200;
+const ANIM_MAX_PIXELS = 320_000;
+const TAU = Math.PI * 2;
 
 export interface GenesisState {
   /** 0..1 normalized master progress */
@@ -54,129 +57,185 @@ export function computeGenesisState(normalizedTime: number): GenesisState {
   };
 }
 
+let cachedMaskSprite: HTMLCanvasElement | null = null;
+
+function getGaussianMaskSprite(): HTMLCanvasElement {
+  if (cachedMaskSprite) return cachedMaskSprite;
+  const size = 256;
+  const half = size / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(0.36, 'rgba(0,0,0,0.92)');
+    grad.addColorStop(0.58, 'rgba(0,0,0,0.58)');
+    grad.addColorStop(0.80, 'rgba(0,0,0,0.18)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  cachedMaskSprite = canvas;
+  return canvas;
+}
+
+export interface GenesisRenderer {
+  readonly animW: number;
+  readonly animH: number;
+  updateSharpSource: (source: CanvasImageSource) => void;
+  renderFrame: (backdrop: CanvasRenderingContext2D, normalizedTime: number) => void;
+}
+
 /**
- * Produces a soft, dreamy, zero-banding optical mist texture via two-step
- * GPU downscaling (works identically across Chrome, Safari, Firefox, and iOS
- * without relying on expensive CanvasRenderingContext2D.filter).
+ * Prepares lightweight GPU textures once for the 3.2s genesis motion:
+ *  - mistCanvas (~76px wide two-step downscale for silky, zero-banding optical glow)
+ *  - sharpAnimCanvas (capped at ~320K px so moving/rotating frames stay locked at 60/120fps)
+ *  - stageCanvas (matching ~320K px scratch buffer)
  */
-export function buildMistCanvas(source: CanvasImageSource, fullW: number, fullH: number): HTMLCanvasElement {
-  const aspect = fullW / Math.max(1, fullH);
-  const midW = Math.max(48, Math.round(220));
-  const midH = Math.max(32, Math.round(midW / aspect));
-  const mid = document.createElement('canvas');
-  mid.width = midW;
-  mid.height = midH;
-  const midCtx = mid.getContext('2d');
-  if (midCtx) {
-    midCtx.imageSmoothingEnabled = true;
-    midCtx.imageSmoothingQuality = 'high';
-    midCtx.drawImage(source, 0, 0, midW, midH);
-  }
-
-  const mistW = Math.max(24, Math.round(76));
-  const mistH = Math.max(16, Math.round(mistW / aspect));
-  const mist = document.createElement('canvas');
-  mist.width = mistW;
-  mist.height = mistH;
-  const mistCtx = mist.getContext('2d');
-  if (mistCtx) {
-    mistCtx.imageSmoothingEnabled = true;
-    mistCtx.imageSmoothingQuality = 'high';
-    mistCtx.drawImage(mid, 0, 0, mistW, mistH);
-  }
-  return mist;
-}
-
-function applyGaussianRadialMask(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  cx: number,
-  cy: number,
-  radius: number
-) {
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.globalAlpha = 1;
-  if (radius <= 1) {
-    ctx.clearRect(0, 0, w, h);
-    ctx.restore();
-    return;
-  }
-  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-  // Wide 5-stop Gaussian-like falloff so there is never a visible circular edge.
-  grad.addColorStop(0, 'rgba(0,0,0,1)');
-  grad.addColorStop(0.36, 'rgba(0,0,0,0.92)');
-  grad.addColorStop(0.58, 'rgba(0,0,0,0.58)');
-  grad.addColorStop(0.80, 'rgba(0,0,0,0.18)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-}
-
-export function renderGenesisFrame(
-  backdrop: CanvasRenderingContext2D,
-  stageCanvas: HTMLCanvasElement,
-  stageCtx: CanvasRenderingContext2D,
-  mistCanvas: HTMLCanvasElement,
-  sharpSource: CanvasImageSource,
+export function createGenesisRenderer(
+  source: CanvasImageSource,
   fullW: number,
   fullH: number,
-  cx: number,
-  cy: number,
-  normalizedTime: number
-) {
-  const state = computeGenesisState(normalizedTime);
-  const maxR = Math.hypot(Math.max(cx, fullW - cx), Math.max(cy, fullH - cy)) || 1;
+  cxNorm: number,
+  cyNorm: number
+): GenesisRenderer | null {
+  const animScale = Math.min(1, Math.sqrt(ANIM_MAX_PIXELS / Math.max(1, fullW * fullH)));
+  const animW = Math.max(1, Math.round(fullW * animScale));
+  const animH = Math.max(1, Math.round(fullH * animScale));
+  const cx = cxNorm * animW;
+  const cy = cyNorm * animH;
+  const maxR = Math.hypot(Math.max(cx, animW - cx), Math.max(cy, animH - cy)) || 1;
 
-  backdrop.save();
-  backdrop.setTransform(1, 0, 0, 1, 0, 0);
-  backdrop.globalCompositeOperation = 'source-over';
-  backdrop.clearRect(0, 0, fullW, fullH);
+  const sharpAnimCanvas = document.createElement('canvas');
+  sharpAnimCanvas.width = animW;
+  sharpAnimCanvas.height = animH;
+  const sharpAnimCtx = sharpAnimCanvas.getContext('2d');
 
-  // Pass 1: Leading soft-focus cosmic mist billowing & uncoiling outward from (cx, cy).
-  if (state.mistAlpha > 0.002 && state.mistEase > 0.002) {
-    backdrop.save();
-    backdrop.translate(cx, cy);
-    backdrop.rotate(state.mistRotation);
-    backdrop.scale(state.mistScale, state.mistScale);
-    backdrop.translate(-cx, -cy);
-    backdrop.globalAlpha = state.mistAlpha;
-    backdrop.imageSmoothingEnabled = true;
-    backdrop.imageSmoothingQuality = 'high';
-    backdrop.drawImage(mistCanvas, 0, 0, fullW, fullH);
-    backdrop.restore();
-    applyGaussianRadialMask(backdrop, fullW, fullH, cx, cy, maxR * (0.04 + 1.85 * state.mistEase));
-  }
+  const stageCanvas = document.createElement('canvas');
+  stageCanvas.width = animW;
+  stageCanvas.height = animH;
+  const stageCtx = stageCanvas.getContext('2d');
 
-  // Pass 2: Full-resolution nebula smoothly focusing in inside the mist.
-  if (state.sharpAlpha > 0.002 && state.sharpEase > 0.002) {
-    stageCtx.setTransform(1, 0, 0, 1, 0, 0);
-    stageCtx.globalCompositeOperation = 'source-over';
-    stageCtx.globalAlpha = 1;
-    stageCtx.clearRect(0, 0, fullW, fullH);
+  if (!sharpAnimCtx || !stageCtx) return null;
 
-    stageCtx.save();
-    stageCtx.translate(cx, cy);
-    stageCtx.rotate(state.sharpRotation);
-    stageCtx.scale(state.sharpScale, state.sharpScale);
-    stageCtx.translate(-cx, -cy);
-    stageCtx.globalAlpha = state.sharpAlpha;
-    stageCtx.imageSmoothingEnabled = true;
-    stageCtx.imageSmoothingQuality = 'high';
-    stageCtx.drawImage(sharpSource, 0, 0, fullW, fullH);
-    stageCtx.restore();
+  const aspect = animW / Math.max(1, animH);
+  const midW = Math.max(48, 220);
+  const midH = Math.max(32, Math.round(midW / aspect));
+  const midCanvas = document.createElement('canvas');
+  midCanvas.width = midW;
+  midCanvas.height = midH;
+  const midCtx = midCanvas.getContext('2d');
 
-    if (state.sharpEase < 0.999) {
-      applyGaussianRadialMask(stageCtx, fullW, fullH, cx, cy, maxR * (0.03 + 2.15 * state.sharpEase));
+  const mistW = Math.max(24, 76);
+  const mistH = Math.max(16, Math.round(mistW / aspect));
+  const mistCanvas = document.createElement('canvas');
+  mistCanvas.width = mistW;
+  mistCanvas.height = mistH;
+  const mistCtx = mistCanvas.getContext('2d');
+
+  const maskSprite = getGaussianMaskSprite();
+
+  const updateSharpSource = (nextSource: CanvasImageSource) => {
+    sharpAnimCtx.imageSmoothingEnabled = true;
+    sharpAnimCtx.imageSmoothingQuality = 'high';
+    sharpAnimCtx.clearRect(0, 0, animW, animH);
+    sharpAnimCtx.drawImage(nextSource, 0, 0, animW, animH);
+
+    if (midCtx && mistCtx) {
+      midCtx.imageSmoothingEnabled = true;
+      midCtx.imageSmoothingQuality = 'high';
+      midCtx.drawImage(sharpAnimCanvas, 0, 0, midW, midH);
+      mistCtx.imageSmoothingEnabled = true;
+      mistCtx.imageSmoothingQuality = 'high';
+      mistCtx.drawImage(midCanvas, 0, 0, mistW, mistH);
+    }
+  };
+
+  updateSharpSource(source);
+
+  function drawMaskedLayer(
+    ctx: CanvasRenderingContext2D,
+    img: CanvasImageSource,
+    scale: number,
+    rotation: number,
+    alpha: number,
+    radius: number,
+    applyMask: boolean
+  ) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, animW, animH);
+
+    if (applyMask) {
+      if (radius <= 1) {
+        ctx.restore();
+        return;
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, TAU);
+      ctx.clip();
     }
 
-    backdrop.globalCompositeOperation = 'source-over';
-    backdrop.globalAlpha = 1;
-    backdrop.drawImage(stageCanvas, 0, 0);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotation);
+    ctx.scale(scale, scale);
+    ctx.translate(-cx, -cy);
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'medium';
+    ctx.drawImage(img, 0, 0, animW, animH);
+    ctx.restore();
+
+    if (applyMask) {
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.globalAlpha = 1;
+      ctx.drawImage(maskSprite, cx - radius, cy - radius, radius * 2, radius * 2);
+    }
+    ctx.restore();
   }
 
-  backdrop.restore();
+  function renderFrame(backdrop: CanvasRenderingContext2D, normalizedTime: number) {
+    const state = computeGenesisState(normalizedTime);
+    const skipMist = state.sharpEase >= 0.94 && state.sharpAlpha >= 0.99;
+
+    if (!skipMist && state.mistAlpha > 0.003 && state.mistEase > 0.003) {
+      drawMaskedLayer(
+        backdrop,
+        mistCanvas,
+        state.mistScale,
+        state.mistRotation,
+        state.mistAlpha,
+        maxR * (0.04 + 1.85 * state.mistEase),
+        true
+      );
+    } else {
+      backdrop.setTransform(1, 0, 0, 1, 0, 0);
+      backdrop.globalCompositeOperation = 'source-over';
+      backdrop.clearRect(0, 0, animW, animH);
+    }
+
+    if (state.sharpAlpha > 0.003 && state.sharpEase > 0.003) {
+      const rSharp = maxR * (0.03 + 2.15 * state.sharpEase);
+      const needsMask = state.sharpEase < 0.985;
+      drawMaskedLayer(
+        stageCtx!,
+        sharpAnimCanvas,
+        state.sharpScale,
+        state.sharpRotation,
+        state.sharpAlpha,
+        rSharp,
+        needsMask
+      );
+      backdrop.setTransform(1, 0, 0, 1, 0, 0);
+      backdrop.globalCompositeOperation = 'source-over';
+      backdrop.globalAlpha = 1;
+      backdrop.drawImage(stageCanvas, 0, 0);
+    }
+  }
+
+  return { animW, animH, updateSharpSource, renderFrame };
 }

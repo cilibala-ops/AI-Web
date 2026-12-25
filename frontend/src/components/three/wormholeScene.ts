@@ -74,7 +74,7 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
 
   // Dedicated deterministic seeds for the wormhole genesis intro (never alters existing RNG).
   const gRand = pseudo(9413);
-  const genesisSeeds = Array.from({ length: 140 }, (_, i) => {
+  const genesisSeeds = Array.from({ length: 96 }, (_, i) => {
     const gate = gates[i % gates.length];
     return {
       rEnd: gate * (0.82 + gRand() * 0.42) + (i % 5 === 0 ? 0.42 * gRand() : 0),
@@ -82,10 +82,32 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
       delay: gRand() * 0.28,
       dur: 0.36 + gRand() * 0.30,
       warm: isWarm(i % gates.length),
-      size: 0.55 + gRand() ** 1.8 * 1.35,
+      size: 0.6 + gRand() ** 1.8 * 1.4,
       arcLen: 0.16 + gRand() * 0.26,
     };
   });
+
+  function makeGlowSprite(color: string): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const s = 48;
+    const h = s / 2;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const gctx = c.getContext('2d');
+    if (!gctx) return null;
+    const g = gctx.createRadialGradient(h, h, 0, h, h, h);
+    g.addColorStop(0, `rgba(245,253,255,1)`);
+    g.addColorStop(0.14, `rgba(${color},0.92)`);
+    g.addColorStop(0.36, `rgba(${color},0.38)`);
+    g.addColorStop(1, `rgba(${color},0)`);
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, s, s);
+    return c;
+  }
+
+  const warmSprite = makeGlowSprite('255,204,122');
+  const coldSprite = makeGlowSprite('120,232,255');
 
   function glowDot(
     ctx: CanvasRenderingContext2D,
@@ -285,7 +307,7 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
         fx.fillRect(cx - coreR, cy - coreR, coreR * 2, coreR * 2);
       }
 
-      // 2) 140 stardust seeds spiraling outward from the throat along the wormhole's true projection.
+      // 2) 96 stardust seeds spiraling outward from the throat along the wormhole's true projection.
       fx.lineCap = 'round';
       for (const seed of genesisSeeds) {
         const u = clamp((gNorm - seed.delay) / seed.dur, 0, 1);
@@ -302,8 +324,8 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
         // Silky curved luminous trail following behind the seed.
         fx.beginPath();
         fx.moveTo(hx, hy);
-        for (let step = 1; step <= 6; step++) {
-          const frac = step / 6;
+        for (let step = 1; step <= 4; step++) {
+          const frac = step / 4;
           const rPrev = Math.max(0.12, r - seed.arcLen * frac * (0.4 + 0.6 * ease));
           const aPrev = a - frac * 0.34;
           projectTo(rPrev, aPrev);
@@ -313,7 +335,15 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
         fx.lineWidth = seed.size * 1.15;
         fx.stroke();
 
-        glowDot(fx, hx, hy, seed.size * (0.75 + 0.35 * env), rgb, env * 0.78);
+        const sprite = seed.warm ? warmSprite : coldSprite;
+        if (sprite) {
+          const sr = seed.size * (0.75 + 0.35 * env) * 7;
+          fx.globalAlpha = env * 0.85;
+          fx.drawImage(sprite, hx - sr, hy - sr, sr * 2, sr * 2);
+          fx.globalAlpha = 1;
+        } else {
+          glowDot(fx, hx, hy, seed.size * (0.75 + 0.35 * env), rgb, env * 0.78);
+        }
       }
     }
     fx.globalCompositeOperation = 'source-over';

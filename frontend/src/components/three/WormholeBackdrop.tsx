@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useWormholeMotion } from '../../lib/theme';
 import { createLights, type Scene } from './wormholeScene';
-import { buildMistCanvas, renderGenesisFrame, REVEAL_DURATION_MS } from './wormholeReveal';
+import { createGenesisRenderer, type GenesisRenderer, REVEAL_DURATION_MS } from './wormholeReveal';
 
 const NEBULA_CACHE_NAME = 'yellven-wormhole-nebula-v1';
 const MAX_CACHED_NEBULAS = 3;
@@ -135,6 +135,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let genesisProgress = showNebula ? 0 : 1;
     let hasRevealed = false;
     let latestFinalBitmap: ImageBitmap | null = null;
+    let activeGenesisRenderer: GenesisRenderer | null = null;
     let pendingCacheKey: string | undefined;
     let activeGenesisStep: ((now: number) => void) | null = null;
     let renderToken = 0;
@@ -156,6 +157,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       genesisRaf = 0;
       genesisActive = false;
       activeGenesisStep = null;
+      activeGenesisRenderer = null;
     };
 
     const schedulePersistCache = (key: string, token: number) => {
@@ -175,11 +177,14 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       token: number
     ) => {
       if (!nebula || !backdrop || disposed || token !== renderToken) return;
-      const stageCanvas = document.createElement('canvas');
-      stageCanvas.width = fullW;
-      stageCanvas.height = fullH;
-      const stageCtx = stageCanvas.getContext('2d');
-      if (!stageCtx) {
+      const renderer = createGenesisRenderer(
+        bitmap,
+        fullW,
+        fullH,
+        scene.cx / Math.max(1, scene.width),
+        scene.cy / Math.max(1, scene.height)
+      );
+      if (!renderer) {
         if (nebula.width !== fullW) nebula.width = fullW;
         if (nebula.height !== fullH) nebula.height = fullH;
         backdrop.drawImage(bitmap, 0, 0, fullW, fullH);
@@ -194,16 +199,15 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
         return;
       }
 
-      const mistCanvas = buildMistCanvas(bitmap, fullW, fullH);
-      const cxScaled = (scene.cx / Math.max(1, scene.width)) * fullW;
-      const cyScaled = (scene.cy / Math.max(1, scene.height)) * fullH;
-
-      if (nebula.width !== fullW) nebula.width = fullW;
-      if (nebula.height !== fullH) nebula.height = fullH;
+      // Render the 3.2s motion at ~320K px (CSS upscales cleanly on GPU), then swap synchronously
+      // to the full 1.94M px buffer on the final frame for razor-sharp resting detail.
+      if (nebula.width !== renderer.animW) nebula.width = renderer.animW;
+      if (nebula.height !== renderer.animH) nebula.height = renderer.animH;
 
       cancelGenesis();
       genesisActive = true;
       genesisProgress = 0;
+      activeGenesisRenderer = renderer;
       let startAt = 0;
 
       const step = (now: number) => {
@@ -215,30 +219,24 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
         const norm = Math.min(1, (now - startAt) / REVEAL_DURATION_MS);
         genesisProgress = norm;
 
-        const sharpSource = latestFinalBitmap ?? bitmap;
         if (norm < 1) {
-          renderGenesisFrame(
-            backdrop,
-            stageCanvas,
-            stageCtx,
-            mistCanvas,
-            sharpSource,
-            fullW,
-            fullH,
-            cxScaled,
-            cyScaled,
-            norm
-          );
+          renderer.renderFrame(backdrop, norm);
           return;
         }
 
+        const sharpSource = latestFinalBitmap ?? bitmap;
+        if (nebula.width !== fullW) nebula.width = fullW;
+        if (nebula.height !== fullH) nebula.height = fullH;
         backdrop.setTransform(1, 0, 0, 1, 0, 0);
         backdrop.globalCompositeOperation = 'source-over';
         backdrop.globalAlpha = 1;
+        backdrop.imageSmoothingEnabled = true;
+        backdrop.imageSmoothingQuality = 'high';
         backdrop.drawImage(sharpSource, 0, 0, fullW, fullH);
         genesisProgress = 1;
         genesisActive = false;
         activeGenesisStep = null;
+        activeGenesisRenderer = null;
         hasRevealed = true;
         releaseFinalBitmap();
         if (pendingCacheKey) {
@@ -281,6 +279,8 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
             latestFinalBitmap = bitmap;
             if (!genesisActive) {
               startOpticalGenesis(bitmap, scene, fullW, fullH, token);
+            } else {
+              activeGenesisRenderer?.updateSharpSource(bitmap);
             }
             return true;
           }
@@ -361,7 +361,9 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
 
     const frame = (now: number) => {
       frameId = requestAnimationFrame(frame);
-      if (previous && now - previous < 14) return;
+      // Unthrottled during the 3.2s genesis intro for butter-smooth 60/120Hz playback;
+      // 11ms cap in steady state avoids false 60Hz frame drops while keeping 120Hz displays at 60fps.
+      if (!genesisActive && previous && now - previous < 11) return;
       const dt = previous ? Math.min(0.055, (now - previous) / 1000) : 0.016;
       previous = now;
       time += dt;
