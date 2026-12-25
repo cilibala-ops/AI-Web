@@ -120,13 +120,163 @@ export interface ComputeLayoutOptions {
  */
 export function shortenNoteLabel(title: string, maxChars = 14): string {
   const trimmed = title.trim();
-  if (trimmed.length <= maxChars) return trimmed;
+  const chars = Array.from(trimmed);
+  if (chars.length <= maxChars) return trimmed;
 
   const colonIdx = trimmed.search(/[：:]/);
   if (colonIdx >= 6 && colonIdx <= maxChars + 2) {
     return trimmed.slice(0, colonIdx).trim();
   }
-  return `${trimmed.slice(0, maxChars - 1)}…`;
+  const cut = chars.slice(0, maxChars - 1).join('');
+  const rest = trimmed.slice(cut.length);
+  // Keep dotted names and versioned terms (Three.js, iOS 27) together.
+  let prefix = cut;
+  if (/^\s*\d/.test(rest) && /[a-zA-Z]\s*\d*$/.test(cut)) {
+    prefix = cut.replace(/[a-zA-Z0-9_.+#-]+(?:\s+\d*)?$/, '');
+  } else if (/^[a-zA-Z0-9_+#]|^[.-][a-zA-Z0-9]/.test(rest)) {
+    prefix = cut.replace(/[a-zA-Z0-9_.+#-]+$/, '');
+  }
+  const clean = prefix.replace(/[\s\p{P}]+$/u, '');
+  return `${clean || cut.trimEnd()}…`;
+}
+
+export interface ProjectedPoint {
+  sx: number;
+  sy: number;
+  z: number;
+  persp: number;
+}
+
+const FOCAL_LENGTH = 780;
+
+export function perspectiveScale(z: number) {
+  return FOCAL_LENGTH / Math.max(FOCAL_LENGTH + z, 180);
+}
+
+/** Share one camera transform across the entire frame, including orbital ticks. */
+export function createGraphProjector(
+  width: number,
+  height: number,
+  yaw: number,
+  pitch: number,
+  scale: number
+) {
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const cosX = Math.cos(pitch);
+  const sinX = Math.sin(pitch);
+  return (ox: number, oy: number, oz: number): ProjectedPoint => {
+    const x1 = ox * cosY + oz * sinY;
+    const z1 = -ox * sinY + oz * cosY;
+    const y2 = oy * cosX - z1 * sinX;
+    const z = oy * sinX + z1 * cosX;
+    const persp = perspectiveScale(z);
+    return {
+      sx: width / 2 + x1 * persp * scale,
+      sy: height / 2 + y2 * persp * scale,
+      z,
+      persp,
+    };
+  };
+}
+
+export interface ScreenLabel {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  /** Half-size of the projected symbol. A heading has no symbol. */
+  radius: number;
+  focused?: boolean;
+  dimmed?: boolean;
+}
+
+interface LabelRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Camera z increases away from the viewer. Work only in CSS pixels after projection. */
+export function resolveScreenLabels<T extends ScreenLabel>(
+  labels: readonly T[],
+  width: number,
+  height: number,
+  obstacles: readonly LabelRect[] = []
+) {
+  const placed: Array<LabelRect & { label: T; offset: boolean }> = [];
+  const occupied = [...obstacles];
+  const margin = 5;
+  const gap = 3;
+  const visible = labels.filter((l) => l.x >= 0 && l.x <= width && l.y >= 0 && l.y <= height);
+  for (const { x, y, radius } of visible) {
+    if (radius > 0) {
+      occupied.push({ left: x - radius, top: y - radius, width: radius * 2, height: radius * 2 });
+    }
+  }
+
+  visible.sort(
+    (a, b) =>
+      Number(!!b.focused) - Number(!!a.focused) ||
+      Number(!!a.dimmed) - Number(!!b.dimmed) ||
+      a.z - b.z
+  );
+  for (const label of visible) {
+    const { x, y, width: w, height: h, radius } = label;
+    if (w > width - 2 * margin) continue;
+    const centered = x - w / 2;
+    const below = y + radius + 5;
+    const above = y - radius - 5 - h;
+    const shift = Math.min(w * 0.4, 54);
+    const slots =
+      radius === 0
+        ? [
+            [0, y - h / 2],
+            [0, y - h * 1.7],
+            [0, y + h * 0.7],
+            [-shift, y - h / 2],
+            [shift, y - h / 2],
+          ]
+        : [
+            [0, below],
+            [0, above],
+            [-shift / 2, below],
+            [shift / 2, below],
+            [-shift, below],
+            [shift, below],
+            [-shift, above],
+            [shift, above],
+            [0, below + h / 2],
+            [0, above - h / 2],
+            [0, below + h + gap],
+            [0, above - h - gap],
+            [w / 2 + radius + 6, y - h / 2],
+            [-w / 2 - radius - 6, y - h / 2],
+          ];
+    for (const [dx, top] of slots) {
+      if (top < margin || top + h > height - margin) continue;
+      const left = Math.max(margin, Math.min(width - margin - w, centered + dx));
+      if (
+        occupied.some(
+          (r) =>
+            left < r.left + r.width + gap &&
+            left + w + gap > r.left &&
+            top < r.top + r.height + gap &&
+            top + h + gap > r.top
+        )
+      )
+        continue;
+      const rect = { left, top, width: w, height: h };
+      const offset = radius > 0 && (Math.abs(left - centered) > 1 || top !== below);
+      occupied.push(rect);
+      placed.push({ ...rect, label, offset });
+      break;
+    }
+    // Omit crowded lower-priority text for this frame. The star stays interactive.
+  }
+  return placed;
 }
 
 function estimateTextWidth(text: string, isNote: boolean): number {
@@ -160,10 +310,10 @@ function resolveClusterAnchors(
   }
   if (count === 4) {
     return [
-      { x: width * 0.28, y: height * 0.48 },
-      { x: width * 0.61, y: height * 0.71 },
-      { x: width * 0.8, y: height * 0.36 },
-      { x: width * 0.55, y: height * 0.25 },
+      { x: width * 0.26, y: height * 0.49 },
+      { x: width * 0.61, y: height * 0.67 },
+      { x: width * 0.82, y: height * 0.36 },
+      { x: width * 0.54, y: height * 0.24 },
     ];
   }
 
@@ -184,7 +334,7 @@ export function computeClusteredGraph(
   graph: KnowledgeGraph,
   options: ComputeLayoutOptions
 ): GraphLayoutResult {
-  const width = Math.max(options.width, 320);
+  const width = Math.max(options.width, 240);
   const height = Math.max(options.height, 260);
   const compact = width < 560;
 
@@ -237,25 +387,25 @@ export function computeClusteredGraph(
     const anchor = anchors[catIdx] ?? { x: width * 0.5, y: height * 0.52 };
     const clusterDepths = [38, -42, 24, -56, 48, -28];
     const baseZ = clusterDepths[catIdx % clusterDepths.length];
-    const ringScaleX = Math.min(width * 0.16, compact ? 88 : 138);
-    const ringScaleY = Math.min(height * 0.24, compact ? 74 : 106);
+    const ringScaleX = Math.min(width * 0.175, height * 0.43);
+    const ringScaleY = Math.min(height * 0.28, width * 0.29);
 
     members.forEach((n, mIdx) => {
       let x = anchor.x;
       let y = anchor.y;
       let localZ = 0;
       if (members.length === 2) {
-        x = anchor.x + (mIdx === 0 ? -48 : 48);
-        y = anchor.y + (mIdx === 0 ? -28 : 28);
+        x += (mIdx === 0 ? -1 : 1) * ringScaleX * 0.34;
+        y += (mIdx === 0 ? -1 : 1) * ringScaleY * 0.32;
         localZ = mIdx === 0 ? 34 : -34;
       } else if (members.length === 3) {
-        const ang = -Math.PI / 2 + mIdx * ((Math.PI * 2) / 3) + 0.35;
-        x = anchor.x + Math.cos(ang) * Math.min(width * 0.11, 88);
-        y = anchor.y + Math.sin(ang) * Math.min(height * 0.11, 46);
+        const ang = -Math.PI / 2 + mIdx * ((Math.PI * 2) / 3) + 0.13;
+        x += Math.cos(ang) * ringScaleX * 0.74;
+        y += Math.sin(ang) * ringScaleY * 0.68;
         localZ = Math.sin(ang * 1.3 + catIdx) * 44;
       } else if (members.length > 3) {
-        const ang = (mIdx / members.length) * Math.PI * 2 - 0.55;
-        const factor = mIdx % 2 === 0 ? 1 : 0.68;
+        const ang = (mIdx / members.length) * Math.PI * 2 - 0.32;
+        const factor = mIdx % 2 === 0 ? 1 : 0.9;
         x = anchor.x + Math.cos(ang) * ringScaleX * factor;
         y = anchor.y + Math.sin(ang) * ringScaleY * factor;
         localZ = Math.sin(ang * 1.7 + mIdx * 0.8) * 58;
@@ -281,8 +431,9 @@ export function computeClusteredGraph(
         x,
         y,
         z,
-        homeX: anchor.x,
-        homeY: anchor.y,
+        // Tether relaxation to individual orbital positions so it preserves the spread.
+        homeX: x,
+        homeY: y,
         homeZ: baseZ,
         boxW,
         boxH: 34,
@@ -392,9 +543,9 @@ export function computeClusteredGraph(
   // Deterministic relaxation with rectangular label bounding-box collision avoidance
   const vx = new Float64Array(nodes.length);
   const vy = new Float64Array(nodes.length);
-  const marginX = compact ? 64 : 92;
+  const marginX = compact ? Math.min(64, width * 0.13) : 92;
   const marginTop = 62;
-  const marginBottom = 46;
+  const marginBottom = 76;
 
   for (let step = 0; step < 160; step++) {
     for (let i = 0; i < nodes.length; i++) {
@@ -409,8 +560,8 @@ export function computeClusteredGraph(
         const baseRepulse =
           a.type === 'note' && b.type === 'note'
             ? a.category === b.category
-              ? 6400
-              : 8600
+              ? 8200
+              : 10600
             : a.type === 'note' || b.type === 'note'
               ? 2800
               : 1900;
@@ -457,7 +608,7 @@ export function computeClusteredGraph(
         vx[e.targetIdx] -= fx;
         vy[e.targetIdx] -= fy;
       } else if (e.sameCluster) {
-        const spring = (dist - (compact ? 94 : 128)) * 0.012;
+        const spring = (dist - Math.min(width * 0.18, 192)) * 0.006;
         const fx = (dx / dist) * spring;
         const fy = (dy / dist) * spring;
         vx[e.sourceIdx] += fx;

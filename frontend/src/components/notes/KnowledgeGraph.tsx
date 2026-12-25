@@ -7,8 +7,13 @@ import { isWormholeTheme, useTheme } from '../../lib/theme';
 import {
   type ClusterRegion,
   computeClusteredGraph,
+  createGraphProjector,
   type GraphLayoutResult,
   type LayoutNode,
+  type ProjectedPoint,
+  perspectiveScale,
+  resolveScreenLabels,
+  type ScreenLabel,
 } from './graphLayout';
 
 interface Star3D {
@@ -59,16 +64,14 @@ interface LiveNode extends LayoutNode {
   freqX: number;
   freqY: number;
   freqZ: number;
-  orbitAngle: number;
-  orbitSpeed: number;
-  ringTilt: number;
 }
 
-interface ProjectedPoint {
-  sx: number;
-  sy: number;
-  z: number;
-  persp: number;
+interface CanvasLabel extends ScreenLabel {
+  kind: 'note' | 'tag' | 'heading';
+  text: string;
+  font: string;
+  rgb: string;
+  alpha: number;
 }
 
 interface Props {
@@ -89,7 +92,6 @@ const STAR_SPECTRUM = [
   '232, 240, 255',
 ];
 
-const FOCAL_LENGTH = 780;
 const DEFAULT_PITCH = 0.16;
 const MAX_PITCH = 0.86;
 const MIN_SCALE = 0.65;
@@ -150,6 +152,121 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+// A centered point-spread profile. The reticle stays hairline-thin at any zoom.
+function drawBeacon(
+  ctx: CanvasRenderingContext2D,
+  rgb: string,
+  light: boolean,
+  focused: boolean,
+  size: number,
+  breath: number
+) {
+  const ink = light ? '19, 55, 130' : '255, 255, 255';
+  const extent = size * (2.65 + breath * 0.1);
+  const corona = ctx.createRadialGradient(0, 0, 0, 0, 0, extent);
+  corona.addColorStop(0, `rgba(${ink}, 1)`);
+  corona.addColorStop(0.055, `rgba(${rgb}, ${light ? 0.58 : 0.96})`);
+  corona.addColorStop(0.16, `rgba(${rgb}, ${light ? 0.2 : 0.48})`);
+  corona.addColorStop(0.38, `rgba(${rgb}, ${light ? 0.08 : 0.16})`);
+  corona.addColorStop(0.68, `rgba(${rgb}, ${light ? 0.025 : 0.05})`);
+  corona.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = corona;
+  ctx.fillRect(-extent, -extent, extent * 2, extent * 2);
+
+  const ring = size * 0.78;
+  ctx.lineWidth = 0.75;
+  ctx.strokeStyle = `rgba(${rgb}, ${focused ? 0.86 : 0.42})`;
+  ctx.beginPath();
+  ctx.arc(0, 0, ring, 0, Math.PI * 2);
+  ctx.stroke();
+  if (focused) {
+    const outer = ring + 4;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.moveTo(Math.cos(a) * (outer - 2), Math.sin(a) * (outer - 2));
+      ctx.lineTo(Math.cos(a) * (outer + 2), Math.sin(a) * (outer + 2));
+      ctx.moveTo(Math.cos(a + 0.18) * outer, Math.sin(a + 0.18) * outer);
+      ctx.arc(0, 0, outer, a + 0.18, a + Math.PI / 2 - 0.18);
+    }
+    ctx.stroke();
+  }
+
+  // Concave flanks taper to four fine diffraction spikes beyond the ring.
+  ctx.rotate(-0.12);
+  const spike = size * (1.28 + breath * 0.035);
+  const center = size * 0.13;
+  const rays = ctx.createRadialGradient(0, 0, 0, 0, 0, spike);
+  rays.addColorStop(0, `rgb(${ink})`);
+  rays.addColorStop(0.32, `rgba(${ink}, 0.98)`);
+  rays.addColorStop(1, `rgba(${light ? ink : rgb}, 0.42)`);
+  ctx.fillStyle = rays;
+  ctx.beginPath();
+  ctx.moveTo(spike, 0);
+  for (let i = 0; i < 4; i++) {
+    ctx.bezierCurveTo(spike * 0.36, 0.5, center * 1.65, 0.5, center, center);
+    ctx.bezierCurveTo(0.5, center * 1.65, 0.5, spike * 0.36, 0, spike);
+    ctx.rotate(Math.PI / 2);
+  }
+  ctx.fill();
+  ctx.fillStyle = light ? 'rgb(10, 30, 76)' : 'white';
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(1.3, center), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawLabels(
+  ctx: CanvasRenderingContext2D,
+  labels: CanvasLabel[],
+  width: number,
+  height: number,
+  light: boolean,
+  preview: HTMLDivElement | null
+) {
+  const obstacles = [{ left: 0, top: height - 31, width: width * 0.65 + 16, height: 31 }];
+  if (preview) {
+    obstacles.push({
+      left: preview.offsetLeft,
+      top: preview.offsetTop,
+      width: preview.offsetWidth,
+      height: preview.offsetHeight,
+    });
+  }
+  const placed = resolveScreenLabels(labels, width, height, obstacles);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 0.75;
+  for (const { label, left, top, width: w, height: h, offset } of placed) {
+    const { x, y, radius, rgb, alpha } = label;
+    ctx.globalAlpha = alpha;
+    if (offset) {
+      const tx = Math.max(left, Math.min(left + w, x + (left + w / 2 - x) * 0.32));
+      const ty = Math.max(top, Math.min(top + h, y));
+      const distance = Math.hypot(tx - x, ty - y) || 1;
+      const t = Math.max(radius, distance - 9) / distance;
+      ctx.strokeStyle = `rgba(${rgb}, 0.62)`;
+      ctx.beginPath();
+      ctx.moveTo(x + (tx - x) * t, y + (ty - y) * t);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    }
+    if (label.kind === 'note') {
+      drawRoundedRect(ctx, left, top, w, h, 4);
+      ctx.fillStyle = light ? 'rgba(255, 255, 255, 0.72)' : 'rgba(5, 12, 27, 0.55)';
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb}, ${label.focused ? 0.76 : 0.21})`;
+      ctx.stroke();
+      ctx.fillStyle = light ? 'rgb(15, 23, 42)' : 'rgb(245, 249, 255)';
+    } else {
+      ctx.fillStyle = `rgb(${rgb})`;
+    }
+    ctx.font = label.font;
+    ctx.fillText(label.text, left + w / 2, top + h / 2 + 0.5);
+  }
+  ctx.restore();
+}
+
 export function KnowledgeGraph({
   graph,
   notes = [],
@@ -167,6 +284,7 @@ export function KnowledgeGraph({
   const brightness = wormholeBrightness / 100;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const bgLayerRef = useRef<HTMLDivElement>(null);
 
   const [showSharedTags, setShowSharedTags] = useState(false);
@@ -300,9 +418,6 @@ export function KnowledgeGraph({
         freqX: 0.46 + (idx % 4) * 0.08,
         freqY: 0.4 + (idx % 3) * 0.09,
         freqZ: 0.35 + (idx % 5) * 0.06,
-        orbitAngle: idx * 1.15,
-        orbitSpeed: (idx % 2 === 0 ? 1 : -1) * (0.3 + (idx % 3) * 0.08),
-        ringTilt: 0.45 + (idx % 4) * 0.14,
       }));
 
       edgeRestLens = computed.edges.map((e) => {
@@ -333,7 +448,7 @@ export function KnowledgeGraph({
     buildAndMeasure();
 
     const mountStart = performance.now();
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     let hovered: LiveNode | null = null;
     let draggingNode: LiveNode | null = null;
@@ -348,38 +463,20 @@ export function KnowledgeGraph({
     const smoothHoverTilt = { yaw: 0, pitch: 0 };
     const smoothPar = { x: 0, y: 0 };
     const ripples: Ripple[] = [];
+    let reducedMotion = motionPreference.matches;
+    const onMotionChange = () => {
+      reducedMotion = motionPreference.matches;
+      if (reducedMotion) {
+        ripples.length = 0;
+        meteor = null;
+      }
+    };
+    motionPreference.addEventListener('change', onMotionChange);
 
     // Active rotation snapshot for consistent hit-testing and unprojection
     let currentEffYaw = 0;
     let currentEffPitch = DEFAULT_PITCH;
     let lastProjected: ProjectedPoint[] = [];
-
-    const project3D = (
-      ox: number,
-      oy: number,
-      oz: number,
-      yaw: number,
-      pitch: number,
-      scale: number
-    ): ProjectedPoint => {
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const cosX = Math.cos(pitch);
-      const sinX = Math.sin(pitch);
-
-      const x1 = ox * cosY + oz * sinY;
-      const z1 = -ox * sinY + oz * cosY;
-      const y2 = oy * cosX - z1 * sinX;
-      const z2 = oy * sinX + z1 * cosX;
-
-      const persp = FOCAL_LENGTH / Math.max(FOCAL_LENGTH + z2, 180);
-      return {
-        sx: width / 2 + x1 * persp * scale,
-        sy: height / 2 + y2 * persp * scale,
-        z: z2,
-        persp,
-      };
-    };
 
     const unprojectToWorld3D = (
       sx: number,
@@ -389,7 +486,7 @@ export function KnowledgeGraph({
       pitch: number,
       scale: number
     ) => {
-      const persp = FOCAL_LENGTH / Math.max(FOCAL_LENGTH + camZ, 180);
+      const persp = perspectiveScale(camZ);
       const x1 = (sx - width / 2) / (persp * scale);
       const y2 = (sy - height / 2) / (persp * scale);
       const z2 = camZ;
@@ -559,6 +656,7 @@ export function KnowledgeGraph({
     };
 
     const spawnRipple = (sx: number, sy: number, rgb: string, maxR = 56) => {
+      if (reducedMotion) return;
       ripples.push({ x: sx, y: sy, r: 7, maxR, alpha: 0.56, rgb });
     };
 
@@ -763,12 +861,11 @@ export function KnowledgeGraph({
       tiltZ: number,
       phase: number,
       segments: number,
-      yaw: number,
-      pitch: number,
-      scale: number,
+      project3D: ReturnType<typeof createGraphProjector>,
       strokeStyle: string,
       lineWidth: number,
-      dash: number[] = []
+      dash: number[] = [],
+      tickCount = 0
     ) => {
       const cosTX = Math.cos(tiltX);
       const sinTX = Math.sin(tiltX);
@@ -787,59 +884,20 @@ export function KnowledgeGraph({
         const rx = lx * cosTZ - ry * sinTZ;
         const ry2 = lx * sinTZ + ry * cosTZ;
 
-        const pt = project3D(cx + rx, cy + ry2, cz + rz, yaw, pitch, scale);
+        const pt = project3D(cx + rx, cy + ry2, cz + rz);
         if (s === 0) ctx.moveTo(pt.sx, pt.sy);
         else ctx.lineTo(pt.sx, pt.sy);
-      }
-      ctx.setLineDash(dash);
-      ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
 
-    // Helper: draw half of a tilted 3D Saturn-like ring around a star (back half or front half)
-    const drawNodeRingHalf = (
-      ox: number,
-      oy: number,
-      oz: number,
-      radius: number,
-      orbitAngle: number,
-      ringTilt: number,
-      frontHalf: boolean,
-      yaw: number,
-      pitch: number,
-      scale: number,
-      strokeStyle: string,
-      lineWidth: number
-    ) => {
-      const segs = 28;
-      const cosT = Math.cos(ringTilt);
-      const sinT = Math.sin(ringTilt);
-      const center = project3D(ox, oy, oz, yaw, pitch, scale);
-
-      ctx.beginPath();
-      let started = false;
-      for (let s = 0; s <= segs; s++) {
-        const a = orbitAngle + (s / segs) * Math.PI * 2;
-        const lx = Math.cos(a) * radius;
-        const ly = Math.sin(a) * radius * cosT;
-        const lz = Math.sin(a) * radius * sinT;
-        // Compare depth relative to node center after camera rotation
-        const pt = project3D(ox + lx, oy + ly, oz + lz, yaw, pitch, scale);
-        const isFront = pt.z < center.z;
-        if (isFront === frontHalf) {
-          if (!started) {
-            ctx.moveTo(pt.sx, pt.sy);
-            started = true;
-          } else {
-            ctx.lineTo(pt.sx, pt.sy);
-          }
-        } else {
-          started = false;
+        // Project radial graduations in the same plane as the ring.
+        if (tickCount && s < segments && s % (segments / tickCount) === 0) {
+          const major = s % ((segments * 3) / tickCount) === 0;
+          const k = 1 + (major ? 7 : 3) / radius;
+          const tip = project3D(cx + rx * k, cy + ry2 * k, cz + rz * k);
+          ctx.lineTo(tip.sx, tip.sy);
+          ctx.moveTo(pt.sx, pt.sy);
         }
       }
-      ctx.setLineDash([3, 3.5]);
+      ctx.setLineDash(dash);
       ctx.strokeStyle = strokeStyle;
       ctx.lineWidth = lineWidth;
       ctx.stroke();
@@ -873,6 +931,13 @@ export function KnowledgeGraph({
 
       // Update 3D camera inertia, smooth hover tilt & reset glide
       const cam = cameraRef.current;
+      if (reducedMotion) {
+        cam.velYaw = cam.velPitch = 0;
+        if (cam.resetting) {
+          cam.yaw = 0;
+          cam.pitch = DEFAULT_PITCH;
+        }
+      }
       if (cam.resetting) {
         cam.yaw += (0 - cam.yaw) * 0.1;
         cam.pitch += (DEFAULT_PITCH - cam.pitch) * 0.1;
@@ -932,10 +997,10 @@ export function KnowledgeGraph({
         }
       } else {
         const starYaw = currentEffYaw * 0.65 + (reducedMotion ? 0 : elapsedSec * 0.012);
-        const starPitch = currentEffPitch * 0.65;
+        const projectStar = createGraphProjector(width, height, starYaw, currentEffPitch * 0.65, 1);
         for (let i = 0; i < stars3D.length; i++) {
           const s = stars3D[i];
-          const sp = project3D(s.x, s.y, s.z, starYaw, starPitch, 1);
+          const sp = projectStar(s.x, s.y, s.z);
           if (sp.sx < -20 || sp.sx > width + 20 || sp.sy < -20 || sp.sy > height + 20) continue;
 
           const depthFade = Math.max(0.25, Math.min(1, (sp.persp - 0.52) / 0.72));
@@ -1009,26 +1074,19 @@ export function KnowledgeGraph({
         }
       }
 
-      // 2. True 3D Celestial Armillary Reference Rings (immediately establishes 3D space!)
-      const armillaryR = Math.min(width * 0.39, height * 0.64);
-      const gridColor = lightMode ? 'rgba(15, 23, 42, 0.085)' : 'rgba(195, 220, 255, 0.08)';
-      const gridColorSub = lightMode ? 'rgba(15, 23, 42, 0.055)' : 'rgba(195, 220, 255, 0.05)';
-      // Horizontal equatorial plane (XZ)
-      draw3DRing(
-        0,
-        0,
-        0,
-        armillaryR,
-        Math.PI / 2,
-        0,
-        0,
-        72,
+      // 2. Armillary reference planes
+      const project3D = createGraphProjector(
+        width,
+        height,
         currentEffYaw,
         currentEffPitch,
-        cam.scale,
-        gridColor,
-        1
+        cam.scale
       );
+      const armillaryR = Math.min(width * 0.39, height * 0.64);
+      const gridColor = lightMode ? 'rgba(32, 60, 116, 0.2)' : 'rgba(195, 220, 255, 0.16)';
+      const gridColorSub = lightMode ? 'rgba(32, 60, 116, 0.11)' : 'rgba(195, 220, 255, 0.09)';
+      // Horizontal equatorial plane (XZ)
+      draw3DRing(0, 0, 0, armillaryR, Math.PI / 2, 0, 0, 144, project3D, gridColor, 0.75, [], 72);
       // Inner equatorial ring
       draw3DRing(
         0,
@@ -1039,11 +1097,9 @@ export function KnowledgeGraph({
         0,
         0,
         56,
-        currentEffYaw,
-        currentEffPitch,
-        cam.scale,
+        project3D,
         gridColorSub,
-        0.85,
+        0.65,
         [3, 5]
       );
       // Gently inclined ecliptic plane
@@ -1056,11 +1112,9 @@ export function KnowledgeGraph({
         0.18,
         0,
         64,
-        currentEffYaw,
-        currentEffPitch,
-        cam.scale,
+        project3D,
         gridColorSub,
-        0.85
+        0.65
       );
 
       // 3. Project all nodes into 3D perspective screen space
@@ -1069,11 +1123,11 @@ export function KnowledgeGraph({
       for (let i = 0; i < nodes.length; i++) {
         const w = getWorldPos3D(nodes[i], elapsedSec);
         worldCoords[i] = w;
-        projected[i] = project3D(w.ox, w.oy, w.oz, currentEffYaw, currentEffPitch, cam.scale);
+        projected[i] = project3D(w.ox, w.oy, w.oz);
       }
       lastProjected = projected;
 
-      const focusId = hovered?.id ?? curLockedId;
+      const focusId = draggingNode?.id ?? hovered?.id ?? curLockedId;
       const focusNeighbors = focusId ? layout.adjacency.get(focusId) : null;
       const hasExternalFilter = curCategory !== '全部' || curTag !== '';
 
@@ -1097,6 +1151,17 @@ export function KnowledgeGraph({
         return matchesFilter(n);
       };
 
+      const labels: CanvasLabel[] = [];
+      const queueLabel = (label: Omit<CanvasLabel, 'width' | 'height'>, height: number) => {
+        ctx.font = label.font;
+        const padding = label.kind === 'note' ? 14 : 6;
+        labels.push({
+          ...label,
+          width: Math.ceil(ctx.measureText(label.text).width) + padding,
+          height,
+        });
+      };
+
       // 4. 3D Semantic Category Constellation Discs & Eyebrows
       for (let cIdx = 0; cIdx < layout.clusters.length; cIdx++) {
         const cl = layout.clusters[cIdx];
@@ -1108,7 +1173,7 @@ export function KnowledgeGraph({
         const clOx = cl.x - width / 2;
         const clOy = cl.y - height / 2;
         const clOz = cl.z;
-        const clProj = project3D(clOx, clOy, clOz, currentEffYaw, currentEffPitch, cam.scale);
+        const clProj = project3D(clOx, clOy, clOz);
         const depthFade = Math.max(0.42, Math.min(1, (clProj.persp - 0.65) / 0.55));
         const haloR = cl.radius * clProj.persp * cam.scale * breath;
 
@@ -1136,28 +1201,34 @@ export function KnowledgeGraph({
           discTiltX,
           discTiltZ,
           rot,
-          48,
-          currentEffYaw,
-          currentEffPitch,
-          cam.scale,
+          96,
+          project3D,
           `rgba(${rgb}, ${(lightMode ? 0.24 : 0.22) * clusterDim * depthFade})`,
-          0.9,
-          [3, 6]
+          0.7,
+          [],
+          24
         );
 
-        // Sector header eyebrow positioned cleanly above cluster in 3D space
-        const labelPt = project3D(
-          clOx,
-          clOy - cl.radius * 0.78,
-          clOz,
-          currentEffYaw,
-          currentEffPitch,
-          cam.scale
+        // Keep the heading above the highest projected member, including during tilt.
+        let top = clProj.sy;
+        for (const n of nodes) {
+          if (n.category === cl.category) top = Math.min(top, projected[n.idx].sy);
+        }
+        queueLabel(
+          {
+            x: clProj.sx,
+            y: Math.max(16, top - (cl.count === 1 ? 56 : 44)),
+            z: clProj.z,
+            radius: 0,
+            text: `${cl.palette.code} · ${cl.category} (${cl.count})`,
+            kind: 'heading',
+            font: '600 11px ui-monospace, "SF Mono", "PingFang SC", sans-serif',
+            rgb,
+            dimmed: !clusterActive || !!focusId,
+            alpha: clusterDim * (0.68 + depthFade * 0.28),
+          },
+          17
         );
-        ctx.font = '600 11px ui-monospace, "SF Mono", "PingFang SC", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = `rgba(${rgb}, ${(lightMode ? 0.9 : 0.84) * clusterDim * depthFade})`;
-        ctx.fillText(`${cl.palette.code} · ${cl.category} (${cl.count})`, labelPt.sx, labelPt.sy);
       }
 
       // 5. Delicate magnetic cursor filaments to nearby stars
@@ -1179,6 +1250,10 @@ export function KnowledgeGraph({
       }
 
       // 6. 3D Curved Constellation Filaments + Depth-Scaled Traveling Starlight Pulses
+      const edgeOpacity = (persp: number) => {
+        const t = Math.min(1, Math.max(0, (persp - 0.58) / 0.76));
+        return 0.36 + 0.64 * t * t * (3 - 2 * t);
+      };
       const edgeControls = new Array<{
         x0: number;
         y0: number;
@@ -1213,10 +1288,10 @@ export function KnowledgeGraph({
         const midOx = (sw.ox + tw.ox) / 2 + (-dy / len) * e.curveAmp * e.curveSign * breathe;
         const midOy = (sw.oy + tw.oy) / 2 + (dx / len) * e.curveAmp * e.curveSign * breathe;
         const midOz = (sw.oz + tw.oz) / 2 + e.curveSign * (e.sameCluster ? 14 : 24) * breathe;
-        const mp = project3D(midOx, midOy, midOz, currentEffYaw, currentEffPitch, cam.scale);
+        const mp = project3D(midOx, midOy, midOz);
 
         const avgPersp = (sp.persp + tp.persp) * 0.5;
-        const depthFade = Math.max(0.38, Math.min(1, (avgPersp - 0.65) / 0.52));
+        const depthFade = edgeOpacity(avgPersp);
         const rgb = lightMode ? sNode.palette.lightRgb : sNode.palette.darkRgb;
 
         edgeControls[i] = {
@@ -1247,18 +1322,15 @@ export function KnowledgeGraph({
               : 'rgba(255, 255, 255, 0.03)';
           ctx.lineWidth = (focusId && active ? 1.05 : 0.78) * avgPersp;
         } else {
-          ctx.setLineDash(e.sameCluster ? [] : [4, 4]);
-          ctx.strokeStyle = active
-            ? focusId
-              ? `rgba(${rgb}, ${(lightMode ? 0.84 : 0.88) * depthFade})`
-              : `rgba(${rgb}, ${
-                  (lightMode ? (e.sameCluster ? 0.4 : 0.24) : e.sameCluster ? 0.48 : 0.28) *
-                  depthFade
-                })`
-            : lightMode
-              ? 'rgba(15, 23, 42, 0.045)'
-              : 'rgba(255, 255, 255, 0.04)';
-          ctx.lineWidth = (focusId && active ? 1.6 : e.sameCluster ? 1.15 : 0.9) * avgPersp;
+          ctx.setLineDash(e.sameCluster ? [] : [4.5, 5.5]);
+          const strength = !active ? 0.06 : focusId ? 0.94 : e.sameCluster ? 0.57 : 0.29;
+          const targetRgb = lightMode ? tNode.palette.lightRgb : tNode.palette.darkRgb;
+          const filament = ctx.createLinearGradient(sp.sx, sp.sy, tp.sx, tp.sy);
+          filament.addColorStop(0, `rgba(${rgb}, ${strength * edgeOpacity(sp.persp)})`);
+          filament.addColorStop(1, `rgba(${targetRgb}, ${strength * edgeOpacity(tp.persp)})`);
+          ctx.strokeStyle = filament;
+          ctx.lineWidth =
+            (focusId && active ? 1.45 : e.sameCluster ? 1.05 : 0.85) * Math.sqrt(avgPersp);
         }
         ctx.stroke();
       }
@@ -1281,8 +1353,24 @@ export function KnowledgeGraph({
           const px = mt * mt * ec.x0 + 2 * mt * p.t * ec.cxp + p.t * p.t * ec.x1;
           const py = mt * mt * ec.y0 + 2 * mt * p.t * ec.cyp + p.t * p.t * ec.y1;
           const edgeFade = Math.sin(p.t * Math.PI);
-          const depthFade = Math.max(0.4, Math.min(1, (ec.avgPersp - 0.65) / 0.52));
+          const depthFade = edgeOpacity(ec.avgPersp);
           const alpha = (focusId ? 0.94 : lightMode ? 0.58 : 0.62) * edgeFade * depthFade;
+
+          // A short interval of the same quadratic, trailing the pulse in either direction.
+          const dx = mt * (ec.cxp - ec.x0) + p.t * (ec.x1 - ec.cxp);
+          const dy = mt * (ec.cyp - ec.y0) + p.t * (ec.y1 - ec.cyp);
+          const tail = p.dir * Math.min(p.dir > 0 ? p.t : mt, 0.16, 10 / (Math.hypot(dx, dy) || 1));
+          const tx = px - 2 * tail * dx + tail * tail * (ec.x0 - 2 * ec.cxp + ec.x1);
+          const ty = py - 2 * tail * dy + tail * tail * (ec.y0 - 2 * ec.cyp + ec.y1);
+          const trail = ctx.createLinearGradient(tx, ty, px, py);
+          trail.addColorStop(0, `rgba(${ec.rgb}, 0)`);
+          trail.addColorStop(1, `rgba(${ec.rgb}, ${alpha})`);
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.quadraticCurveTo(px - tail * dx, py - tail * dy, px, py);
+          ctx.strokeStyle = trail;
+          ctx.lineWidth = (focusId ? 1.6 : 1.15) * Math.sqrt(ec.avgPersp);
+          ctx.stroke();
 
           const glowR = (focusId ? 6.5 : 5) * ec.avgPersp;
           const glow = ctx.createRadialGradient(px, py, 0.4, px, py, glowR);
@@ -1318,152 +1406,55 @@ export function KnowledgeGraph({
         ctx.stroke();
       }
 
-      // 8. Depth-sorted 3D celestial star nodes (far-to-near painter's algorithm!)
+      // Paint stars far-to-near. Label priority runs in the opposite direction.
       const sortedIndices = nodes.map((_, i) => i).sort((a, b) => projected[b].z - projected[a].z);
-
       for (const idx of sortedIndices) {
         const n = nodes[idx];
-        const w = worldCoords[idx];
         const p = projected[idx];
         const focused = isNodeFocused(n);
         const isCurrent = n.id === focusId;
-
-        // Atmospheric 3D depth-of-field fade (farther stars softer, closer stars bolder)
-        const depthScale = p.persp * cam.scale;
-        const depthAlpha = isCurrent ? 1 : Math.max(0.46, Math.min(1, (p.persp - 0.66) / 0.52));
-        const alpha = (focused ? 1 : 0.16) * depthAlpha;
-
-        if (n.type === 'tag') {
-          const sz = (isCurrent ? n.radius * 1.4 : n.radius) * depthScale;
-          ctx.save();
-          ctx.translate(p.sx, p.sy);
-          ctx.rotate(Math.PI / 4);
-          ctx.fillStyle = lightMode
-            ? `rgba(100, 116, 139, ${0.82 * alpha})`
-            : `rgba(168, 184, 208, ${0.82 * alpha})`;
-          ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
-          ctx.restore();
-
-          const tagFont = Math.max(9.5, Math.min(12, 10.5 * p.persp));
-          ctx.font = `${tagFont.toFixed(1)}px ui-monospace, "SF Mono", Menlo, monospace`;
-          ctx.textAlign = 'center';
-          ctx.fillStyle = lightMode
-            ? `rgba(71, 85, 105, ${0.86 * alpha})`
-            : `rgba(168, 184, 208, ${0.86 * alpha})`;
-          ctx.fillText(n.shortLabel, p.sx, p.sy + sz + 12);
-          continue;
-        }
-
         const rgb = lightMode ? n.palette.lightRgb : n.palette.darkRgb;
-        const color = lightMode ? n.palette.light : n.palette.dark;
-        const heartbeat = reducedMotion ? 0 : Math.sin(elapsedSec * 1.55 + n.phaseX) * 1.4;
-        const rScaled = n.radius * depthScale;
+        const depth = Math.min(1, Math.max(0, (p.persp - 0.64) / 0.54));
+        const scale = Math.max(0.68, Math.min(1.75, Math.sqrt(p.persp * cam.scale)));
+        const isTag = n.type === 'tag';
+        const size = isTag
+          ? n.radius * scale * (isCurrent ? 1.4 : 1)
+          : (n.radius + 4.5) * scale * (isCurrent ? 1.28 : 1);
 
-        // Breathing atmospheric starlight corona
-        const auraR = rScaled * 3.3 + heartbeat * depthScale;
-        const aura = ctx.createRadialGradient(p.sx, p.sy, 1, p.sx, p.sy, auraR);
-        aura.addColorStop(
-          0,
-          `rgba(${rgb}, ${(isCurrent ? 0.52 : lightMode ? 0.2 : 0.32) * alpha})`
-        );
-        aura.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, auraR, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (!reducedMotion) {
-          n.orbitAngle += n.orbitSpeed * dt;
-        }
-        const ringRadius3D = n.radius + 6.5 + (isCurrent ? 3 : heartbeat * 0.35);
-        const ringStroke = isCurrent ? color : `rgba(${rgb}, ${(lightMode ? 0.44 : 0.42) * alpha})`;
-        const ringW = (isCurrent ? 1.3 : 0.95) * p.persp;
-
-        // Back half of 3D Saturn-like orbital ring (passes BEHIND the star sphere!)
-        drawNodeRingHalf(
-          w.ox,
-          w.oy,
-          w.oz,
-          ringRadius3D,
-          n.orbitAngle,
-          n.ringTilt,
-          false,
-          currentEffYaw,
-          currentEffPitch,
-          cam.scale,
-          ringStroke,
-          ringW
-        );
-
-        // 3D specular-shaded star orb (off-center highlight gives tangible spherical volume)
-        const orbGrad = ctx.createRadialGradient(
-          p.sx - rScaled * 0.32,
-          p.sy - rScaled * 0.32,
-          rScaled * 0.1,
-          p.sx,
-          p.sy,
-          rScaled
-        );
-        if (lightMode) {
-          orbGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * alpha})`);
-          orbGrad.addColorStop(0.55, `rgba(${rgb}, ${0.32 * alpha})`);
-          orbGrad.addColorStop(1, `rgba(${rgb}, ${0.92 * alpha})`);
+        ctx.save();
+        ctx.translate(p.sx, p.sy);
+        ctx.globalAlpha = isCurrent ? 1 : (focused ? 1 : 0.2) * (0.68 + depth * 0.32);
+        if (isTag) {
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = `rgba(${rgb}, 0.88)`;
+          ctx.fillRect(-size, -size, size * 2, size * 2);
         } else {
-          orbGrad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-          orbGrad.addColorStop(0.55, `rgba(${rgb}, ${0.88 * alpha})`);
-          orbGrad.addColorStop(1, `rgba(10, 16, 32, ${0.9 * alpha})`);
+          const breath = reducedMotion ? 0 : Math.sin(elapsedSec * 1.55 + n.phaseX);
+          drawBeacon(ctx, rgb, lightMode, isCurrent, size, breath);
         }
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, rScaled, 0, Math.PI * 2);
-        ctx.fillStyle = orbGrad;
-        ctx.fill();
-        ctx.lineWidth = Math.max(1, 1.5 * p.persp);
-        ctx.strokeStyle = `rgba(${rgb}, ${(isCurrent ? 1 : 0.85) * alpha})`;
-        ctx.stroke();
+        ctx.restore();
 
-        // Front half of 3D Saturn-like orbital ring (passes IN FRONT of the star sphere!)
-        drawNodeRingHalf(
-          w.ox,
-          w.oy,
-          w.oz,
-          ringRadius3D,
-          n.orbitAngle,
-          n.ringTilt,
-          true,
-          currentEffYaw,
-          currentEffPitch,
-          cam.scale,
-          ringStroke,
-          ringW
+        const fontSize = isTag ? 10.5 : 10.5 + Math.round(depth * 4) * 0.5;
+        queueLabel(
+          {
+            kind: n.type,
+            text: n.shortLabel,
+            font: isTag
+              ? '500 10.5px ui-monospace, "SF Mono", Menlo, monospace'
+              : `${isCurrent ? '600' : '500'} ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`,
+            x: p.sx,
+            y: p.sy,
+            z: p.z,
+            radius: isTag ? size * 1.42 : size * 1.2,
+            focused: isCurrent,
+            dimmed: !focused,
+            rgb,
+            alpha: isCurrent ? 1 : (focused ? 1 : 0.18) * (0.66 + depth * 0.34),
+          },
+          isTag ? 16 : Math.ceil(fontSize + 8)
         );
-
-        // Depth-scaled crisp frosted label pill
-        const fontSize = Math.max(10.5, Math.min(13.5, 12 * (0.85 + (p.persp - 0.85) * 0.6)));
-        ctx.font = `${isCurrent ? '600' : '500'} ${fontSize.toFixed(1)}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
-        ctx.textAlign = 'center';
-        const tw = ctx.measureText(n.shortLabel).width;
-        const pillH = Math.round(fontSize + 6);
-        const pillY = p.sy + rScaled + 8;
-
-        if (focused) {
-          ctx.fillStyle = lightMode
-            ? `rgba(248, 250, 252, ${(0.88 * depthAlpha).toFixed(3)})`
-            : `rgba(6, 10, 22, ${(0.7 * depthAlpha).toFixed(3)})`;
-          drawRoundedRect(ctx, p.sx - tw / 2 - 6, pillY, tw + 12, pillH, 3);
-          ctx.fill();
-          ctx.strokeStyle = isCurrent
-            ? `rgba(${rgb}, 0.7)`
-            : lightMode
-              ? `rgba(15, 23, 42, ${(0.09 * depthAlpha).toFixed(3)})`
-              : `rgba(255, 255, 255, ${(0.09 * depthAlpha).toFixed(3)})`;
-          ctx.lineWidth = 0.8;
-          ctx.stroke();
-        }
-        ctx.fillStyle = lightMode
-          ? `rgba(15, 23, 42, ${0.95 * alpha})`
-          : `rgba(243, 246, 252, ${0.96 * alpha})`;
-        ctx.fillText(n.shortLabel, p.sx, pillY + fontSize + 1.5);
       }
+      drawLabels(ctx, labels, width, height, lightMode, previewRef.current);
 
       if (!disposed && inViewport && !document.hidden) {
         rafId = requestAnimationFrame(drawFrame);
@@ -1499,6 +1490,7 @@ export function KnowledgeGraph({
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       io?.disconnect();
+      motionPreference.removeEventListener('change', onMotionChange);
       document.removeEventListener('visibilitychange', syncLoop);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
@@ -1675,7 +1667,10 @@ export function KnowledgeGraph({
 
         {/* Bottom-right floating preview card on node click */}
         {lockedNode && (
-          <div className="absolute bottom-3 right-3 z-20 w-[290px] max-w-[calc(100%-24px)] border border-line bg-surface/92 p-3.5 text-xs shadow-lg backdrop-blur-md">
+          <div
+            ref={previewRef}
+            className="absolute bottom-3 right-3 z-20 w-[290px] max-w-[calc(100%-24px)] border border-line bg-surface/92 p-3.5 text-xs shadow-lg backdrop-blur-md"
+          >
             <div className="flex items-center justify-between gap-2">
               <span
                 className="inline-flex items-center gap-1.5 font-mono text-[11px]"
