@@ -96,6 +96,9 @@ func (s *Server) handleGlobe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "读取访客分布失败"})
 		return
 	}
+	if s.site != nil {
+		globe.Home = visitors.ResolveHomePoint(s.site.Get().Location)
+	}
 	writeJSON(w, 200, globe)
 }
 

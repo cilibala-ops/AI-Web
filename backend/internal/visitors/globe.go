@@ -69,6 +69,31 @@ func FallbackCityCoords(country, region, city string) (float64, float64, bool) {
 	return 0, 0, false
 }
 
+// ResolveHomePoint maps the site's configured location string to a globe home marker.
+func ResolveHomePoint(location string) GlobePoint {
+	fallback := GlobePoint{City: "上海", Country: "中国", Lat: 31.2304, Lon: 121.4737}
+	raw := strings.TrimSpace(location)
+	if raw == "" {
+		return fallback
+	}
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '·' || r == ',' || r == '，' || r == '/' || r == '|'
+	})
+	candidates := make([]string, 0, len(parts)+1)
+	for i := len(parts) - 1; i >= 0; i-- {
+		if s := strings.TrimSpace(parts[i]); s != "" {
+			candidates = append(candidates, s)
+		}
+	}
+	candidates = append(candidates, raw)
+	for _, candidate := range candidates {
+		if lat, lon, ok := FallbackCityCoords("", "", candidate); ok {
+			return GlobePoint{City: candidate, Lat: lat, Lon: lon}
+		}
+	}
+	return fallback
+}
+
 func publicIP(ip string) bool {
 	a, err := netip.ParseAddr(ip)
 	if err != nil {

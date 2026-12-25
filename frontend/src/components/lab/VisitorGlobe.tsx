@@ -6,6 +6,8 @@ import { arc, geometry, vector, type Vector } from './globeGeometry';
 
 const home = { city: '上海', country: '中国', lat: 31.2304, lon: 121.4737, visits: 0, uniqueIps: 0 };
 const normalize = (city: string) => city.replace(/市$/, '').toLowerCase();
+const formatCoord = (value: number, pos: string, neg: string) =>
+  `${Math.abs(value).toFixed(2)}° ${value >= 0 ? pos : neg}`;
 let cachedGlobeData: VisitorGlobeData | null = null;
 
 function buildSceneData(data: VisitorGlobeData | null) {
@@ -123,7 +125,7 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         }
         if (baseMarker) {
           ctx.fillStyle = color; ctx.font = '11px monospace';
-          ctx.fillText('上海 · HOME', u - 36, v - 15);
+          ctx.fillText(`${point.city} · HOME`, u - 36, v - 15);
         }
         const distance = Math.hypot(x - width / 2 - u, y - height / 2 - v);
         if (distance < nearest && !drag) {
@@ -131,12 +133,12 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
           hover = true;
           hint.style.left = Math.max(6, Math.min(x + 12, width - 184)) + 'px';
           hint.style.top = Math.max(8, y - 70) + 'px';
-          hint.textContent = [point.country, point.city].join(' · ') + '\n' +
+          hint.textContent = [point.country, point.city].filter(Boolean).join(' · ') + '\n' +
             (baseMarker ? '观测站' : `${point.visits} 次访问 · ${point.uniqueIps} 位访客`) + (online ? ' · 在线' : '');
         }
       }
       for (const item of cities) if (project(item.v)) marker(item.point, item.label);
-      if (project(origin)) marker(base, '上海', true);
+      if (project(origin)) marker(base, normalize(base.city), true);
       hint.hidden = !hover;
     }
 
@@ -200,10 +202,11 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     };
   }, []);
 
+  const activeHome = data?.home ?? home;
   return (
     <div className="relative overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_center,#102649,#040917_75%)] text-white">
       <canvas ref={canvas} aria-label="三维访客星球，可拖动旋转" className="block h-[clamp(360px,58vh,600px)] w-full touch-none cursor-grab active:cursor-grabbing" />
-      <div className="pointer-events-none absolute left-5 top-5 font-mono text-[11px] tracking-widest text-cyan-200">31.23° N &nbsp; 121.47° E</div>
+      <div className="pointer-events-none absolute left-5 top-5 font-mono text-[11px] tracking-widest text-cyan-200">{formatCoord(activeHome.lat, 'N', 'S')} &nbsp; {formatCoord(activeHome.lon, 'E', 'W')}</div>
       <button className="absolute right-4 top-4 rounded-full border border-white/25 p-2" aria-label="复位星球" onClick={() => reset.current()}><RotateCcw size={15} /></button>
       <span className="pointer-events-none absolute bottom-4 left-5 text-xs text-slate-300">拖动旋转 · 悬停或轻触查看城市</span>
       <div hidden ref={tooltip} className="pointer-events-none absolute w-44 whitespace-pre-line rounded-lg border border-white/20 bg-slate-950/90 p-2 text-xs" />
@@ -242,7 +245,7 @@ export function VisitorGlobe() {
             <div key={label}><strong className="block font-mono text-xl">{n?.toLocaleString() ?? '—'}</strong><span className="text-xs text-ink-muted">{label}</span></div>
           ))}
         </div>
-        <p className="text-xs leading-5 text-ink-muted">{failed ? '分布读取失败，稍后自动重试。' : !data?.points.length && data ? '暂时没有可定位的公开访问。' : '仅统计可定位的公网访问，位置按城市或地区聚合。亮线连接访问最频繁的 64 个城市与上海。'}</p>
+        <p className="text-xs leading-5 text-ink-muted">{failed ? '分布读取失败，稍后自动重试。' : !data?.points.length && data ? '暂时没有可定位的公开访问。' : `仅统计可定位的公网访问，位置按城市或地区聚合。亮线连接访问最频繁的 64 个城市与${data?.home?.city || home.city}。`}</p>
         <div className="flex items-center gap-2 text-sm"><Radio size={17} className={connected ? 'text-status-open' : 'text-ink-dim'} />{connected ? `${onlineCount} 人同频` : '正在连接观测站…'}</div>
         <div className="flex max-h-32 flex-wrap gap-2 overflow-auto">
           {locations.map(({ label, count }) => <span key={label} className="rounded-lg bg-surface-2 px-3 py-1.5 text-xs">{label} · {count}</span>)}
