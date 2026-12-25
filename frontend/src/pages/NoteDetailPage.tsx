@@ -10,7 +10,7 @@ import {
   type NoteMeta,
 } from '../lib/api';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
-import { Skeleton } from '../components/layout/MotionPrimitives';
+import { Skeleton, setReadingProgress } from '../components/layout/MotionPrimitives';
 
 export function NoteDetailPage() {
   const { slug = '' } = useParams();
@@ -22,7 +22,6 @@ function NotePageContent({ slug }: { slug: string }) {
   const [related, setRelated] = useState<NoteMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [liked, setLiked] = useState(false);
-  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,15 +54,24 @@ function NotePageContent({ slug }: { slug: string }) {
   }, [slug]);
 
   useEffect(() => {
+    if (!note) {
+      setReadingProgress(null);
+      return;
+    }
     const onScroll = () => {
       const h = document.documentElement;
       const total = h.scrollHeight - h.clientHeight;
       const top = window.scrollY || h.scrollTop;
-      setProgress(total > 0 ? Math.min(100, (top / total) * 100) : 0);
+      setReadingProgress(total > 0 ? Math.min(100, Math.max(0, (top / total) * 100)) : 0);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      setReadingProgress(null);
+    };
   }, [note]);
 
   const handleLike = async () => {
@@ -110,15 +118,7 @@ function NotePageContent({ slug }: { slug: string }) {
   }
 
   return (
-    <>
-      <div className="note-reading-progress pointer-events-none fixed inset-x-0 top-14 z-40 h-[1px] bg-transparent">
-        <div
-          className="h-full bg-accent transition-[width] duration-75"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-
-      <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
+    <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
         <div className="border-b border-line px-6 py-4 sm:px-10">
           <Link
             to="/notes"
@@ -228,6 +228,5 @@ function NotePageContent({ slug }: { slug: string }) {
           </div>
         )}
       </div>
-    </>
   );
 }

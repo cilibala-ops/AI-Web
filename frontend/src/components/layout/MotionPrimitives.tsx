@@ -4,6 +4,60 @@ import { subscribeLoading } from '../../lib/api';
 
 type ProgressMode = 'idle' | 'running' | 'finishing';
 
+let readingProgressValue: number | null = null;
+const readingProgressListeners = new Set<(value: number | null) => void>();
+
+export function setReadingProgress(value: number | null) {
+  readingProgressValue = value;
+  readingProgressListeners.forEach((fn) => fn(value));
+}
+
+function NavbarReadingGlow() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const beamRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const apply = (value: number | null) => {
+      const container = containerRef.current;
+      const beam = beamRef.current;
+      if (!container || !beam) return;
+      if (value === null || value <= 0.2) {
+        container.style.opacity = '0';
+        beam.style.transform = 'translate3d(-100%, 0, 0)';
+        return;
+      }
+      const clamped = Math.min(100, Math.max(0, value));
+      container.style.opacity = '1';
+      beam.style.transform = `translate3d(${(clamped - 100).toFixed(3)}%, 0, 0)`;
+    };
+
+    apply(readingProgressValue);
+    readingProgressListeners.add(apply);
+    return () => {
+      readingProgressListeners.delete(apply);
+    };
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      aria-hidden="true"
+      className="nav-reading-glow pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+      style={{ opacity: 0 }}
+    >
+      <div
+        ref={beamRef}
+        className="nav-reading-beam"
+        style={{ transform: 'translate3d(-100%, 0, 0)' }}
+      >
+        <span className="nav-reading-bloom" />
+        <span className="nav-reading-edge" />
+        <span className="nav-reading-spark" />
+      </div>
+    </div>
+  );
+}
+
 /**
  * Compact luminous white light segment gliding smoothly from left to right
  * along the bottom rim of the navbar on every tab switch and API load.
@@ -146,22 +200,25 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       : 'nav-loading-glow nav-loading-glow--fixed pointer-events-none fixed inset-x-0 top-0 z-50 h-3 overflow-hidden';
 
   return (
-    <div
-      ref={containerRef}
-      aria-hidden="true"
-      className={containerClass}
-      style={{ opacity: 0 }}
-    >
+    <>
+      {variant === 'navbar' && <NavbarReadingGlow />}
       <div
-        ref={beamRef}
-        className="nav-loading-beam"
-        style={{ transform: 'translate3d(-100%, 0, 0)' }}
+        ref={containerRef}
+        aria-hidden="true"
+        className={containerClass}
+        style={{ opacity: 0 }}
       >
-        <span className="nav-loading-bloom" />
-        <span className="nav-loading-edge" />
-        <span className="nav-loading-spark" />
+        <div
+          ref={beamRef}
+          className="nav-loading-beam"
+          style={{ transform: 'translate3d(-100%, 0, 0)' }}
+        >
+          <span className="nav-loading-bloom" />
+          <span className="nav-loading-edge" />
+          <span className="nav-loading-spark" />
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
