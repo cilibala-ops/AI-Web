@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { subscribeLoading } from '../../lib/api';
 
 type ProgressPhase = 'idle' | 'loading' | 'finishing' | 'fading';
 
 /**
- * Luminous left-to-right progress glow along the bottom rim of the navbar
- * (or fixed at the viewport top on admin routes) whenever API requests are in flight.
+ * Luminous left-to-right white progress glow along the bottom rim of the navbar
+ * (or fixed at the viewport top on admin routes) on every tab switch and API load.
  */
 export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fixed' }) {
+  const { key: locationKey } = useLocation();
   const [phase, setPhase] = useState<ProgressPhase>('idle');
   const [progress, setProgress] = useState(0);
+  const controllerRef = useRef<{ triggerRouteSweep: () => void } | null>(null);
+  const lastKeyRef = useRef(locationKey);
 
   useEffect(() => {
     let currentPhase: ProgressPhase = 'idle';
+    let pending = 0;
     let trickleTimer: ReturnType<typeof setInterval> | null = null;
     let fadeTimer: ReturnType<typeof setTimeout> | null = null;
     let resetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,73 +57,98 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       }, 240);
     };
 
-    const unsubscribe = subscribeLoading((pendingCount) => {
-      if (pendingCount > 0) {
-        if (fadeTimer) {
-          clearTimeout(fadeTimer);
-          fadeTimer = null;
-        }
-        if (resetTimer) {
-          clearTimeout(resetTimer);
+    const scheduleFadeOut = (delayMs: number) => {
+      fadeTimer = setTimeout(() => {
+        fadeTimer = null;
+        currentPhase = 'fading';
+        setPhase('fading');
+        resetTimer = setTimeout(() => {
           resetTimer = null;
-        }
-        if (currentPhase === 'loading') return;
+          currentPhase = 'idle';
+          setPhase('idle');
+          setProgress(0);
+        }, 360);
+      }, delayMs);
+    };
 
-        const fromIdle = currentPhase === 'idle' || currentPhase === 'fading';
+    const beginLoading = (forceRestart: boolean) => {
+      if (fadeTimer) {
+        clearTimeout(fadeTimer);
+        fadeTimer = null;
+      }
+      if (resetTimer) {
+        clearTimeout(resetTimer);
+        resetTimer = null;
+      }
+      if (!forceRestart && currentPhase === 'loading') return;
+
+      clearTimers();
+      const needsReset = forceRestart || currentPhase === 'idle' || currentPhase === 'fading';
+      if (needsReset) {
+        currentPhase = 'idle';
+        setPhase('idle');
+        setProgress(0);
+      }
+
+      rafA = requestAnimationFrame(() => {
+        rafA = null;
         currentPhase = 'loading';
         setPhase('loading');
-
-        if (fromIdle) {
-          setProgress(0);
-          rafA = requestAnimationFrame(() => {
-            rafA = null;
-            rafB = requestAnimationFrame(() => {
-              rafB = null;
-              if (currentPhase === 'loading') setProgress(28);
-            });
-          });
-        }
-        startTrickle();
-      } else if (currentPhase === 'loading') {
-        if (trickleTimer) {
-          clearInterval(trickleTimer);
-          trickleTimer = null;
-        }
-        if (rafA !== null) {
-          cancelAnimationFrame(rafA);
-          rafA = null;
-        }
-        if (rafB !== null) {
-          cancelAnimationFrame(rafB);
+        rafB = requestAnimationFrame(() => {
           rafB = null;
-        }
-
-        currentPhase = 'finishing';
-        setPhase('finishing');
-        rafA = requestAnimationFrame(() => {
-          rafA = null;
-          setProgress(100);
+          if (currentPhase !== 'loading') return;
+          if (pending > 0) {
+            setProgress(28);
+            startTrickle();
+          } else {
+            currentPhase = 'finishing';
+            setPhase('finishing');
+            setProgress(100);
+            scheduleFadeOut(460);
+          }
         });
+      });
+    };
 
-        fadeTimer = setTimeout(() => {
-          fadeTimer = null;
-          currentPhase = 'fading';
-          setPhase('fading');
-          resetTimer = setTimeout(() => {
-            resetTimer = null;
-            currentPhase = 'idle';
-            setPhase('idle');
-            setProgress(0);
-          }, 380);
-        }, 380);
+    const finishLoading = () => {
+      if (currentPhase !== 'loading') return;
+      clearTimers();
+      currentPhase = 'finishing';
+      setPhase('finishing');
+      rafA = requestAnimationFrame(() => {
+        rafA = null;
+        setProgress(100);
+      });
+      scheduleFadeOut(440);
+    };
+
+    controllerRef.current = {
+      triggerRouteSweep: () => beginLoading(true),
+    };
+
+    const unsubscribe = subscribeLoading((pendingCount) => {
+      pending = pendingCount;
+      if (pendingCount > 0) {
+        beginLoading(false);
+      } else {
+        finishLoading();
       }
     });
 
     return () => {
+      controllerRef.current = null;
       clearTimers();
       unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (lastKeyRef.current === locationKey) return;
+    lastKeyRef.current = locationKey;
+    if (variant === 'navbar') {
+      controllerRef.current?.triggerRouteSweep();
+    }
+  }, [locationKey, variant]);
 
   const visible = phase === 'loading' || phase === 'finishing';
   const containerClass =

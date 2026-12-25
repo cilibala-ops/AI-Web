@@ -608,7 +608,7 @@ html.theme-switching * {
 }
 
 .nav-loading-glow[data-phase="finishing"] .nav-loading-beam {
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-loading-bloom {
