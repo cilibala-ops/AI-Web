@@ -13,6 +13,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { api, readSWRCache, subscribeBootstrap, type BootstrapPayload } from './lib/api';
 import { loadChangelogPage } from './lib/changelogRoute';
 import { ThemeProvider, useTheme } from './lib/theme';
+import { PresenceProvider } from './lib/presence';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { WormholeLiquidGlassFilters } from './components/layout/WormholeLiquidGlassFilters';
@@ -121,6 +122,8 @@ class RouteErrorBoundary extends Component<
   }
 }
 
+const LabPage = lazyWithRetry(() => import('./pages/LabPage'));
+const GeekTerminal = lazyWithRetry(() => import('./components/terminal/GeekTerminal'));
 const SitePet = lazyWithRetry(() => import('./components/pet/SitePet'));
 const WormholeBackdrop = lazyWithRetry(() => import('./components/three/WormholeBackdrop'));
 const FundsPage = lazyWithRetry(() =>
@@ -147,6 +150,7 @@ const AdminPage = lazyWithRetry(() =>
 );
 
 function resolveDocumentTitle(pathname: string, brand: string, brandSub: string): string {
+  if (pathname.startsWith('/lab')) return `实验室 · ${brand}`;
   if (pathname.startsWith('/funds')) return `QDII 限购监控 · ${brand}`;
   if (pathname.startsWith('/notes')) return `笔记 · ${brand}`;
   if (pathname.startsWith('/projects')) return `项目 · ${brand}`;
@@ -186,6 +190,7 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
         <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route path="/" element={<HomePage bootstrap={bootstrap} />} />
+            <Route path="/lab" element={<LabPage />} />
             <Route path="/funds" element={<FundsPage />} />
             <Route path="/notes" element={<NotesPage />} />
             <Route path="/notes/:slug" element={<NoteDetailPage />} />
@@ -198,6 +203,26 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
       </div>
     </RouteErrorBoundary>
   );
+}
+
+function TerminalLauncher() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const toggle = () => setOpen(value => !value);
+    function keyboard(e: KeyboardEvent) {
+      if (e.key !== '`' || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select'))) return;
+      e.preventDefault();
+      toggle();
+    }
+    window.addEventListener('keydown', keyboard);
+    window.addEventListener('observatory:toggle-terminal', toggle);
+    return () => {
+      window.removeEventListener('keydown', keyboard);
+      window.removeEventListener('observatory:toggle-terminal', toggle);
+    };
+  }, []);
+  return open ? <Suspense fallback={null}><GeekTerminal onClose={() => setOpen(false)} /></Suspense> : null;
 }
 
 function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
@@ -220,6 +245,7 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
       )}
       {!isAdminRoute && <Navbar site={site} />}
       <TopProgressBar />
+      {!isAdminRoute && <TerminalLauncher />}
       <main className={showWormhole && !isAdminRoute && pathname !== '/' ? 'wormhole-content flex-1' : 'flex-1'}>
         <AnimatedRoutes bootstrap={bootstrap} />
       </main>
@@ -254,7 +280,9 @@ export default function App() {
   return (
     <ThemeProvider>
       <BrowserRouter>
-        <AppShell bootstrap={bootstrap} />
+        <PresenceProvider>
+          <AppShell bootstrap={bootstrap} />
+        </PresenceProvider>
       </BrowserRouter>
     </ThemeProvider>
   );

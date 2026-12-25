@@ -1,0 +1,228 @@
+import { useEffect, useRef, useState } from 'react';
+import { Radio, RotateCcw } from 'lucide-react';
+import { api, type GlobePoint, type VisitorGlobeData } from '../../lib/api';
+import { usePresence } from '../../lib/presence';
+import { arc, geometry, vector, type Vector } from './globeGeometry';
+
+const home = { city: '上海', country: '中国', lat: 31.2304, lon: 121.4737, visits: 0, uniqueIps: 0 };
+const normalize = (city: string) => city.replace(/市$/, '').toLowerCase();
+
+function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const tooltip = useRef<HTMLDivElement>(null);
+  const { locations, lastPing } = usePresence();
+  const live = useRef(new Set<string>());
+  const seenPing = useRef(lastPing?.id);
+  const pulse = useRef({ label: '', start: -5000 });
+  const reset = useRef(() => {});
+  useEffect(() => { live.current = new Set(locations.map(p => normalize(p.label))); }, [locations]);
+  useEffect(() => {
+    if (!lastPing || seenPing.current === lastPing.id) return;
+    seenPing.current = lastPing.id;
+    pulse.current = { label: normalize(lastPing.label), start: performance.now() };
+  }, [lastPing]);
+
+  const view = useRef({ yaw: 1.76, pitch: .45 });
+  useEffect(() => {
+    const el = canvas.current!;
+    const ctx = el.getContext('2d')!;
+    const hint = tooltip.current!;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const { dots, grid } = geometry();
+    const base = data?.home ?? home;
+    const origin = vector(base.lat, base.lon);
+    const cities = (data?.points ?? []).map(point => ({ point, v: vector(point.lat, point.lon), label: normalize(point.city) }));
+    const arcs = cities.slice(0, 64).map(({ v }) => arc(v, origin));
+    let width = 0, height = 0, radius = 0, vx = 0, vy = 0;
+    let { yaw, pitch } = view.current;
+    let x = -100, y = -100, drag = false, hover = false, frame = 0, previous = 0;
+    reset.current = () => { yaw = 1.76; pitch = .45; vx = vy = 0; };
+    function resize() {
+      const ratio = Math.min(2, window.devicePixelRatio);
+      width = el.clientWidth;
+      height = el.clientHeight;
+      radius = Math.min(width, height) * .414;
+      el.width = width * ratio;
+      el.height = height * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, width / 2 * ratio, height / 2 * ratio);
+    }
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    resize();
+    const pointer = (event: PointerEvent) => {
+      const rect = el.getBoundingClientRect();
+      const px = event.clientX - rect.left, py = event.clientY - rect.top;
+      if (drag) {
+        vx = (x - px) * .006;
+        vy = (py - y) * .006;
+        yaw += vx;
+        pitch = Math.max(-1.5, Math.min(1.5, pitch + vy));
+      }
+      x = px; y = py;
+    };
+    el.onpointerdown = event => {
+      pointer(event);
+      el.setPointerCapture(event.pointerId);
+      drag = true;
+      vx = vy = 0;
+    };
+    el.onpointermove = pointer;
+    el.onlostpointercapture = event => {
+      drag = false;
+      if (event.pointerType === 'touch') pointer(event);
+    };
+    el.onpointerleave = event => { if (!drag && event.pointerType !== 'touch') x = -100; };
+
+    function draw(now: number) {
+      frame = requestAnimationFrame(draw);
+      if (!radius || now - previous < (reduced.matches && !drag ? 100 : 32)) return;
+      const dt = Math.min(2, (now - previous) / 33);
+      previous = now;
+      if (!drag && !reduced.matches && !hover) {
+        yaw += (vx + .0019) * dt;
+        pitch = Math.max(-1.5, Math.min(1.5, pitch + vy * dt));
+        vx *= .91 ** dt; vy *= .91 ** dt;
+      }
+      const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+      let u = 0, v = 0;
+      function project([a, b, c]: Vector) {
+        const z = a * sy + c * cy;
+        u = radius * (a * cy - c * sy);
+        v = radius * (z * sp - b * cp);
+        return z * cp + b * sp >= 0;
+      }
+      function circle(x: number, y: number, r: number, color: string, ring = false) {
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+        if (ring) { ctx.strokeStyle = color; ctx.stroke(); }
+        else { ctx.fillStyle = color; ctx.fill(); }
+      }
+      ctx.clearRect(-width / 2, -height / 2, width, height);
+      ctx.shadowColor = '#339cff77'; ctx.shadowBlur = 34;
+      circle(0, 0, radius, '#0b1a34');
+      ctx.shadowBlur = 0;
+      circle(0, 0, radius, '#8adfff77', true);
+      const age = now - pulse.current.start;
+      if (!reduced.matches && age < 1800) {
+        ctx.globalAlpha = 1 - age / 1800;
+        circle(0, 0, radius * (1 + age / 8500), '#77efff', true);
+        ctx.globalAlpha = 1;
+      }
+      for (const [i, paths] of [grid, arcs].entries()) {
+        ctx.beginPath();
+        for (const path of paths) {
+          let active = false;
+          for (const point of path) {
+            const visible = project(point) || u*u + v*v > radius*radius;
+            if (visible) active ? ctx.lineTo(u, v) : ctx.moveTo(u, v);
+            active = visible;
+          }
+        }
+        ctx.shadowBlur = i ? 6 : 0;
+        ctx.strokeStyle = i ? '#78ecffaf' : '#5cb8ff21';
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+      dots.forEach((group, i) => {
+        ctx.fillStyle = i ? '#85c8f3ab' : '#6285b374';
+        const d = Math.min(2.6, radius / 85) * (i ? 1 : .62);
+        for (const point of group) if (project(point)) ctx.fillRect(u - d/2, v - d/2, d, d);
+      });
+      let nearest = 15;
+      hover = false;
+      function marker(point: GlobePoint, label: string, baseMarker = false) {
+        const ping = age < 2000 && pulse.current.label === label;
+        const online = live.current.has(label);
+        const color = baseMarker ? '#ffc57e' : online || ping ? '#79ffe2' : '#edf6ff';
+        const r = baseMarker ? 4.4 : Math.min(5, 2 + Math.log10(point.visits + 1));
+        ctx.shadowBlur = 10; ctx.shadowColor = color;
+        circle(u, v, r, color);
+        ctx.shadowBlur = 0;
+        if (baseMarker || online || ping) {
+          const t = reduced.matches ? .4 : (ping ? age : now) % 1500 / 1500;
+          ctx.globalAlpha = 1 - t;
+          circle(u, v, r + 3 + t * 18, color, true);
+          ctx.globalAlpha = 1;
+        }
+        if (baseMarker) {
+          ctx.fillStyle = color; ctx.font = '11px monospace';
+          ctx.fillText('上海 · HOME', u - 36, v - 15);
+        }
+        const distance = Math.hypot(x - width / 2 - u, y - height / 2 - v);
+        if (distance < nearest && !drag) {
+          nearest = distance;
+          hover = true;
+          hint.style.left = Math.max(6, Math.min(x + 12, width - 184)) + 'px';
+          hint.style.top = Math.max(8, y - 70) + 'px';
+          hint.textContent = [point.country, point.city].join(' · ') + '\n' +
+            (baseMarker ? '观测站' : `${point.visits} 次访问 · ${point.uniqueIps} 个 IP`) + (online ? ' · 在线' : '');
+        }
+      }
+      for (const item of cities) if (project(item.v)) marker(item.point, item.label);
+      if (project(origin)) marker(base, '上海', true);
+      hint.hidden = !hover;
+    }
+    frame = requestAnimationFrame(draw);
+    return () => {
+      view.current = { yaw, pitch };
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      el.onpointerdown = el.onpointermove = el.onlostpointercapture = el.onpointerleave = null;
+    };
+  }, [data]);
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_center,#102649,#040917_75%)] text-white">
+      <canvas ref={canvas} aria-label="三维访客星球，可拖动旋转" className="block h-[clamp(360px,58vh,600px)] w-full touch-none cursor-grab active:cursor-grabbing" />
+      <div className="pointer-events-none absolute left-5 top-5 font-mono text-[11px] tracking-widest text-cyan-200">31.23° N &nbsp; 121.47° E</div>
+      <button className="absolute right-4 top-4 rounded-full border border-white/25 p-2" aria-label="复位星球" onClick={() => reset.current()}><RotateCcw size={15} /></button>
+      <span className="pointer-events-none absolute bottom-4 left-5 text-xs text-slate-300">拖动旋转 · 悬停或轻触查看城市</span>
+      <div hidden ref={tooltip} className="pointer-events-none absolute w-44 whitespace-pre-line rounded-lg border border-white/20 bg-slate-950/90 p-2 text-xs" />
+    </div>
+  );
+}
+
+export function VisitorGlobe() {
+  const { onlineCount, locations, connected, lastPing, sendPing } = usePresence();
+  const [data, setData] = useState<VisitorGlobeData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    let active = true;
+    const load = () => api.getVisitorGlobe().then(result => {
+      if (active) { setData(result); setFailed(false); }
+    }).catch(() => { if (active) setFailed(true); });
+    void load();
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, 61000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  useEffect(() => {
+    if (!status) return;
+    const timer = setTimeout(() => setStatus(''), 2100);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  return (
+    <section className="lab-split">
+      <GlobeCanvas data={data} />
+      <div className="flex flex-col gap-5">
+        <div><div className="caption">02 &nbsp; / &nbsp; VISITOR RADAR</div><h2 className="mt-2">访客星球</h2></div>
+        <div className="grid grid-cols-3 border-y border-line py-5">
+          {[[data?.points.length, '城市'], [data?.uniqueIps, '独立 IP'], [data?.totalVisits, '访问次数']].map(([n, label]) => (
+            <div key={label}><strong className="block font-mono text-xl">{n?.toLocaleString() ?? '—'}</strong><span className="text-xs text-ink-muted">{label}</span></div>
+          ))}
+        </div>
+        <p className="text-xs leading-5 text-ink-muted">{failed ? '分布读取失败，稍后自动重试。' : !data?.points.length && data ? '暂时没有可定位的公开访问。' : '仅统计可定位的公网访问，位置按城市或地区聚合。亮线连接访问最频繁的 64 个城市与上海。'}</p>
+        <div className="flex items-center gap-2 text-sm"><Radio size={17} className={connected ? 'text-status-open' : 'text-ink-dim'} />{connected ? `${onlineCount} 人同频` : '正在连接观测站…'}</div>
+        <div className="flex max-h-32 flex-wrap gap-2 overflow-auto">
+          {locations.map(({ label, count }) => <span key={label} className="rounded-lg bg-surface-2 px-3 py-1.5 text-xs">{label} · {count}</span>)}
+        </div>
+        <div className="mt-auto text-xs text-ink-muted" aria-live="polite">{lastPing ? '✦ 最近的脉冲来自 ' + lastPing.label : '等待第一束星光…'}</div>
+        <button className="primary" disabled={!!status} onClick={async () => {
+          setStatus('正在发送…');
+          try { await sendPing(.15 + Math.random() * .7, .2 + Math.random() * .6); setStatus('✦ 脉冲已发送'); }
+          catch (e) { setStatus(e instanceof Error ? e.message : '发送失败'); }
+        }}>{status || '发送星光脉冲 (Ping)'}</button>
+      </div>
+    </section>
+  );
+}

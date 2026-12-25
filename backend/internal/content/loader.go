@@ -124,6 +124,16 @@ func NewLoader(contentDir string) *Loader {
 	return &Loader{contentDir: contentDir}
 }
 
+// Counts avoids constructing the knowledge graph for the public system summary.
+func (l *Loader) Counts() (int, int, error) {
+	notes, err := l.loadAllNotes()
+	if err != nil {
+		return 0, 0, err
+	}
+	projects, err := l.loadAllProjects()
+	return len(notes), len(projects), err
+}
+
 func (l *Loader) ListNotes() ([]NoteMeta, KnowledgeGraph, error) {
 	all, err := l.loadAllNotes()
 	if err != nil {

@@ -159,6 +159,21 @@ export default function SitePet() {
       : speak(next, context(action), clock.current, Math.random, cue));
   }
 
+  useEffect(() => {
+    function command(event: Event) {
+      const detail = (event as CustomEvent).detail;
+      const name = typeof detail === 'string' ? detail : detail?.action;
+      const action = name === 'fly' ? 'jetpack' : name;
+      if (action === 'wake') perform('wave', 'wake');
+      else if (action === 'sleep') perform('sleep');
+      else if (action === 'jetpack' || action === 'wave' || action === 'walk') {
+        perform(action, prefs.sleeping ? 'wake' : 'action');
+      }
+    }
+    window.addEventListener('observatory:pet-command', command);
+    return () => window.removeEventListener('observatory:pet-command', command);
+  }, [prefs, viewport, context]);
+
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary || event.button !== 0 || (event.pointerType === 'mouse' && event.ctrlKey)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -246,7 +261,7 @@ export default function SitePet() {
               thrusterActive={pet.thrusterActive} />
           </button>
           {menu ? (
-            <PetActionMenu character={character} muted={prefs.muted} viewport={viewport}
+            <PetActionMenu showTerminal={!pathname.startsWith('/admin')} character={character} muted={prefs.muted} viewport={viewport}
               x={pet.x} y={pet.y} trigger={trigger} onAction={action => perform(action, 'action')} onClose={closeMenu}
               onToggleMute={() => {
                 save({ muted: !prefs.muted });

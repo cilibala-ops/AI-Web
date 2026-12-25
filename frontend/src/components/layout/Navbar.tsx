@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
+import { usePresence } from '../../lib/presence';
 import { useTheme } from '../../lib/theme';
 import type { SiteConfig } from '../../lib/api';
 import { changelogIntent } from '../../lib/changelogRoute';
@@ -12,8 +13,20 @@ const navItems = [
   { to: '/funds', label: 'QDII 限购' },
   { to: '/notes', label: '笔记' },
   { to: '/projects', label: '作品' },
+  { to: '/lab', label: '实验室' },
   { to: '/changelog', label: '改动日志' },
 ];
+
+function OnlinePill() {
+  const { connected, onlineCount } = usePresence();
+  return (
+    <Link to="/lab?tab=globe" title="访客星球"
+      className="hidden shrink-0 items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-[11px] text-ink-muted hover:text-ink lg:flex">
+      <span className={`size-1.5 rounded-full ${connected ? 'bg-status-open' : 'bg-ink-dim'}`} />
+      {connected ? `${onlineCount} 人同频` : '离线'}
+    </Link>
+  );
+}
 
 function LiveClock() {
   const [clock, setClock] = useState('');
@@ -202,7 +215,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
             </svg>
           )}
           <span>{site?.brand || 'YELLVEN'}</span>
-          <span className="hidden text-xs font-normal tracking-wider text-ink-dim sm:inline">
+          <span className="hidden text-xs font-normal tracking-wider text-ink-dim xl:inline">
             {site?.brandSub || '个人主页与归档'}
           </span>
         </Link>
@@ -227,7 +240,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                 to={item.to}
                 {...(item.to === '/changelog' && changelogIntent)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex h-full items-center border-l border-line-subtle px-5 text-sm transition-colors ${
+                className={`relative flex h-full items-center border-l border-line-subtle whitespace-nowrap px-3 text-sm transition-colors xl:px-4 ${
                   active
                     ? 'bg-surface-2 font-medium text-ink'
                     : 'text-ink-muted hover:bg-surface hover:text-ink'
@@ -243,9 +256,10 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         </nav>
 
         <div className="flex items-center gap-3">
+          <OnlinePill />
           <ThemeSwitcher />
 
-          <div className="hidden items-center gap-4 border-l border-line-subtle pl-4 font-mono text-xs tabular-nums text-ink-dim lg:flex">
+          <div className="hidden items-center gap-4 border-l border-line-subtle pl-4 font-mono text-xs tabular-nums text-ink-dim xl:flex">
             <span>{site?.location || '上海'}</span>
             <LiveClock />
           </div>

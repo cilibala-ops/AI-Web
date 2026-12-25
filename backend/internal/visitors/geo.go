@@ -12,6 +12,7 @@ import (
 )
 
 type GeoInfo struct {
+	Lat, Lon float64
 	Country  string
 	Region   string
 	City     string
@@ -87,7 +88,7 @@ func (r *HTTPGeoResolver) Lookup(ctx context.Context, ip string) (GeoInfo, error
 }
 
 func (r *HTTPGeoResolver) lookupIPAPI(ctx context.Context, ip string) (GeoInfo, error) {
-	endpoint := fmt.Sprintf("http://ip-api.com/json/%s?lang=zh-CN&fields=status,country,regionName,city", url.PathEscape(ip))
+	endpoint := fmt.Sprintf("http://ip-api.com/json/%s?lang=zh-CN&fields=status,country,regionName,city,lat,lon", url.PathEscape(ip))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return GeoInfo{}, err
@@ -102,10 +103,12 @@ func (r *HTTPGeoResolver) lookupIPAPI(ctx context.Context, ip string) (GeoInfo, 
 		return GeoInfo{}, fmt.Errorf("ip-api status %d", resp.StatusCode)
 	}
 	var payload struct {
-		Status     string `json:"status"`
-		Country    string `json:"country"`
-		RegionName string `json:"regionName"`
-		City       string `json:"city"`
+		Lat        float64 `json:"lat"`
+		Lon        float64 `json:"lon"`
+		Status     string  `json:"status"`
+		Country    string  `json:"country"`
+		RegionName string  `json:"regionName"`
+		City       string  `json:"city"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return GeoInfo{}, err
@@ -122,6 +125,8 @@ func (r *HTTPGeoResolver) lookupIPAPI(ctx context.Context, ip string) (GeoInfo, 
 		Region:   strings.TrimSpace(payload.RegionName),
 		City:     strings.TrimSpace(payload.City),
 		Location: loc,
+		Lat:      payload.Lat,
+		Lon:      payload.Lon,
 	}, nil
 }
 
@@ -141,10 +146,12 @@ func (r *HTTPGeoResolver) lookupIPWhoIs(ctx context.Context, ip string) (GeoInfo
 		return GeoInfo{}, fmt.Errorf("ipwho.is status %d", resp.StatusCode)
 	}
 	var payload struct {
-		Success bool   `json:"success"`
-		Country string `json:"country"`
-		Region  string `json:"region"`
-		City    string `json:"city"`
+		Latitude  float64 `json:"latitude"`
+		Longitude float64 `json:"longitude"`
+		Success   bool    `json:"success"`
+		Country   string  `json:"country"`
+		Region    string  `json:"region"`
+		City      string  `json:"city"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return GeoInfo{}, err
@@ -161,5 +168,7 @@ func (r *HTTPGeoResolver) lookupIPWhoIs(ctx context.Context, ip string) (GeoInfo
 		Region:   strings.TrimSpace(payload.Region),
 		City:     strings.TrimSpace(payload.City),
 		Location: loc,
+		Lat:      payload.Latitude,
+		Lon:      payload.Longitude,
 	}, nil
 }

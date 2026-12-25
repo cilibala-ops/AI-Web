@@ -1,4 +1,4 @@
-import { MessageCircle, MessageCircleOff, Moon } from 'lucide-react';
+import { MessageCircle, MessageCircleOff, Moon, Terminal } from 'lucide-react';
 import { useEffect, useRef, type RefObject } from 'react';
 import type { PetActionId, PetCharacterSpec, PetViewport } from './types';
 
@@ -12,9 +12,10 @@ interface Props {
   onClose: () => void;
   onAction: (action: PetActionId) => void;
   onToggleMute: () => void;
+  showTerminal: boolean;
 }
 
-export function PetActionMenu({ character, muted, x, y, viewport, trigger, onClose, onAction, onToggleMute }: Props) {
+export function PetActionMenu({ character, muted, x, y, viewport, trigger, onClose, onAction, onToggleMute, showTerminal }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     panel.current?.querySelector('button')?.focus({ preventScroll: true });
@@ -53,6 +54,10 @@ export function PetActionMenu({ character, muted, x, y, viewport, trigger, onClo
         <button type="button" key={id} onClick={() => onAction(id)}><Icon />{label}</button>
       ))}
       <div className="my-1 border-t border-line" />
+      {showTerminal && <button type="button" onClick={() => {
+        onClose();
+        window.dispatchEvent(new Event('observatory:toggle-terminal'));
+      }}><Terminal />打开终端 &gt;_</button>}
       <button type="button" aria-pressed={!muted} onClick={onToggleMute}>
         <BubbleIcon />台词气泡<span className="ml-auto text-ink-muted">{muted ? '关' : '开'}</span>
       </button>

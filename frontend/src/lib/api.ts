@@ -670,7 +670,51 @@ function adminLogout() {
   });
 }
 
+export interface GlobePoint {
+  city: string;
+  country: string;
+  lat: number;
+  lon: number;
+  visits: number;
+  uniqueIps: number;
+}
+
+export interface VisitorGlobeData {
+  home: GlobePoint;
+  points: GlobePoint[];
+  totalVisits: number;
+  uniqueIps: number;
+}
+
+export interface PingEvent {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+}
+
+export interface SystemNeofetch {
+  os: string;
+  arch: string;
+  goVersion: string;
+  uptimeSeconds: number;
+  memAllocMB: number;
+  memSysMB: number;
+  dbSizeMB: number;
+  goroutines: number;
+  notesCount: number;
+  projectsCount: number;
+  fundsCount: number;
+  totalVisits: number;
+  onlineCount: number;
+}
+
 export const api = {
+  getVisitorGlobe: () => request<VisitorGlobeData>('/api/visitors/globe', { silent: true }),
+  getSystemNeofetch: () => request<SystemNeofetch>('/api/system/neofetch', { silent: true }),
+  sendPresencePing: (x?: number, y?: number) => request<PingEvent>('/api/presence/ping', {
+    method: 'POST', body: JSON.stringify({ x, y }), silent: true,
+  }),
   invalidateBootstrap: () => {
     ++bootstrapReqSeq;
     bootstrapPromise = null;

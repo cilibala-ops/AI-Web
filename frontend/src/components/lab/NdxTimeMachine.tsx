@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { Download } from 'lucide-react';
+import { history, milestones, simulate, type Mode, type Result } from '../../lib/ndxHistory';
+import { chart, cutoff, downloadCard, metrics, money } from './ndxCard';
+
+const presets = [
+  ['2016 买 iPhone 7 的 ¥5,388', '2016-09', 5388, 'lump'],
+  ['2019 毕业第一笔 ¥20,000', '2019-06', 20000, 'lump'],
+  ['2020 熔断抄底 ¥50,000', '2020-03', 50000, 'lump'],
+  ['每月定投 ¥1,000 坚持 5 年', '2021-12', 1000, 'dca'],
+] as const;
+const index = (month: string) => history.findIndex(p => p.month === month);
+
+function Curve({ result }: { result: Result }) {
+  const { points } = result;
+  const [focus, highlight] = useState<number | null>(null);
+  const end = points.length - 1;
+  const current = focus ?? end;
+  const active = points[current];
+  const { x, y, max } = chart(result, 700, 230);
+  const path = (key: 'value' | 'bank') => points.map((p, i) => x(i) + ',' + y(p[key])).join(' ');
+  const events = milestones.map(([date, label]) => ({ date, label, i: points.findIndex(p => p.month === date) })).filter(m => m.i >= 0);
+  return (
+    <div>
+      <div className="my-5 flex flex-wrap justify-between gap-2 font-mono text-xs">
+        <strong>{active.month}</strong><span className="text-accent">● 纳指 100 {money(active.value)}</span>
+        <span className="text-ink-muted">┄ 定存 2.2% {money(active.bank)}</span>
+      </div>
+      <svg viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label="人民币市值与银行定存比较"
+        className="h-[clamp(180px,27vh,300px)] w-full touch-pan-y overflow-visible"
+        onPointerLeave={() => highlight(null)} onPointerMove={e => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          highlight(Math.max(0, Math.min(end, Math.round((e.clientX - rect.left) / rect.width * end))));
+        }}>
+        <defs>
+          <linearGradient id="ndx-area" x1="0" x2="0" y1="0" y2="1">
+            <stop stopColor="var(--accent)" stopOpacity=".24" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {[0, .25, .5, .75, 1].map(t => <line key={t} x2="700" y1={y(max*t)} y2={y(max*t)} stroke="var(--line)" />)}
+        <polygon points={`0,230 ${path('value')} 700,230`} fill="url(#ndx-area)" />
+        <polyline points={path('bank')} stroke="var(--ink-muted)" strokeDasharray="5 6" strokeWidth="1.5" fill="none" />
+        <polyline points={path('value')} stroke="var(--accent)" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
+        {events.map(({ i, date, label }) => (
+          <circle key={i} cx={x(i)} cy={y(points[i].value)} r="5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2">
+            <title>{date} · {label}</title>
+          </circle>
+        ))}
+        <line x1={x(current)} x2={x(current)} y2="230" stroke="var(--ink-muted)" strokeDasharray="3 4" />
+        <circle cx={x(current)} cy={y(active.value)} r="6" fill="var(--accent)" />
+      </svg>
+      <div className="mt-2 flex justify-between font-mono text-xs text-ink-dim"><span>{points[0].month}</span><span>{points[end].month} *</span></div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {events.map(({ i, date, label }) => <button key={date} className="choice" aria-pressed={current === i}
+          onClick={() => highlight(current === i ? null : i)}>{date} · {label}</button>)}
+      </div>
+    </div>
+  );
+}
+
+export function NdxTimeMachine() {
+  const [start, setStart] = useState(index('2016-09'));
+  const [amount, setAmount] = useState('5388');
+  const [mode, setMode] = useState<Mode>('lump');
+  const [paper, setPaper] = useState(false);
+  const [error, setError] = useState('');
+  const valid = Number(amount) >= 1 && Number(amount) <= 1e8;
+  const r = valid ? simulate(start, Number(amount), mode) : null;
+  const months = history.length - start - 1;
+  const strategy = (mode === 'dca' ? '每月定投 ' : '一次投入 ') + money(Number(amount));
+  return (
+    <section>
+      <div className="caption">03 &nbsp; / &nbsp; NASDAQ-100 TIME MACHINE</div>
+      <h2 className="mt-2">如果 {Math.floor(months / 12) || ''}{months >= 12 ? ' 年' : ''}{months % 12 ? ' ' + months % 12 + ' 个月' : ''}前买了纳指</h2>
+      <div className="my-5 flex flex-wrap gap-2">
+        {presets.map(([title, date, sum, type]) => (
+          <button key={date} className="choice" aria-pressed={start === index(date) && mode === type && +amount === sum}
+            onClick={() => { setStart(index(date)); setAmount(String(sum)); setMode(type); }}>{title}</button>
+        ))}
+      </div>
+      <div className="lab-split">
+        <div className="min-w-0 rounded-2xl border border-line p-4 sm:p-6">
+          {r ? <>
+            <div className="grid grid-cols-2 gap-4 border-b border-line pb-5 xl:grid-cols-4">
+              {metrics(r).map(([label, value], i) => <div key={label}>
+                <div className="text-xs text-ink-muted">{label}</div>
+                <div className={`mt-1 break-words font-mono text-lg font-semibold ${i ? '' : 'text-accent'}`}>{value}</div>
+              </div>)}
+            </div>
+            <Curve key={start} result={r} />
+          </> : <p role="alert">请输入 1 至 100,000,000 元的金额。</p>}
+        </div>
+        <div className="flex flex-col gap-4 text-sm">
+          <div className="grid grid-cols-2 gap-2">
+            <button className="choice" aria-pressed={mode === 'lump'} onClick={() => setMode('lump')}>一次投入</button>
+            <button className="choice" aria-pressed={mode === 'dca'} onClick={() => setMode('dca')}>每月定投</button>
+          </div>
+          <label className="flex flex-col gap-2">起始月份 · {history[start].month}
+            <input type="range" min={0} max={history.length - 2} value={start} onChange={e => setStart(+e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-2">{mode === 'dca' ? '每月投入' : '投入金额'}（人民币）
+            <input type="number" min={1} max={1e8} value={amount} onChange={e => setAmount(e.target.value)} />
+          </label>
+          {r && <dl className="space-y-2 border-y border-line py-4 text-xs text-ink-muted">
+            {[[`累计本金 · ${mode === 'dca' ? months : 1} 笔`, r.principal], ['定存期末', r.bank], ['相较定存', r.value - r.bank]].map(([label, value]) =>
+              <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="font-mono text-ink">{money(+value)}</dd></div>)}
+          </dl>}
+          <select aria-label="报告卡片风格" className="mt-auto" value={paper ? 'paper' : 'space'} onChange={e => setPaper(e.target.value === 'paper')}>
+            <option value="space">深空暗夜 · Dark Space</option><option value="paper">瑞士纸张 · Swiss Paper</option>
+          </select>
+          <button className="primary" disabled={!r} onClick={() => {
+            if (!r) return;
+            try { downloadCard(r, paper, strategy); setError(''); } catch { setError('导出失败，请检查浏览器下载设置。'); }
+          }}><Download size={16} />下载时光机报告卡 · 2× PNG</button>
+          {error && <span role="alert">{error}</span>}
+        </div>
+      </div>
+      <p className="mt-6 text-xs leading-6 text-ink-muted">
+        * {cutoff}。数据来自 FRED 的 <a className="underline" href="https://fred.stlouisfed.org/series/NASDAQ100">NASDAQ-100</a> 与 <a className="underline" href="https://fred.stlouisfed.org/series/DEXCHUS">美元兑人民币</a> 每月末次观测。定投从起始月末买入，末月只估值。定存按年化 2.2% 模拟复利。<br />
+        累计收益率以全部本金为基数，CAGR 和最大回撤按人民币月度单位净值计算，剔除追加本金影响。未计股息、税费及跟踪误差，历史表现不代表未来收益。
+      </p>
+    </section>
+  );
+}

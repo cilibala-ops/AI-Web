@@ -20,11 +20,16 @@ import (
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/funds"
+	"observatory/internal/presence"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
 
 type Server struct {
+	hub            *presence.Hub
+	neoMu          sync.Mutex
+	neoUntil       time.Time
+	neo            map[string]any
 	db             *sql.DB
 	fundService    *funds.Service
 	subSvc         *funds.SubscriptionService
@@ -50,9 +55,11 @@ func NewServer(
 	authMgr *auth.Manager,
 	sysMonitor *sysmon.Monitor,
 	visitorSvc *visitors.Service,
+	hub *presence.Hub,
 	publicBaseURL string,
 ) *Server {
 	return &Server{
+		hub:            hub,
 		db:             conn,
 		fundService:    fundSvc,
 		subSvc:         subSvc,
@@ -81,11 +88,24 @@ func (s *Server) Router() http.Handler {
 		})
 	})
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Compress(5))
+	r.Use(func(next http.Handler) http.Handler {
+		compressed := middleware.Compress(5)(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/presence/stream" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			compressed.ServeHTTP(w, r)
+		})
+	})
 	r.Use(s.corsMiddleware)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", s.handleHealth)
+		r.Get("/presence/stream", s.handleStream)
+		r.Post("/presence/ping", s.handlePing)
+		r.Get("/visitors/globe", s.handleGlobe)
+		r.Get("/system/neofetch", s.handleNeofetch)
 		r.Get("/site", s.handleSite)
 		r.Get("/bootstrap", s.handleBootstrap)
 		r.Get("/changelog", s.handlePublicChangelog)
@@ -233,7 +253,7 @@ func needsOriginCheck(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		path := r.URL.Path
-		return strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || path == "/api/auth/logout"
+		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || path == "/api/auth/logout"
 	}
 	return false
 }

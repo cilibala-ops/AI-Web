@@ -73,6 +73,9 @@ type QueryResult struct {
 }
 
 type Service struct {
+	globeMu     sync.Mutex
+	globe       GlobeResponse
+	globeUntil  time.Time
 	db          *sql.DB
 	resolver    GeoResolver
 	cooldownTTL time.Duration
@@ -186,9 +189,9 @@ func (s *Service) resolveAndSaveGeo(ctx context.Context, ip string) {
 	}
 	_, _ = s.db.ExecContext(ctx, `
 		UPDATE visitor_ips
-		SET country = ?, region = ?, city = ?, location = ?
+		SET country = ?, region = ?, city = ?, location = ?, lat = ?, lon = ?
 		WHERE ip = ?
-	`, info.Country, info.Region, info.City, info.Location, ip)
+	`, info.Country, info.Region, info.City, info.Location, info.Lat, info.Lon, ip)
 }
 
 func (s *Service) pruneWorker(ctx context.Context) {

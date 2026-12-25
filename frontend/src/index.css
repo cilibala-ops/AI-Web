@@ -2229,3 +2229,19 @@ html.theme-switching * {
   .site-pet-stride, .site-pet-swing { transform: rotate(var(--stance)); }
   .site-pet-sole { transform: rotate(calc(-1 * var(--stance))); }
 }
+
+.starlight-wave {
+  width: 100px;
+  height: 100px;
+  box-shadow: 0 0 14px var(--accent-soft), inset 0 0 14px var(--accent-soft);
+  opacity: 0;
+  animation: starlight 1.45s ease-out;
+}
+@keyframes starlight {
+  from { opacity: .75; transform: translate(-50%, -50%) scale(.06); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
+}
+@media (min-width: 768px) and (max-width: 1150px) {
+  [data-theme="wormhole"] .site-navbar nav { gap: 2px; }
+  [data-theme="wormhole"] .site-navbar nav a { padding-inline: 9px; }
+}

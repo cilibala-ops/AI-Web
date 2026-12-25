@@ -182,3 +182,51 @@ func TestServiceRecordQueryGeoAndDelete(t *testing.T) {
 		t.Fatalf("unexpected summary after delete: %+v", afterDel.Summary)
 	}
 }
+
+func TestGlobeCacheCoordinatesAndFallback(t *testing.T) {
+	ctx := t.Context()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "geo.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ip := "203.0.113.12"
+	resolver := &stubGeoResolver{data: map[string]GeoInfo{
+		ip: {Country: "日本", City: "东京", Location: "日本 · 东京", Lat: 35.6543, Lon: 139.3456},
+	}}
+	s := NewService(conn, resolver)
+	now := time.Now()
+	s.nowFn = func() time.Time { return now }
+	if _, err := s.RecordVisit(ctx, ip, "/", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.LookupCityByIP(ctx, ip); got != "" {
+		t.Fatal("unexpected synchronous lookup", got)
+	}
+	s.resolveAndSaveGeo(ctx, ip)
+	for i := range 3 {
+		g, err := s.GlobePoints(ctx)
+		if err != nil || len(g.Points) != 1 || g.Points[0].Lat != 35.7 || g.Points[0].Lon != 139.3 {
+			t.Fatal(g, err)
+		}
+		if i < 2 && g.TotalVisits != 1 || i == 2 && g.TotalVisits != 2 {
+			t.Fatal(g)
+		}
+		if i == 0 {
+			if _, err := s.RecordVisit(ctx, ip, "/lab", "", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		now = now.Add(31 * time.Second)
+	}
+	for _, city := range []string{"深圳市", "上海", "重庆市", "西安", "Xi'an", "江苏省", "香港特别行政区", "Taipei", "San Francisco", "New York", "Frankfurt", "London", "Sydney", "Toronto"} {
+		if _, _, ok := FallbackCityCoords("", "", city); !ok {
+			t.Error(city)
+		}
+	}
+	for _, bad := range []string{"8.8.8.8", "::1", "https://example.com/path", "/private"} {
+		if cityLabel(bad, "", bad) != "" {
+			t.Fatal("unsafe label", bad)
+		}
+	}
+}

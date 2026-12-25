@@ -23,6 +23,7 @@ import (
 	"observatory/internal/db"
 	"observatory/internal/funds"
 	"observatory/internal/mailer"
+	"observatory/internal/presence"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
@@ -44,7 +45,7 @@ func testServer(t *testing.T) *Server {
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
 	vis := visitors.NewService(conn, noopGeoResolver{})
-	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -79,7 +80,7 @@ func TestOriginPolicy(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ method, path string }{
-		{"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"},
+		{"POST", "/api/presence/ping"}, {"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		r.Header.Set("Origin", "https://public.example.evil.example")
@@ -548,5 +549,117 @@ func TestConcurrentContentCreation(t *testing.T) {
 	a, b := <-results, <-results
 	if !((a == 200 && b == 409) || (b == 200 && a == 409)) {
 		t.Fatal(a, b)
+	}
+}
+
+func TestPublicObservatory(t *testing.T) {
+	s := testServer(t)
+	h := s.Router()
+	for _, ip := range []string{"8.8.8.8", "8.8.4.4", "127.0.0.1", "10.0.0.1", "::1"} {
+		if _, err := s.db.Exec("INSERT INTO visitor_ips(ip,visit_count,country,city,first_seen_at,last_seen_at,last_path,last_user_agent) VALUES (?,2,'中国','上海市','','','/private','secret-agent')", ip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.visitors.LookupCityByIP(t.Context(), "8.8.4.4") != "上海市" || s.visitors.LookupCityByIP(t.Context(), "::1") != "" {
+		t.Fatal("city label")
+	}
+	body := request(t, h, "GET", "/api/visitors/globe", "", 200)
+	var globe visitors.GlobeResponse
+	if json.Unmarshal([]byte(body), &globe) != nil || len(globe.Points) != 1 || globe.TotalVisits != 4 || globe.UniqueIPs != 2 || globe.Points[0].Lat != 31.2 || globe.Home.Lon != 121.4737 {
+		t.Fatal(body)
+	}
+	neo := request(t, h, "GET", "/api/system/neofetch", "", 200)
+	var fields map[string]any
+	if json.Unmarshal([]byte(neo), &fields) != nil || len(fields) != 13 {
+		t.Fatal(neo)
+	}
+	for _, key := range strings.Fields("os arch goVersion uptimeSeconds memAllocMB memSysMB dbSizeMB goroutines notesCount projectsCount fundsCount totalVisits onlineCount") {
+		if fields[key] == nil {
+			t.Fatal(key)
+		}
+	}
+	for _, secret := range []string{"8.8.8.8", "8.8.4.4", "127.0.0.1", "/private", "secret-agent", "hostname", "pid", "192.0.2.1"} {
+		if strings.Contains(strings.ToLower(body+neo), secret) {
+			t.Fatal(secret)
+		}
+	}
+	ping := request(t, h, "POST", "/api/presence/ping", `{"x":-5,"y":2}`, 200)
+	if !strings.Contains(ping, `"x":0.05`) || !strings.Contains(ping, `"y":0.95`) {
+		t.Fatal(ping)
+	}
+	request(t, h, "POST", "/api/presence/ping", "", 429)
+}
+func TestStreamShutdown(t *testing.T) {
+	s := testServer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.hub = presence.New(ctx)
+	req := httptest.NewRequest("GET", "/api/presence/stream", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { defer close(done); s.Router().ServeHTTP(w, req) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for s.hub.Count() == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	select {
+	case <-done:
+		if !w.Flushed || w.Header().Get("Content-Encoding") != "" || w.Header().Get("Content-Type") != "text/event-stream" || !strings.Contains(w.Body.String(), "clientId") || s.hub.Count() != 0 {
+			t.Fatal(w.Body.String())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("stream blocked shutdown")
+	}
+}
+
+type streamRecorder struct {
+	*httptest.ResponseRecorder
+	frames  chan string
+	cleared bool
+}
+
+func (w *streamRecorder) SetWriteDeadline(d time.Time) error {
+	if d.IsZero() {
+		w.cleared = true
+	}
+	return nil
+}
+func (w *streamRecorder) Flush() {
+	w.ResponseRecorder.Flush()
+	w.frames <- w.Body.String()
+	w.Body.Reset()
+}
+func TestPresenceStreamEvents(t *testing.T) {
+	s := testServer(t)
+	h := s.Router()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r := httptest.NewRequestWithContext(ctx, "GET", "/api/presence/stream", nil)
+	r.Header.Set("Accept-Encoding", "gzip")
+	w := &streamRecorder{ResponseRecorder: httptest.NewRecorder(), frames: make(chan string, 8)}
+	done := make(chan struct{})
+	go func() { defer close(done); h.ServeHTTP(w, r) }()
+	for _, event := range []string{"hello", "presence", "ping"} {
+		if event == "ping" {
+			request(t, h, "POST", "/api/presence/ping", "", 200)
+		}
+		select {
+		case frame := <-w.frames:
+			if !strings.HasPrefix(frame, "event: "+event+"\ndata: ") || !strings.HasSuffix(frame, "\n\n") || strings.Contains(frame, "192.0.2.1") {
+				t.Fatal(frame)
+			}
+			if event == "presence" && !strings.Contains(frame, `"onlineCount":1`) {
+				t.Fatal(frame)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal(event)
+		}
+	}
+	cancel()
+	<-done
+	if !w.cleared || w.Header().Get("X-Accel-Buffering") != "no" || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatal("SSE configuration")
 	}
 }

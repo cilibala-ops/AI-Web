@@ -19,6 +19,7 @@ import (
 	"observatory/internal/db"
 	"observatory/internal/funds"
 	"observatory/internal/mailer"
+	"observatory/internal/presence"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
@@ -86,7 +87,7 @@ func main() {
 
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, publicBaseURL)
+	srv := api.NewServer(conn, fundSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
 	httpServer := &http.Server{
 		Addr:              host + ":" + port,
 		Handler:           srv.Router(),

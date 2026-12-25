@@ -9,6 +9,9 @@ export function Footer({ site }: { site: SiteConfig | null }) {
       <div className="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-8 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-ink-dim">
           <span className="text-ink">{site?.brand || 'YELLVEN'}</span>
+          <button type="button" aria-label="打开终端" title="Observatory Terminal (`)"
+            onClick={() => window.dispatchEvent(new Event('observatory:toggle-terminal'))}
+            className="rounded border border-line px-2 py-1 hover:text-accent">&gt;_</button>
           <span>© {new Date().getFullYear()}</span>
           <span>{site?.footerNote || 'React + WebGL + Go + SQLite'}</span>
         </div>
