@@ -7,6 +7,7 @@ export const RADAR_MODULE_EYEBROW: Record<RadarModuleKey, string> = {
   sg: '股债收益差',
   div_channel: '长期通道',
   fed: '利率周期',
+  sentiment: '情绪宽度',
 };
 
 export const RADAR_MODULE_NAMES: Record<string, string> = {
@@ -16,6 +17,7 @@ export const RADAR_MODULE_NAMES: Record<string, string> = {
   sg: '股债收益差温度计',
   div_channel: '红利指数长期通道',
   fed: '美联储利率周期',
+  sentiment: '市场情绪与板块热力图',
   all: '全部模块',
 };
 
@@ -24,6 +26,8 @@ export const RADAR_TRIGGER_LABELS: Record<string, string> = {
   schedule: '定时巡检',
   intraday: '盘中巡检',
   live: '前台实时',
+  admin_manual: '后台手动',
+  admin_config: '配置重算',
   manual: '后台手动',
   config: '配置重算',
 };
@@ -85,6 +89,8 @@ export function localizeRadarText(text?: string | null): string {
     .replace(/30年国债期货\s*TL0/gi, '30年国债期货主力')
     .replace(/沪金主力\s*AU0/gi, '沪金主力连续')
     .replace(/\b52W\b/gi, '52周')
+    .replace(/Treemap/gi, '行业热力图')
+    .replace(/MA250\b/gi, '年线')
     .replace(/\bMA(\d+)\b/gi, '$1日均线')
     .replace(/\bpp\b/gi, '百分点')
     .replace(/\bbp\b/gi, '基点')

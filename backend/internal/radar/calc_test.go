@@ -258,3 +258,78 @@ func TestTencentKlinePath(t *testing.T) {
 		}
 	}
 }
+
+func TestSentimentThresholdsAndDivergence(t *testing.T) {
+	industries, _ := (&fakeUpstream{}).FetchTencentIndustries(t.Context())
+	industries = append(industries, TencentIndustryRow{TencentRankRow: TencentRankRow{Code: "pt02", Name: "银行", ZDF: "0"}, Turnover: "10000", MarketCap: "200", Advances: "4/22"})
+	top := []TencentRankRow{
+		{Code: "sh600120", ZDF: "9.80"}, {Code: "sz300340", ZDF: "19.5"}, {Code: "sh688001", ZDF: "19.5"},
+		{Code: "sz000001", Name: "*ST测试", ZDF: "4.8"}, {Code: "bj830001", ZDF: "29.5"}, {Code: "bj430001", ZDF: "29.5"}, {Code: "bj920001", ZDF: "29.5"},
+		{StockType: "GP-A-CYB", ZDF: "19.49"}, {StockType: "GP-A-KCB", ZDF: "10"}, {Code: "bj920003", ZDF: "29.49"}, {Code: "sz000002", ZDF: "5"},
+	}
+	bottom := append([]TencentRankRow(nil), top...)
+	for i := range bottom {
+		bottom[i].ZDF = "-" + top[i].ZDF
+	}
+	snap, err := ComputeSentimentSnapshot(industries, top, bottom, []TencentRankRow{{ZDF: "-1.1"}, {ZDF: "-1.3"}},
+		RealtimeQuote{Price: 101, Prev: 100}, map[string]RealtimeQuote{"hk00700": {Price: 99, Prev: 100}},
+		map[string]RealtimeQuote{"usNVDA_OQ": {Price: 103, Prev: 100}}, []SentimentBreadthPt{{MA20: 90, MA60: 70, MA250: 50}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := snap.Overview
+	if o.LimitUp != 7 || o.LimitDown != 7 || o.StrongUp != 10 || o.DeepDown != 10 || o.MedianChg != -1.2 || o.HS300Chg != 1 || o.Divergence != -2.2 ||
+		o.Verdict != "权重护盘、中小盘承压" || o.UpRatio != 50 || o.DownCount != 50 || o.TotalCount != 100 || o.TurnoverYi != 264.13 || o.MA20Pct != 90 || o.MA60Pct != 70 || o.MA250Pct != 50 {
+		t.Fatalf("bad overview %+v", o)
+	}
+	item := snap.Industries[0]
+	if *item.NetInflowYi != 5.4596 || *item.LeaderChg != 9.91 || *item.Chg20 != -2.99 || snap.HKTech[0].Chg != -1 || snap.USMega[0].Chg != 3 || snap.USMega[0].Name != "英伟达" {
+		t.Fatalf("bad heatmap %+v", snap)
+	}
+}
+
+func TestSentimentScoreBounds(t *testing.T) {
+	for _, tc := range []struct {
+		ratio, chg, zone string
+		want             int
+	}{
+		{"0/100", "-100", "极度冰点", 0}, {"50/100", "0", "温和中性", 50}, {"100/100", "100", "情绪过热", 100},
+	} {
+		industries, _ := (&fakeUpstream{}).FetchTencentIndustries(t.Context())
+		industries[0].Advances = tc.ratio
+		rows := []TencentRankRow{{Code: "sh600120", ZDF: tc.chg}}
+		v := float64(tc.want)
+		snap, err := ComputeSentimentSnapshot(industries, rows, rows, rows, RealtimeQuote{Price: 100, Prev: 100}, nil, nil, []SentimentBreadthPt{{MA20: v, MA60: v, MA250: v}}, time.Now())
+		if err != nil || snap.Overview.Score != tc.want || snap.Overview.Zone != tc.zone {
+			t.Fatalf("case %+v: %+v, %v", tc, snap, err)
+		}
+	}
+}
+
+func TestBreadthAlignedMovingAverages(t *testing.T) {
+	dates := genTradingDates("2024-01-02", 370)
+	rising, flat, mixed := []DailyBar{}, []DailyBar{}, []DailyBar{}
+	for i, d := range dates {
+		rising = append(rising, DailyBar{Date: d, Close: float64(i + 1)})
+		flat = append(flat, DailyBar{Date: d, Close: 10})
+		v := 1.
+		if i >= 310 {
+			v = 20
+		}
+		if i >= 350 {
+			v = 5
+		}
+		if i == 369 {
+			v = 10
+		}
+		mixed = append(mixed, DailyBar{Date: d, Close: v})
+	}
+	history := ComputeBreadthHistory([][]DailyBar{rising, flat, mixed})
+	if len(history) != 120 || history[0].D != dates[250] || history[119] != (SentimentBreadthPt{D: dates[369], MA20: 66.67, MA60: 33.33, MA250: 66.67}) {
+		t.Fatalf("incorrect breadth: %+v", history)
+	}
+	history = ComputeBreadthHistory([][]DailyBar{rising, flat[:369]})
+	if history[118].MA20 != 50 || history[119].MA20 != 100 || len(ComputeBreadthHistory([][]DailyBar{rising[:249]})) != 0 {
+		t.Fatal("misaligned dates or insufficient warmup")
+	}
+}

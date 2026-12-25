@@ -60,6 +60,7 @@ const sampleDashboard = {
     { key: 'sg', title: '股债收益差', subtitle: '股债温度计', enabled: true, sortOrder: 4 },
     { key: 'div_channel', title: '红利通道', subtitle: '长期通道', enabled: true, sortOrder: 5 },
     { key: 'fed', title: '美联储利率周期', subtitle: 'FOMC', enabled: true, sortOrder: 6 },
+    { key: 'sentiment', title: '市场情绪与板块热力图', subtitle: 'MA20 · MA60 · MA250 · Treemap', enabled: true, sortOrder: 7 },
   ],
   health: {
     regime: { key: 'regime', title: '市场状态矩阵', enabled: true, sortOrder: 1, dataDate: '2026-12-25', fetchedAt: '2026-12-25T07:00:00Z', status: 'ok', durationMs: 320 },
@@ -122,11 +123,31 @@ const sampleDashboard = {
     span: '2026.09-2026.12', hikeCount: 2, hikeBps: 50, cutCount: 0, cutBps: 0, peakLower: 4.0, peakRange: '4.00%-4.25%', nextMeeting: '2027-01-27', nextMeetingDays: 33,
     effr: { date: '2026-12-23', rate: 4.14, targetFrom: 4.0, targetTo: 4.25, state: 'in' }, noticeFreshDays: 21,
   },
+  sentiment: {
+    at: '2026-12-25', snapAt: '2026-12-25 15:05',
+    overview: {
+      score: 32, zone: '偏冷分歧', verdict: '权重护盘、中小盘承压',
+      upCount: 1250, downCount: 3750, totalCount: 5000, upRatio: 25, limitUp: 27, limitDown: 35,
+      strongUp: 110, deepDown: 174, medianChg: -0.655, hs300Chg: 0.32, divergence: -0.975,
+      turnoverYi: 12845.23, ma20Pct: 33.33, ma60Pct: 50, ma250Pct: 56.67, breadthZone: '温和中性',
+    },
+    industries: [{
+      code: 'pt01801790', name: '非银金融', group: '申万行业', chg: 0.82, chg5: 0.80, chg20: -2.99,
+      turnoverYi: 263.1291, mktCapYi: 63591.17, netInflowYi: 5.45959, upCount: 46, totalCount: 78,
+      leaderCode: 'sh600120', leaderName: '浙江东方', leaderChg: 9.91, weight: 263.1291,
+    }],
+    hkTech: [{ code: 'hk00700', name: '腾讯控股', group: '港股科技', chg: -1.4, price: 490, weight: 40 }],
+    usMega: [{ code: 'usNVDA.OQ', name: '英伟达', group: '美股权重', chg: 2.5, price: 150, weight: 40 }],
+    breadthHistory: [
+      { d: '2026-12-24', ma20: 40, ma60: 60, ma250: 63.33 },
+      { d: '2026-12-25', ma20: 33.33, ma60: 50, ma250: 56.67 },
+    ],
+  },
   lastUpdated: '2026-12-25T07:00:00Z',
   cooldownRemaining: 0,
 };
 
-test('RadarPage renders all 6 market radar modules with key quantitative readouts in Chinese', () => {
+test('RadarPage renders all 7 market radar modules with key quantitative readouts in Chinese', () => {
   const { RadarPage } = loadTsModule(path.join(srcRoot, 'pages/RadarPage.tsx'), {
     '../lib/api': {
       api: { getRadar: async () => sampleDashboard, refreshRadarLive: async () => ({ dashboard: sampleDashboard, executed: true }) },
@@ -154,13 +175,19 @@ test('RadarPage renders all 6 market radar modules with key quantitative readout
   assert.ok(html.includes('中证红利全收益指数'));
   assert.ok(html.includes('4.00%-4.25%'));
   assert.ok(html.includes('2027-01-27'));
-  for (const forbidden of ['MACRO', 'OBSERVATORY', 'REGIME', 'HOLD', 'FOMC', 'EFFR', '52W', 'MA20', 'ETF', 'QDII']) {
+  for (const label of [
+    '07 · 情绪宽度', '市场情绪与板块热力图', '综合情绪温度', '偏冷分歧', '25.00%', '下跌与平盘 3750',
+    '权重护盘、中小盘承压', '-0.975 个百分点', '-0.655%', '12845.23', '涨停 27', '跌停 35',
+    'A股申万行业', '港股科技', '美股权重', '按成交额', '按总市值', '非银金融', '浙江东方', '+9.91%',
+    '主力净流入', '+5.46 亿元', '市场宽度', '20日均线', '60日均线', '年线', '33.33%', '56.67%', '冰点线', '过热线',
+  ]) assert.ok(html.includes(label), `missing ${label}`);
+  for (const forbidden of ['MACRO', 'OBSERVATORY', 'REGIME', 'HOLD', 'FOMC', 'EFFR', '52W', 'MA20', 'MA60', 'MA250', 'ETF', 'QDII', 'Treemap', 'NVDA', 'sh600120', 'NaN', 'Infinity']) {
     assert.ok(!html.includes(forbidden), `expected no English token ${forbidden} in rendered RadarPage`);
   }
 });
 
 test('RadarPage degrades cleanly when snapshots are still syncing', () => {
-  const emptyDash = { ...sampleDashboard, regime: null, dual: null, ratio: null, sg: null, divChannel: null, fed: null };
+  const emptyDash = { ...sampleDashboard, regime: null, dual: null, ratio: null, sg: null, divChannel: null, fed: null, sentiment: null };
   const { RadarPage } = loadTsModule(path.join(srcRoot, 'pages/RadarPage.tsx'), {
     '../lib/api': {
       api: { getRadar: async () => emptyDash },
@@ -178,4 +205,40 @@ test('RadarPage degrades cleanly when snapshots are still syncing', () => {
   const html = renderToStaticMarkup(React.createElement(RadarPage)).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   assert.ok(html.includes('正在等待市场状态雷达首次同步数据'));
   assert.ok(html.includes('正在等待美联储利率周期数据同步'));
+  assert.ok(html.includes('正在等待市场情绪与板块热力图数据同步'));
+});
+
+const { computeTreemap } = loadTsModule(path.join(srcRoot, 'components/radar/treemapLayout.ts'));
+
+test('treemap handles empty and invalid weights, zero extents and a single tile', () => {
+  const one = { weight: 1, code: 'one' };
+  const ignored = [0, -1, Infinity, NaN].map(weight => ({ weight }));
+  for (const items of [[], ignored]) assert.equal(computeTreemap(items, 10, 20).length, 0);
+  for (const [w, h] of [[0, 1], [1, 0], [-1, 5], [5, Infinity]]) {
+    assert.equal(computeTreemap([one], w, h).length, 0);
+  }
+  const tiles = computeTreemap([...ignored, one], 320, 180);
+  assert.equal(tiles.length, 1);
+  assert.deepEqual({ ...tiles[0] }, { x: 0, y: 0, width: 320, height: 180, item: one });
+});
+
+test('treemap preserves 31 industry areas without overlap or overflow at phone and desktop sizes', () => {
+  const items = Object.freeze(Array.from({ length: 31 }, (_, i) => Object.freeze({ weight: 0.25 + (i * 17) % 31, id: i })));
+  const sum = items.reduce((s, item) => s + item.weight, 0);
+  for (const [w, h] of [[320, 460], [840, 398], [1147.5, 380.5], [400, 400]]) {
+    const tiles = computeTreemap(items, w, h);
+    assert.equal(new Set(tiles.map(t => t.item.id)).size, 31);
+    for (const [i, a] of tiles.entries()) {
+      assert.ok(a.width > 0 && a.height > 0 && a.x >= 0 && a.y >= 0);
+      assert.ok(a.x + a.width <= w + 1e-9 && a.y + a.height <= h + 1e-9);
+      assert.ok(Math.abs(a.width * a.height / (w * h) - a.item.weight / sum) < 1e-10);
+      for (const b of tiles.slice(0, i)) {
+        assert.ok(a.x + a.width <= b.x + 1e-9 || b.x + b.width <= a.x + 1e-9 ||
+          a.y + a.height <= b.y + 1e-9 || b.y + b.height <= a.y + 1e-9);
+      }
+    }
+  }
+  for (const t of computeTreemap(items.map(() => ({ weight: 1 })), 840, 398)) {
+    assert.ok(Math.max(t.width / t.height, t.height / t.width) < 2.5);
+  }
 });

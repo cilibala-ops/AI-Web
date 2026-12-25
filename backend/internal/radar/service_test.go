@@ -2,9 +2,12 @@ package radar
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"path/filepath"
+	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,15 +15,30 @@ import (
 )
 
 type fakeUpstream struct {
-	failFed bool
+	failFed      bool
+	breadthCalls atomic.Int32
+	normalCalls  atomic.Int32
+	total        int
+	failRank     bool
 }
 
-func (f *fakeUpstream) FetchTencentKline(_ context.Context, sym string, count int, _ string) ([]DailyBar, error) {
+func (f *fakeUpstream) FetchTencentKline(_ context.Context, sym string, count int, fq string) ([]DailyBar, error) {
 	n := 400
+	if fq == "qfq" {
+		f.breadthCalls.Add(1)
+		if count == 320 {
+			f.normalCalls.Add(1)
+		}
+		n = count
+	}
 	if count > 2000 {
 		n = 2500
 	}
 	dates := genTradingDates("2015-01-05", n)
+	if fq == "qfq" {
+		dates = genTradingDates("2015-01-05", 370)
+		dates = dates[370-n:]
+	}
 	bars := make([]DailyBar, n)
 	for i, d := range dates {
 		v := 100.0 + float64(i)*0.25 + 5*math.Sin(float64(i)/20.0)
@@ -100,9 +118,9 @@ func TestService_SyncPersistenceAndDegradation(t *testing.T) {
 	checkReuse := func(s *Service) PublicDashboard {
 		t.Helper()
 		a, b := s.GetPublicDashboard(), s.GetPublicDashboard()
-		if a.Regime == nil || a.Dual == nil || a.Ratio == nil || a.DivChannel == nil || a.SG == nil || a.Fed == nil ||
+		if a.Regime == nil || a.Dual == nil || a.Ratio == nil || a.DivChannel == nil || a.SG == nil || a.Fed == nil || a.Sentiment == nil || a.Sentiment != b.Sentiment ||
 			a.Regime != b.Regime || a.Dual != b.Dual || a.Ratio != b.Ratio || a.DivChannel != b.DivChannel || a.SG != b.SG || a.Fed != b.Fed {
-			t.Fatal("expected all six decoded module snapshots to be reused")
+			t.Fatal("expected all seven decoded module snapshots to be reused")
 		}
 		return a
 	}
@@ -127,5 +145,177 @@ func TestService_SyncPersistenceAndDegradation(t *testing.T) {
 	_, exec2, _ := svc.RefreshLive(context.Background())
 	if !exec1 || exec2 {
 		t.Fatalf("expected first live refresh to execute and immediate second to hit cooldown (got %v, %v)", exec1, exec2)
+	}
+}
+
+func (f *fakeUpstream) FetchTencentIndustries(context.Context) ([]TencentIndustryRow, error) {
+	return []TencentIndustryRow{{
+		TencentRankRow: TencentRankRow{Code: "pt01801790", Name: "非银金融", ZDF: "0.82"},
+		Advances:       "46/78", Turnover: "2631291", MarketCap: "63591.17", ZDF5: "0.80", ZDF20: "-2.99", NetInflow: "54595.90",
+		Leader: TencentRankRow{Code: "sh600120", Name: "浙江东方", ZDF: "9.91"},
+	}}, nil
+}
+
+func (f *fakeUpstream) FetchTencentAStockRank(_ context.Context, direct string, offset, count int) (TencentRankPage, error) {
+	total := f.total
+	if total == 0 {
+		total = 4606
+	}
+	page := TencentRankPage{Total: total}
+	switch {
+	case f.failRank:
+		return page, errors.New("排行异常")
+	case direct == "down" && offset == 0 && count == 200:
+		page.Rows = []TencentRankRow{{Code: "sh600120", ZDF: "9.91"}}
+	case direct == "up" && offset == 0 && count == 200:
+		page.Rows = []TencentRankRow{{Code: "sz300340", ZDF: "-20.03"}}
+	case direct == "down" && offset == 2302 && count == 2:
+		page.Rows = []TencentRankRow{{ZDF: "-0.30"}, {ZDF: "-0.33"}}
+	default:
+		return page, errors.New("unexpected rank request")
+	}
+	return page, nil
+}
+
+func TestSentimentLiveReusesBreadth(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "radar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := context.Background()
+	up := &fakeUpstream{}
+	svc := NewService(conn, up)
+	if err = svc.SyncModule(ctx, ModuleSentiment, "schedule"); err != nil {
+		t.Fatal(err)
+	}
+	full := svc.GetPublicDashboard().Sentiment
+	if len(full.BreadthHistory) != 120 || full.Overview.MedianChg != -0.315 || len(full.HKTech) != 16 || len(full.USMega) != 18 || up.breadthCalls.Load() != 30 {
+		t.Fatalf("unexpected full snapshot: %+v", full.Overview)
+	}
+	up.total = 4605
+	svc = NewService(conn, up)
+	dash, executed, err := svc.RefreshLive(ctx)
+	if !executed || err != nil || dash.Sentiment.Overview.MedianChg != -0.30 || !reflect.DeepEqual(full.BreadthHistory, dash.Sentiment.BreadthHistory) {
+		t.Fatalf("live refresh failed: %v %+v", err, dash.Sentiment.Overview)
+	}
+	if err = svc.SyncModule(ctx, ModuleSentiment, "intraday"); err != nil || up.breadthCalls.Load() != 30 {
+		t.Fatalf("intraday requested breadth or failed: %v", err)
+	}
+	last, _ := parseYMD(full.BreadthHistory[119].D)
+	svc.nowFn = func() time.Time { return last.AddDate(0, 0, 1) }
+	if err := svc.SyncModule(ctx, ModuleSentiment, "schedule"); err != nil {
+		t.Fatal(err)
+	}
+	prev := svc.GetPublicDashboard().Sentiment
+	if len(prev.BreadthHistory) != 120 || prev.BreadthHistory[0] != full.BreadthHistory[0] || prev.BreadthHistory[119].D != full.BreadthHistory[119].D || up.normalCalls.Load() != 30 {
+		t.Fatal("320-bar refresh must retain the older annual observations")
+	}
+	up.failRank = true
+	if err = svc.SyncModule(ctx, ModuleSentiment, "live"); err == nil || svc.GetPublicDashboard().Sentiment != prev || svc.GetPublicDashboard().Health[ModuleSentiment].Status != "error" {
+		t.Fatal("rank outage should retain last snapshot")
+	}
+}
+
+func TestNormalizeLegacyRadarConfig(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "radar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	cfg := DefaultConfig()
+	cfg.Modules = cfg.Modules[:6]
+	cfg.Modules[0].Enabled = false
+	cfg.Modules[0].SortOrder = 99
+	cfg.Modules[0].Title = "自定义"
+	raw, _ := json.Marshal(cfg)
+	if _, err = conn.Exec(`INSERT INTO radar_config (key,value_json,updated_at) VALUES (?,?,?)`, configDBKey, string(raw), ""); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(conn, &fakeUpstream{})
+	var stored Config
+	var saved string
+	if err = conn.QueryRow(`SELECT value_json FROM radar_config WHERE key=?`, configDBKey).Scan(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal([]byte(saved), &stored); err != nil {
+		t.Fatal(err)
+	}
+	mods := stored.Modules
+	if len(mods) != 7 || mods[6] != DefaultConfig().Modules[6] || mods[5].Title != "自定义" || mods[5].Enabled {
+		t.Fatalf("unexpected migration %+v", mods)
+	}
+	mods[6].Enabled = false
+	mods[6].SortOrder = 0
+	if _, err = svc.SaveConfig(context.Background(), stored); err != nil {
+		t.Fatal(err)
+	}
+	svc = NewService(conn, &fakeUpstream{})
+	h := svc.GetAdminOverview(context.Background()).Health
+	if len(h) != 7 || h[0].Key != ModuleSentiment || h[0].Enabled || h[0].SortOrder != 1 {
+		t.Fatalf("admin choices lost: %+v", h)
+	}
+	if _, ok := svc.GetPublicDashboard().Health[ModuleSentiment]; ok {
+		t.Fatal("disabled module visible")
+	}
+}
+
+type blockedBreadth struct {
+	fakeUpstream
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (u *blockedBreadth) FetchTencentKline(ctx context.Context, sym string, count int, fq string) ([]DailyBar, error) {
+	if fq == "qfq" {
+		select {
+		case u.entered <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		select {
+		case <-u.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return u.fakeUpstream.FetchTencentKline(ctx, sym, count, fq)
+}
+
+func TestLiveDoesNotWaitForBreadthBackfill(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "radar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	up := &blockedBreadth{entered: make(chan struct{}, 30), release: make(chan struct{})}
+	svc := NewService(conn, up)
+	done := make(chan error, 1)
+	go func() { done <- svc.SyncModule(ctx, ModuleSentiment, "schedule") }()
+	for range 3 {
+		select {
+		case <-up.entered:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	live := make(chan error, 1)
+	go func() { live <- svc.SyncModule(ctx, ModuleSentiment, "live") }()
+	select {
+	case err := <-live:
+		if err != nil || len(svc.GetPublicDashboard().Sentiment.BreadthHistory) != 0 {
+			t.Fatalf("cold live refresh: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("live waited on the full sync")
+	}
+	if len(up.entered) != 0 {
+		t.Fatal("more than three concurrent breadth requests")
+	}
+	close(up.release)
+	if err := <-done; err != nil || len(svc.GetPublicDashboard().Sentiment.BreadthHistory) != 120 {
+		t.Fatalf("full sync: %v", err)
 	}
 }

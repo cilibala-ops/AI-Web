@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -11,12 +12,14 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
 
 const (
 	configDBKey      = "radar_config_v1"
 	liveCooldown     = 60 * time.Second
+	liveBudget       = 1900 * time.Millisecond
 	fullSyncInterval = 4 * time.Hour
 	intradayTick     = 20 * time.Minute
 	startupSyncDelay = 4 * time.Second
@@ -38,6 +41,7 @@ type storedSnapshot struct {
 	DivChannel *DivChannelSnapshot
 	SG         *SGSnapshot
 	Fed        *FedSnapshot
+	Sentiment  *SentimentSnapshot `json:"sentiment,omitempty"`
 }
 
 func decodeSnapshot[T any](payload []byte) *T {
@@ -60,6 +64,8 @@ func (st *storedSnapshot) decode(payload []byte) {
 		st.DivChannel = decodeSnapshot[DivChannelSnapshot](payload)
 	case ModuleSG:
 		st.SG = decodeSnapshot[SGSnapshot](payload)
+	case ModuleSentiment:
+		st.Sentiment = decodeSnapshot[SentimentSnapshot](payload)
 	case ModuleFed:
 		st.Fed = decodeSnapshot[FedSnapshot](payload)
 	}
@@ -67,7 +73,7 @@ func (st *storedSnapshot) decode(payload []byte) {
 
 func (st *storedSnapshot) hasPayload() bool {
 	return st.Regime != nil || st.Dual != nil || st.Ratio != nil ||
-		st.DivChannel != nil || st.SG != nil || st.Fed != nil
+		st.DivChannel != nil || st.SG != nil || st.Fed != nil || st.Sentiment != nil
 }
 
 type Service struct {
@@ -75,12 +81,13 @@ type Service struct {
 	upstream Upstream
 	nowFn    func() time.Time
 
-	mu         sync.RWMutex
-	cfg        Config
-	cfgRev     uint64
-	snapshots  map[string]storedSnapshot
-	lastLiveAt time.Time
-	sf         singleflight.Group
+	mu               sync.RWMutex
+	cfg              Config
+	cfgRev           uint64
+	snapshots        map[string]storedSnapshot
+	lastLiveAt       time.Time
+	sf               singleflight.Group
+	sentimentPublish sync.Mutex
 }
 
 func NewService(conn *sql.DB, upstream Upstream) *Service {
@@ -119,6 +126,17 @@ func (s *Service) loadFromDB() error {
 		cfg := DefaultConfig()
 		if uErr := json.Unmarshal([]byte(raw), &cfg); uErr == nil {
 			s.cfg = normalizeConfig(cfg)
+			if len(cfg.Modules) < len(s.cfg.Modules) {
+				// Persist newly introduced defaults once, keeping admin choices.
+				b, err := json.Marshal(s.cfg)
+				if err != nil {
+					return err
+				}
+				if _, err = s.db.Exec(`UPDATE radar_config SET value_json=?, updated_at=? WHERE key=? AND value_json=?`,
+					string(b), s.nowFn().UTC().Format(time.RFC3339), configDBKey, raw); err != nil {
+					log.Printf("radar config upgrade: %v", err)
+				}
+			}
 		}
 	}
 
@@ -166,10 +184,12 @@ func (s *Service) Start(ctx context.Context) {
 				nowBJ := bjNow(s.nowFn())
 				wd := nowBJ.Weekday()
 				hm := nowBJ.Hour()*60 + nowBJ.Minute()
-				// Refresh regime intraday during China/HK trading hours (09:20-16:15) on weekdays.
+				// Refresh live modules intraday during China/HK trading hours (09:20-16:15) on weekdays.
 				if wd >= time.Monday && wd <= time.Friday && hm >= 9*60+20 && hm <= 16*60+15 {
-					if err := s.SyncModule(ctx, ModuleRegime, "intraday"); err != nil && ctx.Err() == nil {
-						log.Printf("radar intraday regime sync: %v", err)
+					for _, key := range []string{ModuleSentiment, ModuleRegime} {
+						if err := s.SyncModule(ctx, key, "intraday"); err != nil && ctx.Err() == nil {
+							log.Printf("radar intraday %s sync: %v", key, err)
+						}
 					}
 				}
 			case <-fullTicker.C:
@@ -185,7 +205,7 @@ func (s *Service) syncStaleOnStartup(ctx context.Context) {
 	now := s.nowFn()
 	for _, key := range AllModuleKeys {
 		st, ok := s.snapshots[key]
-		if !ok || !st.hasPayload() {
+		if !ok || !st.hasPayload() || (key == ModuleSentiment && len(st.Sentiment.BreadthHistory) == 0) {
 			need = append(need, key)
 			continue
 		}
@@ -312,6 +332,8 @@ func (s *Service) GetPublicDashboard() PublicDashboard {
 				dash.DivChannel = st.DivChannel
 			case ModuleSG:
 				dash.SG = st.SG
+			case ModuleSentiment:
+				dash.Sentiment = st.Sentiment
 			case ModuleFed:
 				dash.Fed = st.Fed
 			}
@@ -385,24 +407,32 @@ func (s *Service) RefreshLive(ctx context.Context) (PublicDashboard, bool, error
 	s.lastLiveAt = s.nowFn()
 	s.mu.Unlock()
 
-	var wg sync.WaitGroup
-	var errRegime, errRatio error
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		errRegime = s.SyncModule(ctx, ModuleRegime, "live")
-	}()
-	go func() {
-		defer wg.Done()
-		errRatio = s.SyncModule(ctx, ModuleRatio, "live")
-	}()
-	wg.Wait()
+	err := s.SyncLive(ctx)
+	return s.GetPublicDashboard(), true, err
+}
 
-	var combinedErr error
-	if errRegime != nil && errRatio != nil {
-		combinedErr = fmt.Errorf("regime: %v; ratio: %v", errRegime, errRatio)
+// SyncLive bounds the dashboard wait even when another module is already
+// running a slow scheduled sync under the same singleflight key.
+func (s *Service) SyncLive(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, liveBudget)
+	defer cancel()
+	keys := []string{ModuleRegime, ModuleRatio, ModuleSentiment}
+	done := make(chan error, len(keys))
+	for _, key := range keys {
+		go func() { done <- s.SyncModule(ctx, key, "live") }()
 	}
-	return s.GetPublicDashboard(), true, combinedErr
+	var errs []error
+	for range keys {
+		select {
+		case err := <-done:
+			if err != nil {
+				errs = append(errs, err)
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Service) SyncAll(ctx context.Context, trigger string) map[string]string {
@@ -438,6 +468,10 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 	s.mu.RUnlock()
 
 	sfKey := fmt.Sprintf("%s#%d", module, rev)
+	fastSentiment := module == ModuleSentiment && (trigger == "live" || trigger == "intraday")
+	if fastSentiment {
+		sfKey += "#fast" // A live request must never wait for the 30-stock backfill.
+	}
 	_, err, _ := s.sf.Do(sfKey, func() (any, error) {
 		start := s.nowFn()
 		var (
@@ -446,6 +480,31 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 			syncErr  error
 		)
 		switch module {
+		case ModuleSentiment:
+			var history []SentimentBreadthPt
+			if !fastSentiment {
+				history, syncErr = s.fetchBreadth(ctx)
+			}
+			if syncErr != nil {
+				break
+			}
+			inputs, err := s.fetchSentimentInputs(ctx, fastSentiment)
+			// Serialize only the cache merge and publication, never network I/O.
+			s.sentimentPublish.Lock()
+			defer s.sentimentPublish.Unlock()
+			if err != nil {
+				syncErr = err
+				break
+			}
+			if fastSentiment {
+				history = s.cachedBreadth()
+			}
+			snap, err := ComputeSentimentSnapshot(inputs.industries, inputs.gainers, inputs.losers, inputs.median,
+				inputs.quotes["sh000300"], inputs.quotes, inputs.quotes, history, s.nowFn())
+			if err == nil {
+				payload, dataDate = snap, snap.At
+			}
+			syncErr = err
 		case ModuleRegime:
 			snap, err := s.fetchAndComputeRegime(ctx, cfg.Regime)
 			if err == nil {
@@ -487,6 +546,10 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 		durMs := s.nowFn().Sub(start).Milliseconds()
 		fetchedAt := s.nowFn().UTC().Format(time.RFC3339)
 
+		if trigger == "live" && ctx.Err() != nil {
+			// Do not publish partial benchmark results after a live timeout.
+			syncErr = errors.New("盘中刷新超时或已取消")
+		}
 		if syncErr != nil {
 			s.recordFailure(module, trigger, syncErr.Error(), fetchedAt, durMs)
 			return nil, syncErr
@@ -899,7 +962,7 @@ func normalizeConfig(cfg Config) Config {
 	if strings.TrimSpace(cfg.Meta.Disclaimer) == "" {
 		cfg.Meta.Disclaimer = def.Meta.Disclaimer
 	}
-	// Ensure all 6 modules are present.
+	// Preserve the configured order, then append new defaults in release order.
 	byKey := make(map[string]ModuleConfig, len(cfg.Modules))
 	for _, m := range cfg.Modules {
 		if IsValidModule(m.Key) {
@@ -907,6 +970,7 @@ func normalizeConfig(cfg Config) Config {
 		}
 	}
 	mergedMods := make([]ModuleConfig, 0, len(def.Modules))
+	var missing []ModuleConfig
 	for _, dm := range def.Modules {
 		if cur, ok := byKey[dm.Key]; ok {
 			if strings.TrimSpace(cur.Title) == "" {
@@ -914,10 +978,11 @@ func normalizeConfig(cfg Config) Config {
 			}
 			mergedMods = append(mergedMods, cur)
 		} else {
-			mergedMods = append(mergedMods, dm)
+			missing = append(missing, dm)
 		}
 	}
 	sort.Slice(mergedMods, func(i, j int) bool { return mergedMods[i].SortOrder < mergedMods[j].SortOrder })
+	mergedMods = append(mergedMods, missing...)
 	for i := range mergedMods {
 		mergedMods[i].SortOrder = i + 1
 	}
@@ -1007,4 +1072,132 @@ func validateConfig(cfg Config) error {
 		return fmt.Errorf("红利通道 σ 倍数需在 (0, 5] 范围内")
 	}
 	return nil
+}
+
+// Diversify across banking, consumer, EVs, healthcare, semis, optical equipment,
+// utilities, resources, financials, appliances, telecom and industrials.
+var breadthBasket = []string{
+	"sh600036", "sh601398", "sh600519", "sz000858", "sz300750", "sz002594",
+	"sh600276", "sz300760", "sh688981", "sz002371", "sz300308", "sz002475",
+	"sh600900", "sh600905", "sh601899", "sh601088", "sh600030", "sh601318",
+	"sz000333", "sz000651", "sh600941", "sz000063", "sh600760", "sh600031",
+	"sh601857", "sh600309", "sz002352", "sh601006", "sz002714", "sh600690",
+}
+
+func (s *Service) cachedBreadth() []SentimentBreadthPt {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if prev := s.snapshots[ModuleSentiment].Sentiment; prev != nil {
+		return prev.BreadthHistory
+	}
+	return nil
+}
+
+func (s *Service) fetchBreadth(ctx context.Context) ([]SentimentBreadthPt, error) {
+	// 320 bars yield 71 full annual averages. Reuse earlier observations
+	// from recent full snapshots. Bootstrap in one larger request per stock
+	// when the cache cannot cover the beginning of the chart.
+	const normalCount = 320
+	const warmup = 249
+	cached := s.cachedBreadth()
+	count := warmup + breadthDays
+	if len(cached) == breadthDays {
+		age := dayDiff(cached[len(cached)-1].D, bjNow(s.nowFn()).Format("2006-01-02"))
+		if age >= 0 && age < normalCount-warmup {
+			count = normalCount
+		}
+	}
+	group, ctx := errgroup.WithContext(ctx)
+	group.SetLimit(3)
+	series := make([][]DailyBar, len(breadthBasket))
+	for i, sym := range breadthBasket {
+		group.Go(func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			bars, err := s.upstream.FetchTencentKline(ctx, sym, count, "qfq")
+			if err != nil {
+				return fmt.Errorf("市场宽度 %s：%w", sym, err)
+			}
+			if len(bars) < 250 {
+				return fmt.Errorf("市场宽度 %s 历史数据不足", sym)
+			}
+			series[i] = bars
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	fresh := ComputeBreadthHistory(series)
+	// Suspensions can produce extra early dates with only a few eligible stocks.
+	fresh = fresh[max(0, len(fresh)-(count-warmup)):]
+	if count == normalCount && len(fresh) > 0 && len(fresh) < breadthDays {
+		end := sort.Search(len(cached), func(i int) bool { return cached[i].D >= fresh[0].D })
+		start := max(0, end-(breadthDays-len(fresh)))
+		// A published slice may still be held by concurrent dashboard readers.
+		fresh = append(cached[start:end:end], fresh...)
+	}
+	return fresh, nil
+}
+
+type sentimentInputs struct {
+	industries              []TencentIndustryRow
+	gainers, losers, median []TencentRankRow
+	quotes                  map[string]RealtimeQuote
+}
+
+func (s *Service) fetchSentimentInputs(ctx context.Context, fast bool) (sentimentInputs, error) {
+	if fast {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, liveBudget)
+		defer cancel()
+	}
+	group, ctx := errgroup.WithContext(ctx)
+	var in sentimentInputs
+	group.Go(func() error {
+		var err error
+		in.industries, err = s.upstream.FetchTencentIndustries(ctx)
+		return err
+	})
+	group.Go(func() error {
+		page, err := s.upstream.FetchTencentAStockRank(ctx, "up", 0, 200)
+		in.losers = page.Rows
+		return err
+	})
+	group.Go(func() error {
+		page, err := s.upstream.FetchTencentAStockRank(ctx, "down", 0, 200)
+		if err != nil {
+			return err
+		}
+		if page.Total < 1 {
+			return fmt.Errorf("全市场排行为空")
+		}
+		in.gainers = page.Rows
+		// Offsets are zero-based: even totals straddle total/2, odd totals
+		// have just one middle observation. Both use one two-row request.
+		middle, err := s.upstream.FetchTencentAStockRank(ctx, "down", (page.Total-1)/2, 2)
+		if err != nil {
+			return err
+		}
+		n := 2 - page.Total%2
+		if middle.Total != page.Total || len(middle.Rows) < n {
+			return fmt.Errorf("全市场排行中位数数据不完整")
+		}
+		in.median = middle.Rows[:n]
+		return nil
+	})
+	group.Go(func() error {
+		symbols := []string{"sh000300"}
+		for _, basket := range [][]basketStock{hkTechBasket, usMegaBasket} {
+			for _, stock := range basket {
+				symbols = append(symbols, stock.code)
+			}
+		}
+		var err error
+		in.quotes, err = s.upstream.FetchTencentRealtime(ctx, symbols)
+		return err
+	})
+	err := group.Wait()
+	return in, err
 }

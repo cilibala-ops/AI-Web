@@ -4,7 +4,8 @@ export type RadarModuleKey =
   | 'ratio'
   | 'div_channel'
   | 'sg'
-  | 'fed';
+  | 'fed'
+  | 'sentiment';
 
 export interface RadarMetaConfig {
   title: string;
@@ -484,6 +485,64 @@ export interface RadarFedSnapshot {
   noticeFreshDays: number;
 }
 
+export interface RadarSentimentBreadthPt {
+  d: string;
+  ma20: number;
+  ma60: number;
+  ma250: number;
+}
+
+export interface RadarHeatmapItem {
+  code: string;
+  name: string;
+  group: string;
+  price?: number;
+  chg: number;
+  chg5?: number;
+  chg20?: number;
+  turnoverYi: number;
+  mktCapYi: number;
+  netInflowYi?: number;
+  upCount: number;
+  totalCount: number;
+  leaderCode?: string;
+  leaderName?: string;
+  leaderChg?: number;
+  weight: number;
+}
+
+export interface RadarSentimentOverview {
+  score: number;
+  zone: string;
+  verdict: string;
+  upCount: number;
+  downCount: number;
+  totalCount: number;
+  upRatio: number;
+  limitUp: number;
+  limitDown: number;
+  strongUp: number;
+  deepDown: number;
+  medianChg: number;
+  hs300Chg: number;
+  divergence: number;
+  turnoverYi: number;
+  ma20Pct: number;
+  ma60Pct: number;
+  ma250Pct: number;
+  breadthZone: string;
+}
+
+export interface RadarSentimentSnapshot {
+  at: string;
+  snapAt: string;
+  overview: RadarSentimentOverview;
+  industries: RadarHeatmapItem[];
+  hkTech: RadarHeatmapItem[];
+  usMega: RadarHeatmapItem[];
+  breadthHistory: RadarSentimentBreadthPt[];
+}
+
 export interface RadarPublicDashboard {
   meta: RadarMetaConfig;
   modules: RadarModuleConfig[];
@@ -494,6 +553,7 @@ export interface RadarPublicDashboard {
   divChannel?: RadarDivChannelSnapshot | null;
   sg?: RadarSGSnapshot | null;
   fed?: RadarFedSnapshot | null;
+  sentiment?: RadarSentimentSnapshot | null;
   lastUpdated: string;
   cooldownRemaining: number;
 }

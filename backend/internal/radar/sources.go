@@ -32,6 +32,8 @@ var (
 
 // Upstream abstracts all external market data APIs so tests can inject fixtures.
 type Upstream interface {
+	FetchTencentIndustries(ctx context.Context) ([]TencentIndustryRow, error)
+	FetchTencentAStockRank(ctx context.Context, direct string, offset, count int) (TencentRankPage, error)
 	FetchTencentKline(ctx context.Context, sym string, count int, fq string) ([]DailyBar, error)
 	FetchTencentRealtime(ctx context.Context, syms []string) (map[string]RealtimeQuote, error)
 	FetchSinaFuturesDaily(ctx context.Context, sym string) ([]DailyBar, error)
@@ -78,9 +80,12 @@ func (u *HTTPUpstream) getBytesWith(ctx context.Context, client *http.Client, ra
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: HTTP %d", req.URL.Host, res.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxBytes))
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, fmt.Errorf("%s: response exceeds %d bytes", req.URL.Host, maxBytes)
 	}
 	return body, nil
 }
@@ -300,11 +305,32 @@ func parseJSONFloat(raw json.RawMessage) (float64, bool) {
 }
 
 // FetchTencentRealtime fetches batch realtime quotes from qt.gtimg.cn.
+// For US symbols with exchange suffixes (e.g. usNVDA.OQ, usTSM.N), qt.gtimg.cn
+// only recognizes the bare ticker (usNVDA, usTSM), so we strip the suffix on the
+// wire and populate both the bare key and every originally requested alias.
 func (u *HTTPUpstream) FetchTencentRealtime(ctx context.Context, syms []string) (map[string]RealtimeQuote, error) {
 	if len(syms) == 0 {
 		return map[string]RealtimeQuote{}, nil
 	}
-	target := "https://qt.gtimg.cn/q=" + strings.Join(syms, ",") + "&_=" + strconv.FormatInt(time.Now().UnixMilli(), 10)
+	wireSyms := make([]string, 0, len(syms))
+	seenWire := make(map[string]bool, len(syms))
+	aliases := make(map[string][]string)
+	for _, s := range syms {
+		wire := s
+		if strings.HasPrefix(s, "us") {
+			if bare, _, ok := strings.Cut(s, "."); ok {
+				wire = bare
+			}
+		}
+		if wire != s {
+			aliases[wire] = append(aliases[wire], s)
+		}
+		if !seenWire[wire] {
+			seenWire[wire] = true
+			wireSyms = append(wireSyms, wire)
+		}
+	}
+	target := "https://qt.gtimg.cn/q=" + strings.Join(wireSyms, ",") + "&_=" + strconv.FormatInt(time.Now().UnixMilli(), 10)
 	body, err := u.getBytes(ctx, target, "", 1<<20)
 	if err != nil {
 		return nil, err
@@ -332,7 +358,11 @@ func (u *HTTPUpstream) FetchTencentRealtime(ctx context.Context, syms []string) 
 			continue
 		}
 		d, tm := parseQtStamp(fields[30])
-		out[sym] = RealtimeQuote{Price: price, Prev: prev, Date: d, Time: tm}
+		q := RealtimeQuote{Price: price, Prev: prev, Date: d, Time: tm}
+		out[sym] = q
+		for _, alias := range aliases[sym] {
+			out[alias] = q
+		}
 	}
 	return out, nil
 }
@@ -623,4 +653,60 @@ func (u *HTTPUpstream) FetchNYFedEFFR(ctx context.Context) (*EFFRQuote, error) {
 		TargetFrom: first.TargetRateFrom,
 		TargetTo:   first.TargetRateTo,
 	}, nil
+}
+
+type TencentRankRow struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	ZDF       string `json:"zdf"`
+	StockType string `json:"stock_type"`
+}
+
+type TencentIndustryRow struct {
+	TencentRankRow
+	ZDF5      string         `json:"zdf_d5"`
+	ZDF20     string         `json:"zdf_d20"`
+	Turnover  string         `json:"turnover"`
+	MarketCap string         `json:"zsz"`
+	NetInflow string         `json:"zljlr"`
+	Advances  string         `json:"zgb"`
+	Leader    TencentRankRow `json:"lzg"`
+}
+
+type tencentPage[T any] struct {
+	Total int `json:"total"`
+	Rows  []T `json:"rank_list"`
+}
+
+type TencentRankPage = tencentPage[TencentRankRow]
+
+func fetchTencentPage[T any](ctx context.Context, u *HTTPUpstream, path string, offset, count int) (tencentPage[T], error) {
+	var root struct {
+		Code *int           `json:"code"`
+		Data tencentPage[T] `json:"data"`
+	}
+	target := fmt.Sprintf("https://proxy.finance.qq.com/cgi/cgi-bin/rank/%s&offset=%d&count=%d", path, offset, count)
+	body, err := u.getBytes(ctx, target, "https://finance.qq.com/", 2<<20)
+	if err != nil {
+		return tencentPage[T]{}, err
+	}
+	if err := json.Unmarshal(body, &root); err != nil {
+		return tencentPage[T]{}, fmt.Errorf("腾讯排行解析失败：%w", err)
+	}
+	if root.Code == nil || *root.Code != 0 || root.Data.Total <= offset || len(root.Data.Rows) != min(count, root.Data.Total-offset) {
+		return tencentPage[T]{}, fmt.Errorf("腾讯排行返回异常或数据不完整")
+	}
+	return root.Data, nil
+}
+
+func (u *HTTPUpstream) FetchTencentIndustries(ctx context.Context) ([]TencentIndustryRow, error) {
+	page, err := fetchTencentPage[TencentIndustryRow](ctx, u, "pt/getRank?board_type=hy&sort_type=priceRatio&direct=down", 0, 100)
+	return page.Rows, err
+}
+
+func (u *HTTPUpstream) FetchTencentAStockRank(ctx context.Context, direct string, offset, count int) (TencentRankPage, error) {
+	if (direct != "up" && direct != "down") || offset < 0 || count < 1 || count > 200 {
+		return TencentRankPage{}, fmt.Errorf("腾讯排行查询参数无效")
+	}
+	return fetchTencentPage[TencentRankRow](ctx, u, "hs/getBoardRankList?board_code=aStock&sort_type=priceRatio&direct="+direct, offset, count)
 }

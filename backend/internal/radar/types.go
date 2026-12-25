@@ -9,6 +9,7 @@ const (
 	ModuleDivChannel = "div_channel"
 	ModuleSG         = "sg"
 	ModuleFed        = "fed"
+	ModuleSentiment  = "sentiment"
 )
 
 var AllModuleKeys = []string{
@@ -18,6 +19,7 @@ var AllModuleKeys = []string{
 	ModuleDivChannel,
 	ModuleSG,
 	ModuleFed,
+	ModuleSentiment,
 }
 
 func IsValidModule(key string) bool {
@@ -166,6 +168,7 @@ func DefaultConfig() Config {
 			{Key: ModuleSG, Title: "股债收益差温度计", Subtitle: "沪深300全收益 × 二级债归一化叠加", Enabled: true, SortOrder: 4},
 			{Key: ModuleDivChannel, Title: "红利指数长期通道", Subtitle: "中证红利全收益线性回归中轨与上下轨", Enabled: true, SortOrder: 5},
 			{Key: ModuleFed, Title: "美联储利率周期", Subtitle: "近十年加息降息全表与有效利率核验", Enabled: true, SortOrder: 6},
+			{Key: ModuleSentiment, Title: "市场情绪与板块热力图", Subtitle: "全市场涨跌中位数 · 均线市场宽度 · 跨市场行业热力图", Enabled: true, SortOrder: 7},
 		},
 		Regime: RegimeConfig{
 			Rule: RegimeRuleConfig{
@@ -641,18 +644,77 @@ type SyncLogEntry struct {
 	CreatedAt  string `json:"createdAt"`
 }
 
+type SentimentBreadthPt struct {
+	D     string  `json:"d"`
+	MA20  float64 `json:"ma20"`
+	MA60  float64 `json:"ma60"`
+	MA250 float64 `json:"ma250"`
+}
+
+type HeatmapItem struct {
+	Code        string   `json:"code"`
+	Name        string   `json:"name"`
+	Group       string   `json:"group"`
+	Price       float64  `json:"price,omitempty"`
+	Chg         float64  `json:"chg"`
+	Chg5        *float64 `json:"chg5,omitempty"`
+	Chg20       *float64 `json:"chg20,omitempty"`
+	TurnoverYi  float64  `json:"turnoverYi"`
+	MktCapYi    float64  `json:"mktCapYi"`
+	NetInflowYi *float64 `json:"netInflowYi,omitempty"`
+	UpCount     int      `json:"upCount"`
+	TotalCount  int      `json:"totalCount"`
+	LeaderCode  string   `json:"leaderCode,omitempty"`
+	LeaderName  string   `json:"leaderName,omitempty"`
+	LeaderChg   *float64 `json:"leaderChg,omitempty"`
+	Weight      float64  `json:"weight"`
+}
+
+type SentimentOverview struct {
+	Score       int     `json:"score"`
+	Zone        string  `json:"zone"`
+	Verdict     string  `json:"verdict"`
+	UpCount     int     `json:"upCount"`
+	DownCount   int     `json:"downCount"` // Includes flat stocks (industry feeds only report advances).
+	TotalCount  int     `json:"totalCount"`
+	UpRatio     float64 `json:"upRatio"`
+	LimitUp     int     `json:"limitUp"`
+	LimitDown   int     `json:"limitDown"`
+	StrongUp    int     `json:"strongUp"`
+	DeepDown    int     `json:"deepDown"`
+	MedianChg   float64 `json:"medianChg"`
+	HS300Chg    float64 `json:"hs300Chg"`
+	Divergence  float64 `json:"divergence"`
+	TurnoverYi  float64 `json:"turnoverYi"`
+	MA20Pct     float64 `json:"ma20Pct"`
+	MA60Pct     float64 `json:"ma60Pct"`
+	MA250Pct    float64 `json:"ma250Pct"`
+	BreadthZone string  `json:"breadthZone"`
+}
+
+type SentimentSnapshot struct {
+	At             string               `json:"at"`
+	SnapAt         string               `json:"snapAt"`
+	Overview       SentimentOverview    `json:"overview"`
+	Industries     []HeatmapItem        `json:"industries"`
+	HKTech         []HeatmapItem        `json:"hkTech"`
+	USMega         []HeatmapItem        `json:"usMega"`
+	BreadthHistory []SentimentBreadthPt `json:"breadthHistory"`
+}
+
 type PublicDashboard struct {
-	Meta              MetaConfig          `json:"meta"`
-	Modules           []ModuleConfig      `json:"modules"`
+	Sentiment         *SentimentSnapshot      `json:"sentiment,omitempty"`
+	Meta              MetaConfig              `json:"meta"`
+	Modules           []ModuleConfig          `json:"modules"`
 	Health            map[string]ModuleHealth `json:"health"`
-	Regime            *RegimeSnapshot     `json:"regime,omitempty"`
-	Dual              *DualSnapshot       `json:"dual,omitempty"`
-	Ratio             *RatioSnapshot      `json:"ratio,omitempty"`
-	DivChannel        *DivChannelSnapshot `json:"divChannel,omitempty"`
-	SG                *SGSnapshot         `json:"sg,omitempty"`
-	Fed               *FedSnapshot        `json:"fed,omitempty"`
-	LastUpdated       string              `json:"lastUpdated"`
-	CooldownRemaining int                 `json:"cooldownRemaining"`
+	Regime            *RegimeSnapshot         `json:"regime,omitempty"`
+	Dual              *DualSnapshot           `json:"dual,omitempty"`
+	Ratio             *RatioSnapshot          `json:"ratio,omitempty"`
+	DivChannel        *DivChannelSnapshot     `json:"divChannel,omitempty"`
+	SG                *SGSnapshot             `json:"sg,omitempty"`
+	Fed               *FedSnapshot            `json:"fed,omitempty"`
+	LastUpdated       string                  `json:"lastUpdated"`
+	CooldownRemaining int                     `json:"cooldownRemaining"`
 }
 
 type AdminOverview struct {

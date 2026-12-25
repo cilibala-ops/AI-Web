@@ -18,6 +18,7 @@ import { DualMomentumSection } from '../components/radar/DualMomentumSection';
 import { RatioThermometerSection } from '../components/radar/RatioThermometerSection';
 import { EquityBondSpreadSection } from '../components/radar/EquityBondSpreadSection';
 import { DivChannelSection } from '../components/radar/DivChannelSection';
+import { MarketSentimentSection } from '../components/radar/MarketSentimentSection';
 import { FedCycleSection } from '../components/radar/FedCycleSection';
 
 const RADAR_CACHE_KEY = 'radar_dashboard_v1';
@@ -169,6 +170,17 @@ export function RadarPage() {
             title={cleanTitle}
             subtitle={cleanSubtitle}
             data={data?.divChannel}
+            health={health}
+          />
+        );
+      case 'sentiment':
+        return (
+          <MarketSentimentSection
+            key={mod.key}
+            indexLabel={indexLabel}
+            title={cleanTitle}
+            subtitle={cleanSubtitle}
+            data={data?.sentiment}
             health={health}
           />
         );

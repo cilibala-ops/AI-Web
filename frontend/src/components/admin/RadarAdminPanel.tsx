@@ -90,7 +90,7 @@ export function RadarAdminPanel({
       } else {
         showToast(
           mod === 'all'
-            ? '全部 6 个市场雷达模块同步完成'
+            ? `全部 ${Object.keys(res.results).length} 个市场雷达模块同步完成`
             : `「${RADAR_MODULE_NAMES[mod] || mod}」同步完成`
         );
       }
@@ -279,7 +279,7 @@ export function RadarAdminPanel({
                         aria-label={`启用 ${mod.title}`}
                         className="h-4 w-4 accent-[var(--accent)]"
                       />
-                      <span className="w-24 truncate font-mono text-xs text-ink-dim">
+                      <span className="w-32 truncate font-mono text-xs text-ink-dim">
                         {RADAR_MODULE_NAMES[mod.key] || mod.key}
                       </span>
                     </div>
