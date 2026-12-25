@@ -297,7 +297,15 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
       {!isAdminRoute && <Navbar site={site} />}
       {isAdminRoute && <TopProgressBar variant="fixed" />}
       {!isAdminRoute && <TerminalLauncher />}
-      <main className={showWormhole && !isAdminRoute && pathname !== '/' ? 'wormhole-content flex-1' : 'flex-1'}>
+      <main
+        className={
+          showWormhole && !isAdminRoute
+            ? pathname !== '/'
+              ? 'wormhole-content relative z-[1] flex-1'
+              : 'relative z-[1] flex-1'
+            : 'flex-1'
+        }
+      >
         <AnimatedRoutes bootstrap={bootstrap} />
       </main>
       {!isAdminRoute && <Footer site={site} />}

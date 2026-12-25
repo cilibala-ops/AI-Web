@@ -1212,12 +1212,25 @@ html.theme-switching * {
     background: var(--scroll-thumb-hover);
   }
 
+  .wormhole-backdrop {
+    isolation: isolate;
+    contain: strict;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
   .wormhole-cosmos {
     position: absolute;
     inset: -28px;
     background: var(--bg);
     opacity: var(--wormhole-atmosphere, 1);
     transition: opacity 0.45s ease;
+  }
+  .wormhole-universe {
+    isolation: isolate;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
   }
   .wormhole-cosmos canvas {
     position: absolute;
@@ -1278,9 +1291,42 @@ html.theme-switching * {
   .wormhole-content > .animate-page-enter > .mx-auto,
   .wormhole-admin-stage {
     position: relative;
+    z-index: 1;
     border-radius: 26px;
   }
-  .site-footer { border-width: 1px 0 0; }
+  /* Keep GPU backdrop-filter RenderPasses capped at 100vh on tall scrolling pages
+     so Chromium/WebKit never drop the blur pass or pop the fixed backdrop forward. */
+  .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6),
+  .wormhole-admin-stage {
+    overflow: clip;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6)::before,
+  .wormhole-admin-stage::before {
+    content: "";
+    position: sticky;
+    top: 0;
+    display: block;
+    width: 100%;
+    height: 100vh;
+    height: 100lvh;
+    margin-bottom: -100vh;
+    margin-bottom: -100lvh;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--glass-content-fill);
+    -webkit-backdrop-filter: blur(var(--glass-content-blur));
+    backdrop-filter: blur(var(--glass-content-blur));
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .site-footer {
+    position: relative;
+    z-index: 1;
+    border-width: 1px 0 0;
+  }
 
   /* Floating chrome: neutral body, dark inner edge and reflected light below. */
   .site-navbar, .theme-switcher-popover, .wormhole-mobile-menu, .log-node,
@@ -1329,12 +1375,14 @@ html.theme-switching * {
   }
   .wormhole-admin .max-w-md.bg-surface {
     position: relative;
+    z-index: 1;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .wormhole-admin > aside {
     position: sticky;
     top: 12px;
+    z-index: 1;
     height: calc(100vh - 24px);
     overflow: hidden;
   }

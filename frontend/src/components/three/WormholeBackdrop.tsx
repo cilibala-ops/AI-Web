@@ -84,7 +84,6 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
   playingRef.current = playing;
   const cosmosRef = useRef<HTMLDivElement>(null);
   const universeRef = useRef<HTMLDivElement>(null);
-  const shadeRef = useRef<HTMLDivElement>(null);
   const nebulaRef = useRef<HTMLCanvasElement>(null);
   const lightsRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<{ telemetryText: Text | null; scale: HTMLElement | null }>({
@@ -118,7 +117,6 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
   useEffect(() => {
     const cosmos = cosmosRef.current!;
     const universe = universeRef.current!;
-    const shade = shadeRef.current!;
     const nebula = showNebula ? nebulaRef.current : null;
     const lights = lightsRef.current!;
     const backdrop = nebula?.getContext('2d') ?? null;
@@ -425,7 +423,6 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     const onPointerLeave = () => { mouseX = mouseY = 0; };
     const onScroll = () => {
       const y = window.scrollY;
-      shade.style.setProperty('--dim', String(Math.min(1, Math.max(0, y / 570))));
       if (enabled) flight = Math.min(1.6, flight + Math.abs(y - lastScroll) * 0.0013);
       lastScroll = y;
     };
@@ -463,14 +460,14 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
   useEffect(() => { playback.current?.(playing); }, [playing]);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div aria-hidden="true" className="wormhole-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden">
       <div ref={cosmosRef} className="wormhole-cosmos">
-        <div ref={universeRef} className="absolute inset-0">
+        <div ref={universeRef} className="wormhole-universe absolute inset-0">
           {showNebula && <canvas ref={nebulaRef} className="wormhole-nebula" />}
-          <canvas ref={lightsRef} className="wormhole-lights mix-blend-screen" />
+          <canvas ref={lightsRef} className={`wormhole-lights${showNebula ? ' mix-blend-screen' : ''}`} />
         </div>
       </div>
-      <div ref={shadeRef} className="wormhole-shade" />
+      <div className="wormhole-shade" />
     </div>
   );
 }
