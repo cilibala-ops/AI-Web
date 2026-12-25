@@ -31,18 +31,20 @@ export function computeGenesisState(normalizedTime: number): GenesisState {
   const norm = clamp(normalizedTime, 0, 1);
 
   // Soft-focus mist leads ahead so luminous cosmic gas drifts outward first.
+  // Keep scale >= 1 and rotation = 0 so the rectangular canvas edges stay strictly
+  // outside the viewport at every frame (no exposed tilted border on the right edge).
   const mRaw = clamp((norm - 0.05) / 0.77, 0, 1);
   const mistEase = 1 - Math.pow(1 - mRaw, 3);
   const mistAlpha = smoothstep(clamp(mRaw / 0.35, 0, 1)) * (1 - 0.35 * smoothstep(clamp((norm - 0.45) / 0.55, 0, 1)));
-  const mistScale = 0.56 + 0.44 * mistEase;
-  const mistRotation = -0.21 * (1 - mistEase) + 0;
+  const mistScale = 1 + 0.14 * (1 - mistEase);
+  const mistRotation = 0;
 
-  // Sharp nebula follows gracefully inside the mist, locking cleanly into 1.0 / 0deg.
+  // Sharp nebula follows gracefully inside the mist, settling smoothly into 1.0.
   const sRaw = clamp((norm - 0.16) / 0.84, 0, 1);
   const sharpEase = smoothstep(sRaw);
   const sharpAlpha = smoothstep(clamp(sRaw / 0.32, 0, 1));
-  const sharpScale = 0.84 + 0.16 * sharpEase;
-  const sharpRotation = -0.095 * (1 - sharpEase) + 0;
+  const sharpScale = 1 + 0.08 * (1 - sharpEase);
+  const sharpRotation = 0;
 
   return {
     norm,
@@ -179,11 +181,13 @@ export function createGenesisRenderer(
       ctx.clip();
     }
 
+    const pivotX = clamp(cx, 0, animW);
+    const pivotY = clamp(cy, 0, animH);
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rotation);
+    ctx.translate(pivotX, pivotY);
+    if (rotation) ctx.rotate(rotation);
     ctx.scale(scale, scale);
-    ctx.translate(-cx, -cy);
+    ctx.translate(-pivotX, -pivotY);
     ctx.globalAlpha = alpha;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'medium';

@@ -250,7 +250,9 @@ test('computeGenesisState leads with soft cosmic mist before focusing sharp nebu
 
   const mid = computeGenesisState(0.35);
   assert.ok(mid.mistEase > mid.sharpEase, `expected leading mist (${mid.mistEase}) ahead of sharp focus (${mid.sharpEase})`);
-  assert.ok(mid.mistScale < 1 && mid.sharpScale < 1);
+  assert.ok(mid.mistScale >= 1 && mid.sharpScale >= 1, 'scales must stay >= 1 so viewport edges never expose borders');
+  assert.equal(mid.mistRotation, 0);
+  assert.equal(mid.sharpRotation, 0);
 
   const end = computeGenesisState(1);
   assert.equal(end.sharpEase, 1);
