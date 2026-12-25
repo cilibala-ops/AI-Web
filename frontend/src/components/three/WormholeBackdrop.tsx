@@ -162,7 +162,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
           nebula.dataset.ready = 'revealing';
           nebula.addEventListener('animationend', finishReveal, { once: true });
           window.clearTimeout(revealDoneTimer);
-          revealDoneTimer = window.setTimeout(finishReveal, 1500);
+          revealDoneTimer = window.setTimeout(finishReveal, 2800);
         });
       });
     };
