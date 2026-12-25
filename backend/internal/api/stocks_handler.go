@@ -104,3 +104,26 @@ func (s *Server) handleStocksCompare(w http.ResponseWriter, r *http.Request) {
 	data, err := s.stocksSvc.CompareStocks(r.Context(), strings.Split(r.URL.Query().Get("symbols"), ","), stockIP(r))
 	stockResponse(w, data, err)
 }
+
+func (s *Server) handleAdminStocksOverview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	out, err := s.stocksSvc.AdminOverview(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "读取个股管理数据失败"})
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleAdminDeleteXRayCache(w http.ResponseWriter, r *http.Request) {
+	n, err := s.stocksSvc.DeleteXRayCache(r.Context(), chi.URLParam(r, "symbol"))
+	if errors.Is(err, stocks.ErrSymbol) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "清除缓存失败"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"deleted": n})
+}

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"observatory/internal/kline"
@@ -22,7 +24,7 @@ func writeKline(w http.ResponseWriter, value any, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, kline.ErrExpired):
 		status = http.StatusGone
-	case errors.Is(err, kline.ErrConflict):
+	case errors.Is(err, kline.ErrConflict), errors.Is(err, kline.ErrBusy):
 		status = http.StatusConflict
 	case errors.Is(err, kline.ErrLimited):
 		status = http.StatusTooManyRequests
@@ -72,4 +74,45 @@ func (s *Server) klineBoard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) klineStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := s.klineSvc.Stats(r.Context())
 	writeKline(w, stats, err)
+}
+
+func (s *Server) handleAdminKlineOverview(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	market := q.Get("market")
+	if market == "" {
+		market = q.Get("marketFilter")
+	}
+	data, err := s.klineSvc.AdminOverview(r.Context(), market, limit)
+	writeKline(w, data, err)
+}
+
+func (s *Server) handleAdminKlineSync(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 140*time.Second)
+	defer cancel()
+	err := s.klineSvc.AdminSync(ctx)
+	if err != nil && !errors.Is(err, kline.ErrBusy) {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "题库未完全同步，请稍后重试"})
+		return
+	}
+	writeKline(w, map[string]string{"status": "ok"}, err)
+}
+
+func (s *Server) handleAdminKlineClearBoard(w http.ResponseWriter, r *http.Request) {
+	n, err := s.klineSvc.ClearLeaderboard(r.Context())
+	writeKline(w, map[string]int64{"deleted": n}, err)
+}
+
+func (s *Server) handleAdminKlineDeleteEntry(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeKline(w, nil, kline.ErrInvalid)
+		return
+	}
+	deleted, err := s.klineSvc.DeleteLeaderboardEntry(r.Context(), id)
+	if err == nil && !deleted {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "战绩不存在或已删除"})
+		return
+	}
+	writeKline(w, map[string]bool{"deleted": deleted}, err)
 }

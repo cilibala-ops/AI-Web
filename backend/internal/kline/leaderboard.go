@@ -60,6 +60,27 @@ type Entry struct {
 }
 
 func (s *Service) Leaderboard(ctx context.Context, market string, limit int) ([]Entry, error) {
+	rows, err := s.leaderboardRows(ctx, market, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Entry, len(rows))
+	for i, row := range rows {
+		out[i] = row.Entry
+	}
+	return out, nil
+}
+
+type AdminEntry struct {
+	Entry
+	ID             int64   `json:"id"`
+	MaxDrawdown    float64 `json:"maxDrawdown"`
+	TradesCount    int     `json:"tradesCount"`
+	RevealedSymbol string  `json:"revealedSymbol"`
+	CreatedAt      string  `json:"createdAt"`
+}
+
+func (s *Service) leaderboardRows(ctx context.Context, market string, limit int) ([]AdminEntry, error) {
 	if market == "" {
 		market = "all"
 	}
@@ -69,16 +90,16 @@ func (s *Service) Leaderboard(ctx context.Context, market string, limit int) ([]
 	if limit <= 0 {
 		limit = 10
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT nickname,market_filter,rounds,alpha,total_return,revealed_name,period_label,rank_title
- FROM kline_leaderboard WHERE ?='all' OR market_filter=? ORDER BY alpha DESC,total_return DESC,created_at DESC LIMIT ?`, market, market, min(limit, 100))
+	rows, err := s.db.QueryContext(ctx, `SELECT nickname,market_filter,rounds,alpha,total_return,revealed_name,period_label,rank_title, id,max_drawdown,trades_count,revealed_symbol,created_at
+ FROM kline_leaderboard WHERE ?='all' OR market_filter=? ORDER BY alpha DESC,total_return DESC,created_at DESC,id DESC LIMIT ?`, market, market, min(limit, 100))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []Entry{}
+	out := []AdminEntry{}
 	for rows.Next() {
-		e := Entry{Rank: len(out) + 1}
-		if err := rows.Scan(&e.Nickname, &e.Market, &e.Rounds, &e.Alpha, &e.TotalReturn, &e.RevealedName, &e.PeriodLabel, &e.RankTitle); err != nil {
+		e := AdminEntry{Entry: Entry{Rank: len(out) + 1}}
+		if err := rows.Scan(&e.Nickname, &e.Market, &e.Rounds, &e.Alpha, &e.TotalReturn, &e.RevealedName, &e.PeriodLabel, &e.RankTitle, &e.ID, &e.MaxDrawdown, &e.TradesCount, &e.RevealedSymbol, &e.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

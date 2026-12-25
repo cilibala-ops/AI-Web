@@ -193,7 +193,14 @@ func (s *Server) Router() http.Handler {
 
 			r.Put("/site", s.handleAdminSaveSite)
 			r.Get("/funds", s.handleAdminFunds)
+			r.Get("/stocks", s.handleAdminStocksOverview)
 			r.Post("/stocks/sync", s.handleStocksSync)
+			r.Delete("/stocks/xray-cache", s.handleAdminDeleteXRayCache)
+			r.Delete("/stocks/xray-cache/{symbol}", s.handleAdminDeleteXRayCache)
+			r.Get("/kline", s.handleAdminKlineOverview)
+			r.Post("/kline/sync", s.handleAdminKlineSync)
+			r.Delete("/kline/leaderboard", s.handleAdminKlineClearBoard)
+			r.Delete("/kline/leaderboard/{id}", s.handleAdminKlineDeleteEntry)
 			r.Route("/radar", func(r chi.Router) {
 				r.Get("/", s.handleAdminGetRadar)
 				r.Put("/config", s.handleAdminSaveRadarConfig)

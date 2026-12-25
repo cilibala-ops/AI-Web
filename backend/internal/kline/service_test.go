@@ -386,3 +386,100 @@ func TestConcurrentDecisionsCannotBranch(t *testing.T) {
 		t.Fatalf("concurrent decisions: %v and %v", first, second)
 	}
 }
+
+func TestAdminLeaderboard(t *testing.T) {
+	s := testService(t)
+	ctx := t.Context()
+	if err := s.replaceSeries(ctx, corpus[0], demos["cn"][:180]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdminOverview(ctx, "bad", 1); err != ErrInvalid {
+		t.Fatal(err)
+	}
+	for i := range 102 {
+		market := "cn"
+		if i < 2 {
+			market = "us"
+		}
+		r := &Reveal{Market: market, Symbol: "test", Name: "样本", PeriodLabel: "区间", EvalResult: EvalResult{
+			Alpha: float64(i) / 100, TotalReturn: .15, MaxDrawdown: .04, TradesCount: 3, RankTitle: "称号", EquityCurve: make([]float64, 61),
+		}}
+		if err := s.submit(ctx, fmt.Sprint(i), "同名", r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := s.AdminOverview(ctx, "", 200)
+	if err != nil || all.EntryCount != 102 || len(all.Entries) != 100 || all.Stats.Synced != 1 || all.Stats.Total != 36 || all.Stats.TotalBars != 180 || all.Stats.LatestDate != demos["cn"][179].Date {
+		t.Fatal(all.Stats, err)
+	}
+	us, err := s.AdminOverview(ctx, "us", 1)
+	if err != nil || len(us.Entries) != 1 || us.EntryCount != 102 {
+		t.Fatal(us, err)
+	}
+	row := us.Entries[0]
+	if row.ID <= 0 || row.CreatedAt == "" || row.Alpha != .01 || row.Rank != 1 || row.MaxDrawdown != .04 || row.TradesCount != 3 || row.RevealedSymbol != "test" || row.Rounds != 60 {
+		t.Fatal(row)
+	}
+	for _, want := range []bool{true, false} {
+		if ok, err := s.DeleteLeaderboardEntry(ctx, row.ID); err != nil || ok != want {
+			t.Fatal(ok, err)
+		}
+	}
+	public, err := s.Leaderboard(ctx, "us", 10)
+	if err != nil || len(public) != 1 || public[0].Alpha != 0 {
+		t.Fatal(public, err)
+	}
+	for _, want := range []int64{101, 0} {
+		if n, err := s.ClearLeaderboard(ctx); err != nil || n != want {
+			t.Fatal(n, err)
+		}
+	}
+}
+
+type blockingSource struct {
+	radar.Upstream
+	started chan struct{}
+}
+
+func (m blockingSource) FetchTencentKline(ctx context.Context, _ string, _ int, _ string) ([]radar.DailyBar, error) {
+	select {
+	case m.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestAdminAndBackgroundSyncExcludeEachOther(t *testing.T) {
+	s := testService(t)
+	for _, manual := range []bool{true, false} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		started := make(chan struct{}, 1)
+		s.upstream = blockingSource{started: started}
+		background := func(ctx context.Context) error { return s.syncCorpus(ctx, corpus[:1], 0) }
+		first, second := s.AdminSync, background
+		if !manual {
+			first, second = second, first
+		}
+		done := make(chan error, 1)
+		go func() { done <- first(ctx) }()
+		select {
+		case <-started:
+		case <-ctx.Done():
+			cancel()
+			t.Fatal("sync did not start")
+		}
+		view, err := s.AdminOverview(ctx, "all", 0)
+		if err != nil || !view.Syncing || second(ctx) != ErrBusy {
+			t.Error("sync overlap", view, err)
+		}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		view, err = s.AdminOverview(t.Context(), "", 0)
+		if err != nil || view.Syncing {
+			t.Fatal(view, err)
+		}
+	}
+}

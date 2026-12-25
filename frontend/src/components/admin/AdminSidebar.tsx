@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Activity,
+  Briefcase,
   ChevronDown,
   Eye,
   FileText,
@@ -24,6 +25,7 @@ export type AdminTab =
   | 'site'
   | 'funds'
   | 'radar'
+  | 'stocks'
   | 'subscribers'
   | 'visitors'
   | 'monitor'
@@ -90,6 +92,14 @@ export const ADMIN_TABS: readonly AdminTabMeta[] = [
     group: 'operations',
     groupLabel: '数据与监控',
     icon: Radar,
+  },
+  {
+    id: 'stocks',
+    label: '个股与训练',
+    title: '个股研报与训练管理',
+    group: 'operations',
+    groupLabel: '数据与监控',
+    icon: Briefcase,
   },
   {
     id: 'subscribers',

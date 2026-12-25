@@ -2,6 +2,8 @@ package kline
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"math"
 	"sync"
@@ -17,11 +19,12 @@ type Stats struct {
 
 type coverage struct {
 	count   int
+	latest  string
 	updated time.Time
 }
 
 func (s *Service) coverage(ctx context.Context) (map[string]coverage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT symbol,count(*),max(updated_at) FROM kline_bars GROUP BY symbol`)
+	rows, err := s.db.QueryContext(ctx, `SELECT symbol,count(*),max(updated_at),max(trade_date) FROM kline_bars GROUP BY symbol`)
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +33,7 @@ func (s *Service) coverage(ctx context.Context) (map[string]coverage, error) {
 	for rows.Next() {
 		var sym, stamp string
 		var c coverage
-		if err := rows.Scan(&sym, &c.count, &stamp); err != nil {
+		if err := rows.Scan(&sym, &c.count, &stamp, &c.latest); err != nil {
 			return nil, err
 		}
 		c.updated, _ = time.Parse(time.RFC3339, stamp)
@@ -41,13 +44,17 @@ func (s *Service) coverage(ctx context.Context) (map[string]coverage, error) {
 
 func (s *Service) Stats(ctx context.Context) (Stats, error) {
 	all, err := s.coverage(ctx)
+	return corpusStats(all), err
+}
+
+func corpusStats(all map[string]coverage) Stats {
 	stats := Stats{Total: len(corpus)}
 	for _, v := range corpus {
 		if all[v.symbol].count >= warmup+60 {
 			stats.Synced++
 		}
 	}
-	return stats, err
+	return stats
 }
 
 func (s *Service) Start(ctx context.Context) {
@@ -59,20 +66,32 @@ func (s *Service) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-timer.C:
-				s.syncCorpus(ctx, corpus, 350*time.Millisecond)
+				if err := s.syncCorpus(ctx, corpus, 350*time.Millisecond); err != nil && ctx.Err() == nil && !errors.Is(err, ErrBusy) {
+					log.Printf("kline sync: %v", err)
+				}
 				timer.Reset(24 * time.Hour)
 			}
 		}
 	}()
 }
 
-func (s *Service) syncCorpus(ctx context.Context, pool []stock, pace time.Duration) {
+func (s *Service) AdminSync(ctx context.Context) error {
+	return s.syncCorpus(ctx, corpus, 150*time.Millisecond)
+}
+
+func (s *Service) syncCorpus(ctx context.Context, pool []stock, pace time.Duration) error {
+	if !s.syncMu.TryLock() {
+		return ErrBusy
+	}
+	defer s.syncMu.Unlock()
+	s.syncing.Store(true)
+	defer s.syncing.Store(false)
 	all, err := s.coverage(ctx)
 	if err != nil {
-		log.Printf("kline coverage: %v", err)
-		return
+		return err
 	}
 	jobs := make(chan stock)
+	failures := make(chan error, len(pool))
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Add(1)
@@ -84,13 +103,12 @@ func (s *Service) syncCorpus(ctx context.Context, pool []stock, pace time.Durati
 					err = s.replaceSeries(ctx, v, bars)
 				}
 				if err != nil && ctx.Err() == nil {
-					log.Printf("kline sync %s: %v", v.symbol, err)
+					failures <- fmt.Errorf("%s: %w", v.symbol, err)
 				}
 			}
 		}()
 	}
-	defer wg.Wait()
-	defer close(jobs)
+dispatch:
 	for _, v := range pool {
 		c := all[v.symbol]
 		if c.count >= warmup+120 && s.now().Sub(c.updated) <= 24*time.Hour {
@@ -98,15 +116,23 @@ func (s *Service) syncCorpus(ctx context.Context, pool []stock, pace time.Durati
 		}
 		select {
 		case <-ctx.Done():
-			return
+			break dispatch
 		case jobs <- v:
 		}
 		select {
 		case <-ctx.Done():
-			return
+			break dispatch
 		case <-time.After(pace):
 		}
 	}
+	close(jobs)
+	wg.Wait()
+	close(failures)
+	errs := []error{ctx.Err()}
+	for err := range failures {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // Replace the whole adjusted history atomically. Mixing two adjustment

@@ -291,3 +291,61 @@ func TestXRayCacheCompareAndLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAdminStocksOverviewAndCacheDeletion(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "admin.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	sec := &mockSEC{}
+	s := NewService(conn, &mockMarket{}, sec)
+	s.barDelay, s.managerDelay = 0, 0
+	ctx := t.Context()
+	cold, err := s.AdminOverview(ctx)
+	if err != nil || len(cold.Managers) != 10 || cold.Managers[0].Status != "pending" || cold.XRayCache.Items == nil {
+		t.Fatal(cold, err)
+	}
+	if err = s.AdminSync(ctx, "all"); err != nil {
+		t.Fatal(err)
+	}
+	sec.fail = true
+	if err = s.AdminSync(ctx, "13f"); err == nil {
+		t.Fatal("expected upstream failure")
+	}
+	_, err = conn.Exec(`WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<100)
+ INSERT INTO stocks_xray_cache SELECT 'fill'||n,'{}','2026-01-01T00:00:00Z' FROM ids`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Exec(`INSERT INTO stocks_xray_cache VALUES
+	('usNVDA','{"symbol":"usNVDA.OQ","name":"英伟达","market":"us"}','2026-02-03T00:00:00Z'),
+	('sh600519','{"name":"贵州茅台","market":"sh"}','2026-02-02T00:00:00Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.AdminOverview(ctx)
+	if err != nil || out.ChainCount != len(s.Chains().Chains) || out.EarningsCount != 16 || out.ChainsUpdatedAt == "" || out.ChainsHistoryAt == "" || out.EarningsUpdatedAt == "" {
+		t.Fatal(out, err)
+	}
+	for i, m := range out.Managers {
+		if m.Manager != managers[i] || m.Status != "error" || m.ErrorMsg != "offline" || m.TotalValueUSD != 200 || m.HoldingCount != 1 || m.ReportDate != "2026-09-30" || m.FetchedAt == "" {
+			t.Fatal(m)
+		}
+	}
+	cache := out.XRayCache
+	if cache.Count != 102 || cache.Capacity != 500 || cache.TTLHours != 12 || len(cache.Items) != 100 || cache.Items[0].StockMatch != (StockMatch{"usNVDA", "us", "英伟达"}) || cache.Items[1].Symbol != "sh600519" {
+		t.Fatal(cache)
+	}
+	if _, err := s.DeleteXRayCache(ctx, " "); err != ErrSymbol {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		key  string
+		want int64
+	}{{"usNVDA.OQ", 1}, {"usNVDA", 0}, {"sh600519", 1}, {"", 100}, {"", 0}} {
+		if n, err := s.DeleteXRayCache(ctx, tc.key); err != nil || n != tc.want {
+			t.Fatal(tc, n, err)
+		}
+	}
+}

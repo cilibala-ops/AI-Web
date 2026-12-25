@@ -9,6 +9,7 @@ import (
 	randv2 "math/rand/v2"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"observatory/internal/radar"
@@ -21,6 +22,7 @@ const (
 )
 
 var (
+	ErrBusy     = errors.New("题库同步进行中")
 	ErrExpired  = errors.New("本局已过期，请新开一局")
 	ErrConflict = errors.New("本局进度已锁定，无法修改此前的操作")
 	ErrLimited  = errors.New("十分钟内最多上榜 10 次，请稍后重试")
@@ -33,6 +35,8 @@ type Service struct {
 	mu          sync.Mutex
 	sessions    map[string]*list.Element
 	recent      list.List
+	syncMu      sync.Mutex
+	syncing     atomic.Bool
 	submitMu    sync.Mutex
 	submissions map[string][]time.Time
 }

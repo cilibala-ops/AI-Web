@@ -220,3 +220,113 @@ test('stock lookup clients encode queries and comparison symbols', async t => {
   assert.deepEqual(paths, ['/api/stocks/search?q=' + encodeURIComponent('茅&台'),
     '/api/stocks/xray?symbol=usNVDA.OQ', '/api/stocks/compare?symbols=usNVDA.OQ%2CusAMD.OQ']);
 });
+
+test('admin stock and training clients encode routes and invalidate public snapshots', async t => {
+  const admin = [];
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.startsWith('/api/admin/')) {
+      admin.push([options.method ?? 'GET', url, options.body]);
+      if (!options.method) assert.equal(options.cache, 'no-store');
+      return Response.json({ deleted: 1, status: 'ok' });
+    }
+    if (url.endsWith('/kline/stats')) return Response.json({ synced: ++reads, total: 36 });
+    if (url.endsWith('/13f')) return Response.json(overview);
+    if (url.endsWith('/chains')) return Response.json(chains);
+    if (url.endsWith('/earnings')) return Response.json(earnings);
+    if (url.includes('/xray?')) return Response.json(xray);
+    if (url.includes('/compare?')) return Response.json([xray]);
+    return Response.json({ ...manager, holdings: [], exited: [] });
+  });
+  const peers = ['NVDA', 'usAMD.OQ'];
+  function snapshots() {
+    return [api.readCachedStocks13F(), api.readCachedStocks13FManager(manager.cik),
+      api.readCachedStocksChains(), api.readCachedStocksEarnings(),
+      api.readCachedStockXRay('NVDA'), api.readCachedStockComparison(peers)];
+  }
+  await api.adminGetStocksOverview();
+  for (const mutate of [() => api.adminSyncStocks('chains'), () => api.adminDeleteXRayCache('A/B &中'), () => api.adminDeleteXRayCache()]) {
+    await Promise.all([api.getStocks13F(), api.getStocks13FManager(manager.cik), api.getStocksChains(),
+      api.getStocksEarnings(), api.getStockXRay('NVDA'), api.compareStocks(peers)]);
+    assert.ok(snapshots().every(Boolean));
+    const pending = mutate();
+    assert.ok(snapshots().every(value => value === null));
+    await pending;
+    assert.ok(snapshots().every(value => value === null));
+  }
+  await api.adminGetKlineOverview('us', 25);
+  await api.adminGetKlineOverview();
+  assert.equal((await api.getKlineStats(true)).synced, 1);
+  await api.adminSyncKline();
+  assert.equal((await api.getKlineStats()).synced, 2);
+  await api.adminDeleteKlineEntry(42);
+  await api.adminClearKlineBoard();
+  assert.deepEqual(admin, [
+    ['GET', '/api/admin/stocks', undefined],
+    ['POST', '/api/admin/stocks/sync', '{"scope":"chains"}'],
+    ['DELETE', '/api/admin/stocks/xray-cache/A%2FB%20%26%E4%B8%AD', undefined],
+    ['DELETE', '/api/admin/stocks/xray-cache', undefined],
+    ['GET', '/api/admin/kline?market=us&limit=25', undefined],
+    ['GET', '/api/admin/kline?market=all&limit=100', undefined],
+    ['POST', '/api/admin/kline/sync', undefined],
+    ['DELETE', '/api/admin/kline/leaderboard/42', undefined],
+    ['DELETE', '/api/admin/kline/leaderboard', undefined],
+  ]);
+});
+
+test('partially failed admin sync drops public data fetched during the batch', async t => {
+  let finish;
+  t.mock.method(globalThis, 'fetch', url => url.endsWith('/sync')
+    ? new Promise(resolve => { finish = resolve; })
+    : Promise.resolve(Response.json(overview)));
+  const sync = api.adminSyncStocks();
+  await api.getStocks13F();
+  assert.deepEqual(api.readCachedStocks13F(), overview);
+  finish(Response.json({ error: '部分失败' }, { status: 502 }));
+  await assert.rejects(sync, /部分失败/);
+  assert.equal(api.readCachedStocks13F(), null);
+});
+
+test('stock admin follows radar and renders all three operational sections on the server', () => {
+  const load = modules();
+  const { ADMIN_TABS, isAdminTab } = load('components/admin/AdminSidebar');
+  const tab = ADMIN_TABS[ADMIN_TABS.findIndex(item => item.id === 'radar') + 1];
+  assert.equal(tab.id, 'stocks');
+  assert.equal(tab.group, 'operations');
+  assert.equal(tab.title, '个股研报与训练管理');
+  assert.ok(isAdminTab('stocks') && tab.icon);
+  const { StocksAdminPanel } = load('components/admin/StocksAdminPanel');
+  const renderPanel = () => renderToStaticMarkup(React.createElement(StocksAdminPanel, { showToast() {} }));
+  const shell = renderPanel();
+  for (const text of ['个股与训练管理', '13F 已同步机构', '13F 季报与产业链同步中心', '同步全部', '仅同步 13F',
+    '仅同步产业链与财报', '个股 X 光机缓存管理', '清空全部缓存', '搜索代码或名称', 'K 线盲测题库与战绩榜审核',
+    '立即同步题库', '全部市场', '搜索昵称', '超额 Alpha', '清空全部榜单']) assert.ok(shell.includes(text), text);
+  assert.equal(shell.match(/<table /g).length, 3);
+  assert.doesNotMatch(shell, /NaN|Invalid Date|确认清空/);
+});
+
+test('populated admin SSR shows stale 13F errors, cache keys, all-market counts and fractional returns', t => {
+  const { StocksAdminPanel } = modules()('components/admin/StocksAdminPanel');
+  const snapshots = [
+    {
+      managers: [{ ...manager, status: 'error', errorMsg: 'SEC offline', holdingCount: 3, style: '价值投资' }],
+      chainCount: 4, earningsCount: 16, chainsUpdatedAt: chains.updatedAt, earningsUpdatedAt: earnings.updatedAt,
+      xrayCache: { count: 105, capacity: 500, ttlHours: 12, items: [{ ...xray, symbol: 'usNVDA' }] },
+    },
+    {
+      stats: { synced: 35, total: 36, totalBars: 25000, latestDate: '2026-12-25' },
+      syncing: true, entryCount: 123,
+      entries: [{ id: 7, rank: 1, nickname: '练习生', market: 'us', revealedName: '英伟达', revealedSymbol: 'usNVDA.OQ',
+        alpha: 0.121, totalReturn: -0.035, createdAt: xray.fetchedAt, rounds: 60, periodLabel: '测试区间' }],
+    },
+  ];
+  // SSR skips effects. Seed just the two initially undefined overview states.
+  const useState = React.useState;
+  t.mock.method(React, 'useState', initial => useState(initial === undefined ? snapshots.shift() : initial));
+  const html = renderToStaticMarkup(React.createElement(StocksAdminPanel, { showToast() {} }));
+  for (const text of ['巴菲特', '异常', 'SEC offline', '价值投资', '105 / 500', '12 小时 TTL · 上限 500 条 LRU',
+    'usNVDA', '35 / 36', '全站榜单 123 条', '题库同步中', '练习生', '+12.10%', '-3.50%', '测试区间']) {
+    assert.ok(html.includes(text), text);
+  }
+  assert.doesNotMatch(html, /NaN|Invalid Date|确认删除/);
+});

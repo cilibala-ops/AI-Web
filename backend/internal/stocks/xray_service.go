@@ -10,7 +10,10 @@ import (
 	"unicode/utf8"
 )
 
-const xrayTTL = 12 * time.Hour
+const (
+	xrayTTL      = 12 * time.Hour
+	xrayCapacity = 500
+)
 
 var (
 	ErrRateLimit = errors.New("查询过于频繁，请稍后再试")
@@ -84,7 +87,7 @@ func (s *Service) saveXRay(ctx context.Context, key string, x XRay) error {
 	if _, err = tx.ExecContext(ctx, "INSERT OR REPLACE INTO stocks_xray_cache(symbol,payload_json,fetched_at) VALUES(?,?,?)", key, string(data), x.FetchedAt); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM stocks_xray_cache WHERE rowid IN (SELECT rowid FROM stocks_xray_cache ORDER BY rowid DESC LIMIT -1 OFFSET 500)`); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM stocks_xray_cache WHERE rowid IN (SELECT rowid FROM stocks_xray_cache ORDER BY rowid DESC LIMIT -1 OFFSET ?)`, xrayCapacity); err != nil {
 		return err
 	}
 	return tx.Commit()

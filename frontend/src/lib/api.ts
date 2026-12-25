@@ -1,6 +1,6 @@
 export type * from './radarTypes';
 export type * from './stocksTypes';
-import type { Stocks13F, StocksManagerDetail, StocksChains, StocksEarnings, StockMatch, StockXRayData } from './stocksTypes';
+import type { Stocks13F, StocksManager, StocksManagerDetail, StocksChains, StocksEarnings, StockMatch, StockXRayData } from './stocksTypes';
 import type {
   RadarAdminOverview,
   RadarConfig,
@@ -1086,6 +1086,47 @@ export interface KlineEntry extends Pick<KlineReveal, 'market' | 'alpha' | 'tota
   rank: number;
 }
 export interface KlineStats { synced: number; total: number }
+export type StocksSyncScope = 'all' | '13f' | 'chains';
+
+export interface AdminStocksOverview {
+  managers: (StocksManager & { errorMsg: string })[];
+  chainsUpdatedAt: string;
+  chainsHistoryAt: string;
+  earningsUpdatedAt: string;
+  chainCount: number;
+  earningsCount: number;
+  xrayCache: {
+    count: number;
+    capacity: number;
+    ttlHours: number;
+    items: (StockMatch & { fetchedAt: string })[];
+  };
+}
+
+export interface AdminKlineEntry extends KlineEntry {
+  id: number;
+  maxDrawdown: number;
+  tradesCount: number;
+  revealedSymbol: string;
+  createdAt: string;
+}
+
+export interface AdminKlineOverview {
+  stats: KlineStats & { latestDate: string; totalBars: number };
+  syncing: boolean;
+  entryCount: number;
+  entries: AdminKlineEntry[];
+}
+
+function invalidateStocks() {
+  stocks13F.invalidate();
+  stocksManagers.invalidate();
+  stocksChains.invalidate();
+  stocksEarnings.invalidate();
+  stockXRay.invalidate();
+  stockComparisons.invalidate();
+}
+
 const klineStatsCache = createReadCache<KlineStats>('/api/kline/stats',
   (d): d is KlineStats => typeof d?.synced === 'number' && typeof d?.total === 'number');
 
@@ -1356,6 +1397,32 @@ export const api = {
       return res;
     });
   },
+  adminGetStocksOverview: () =>
+    request<AdminStocksOverview>('/api/admin/stocks', { cache: 'no-store' }),
+  adminSyncStocks: (scope: StocksSyncScope = 'all') => {
+    invalidateStocks();
+    return request<{ scope: StocksSyncScope; status: 'ok' }>('/api/admin/stocks/sync', {
+      method: 'POST', body: JSON.stringify({ scope }),
+    }).finally(invalidateStocks);
+  },
+  adminDeleteXRayCache: (symbol?: string) => {
+    invalidateStocks();
+    const suffix = symbol ? `/${encodeURIComponent(symbol)}` : '';
+    return request<{ deleted: number }>(`/api/admin/stocks/xray-cache${suffix}`, {
+      method: 'DELETE',
+    }).finally(invalidateStocks);
+  },
+  adminGetKlineOverview: (market: KlineMarket = 'all', limit = 100) =>
+    request<AdminKlineOverview>(`/api/admin/kline?market=${encodeURIComponent(market)}&limit=${limit}`, { cache: 'no-store' }),
+  adminSyncKline: () => {
+    klineStatsCache.invalidate();
+    return request<{ status: 'ok' }>('/api/admin/kline/sync', { method: 'POST' })
+      .finally(() => klineStatsCache.invalidate());
+  },
+  adminDeleteKlineEntry: (id: number) =>
+    request<{ deleted: boolean }>(`/api/admin/kline/leaderboard/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminClearKlineBoard: () =>
+    request<{ deleted: number }>('/api/admin/kline/leaderboard', { method: 'DELETE' }),
   adminGetRadar: () =>
     request<RadarAdminOverview>('/api/admin/radar', { cache: 'no-store' }),
   adminSaveRadarConfig: (config: RadarConfig, syncModules: string[] = []) => {
