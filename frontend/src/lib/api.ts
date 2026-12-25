@@ -646,7 +646,11 @@ function createChangelogCache(path: string, storageKey?: string) {
     if (storageKey) clearSWRCache(storageKey);
   }
 
-  return { read, get, invalidate, prefetch: () => get({ silent: true }).catch(() => {}) };
+  function hasSession() {
+    return snapshot !== null;
+  }
+
+  return { read, hasSession, get, invalidate, prefetch: () => get({ silent: true }).catch(() => {}) };
 }
 
 const publicChangelog = createChangelogCache('/api/changelog', 'changelog');
@@ -717,8 +721,10 @@ export interface SystemNeofetch {
 }
 
 export const api = {
-  getNdxHistory: () => request<NdxHistoryResponse>('/api/ndx/history', { silent: true, cache: 'no-store' }),
-  getVisitorGlobe: () => request<VisitorGlobeData>('/api/visitors/globe', { silent: true }),
+  getNdxHistory: (options?: { silent?: boolean }) =>
+    request<NdxHistoryResponse>('/api/ndx/history', { silent: options?.silent ?? true, cache: 'no-store' }),
+  getVisitorGlobe: (options?: { silent?: boolean }) =>
+    request<VisitorGlobeData>('/api/visitors/globe', { silent: options?.silent ?? true }),
   getSystemNeofetch: () => request<SystemNeofetch>('/api/system/neofetch', { silent: true }),
   sendPresencePing: (x?: number, y?: number) => request<PingEvent>('/api/presence/ping', {
     method: 'POST', body: JSON.stringify({ x, y }), silent: true,
@@ -904,6 +910,7 @@ export const api = {
   getChangelog: publicChangelog.get,
   prefetchChangelog: publicChangelog.prefetch,
   readCachedChangelog: publicChangelog.read,
+  hasSessionChangelog: publicChangelog.hasSession,
 
   bumpView: (type: ContentType, slug: string) =>
     request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`, {

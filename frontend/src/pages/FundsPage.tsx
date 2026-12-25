@@ -337,7 +337,7 @@ export function FundsPage() {
 
   const load = useCallback(async () => {
     setError('');
-    const silent = Boolean(readInitialFunds());
+    const silent = Boolean(fundsSessionCache);
     try {
       const res = await api.getFunds({ silent });
       fundsSessionCache = res;

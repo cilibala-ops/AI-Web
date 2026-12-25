@@ -36,18 +36,19 @@ export function ChangelogPanel({ readOnly = false, showToast }: Props) {
 
   useEffect(() => {
     const version = ++readVersion.current;
-    const silent = !!initial && !attempt;
-    setLoading(!silent);
+    const hasInitial = !!initial && !attempt;
+    const requestSilent = readOnly ? api.hasSessionChangelog() && !attempt : hasInitial;
+    setLoading(!hasInitial);
     setLoadError('');
     const get = readOnly ? api.getChangelog : api.adminGetChangelog;
-    get({ silent, force: attempt > 0 })
+    get({ silent: requestSilent, force: attempt > 0 })
       .then(({ entries: next }) => {
         if (version !== readVersion.current || sameEntries(entries, next)) return;
-        if (silent && entries.length) setPending(next);
+        if (hasInitial && entries.length) setPending(next);
         else setEntries(next);
       })
       .catch(error => {
-        if (version === readVersion.current && !silent) setLoadError(error.message);
+        if (version === readVersion.current && !hasInitial) setLoadError(error.message);
       })
       .finally(() => { if (version === readVersion.current) setLoading(false); });
     return () => { ++readVersion.current; };

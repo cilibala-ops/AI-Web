@@ -54,17 +54,26 @@ function Curve({ result }: { result: Result }) {
   );
 }
 
+let cachedNdxState: { series: typeof history; cutoffLabel: string; source: string } | null = null;
+let ndxSessionFetched = false;
+
 export function NdxTimeMachine() {
-  const [{ series, cutoffLabel, source }, setHistory] = useState({ series: history, cutoffLabel: cutoff, source: '' });
+  const [{ series, cutoffLabel, source }, setHistory] = useState(
+    () => cachedNdxState ?? { series: history, cutoffLabel: cutoff, source: '' }
+  );
   useEffect(() => {
     let active = true;
-    api.getNdxHistory().then(data => {
+    const silent = ndxSessionFetched;
+    api.getNdxHistory({ silent }).then(data => {
+      ndxSessionFetched = true;
       if (!active || !Array.isArray(data.points) || !data.points.length) return;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(data.latestDate) || data.latestDate < embeddedLatestDate) return;
       const series = mergeHistory(history, data.points);
       const last = series[series.length - 1];
       if (last === history[history.length - 1] || !data.latestDate.startsWith(last.month + '-')) return;
-      setHistory({ series, cutoffLabel: `截至 ${data.latestDate} 收盘 · 每日自动同步`, source: data.source });
+      const next = { series, cutoffLabel: `截至 ${data.latestDate} 收盘 · 每日自动同步`, source: data.source };
+      cachedNdxState = next;
+      setHistory(next);
     }).catch(() => { /* The embedded series remains usable offline. */ });
     return () => { active = false; };
   }, []);
