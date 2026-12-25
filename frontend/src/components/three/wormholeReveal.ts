@@ -20,6 +20,7 @@ export interface GenesisState {
   /** Trailing razor-sharp nebula focus (0..1) */
   sharpEase: number;
   sharpAlpha: number;
+  sharpMaskStrength: number;
   sharpScale: number;
   sharpRotation: number;
 }
@@ -29,6 +30,8 @@ const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
 export function computeGenesisState(normalizedTime: number): GenesisState {
   const norm = clamp(normalizedTime, 0, 1);
+  // Fade both effects out together once the sharp mask covers every corner.
+  const sharpMaskStrength = 1 - smoothstep(clamp((norm - 0.84) / 0.15, 0, 1));
 
   // Soft-focus mist leads ahead so luminous cosmic gas drifts outward first.
   // Keep scale >= 1 and rotation = 0 so the rectangular canvas edges stay strictly
@@ -37,7 +40,8 @@ export function computeGenesisState(normalizedTime: number): GenesisState {
   const mistEase = 1 - Math.pow(1 - mRaw, 3);
   const mistAlpha =
     smoothstep(clamp(mRaw / 0.35, 0, 1)) *
-    (1 - 0.35 * smoothstep(clamp((norm - 0.45) / 0.55, 0, 1)));
+    (1 - 0.35 * smoothstep(clamp((norm - 0.45) / 0.55, 0, 1))) *
+    sharpMaskStrength;
   const mistScale = 1 + 0.14 * (1 - mistEase);
   const mistRotation = 0;
 
@@ -56,6 +60,7 @@ export function computeGenesisState(normalizedTime: number): GenesisState {
     mistRotation,
     sharpEase,
     sharpAlpha,
+    sharpMaskStrength,
     sharpScale,
     sharpRotation,
   };
@@ -63,7 +68,7 @@ export function computeGenesisState(normalizedTime: number): GenesisState {
 
 let cachedMaskSprite: HTMLCanvasElement | null = null;
 
-function getGaussianMaskSprite(): HTMLCanvasElement {
+function getInverseGaussianMaskSprite(): HTMLCanvasElement {
   if (cachedMaskSprite) return cachedMaskSprite;
   const size = 256;
   const half = size / 2;
@@ -73,11 +78,11 @@ function getGaussianMaskSprite(): HTMLCanvasElement {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    grad.addColorStop(0, 'rgba(0,0,0,1)');
-    grad.addColorStop(0.36, 'rgba(0,0,0,0.92)');
-    grad.addColorStop(0.58, 'rgba(0,0,0,0.58)');
-    grad.addColorStop(0.8, 'rgba(0,0,0,0.18)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.36, 'rgba(0,0,0,0.08)');
+    grad.addColorStop(0.58, 'rgba(0,0,0,0.42)');
+    grad.addColorStop(0.8, 'rgba(0,0,0,0.82)');
+    grad.addColorStop(1, 'rgba(0,0,0,1)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }
@@ -139,7 +144,7 @@ export function createGenesisRenderer(
   mistCanvas.height = mistH;
   const mistCtx = mistCanvas.getContext('2d');
 
-  const maskSprite = getGaussianMaskSprite();
+  const maskSprite = getInverseGaussianMaskSprite();
 
   const updateSharpSource = (nextSource: CanvasImageSource) => {
     sharpAnimCtx.imageSmoothingEnabled = true;
@@ -166,14 +171,14 @@ export function createGenesisRenderer(
     rotation: number,
     alpha: number,
     radius: number,
-    applyMask: boolean
+    maskStrength: number
   ) {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, animW, animH);
 
-    if (applyMask) {
+    if (maskStrength > 0) {
       if (radius <= 1) {
         ctx.restore();
         return;
@@ -196,9 +201,10 @@ export function createGenesisRenderer(
     ctx.drawImage(img, 0, 0, animW, animH);
     ctx.restore();
 
-    if (applyMask) {
-      ctx.globalCompositeOperation = 'destination-in';
-      ctx.globalAlpha = 1;
+    if (maskStrength > 0) {
+      // Retain 1 - strength * (1 - Gaussian) without a second image draw.
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.globalAlpha = maskStrength;
       ctx.drawImage(maskSprite, cx - radius, cy - radius, radius * 2, radius * 2);
     }
     ctx.restore();
@@ -206,9 +212,7 @@ export function createGenesisRenderer(
 
   function renderFrame(backdrop: CanvasRenderingContext2D, normalizedTime: number) {
     const state = computeGenesisState(normalizedTime);
-    const skipMist = state.sharpEase >= 0.94 && state.sharpAlpha >= 0.99;
-
-    if (!skipMist && state.mistAlpha > 0.003 && state.mistEase > 0.003) {
+    if (state.mistAlpha > 0 && state.mistEase > 0.003) {
       drawMaskedLayer(
         backdrop,
         mistCanvas,
@@ -216,7 +220,7 @@ export function createGenesisRenderer(
         state.mistRotation,
         state.mistAlpha,
         maxR * (0.04 + 1.85 * state.mistEase),
-        true
+        1
       );
     } else {
       backdrop.setTransform(1, 0, 0, 1, 0, 0);
@@ -226,7 +230,6 @@ export function createGenesisRenderer(
 
     if (state.sharpAlpha > 0.003 && state.sharpEase > 0.003) {
       const rSharp = maxR * (0.03 + 2.15 * state.sharpEase);
-      const needsMask = state.sharpEase < 0.985;
       drawMaskedLayer(
         stageCtx!,
         sharpAnimCanvas,
@@ -234,7 +237,7 @@ export function createGenesisRenderer(
         state.sharpRotation,
         state.sharpAlpha,
         rSharp,
-        needsMask
+        state.sharpMaskStrength
       );
       backdrop.setTransform(1, 0, 0, 1, 0, 0);
       backdrop.globalCompositeOperation = 'source-over';

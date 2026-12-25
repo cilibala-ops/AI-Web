@@ -136,6 +136,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let pendingCacheKey: string | undefined;
     let activeGenesisStep: ((now: number) => void) | null = null;
     let renderToken = 0;
+    let acceptedPixels = 0;
     let disposed = false;
     let enabled = playingRef.current;
     let previous = 0;
@@ -266,6 +267,13 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       persistKey?: string
     ): Promise<boolean> => {
       if (!nebula || !backdrop || disposed || token !== renderToken) return false;
+      // Preview and full-size decodes can complete in either order within one scene.
+      const acceptResolution = (image: ImageBitmap | ImageData) => {
+        const pixels = image.width * image.height;
+        if (disposed || token !== renderToken || pixels < acceptedPixels) return false;
+        acceptedPixels = pixels;
+        return true;
+      };
       const syncSize = (w: number, h: number) => {
         if (nebula.width !== w) nebula.width = w;
         if (nebula.height !== h) nebula.height = h;
@@ -274,7 +282,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       if (typeof createImageBitmap === 'function') {
         try {
           const bitmap = await createImageBitmap(source);
-          if (disposed || token !== renderToken) {
+          if (!acceptResolution(bitmap)) {
             bitmap.close();
             return false;
           }
@@ -313,7 +321,9 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
         }
       }
 
-      if (source instanceof ImageData && !disposed && token === renderToken) {
+      if (source instanceof ImageData && acceptResolution(source)) {
+        cancelGenesis();
+        releaseFinalBitmap();
         genesisProgress = 1;
         syncSize(source.width, source.height);
         backdrop.putImageData(source, 0, 0);
@@ -330,6 +340,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       if (sceneKey === lastSceneKey) return;
       lastSceneKey = sceneKey;
       const token = ++renderToken;
+      acceptedPixels = 0;
       universe.style.transformOrigin = `${cx}px ${cy}px`;
       lights.width = Math.round(width * ratio);
       lights.height = Math.round(height * ratio);

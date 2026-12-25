@@ -281,6 +281,38 @@ test('computeGenesisState leads with soft cosmic mist before focusing sharp nebu
   assert.equal(end.sharpRotation, 0);
 });
 
+test('genesis fades mist and unmasks the farthest corner continuously before full resolution', async () => {
+  const { computeGenesisState } = await loadTsModule('components/three/wormholeReveal.ts');
+  // Both corner samples stay between the same two Gaussian stops during the final 480 ms.
+  const cornerMask = (radius) => {
+    const distance = 1 / radius;
+    assert.ok(distance >= 0.36 && distance <= 0.58);
+    return 0.92 - ((distance - 0.36) / 0.22) * 0.34;
+  };
+  let previous;
+  for (let frame = 0; frame <= 30; frame++) {
+    const state = computeGenesisState(0.85 + frame / 200);
+    const { mistAlpha, sharpMaskStrength, norm } = state;
+    const mist = mistAlpha * cornerMask(0.04 + 1.85 * state.mistEase);
+    const mask = cornerMask(0.03 + 2.15 * state.sharpEase);
+    const sharp = state.sharpAlpha * (1 - sharpMaskStrength * (1 - mask));
+    const corner = sharp + (1 - sharp) * mist;
+    if (previous) {
+      assert.ok(mistAlpha <= previous.mistAlpha && previous.mistAlpha - mistAlpha < 0.04);
+      assert.ok(sharp >= previous.sharp && sharp - previous.sharp < 0.02);
+      assert.ok(corner >= previous.corner && corner - previous.corner < 0.01, `corner at ${norm}`);
+    } else {
+      assert.ok(mistAlpha > 0.6 && sharp < 0.8);
+    }
+    if (norm >= 0.99) {
+      assert.equal(mistAlpha, 0);
+      assert.equal(sharpMaskStrength, 0);
+      assert.equal(corner, 1);
+    }
+    previous = { mistAlpha, sharp, corner };
+  }
+});
+
 test('bootstrap preload request stays header-clean and public caches deduplicate + invalidate on write', async (t) => {
   for (const name of ['localStorage', 'sessionStorage']) {
     const prev = Object.getOwnPropertyDescriptor(globalThis, name);

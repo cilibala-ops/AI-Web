@@ -1166,9 +1166,6 @@ html.theme-switching * {
   .wormhole-backdrop {
     isolation: isolate;
     contain: strict;
-    transform: translateZ(0);
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
   }
   .wormhole-cosmos {
     position: absolute;
@@ -1180,8 +1177,6 @@ html.theme-switching * {
   .wormhole-universe {
     isolation: isolate;
     will-change: transform;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
   }
   .wormhole-cosmos canvas {
     position: absolute;
@@ -1262,8 +1257,7 @@ html.theme-switching * {
     z-index: 1;
     border-radius: 26px;
   }
-  /* Keep GPU backdrop-filter RenderPasses capped at 100vh on tall scrolling pages
-     so Chromium/WebKit never drop the blur pass or pop the fixed backdrop forward. */
+  /* Keep the tint independent of the live blur, both clipped to the reading surface. */
   .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6),
   .wormhole-admin-stage {
     overflow: clip;
@@ -1274,21 +1268,22 @@ html.theme-switching * {
   .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6)::before,
   .wormhole-admin-stage::before {
     content: "";
-    position: sticky;
-    top: 0;
-    display: block;
-    width: 100%;
-    height: 100vh;
-    height: 100lvh;
-    margin-bottom: -100vh;
-    margin-bottom: -100lvh;
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background: transparent;
+    -webkit-backdrop-filter: blur(var(--glass-content-blur));
+    backdrop-filter: blur(var(--glass-content-blur));
+  }
+  .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6)::after,
+  .wormhole-admin-stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
     z-index: -1;
     pointer-events: none;
     background: var(--glass-content-fill);
-    -webkit-backdrop-filter: blur(var(--glass-content-blur));
-    backdrop-filter: blur(var(--glass-content-blur));
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
   }
   .site-footer {
     position: relative;
