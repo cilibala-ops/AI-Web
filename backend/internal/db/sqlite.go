@@ -187,6 +187,34 @@ CREATE INDEX IF NOT EXISTS idx_visitor_logs_visited_at
 	ON visitor_logs(visited_at DESC);
 CREATE INDEX IF NOT EXISTS idx_visitor_logs_ip_time
 	ON visitor_logs(ip, visited_at DESC);
+
+CREATE TABLE IF NOT EXISTS radar_config (
+	key TEXT PRIMARY KEY,
+	value_json TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS radar_snapshots (
+	module TEXT PRIMARY KEY,
+	payload_json TEXT NOT NULL,
+	data_date TEXT NOT NULL DEFAULT '',
+	fetched_at TEXT NOT NULL,
+	status TEXT NOT NULL DEFAULT 'ok',
+	error_msg TEXT NOT NULL DEFAULT '',
+	duration_ms INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS radar_sync_logs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	module TEXT NOT NULL,
+	trigger TEXT NOT NULL DEFAULT 'schedule',
+	status TEXT NOT NULL,
+	message TEXT NOT NULL DEFAULT '',
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_radar_sync_logs_created
+	ON radar_sync_logs(created_at DESC);
 `
 	_, err := conn.Exec(schema)
 	if err != nil {

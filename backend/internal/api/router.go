@@ -22,6 +22,7 @@ import (
 	"observatory/internal/funds"
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
+	"observatory/internal/radar"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
@@ -34,6 +35,7 @@ type Server struct {
 	db             *sql.DB
 	fundService    *funds.Service
 	ndxSvc         *ndx.Service
+	radarSvc       *radar.Service
 	subSvc         *funds.SubscriptionService
 	changelog      *changelog.Service
 	content        *content.Loader
@@ -51,6 +53,7 @@ func NewServer(
 	conn *sql.DB,
 	fundSvc *funds.Service,
 	ndxSvc *ndx.Service,
+	radarSvc *radar.Service,
 	subSvc *funds.SubscriptionService,
 	logSvc *changelog.Service,
 	contentLoader *content.Loader,
@@ -66,6 +69,7 @@ func NewServer(
 		db:             conn,
 		fundService:    fundSvc,
 		ndxSvc:         ndxSvc,
+		radarSvc:       radarSvc,
 		subSvc:         subSvc,
 		changelog:      logSvc,
 		content:        contentLoader,
@@ -107,6 +111,8 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", s.handleHealth)
 		r.Get("/ndx/history", s.handleNdxHistory)
+		r.Get("/radar", s.handleGetRadar)
+		r.Post("/radar/live-refresh", s.handleRadarLiveRefresh)
 		r.Get("/presence/stream", s.handleStream)
 		r.Post("/presence/ping", s.handlePing)
 		r.Get("/visitors/globe", s.handleGlobe)
@@ -154,6 +160,12 @@ func (s *Server) Router() http.Handler {
 
 			r.Put("/site", s.handleAdminSaveSite)
 			r.Get("/funds", s.handleAdminFunds)
+			r.Route("/radar", func(r chi.Router) {
+				r.Get("/", s.handleAdminGetRadar)
+				r.Put("/config", s.handleAdminSaveRadarConfig)
+				r.Post("/sync", s.handleAdminSyncRadar)
+				r.Post("/reset", s.handleAdminResetRadar)
+			})
 			r.Get("/server-metrics", s.handleAdminServerMetrics)
 			r.Get("/visitors", s.handleAdminVisitors)
 			r.Delete("/visitors", s.handleAdminDeleteVisitors)
@@ -258,7 +270,7 @@ func needsOriginCheck(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		path := r.URL.Path
-		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || path == "/api/auth/logout"
+		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/radar") || path == "/api/auth/logout"
 	}
 	return false
 }

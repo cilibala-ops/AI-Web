@@ -25,6 +25,7 @@ import (
 	"observatory/internal/mailer"
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
+	"observatory/internal/radar"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
@@ -46,7 +47,7 @@ func testServer(t *testing.T) *Server {
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
 	vis := visitors.NewService(conn, noopGeoResolver{})
-	return NewServer(conn, nil, ndx.NewService(conn), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -691,5 +692,52 @@ func TestNdxHistoryPublicReadOnly(t *testing.T) {
 	s.ndxSvc = nil
 	if body := request(t, h, "GET", "/api/ndx/history", "", 200); !strings.Contains(body, `"points":[]`) {
 		t.Fatalf("nil service: %s", body)
+	}
+}
+
+func TestRadarEndpointsAndAuth(t *testing.T) {
+	s := testServer(t)
+	h := s.Router()
+
+	// Public GET /api/radar succeeds without auth
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/radar", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"modules"`) {
+		t.Fatalf("GET /api/radar: %d %s", w.Code, w.Body.String())
+	}
+
+	// Admin endpoints reject unauthenticated requests
+	w2 := httptest.NewRecorder()
+	h.ServeHTTP(w2, httptest.NewRequest(http.MethodGet, "/api/admin/radar", nil))
+	if w2.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /api/admin/radar: got %d", w2.Code)
+	}
+
+	// Admin GET returns default config and 6 health entries
+	admBody := request(t, h, http.MethodGet, "/api/admin/radar", "", http.StatusOK)
+	if !strings.Contains(admBody, `"div_channel"`) || !strings.Contains(admBody, `"regime"`) {
+		t.Fatalf("admin overview missing modules: %s", admBody)
+	}
+
+	// Admin config update persists and reflects in public GET
+	cfg := radar.DefaultConfig()
+	cfg.Meta.Title = "自定义市场雷达"
+	cfg.Modules[0].Enabled = false
+	payload, _ := json.Marshal(map[string]any{"config": cfg})
+	request(t, h, http.MethodPut, "/api/admin/radar/config", string(payload), http.StatusOK)
+
+	pubBody := request(t, h, http.MethodGet, "/api/radar", "", http.StatusOK)
+	if !strings.Contains(pubBody, "自定义市场雷达") {
+		t.Fatalf("public radar did not reflect saved title: %s", pubBody)
+	}
+	if strings.Contains(pubBody, `"key":"regime"`) {
+		t.Fatalf("disabled module regime should not appear in public modules: %s", pubBody)
+	}
+
+	// Admin reset restores defaults
+	request(t, h, http.MethodPost, "/api/admin/radar/reset", `{"section":"all"}`, http.StatusOK)
+	pubAfterReset := request(t, h, http.MethodGet, "/api/radar", "", http.StatusOK)
+	if !strings.Contains(pubAfterReset, `"key":"regime"`) {
+		t.Fatalf("reset did not restore regime module")
 	}
 }

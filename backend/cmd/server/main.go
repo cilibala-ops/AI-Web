@@ -21,6 +21,7 @@ import (
 	"observatory/internal/mailer"
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
+	"observatory/internal/radar"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
@@ -89,9 +90,12 @@ func main() {
 	ndxSvc := ndx.NewService(conn)
 	ndxSvc.Start(ctx)
 
+	radarSvc := radar.NewService(conn, nil)
+	radarSvc.Start(ctx)
+
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, ndxSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
+	srv := api.NewServer(conn, fundSvc, ndxSvc, radarSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
 	httpServer := &http.Server{
 		Addr:              host + ":" + port,
 		Handler:           srv.Router(),

@@ -10,6 +10,7 @@ import {
   Orbit,
   PanelLeftClose,
   PanelLeftOpen,
+  Radar,
   UserCircle,
   X,
   type LucideIcon,
@@ -22,6 +23,7 @@ export type AdminTab =
   | 'projects'
   | 'site'
   | 'funds'
+  | 'radar'
   | 'subscribers'
   | 'visitors'
   | 'monitor'
@@ -80,6 +82,14 @@ export const ADMIN_TABS: readonly AdminTabMeta[] = [
     groupLabel: '数据与监控',
     icon: LineChart,
     countKey: 'funds',
+  },
+  {
+    id: 'radar',
+    label: '市场雷达',
+    title: '市场雷达管理',
+    group: 'operations',
+    groupLabel: '数据与监控',
+    icon: Radar,
   },
   {
     id: 'subscribers',

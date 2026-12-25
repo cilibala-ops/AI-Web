@@ -1,0 +1,394 @@
+import { useState } from 'react';
+import { ArrowRightLeft, CheckCircle2, Shield, Sparkles, Ban } from 'lucide-react';
+import type { RadarDualSnapshot, RadarModuleHealth } from '../../lib/api';
+import { chgTone, fmtNum, fmtSigned, InteractiveAreaChart, ModuleShell } from './RadarChartPrimitives';
+
+function adviceBadge(type: string) {
+  switch (type) {
+    case 'BUY':
+      return { label: '买入', cls: 'border-gain/40 bg-gain/15 text-gain' };
+    case 'SELL':
+      return { label: '退出转防守', cls: 'border-loss/40 bg-loss/15 text-loss' };
+    case 'SWITCH':
+      return { label: '切换标的', cls: 'border-status-limited/40 bg-status-limited/15 text-status-limited' };
+    default:
+      return { label: '维持持有', cls: 'border-line-strong bg-surface-2 text-ink' };
+  }
+}
+
+export function DualMomentumSection({
+  indexLabel,
+  title,
+  subtitle,
+  data,
+  health,
+}: {
+  indexLabel: string;
+  title: string;
+  subtitle?: string;
+  data?: RadarDualSnapshot | null;
+  health?: RadarModuleHealth;
+}) {
+  const [ledgerTab, setLedgerTab] = useState<'legs' | 'trades'>('legs');
+  const [curveMode, setCurveMode] = useState<'blend' | 'full'>('blend');
+
+  if (!data) {
+    return (
+      <ModuleShell
+        id="radar-dual"
+        indexLabel={indexLabel}
+        title={title}
+        subtitle={subtitle}
+        staleDate={health?.dataDate}
+        errorMsg={health?.errorMsg}
+      >
+        <div className="border border-line bg-surface p-8 text-center font-mono text-xs text-ink-muted">
+          正在等待双动量轮动数据首次同步…
+        </div>
+      </ModuleShell>
+    );
+  }
+
+  const badge = adviceBadge(data.advice.type);
+  const premRow = data.rows.find((r) => r.prem !== null && r.prem !== undefined);
+  const premCapPct = data.params.premLimit * 100;
+  const curWeightPct = Math.round(data.blend.curW * 100);
+  const avgWeightPct = Math.round(data.blend.avgW * 100);
+  const activeNav = curveMode === 'blend' ? data.blend.nav : data.nav;
+  const activeMetrics = curveMode === 'blend' ? data.blend : data.backtest;
+
+  return (
+    <ModuleShell
+      id="radar-dual"
+      indexLabel={indexLabel}
+      title={title}
+      subtitle={subtitle}
+      staleDate={data.at}
+      errorMsg={health?.errorMsg}
+      rightSlot={
+        <div className="flex items-center gap-1.5 font-mono text-xs">
+          <button
+            type="button"
+            onClick={() => setCurveMode('blend')}
+            className={`border px-2.5 py-1 transition-colors ${
+              curveMode === 'blend'
+                ? 'border-accent bg-accent font-semibold text-accent-ink'
+                : 'border-line bg-surface text-ink-muted hover:text-ink'
+            }`}
+          >
+            目标波动率口径 ({Math.round(data.blend.volTarget * 100)}%)
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurveMode('full')}
+            className={`border px-2.5 py-1 transition-colors ${
+              curveMode === 'full'
+                ? 'border-accent bg-accent font-semibold text-accent-ink'
+                : 'border-line bg-surface text-ink-muted hover:text-ink'
+            }`}
+          >
+            策略腿满仓
+          </button>
+        </div>
+      }
+      methodology={
+        <>
+          <p>
+            <b className="text-ink-2">双动量低波规则</b>：后复权收盘 &gt; MA{data.params.maFast} 且 &gt; MA{data.params.maSlow} 且 MA{data.params.maFast} 近 {data.params.slopeDays} 日斜率 &gt; 0 视为达标；达标标的按斜率降序取前 {data.params.topN} 名，再择近 {data.params.volWin} 日年化波动率最低者；持仓仍达标时需新标的波动降幅 ≥ {(data.params.switchThr * 100).toFixed(0)}% 才切换。
+          </p>
+          <p>
+            <b className="text-ink-2">执行与风控</b>：T 日收盘生成信号、T+1 开盘成交（单边成本 {(data.params.cost * 100).toFixed(2)}%）；动态最小持仓期（策略净值在 MA{data.params.minHoldMa} 上方 {data.params.minHoldBull} 日 / 下方 {data.params.minHoldBear} 日，防守腿豁免）；QDII 标的按场内真实成交价 ÷ 最新已公布净值计算溢价，超过 {premCapPct.toFixed(0)}% 禁买/禁切换。
+          </p>
+          <p>
+            <b className="text-ink-2">波动率目标仓位</b>：按策略腿近 {data.blend.volWin} 日已实现波动动态缩放仓位（目标 {(data.blend.volTarget * 100).toFixed(0)}%，下限 {(data.blend.volFloor * 100).toFixed(0)}%），剩余资金配置 {data.blend.cashName}（{data.blend.cashCode}）日度再平衡。
+          </p>
+        </>
+      }
+    >
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Left Column: Active Signal + Allocation + Qualification Table */}
+        <div className="space-y-4 lg:col-span-6">
+          {/* Active Directive Card */}
+          <div className="border border-line bg-surface p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-ink-dim">
+              <span>当前信号 · {data.at} 收盘后</span>
+              <span>策略持仓自 {data.holdSince}</span>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <div className="text-2xl font-bold tracking-tight text-ink">
+                {data.targetName}
+              </div>
+              <span className="font-mono text-xs text-ink-dim">{data.targetCode}</span>
+              <span className={`ml-auto border px-2.5 py-0.5 font-mono text-xs font-semibold ${badge.cls}`}>
+                {badge.label}
+              </span>
+            </div>
+
+            <p className="mt-2.5 text-xs leading-relaxed text-ink-2">{data.advice.text}</p>
+
+            {/* Allocation & QDII Premium Gauges */}
+            <div className="mt-4 grid gap-3 border-t border-line-subtle pt-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between font-mono text-[11px]">
+                  <span className="text-ink-dim">波动率目标仓位</span>
+                  <span className="font-semibold text-ink">
+                    策略 {curWeightPct}% / {data.blend.cashName} {100 - curWeightPct}%
+                  </span>
+                </div>
+                <div className="flex h-2 w-full overflow-hidden bg-surface-2">
+                  <div className="h-full bg-accent" style={{ width: `${curWeightPct}%` }} />
+                </div>
+                <div className="font-mono text-[10.5px] text-ink-dim">
+                  历史平均仓位 {avgWeightPct}%（目标波动 {Math.round(data.blend.volTarget * 100)}%）
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between font-mono text-[11px]">
+                  <span className="text-ink-dim">QDII 溢价风控</span>
+                  <span
+                    className={`font-semibold ${
+                      premRow && (premRow.prem ?? 0) > premCapPct ? 'text-status-limited' : 'text-ink'
+                    }`}
+                  >
+                    {premRow?.prem !== null && premRow?.prem !== undefined
+                      ? `${premRow.prem.toFixed(2)}% / ${premCapPct.toFixed(0)}%`
+                      : '—'}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden bg-surface-2">
+                  <div
+                    className={`h-full ${
+                      premRow && (premRow.prem ?? 0) > premCapPct ? 'bg-status-limited' : 'bg-loss'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Math.max(0, ((premRow?.prem ?? 0) / Math.max(premCapPct * 1.4, 1)) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <div className="font-mono text-[10.5px] text-ink-dim">
+                  {data.premDate ? `净值日 ${data.premDate}` : '实时监控'}
+                  {premRow?.blocked ? ' · 已触发溢价拦截' : ' · 未超限'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Qualification Table */}
+          <div className="border border-line bg-surface">
+            <div className="flex items-center justify-between border-b border-line-subtle px-4 py-2.5">
+              <span className="font-mono text-xs font-semibold text-ink">ETF 候选池趋势体检（后复权）</span>
+              <span className="font-mono text-[11px] text-ink-dim">
+                达标 {data.rows.filter((r) => r.pass).length}/{data.rows.length}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse font-mono text-xs tabular-nums">
+                <thead>
+                  <tr className="border-b border-line-subtle bg-surface-2/60 text-[11px] text-ink-dim">
+                    <th className="px-3 py-2 text-left font-medium">标的</th>
+                    <th className="px-2.5 py-2 text-right font-medium">收盘</th>
+                    <th className="px-2.5 py-2 text-right font-medium">MA{data.params.maFast}</th>
+                    <th className="px-2.5 py-2 text-right font-medium">MA{data.params.maSlow}</th>
+                    <th className="px-2.5 py-2 text-right font-medium">斜率</th>
+                    <th className="px-2.5 py-2 text-right font-medium">波动</th>
+                    <th className="px-3 py-2 text-right font-medium">状态</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line-subtle">
+                  {data.rows.map((r) => {
+                    const overFast = r.close > r.ma20;
+                    const overSlow = r.close > r.ma60;
+                    return (
+                      <tr key={r.code} className="hover:bg-surface-hover">
+                        <td className="px-3 py-2.5 text-left font-sans">
+                          <div className="flex items-center gap-1.5 font-medium text-ink">
+                            <span>{r.name}</span>
+                            {r.code === data.params.defenseCode && (
+                              <Shield className="h-3 w-3 text-ink-dim" aria-label="防守腿" />
+                            )}
+                          </div>
+                          <div className="font-mono text-[10.5px] text-ink-dim">{r.code}</div>
+                        </td>
+                        <td className={`px-2.5 py-2.5 text-right ${overFast ? 'text-gain' : 'text-loss'}`}>
+                          {fmtNum(r.close, 3)}
+                        </td>
+                        <td className={`px-2.5 py-2.5 text-right ${overFast ? 'text-gain' : 'text-loss'}`}>
+                          {fmtNum(r.ma20, 3)}
+                        </td>
+                        <td className={`px-2.5 py-2.5 text-right ${overSlow ? 'text-gain' : 'text-loss'}`}>
+                          {fmtNum(r.ma60, 3)}
+                        </td>
+                        <td className={`px-2.5 py-2.5 text-right ${chgTone(r.slope)}`}>
+                          {fmtSigned(r.slope, 2)}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right text-ink-2">{fmtNum(r.vol, 1)}%</td>
+                        <td className="px-3 py-2.5 text-right">
+                          {r.pass ? (
+                            <span className="inline-flex items-center gap-1 text-gain font-semibold">
+                              <CheckCircle2 className="h-3 w-3" />
+                              达标{r.rank ? ` #${r.rank}` : ''}
+                            </span>
+                          ) : r.blocked ? (
+                            <span className="inline-flex items-center gap-1 text-status-limited font-semibold">
+                              <Ban className="h-3 w-3" /> 溢价超限
+                            </span>
+                          ) : (
+                            <span className="text-ink-dim">未达标</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Simulated Account KPI + Interactive Curve + Tabbed Ledger */}
+        <div className="space-y-4 lg:col-span-6">
+          <div className="border border-line bg-surface p-5">
+            {/* Open leg headline */}
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <div className="font-mono text-[11px] text-ink-dim">
+                  模拟实盘账户 · {data.backtest.from} ~ {data.backtest.to}
+                </div>
+                {data.liveLeg && (
+                  <div className="mt-1.5 flex flex-wrap items-baseline gap-2.5">
+                    <span className={`font-mono text-2xl font-bold tabular-nums ${chgTone(data.liveLeg.ret)}`}>
+                      {fmtSigned(data.liveLeg.ret, 2)}
+                    </span>
+                    <span className={`border border-line-subtle bg-surface-2 px-2 py-0.5 font-mono text-xs ${chgTone(data.liveLeg.dayRet)}`}>
+                      当日 {fmtSigned(data.liveLeg.dayRet, 2)}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {data.liveLeg && (
+                <div className="text-right font-mono text-[11px] text-ink-muted">
+                  <div className="font-sans font-medium text-ink">当前持仓 {data.liveLeg.name}</div>
+                  <div>
+                    {data.liveLeg.buyDate} 建仓 · 已持 {data.liveLeg.holdDays} 日
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 4 KPI Tiles */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="border border-line-subtle bg-surface-2/60 p-2.5">
+                <div className="font-mono text-[10.5px] text-ink-dim">全期累计</div>
+                <div className={`mt-1 font-mono text-base font-semibold tabular-nums ${chgTone(activeMetrics.total)}`}>
+                  {fmtSigned(activeMetrics.total, 1)}
+                </div>
+              </div>
+              <div className="border border-line-subtle bg-surface-2/60 p-2.5">
+                <div className="font-mono text-[10.5px] text-ink-dim">年化收益</div>
+                <div className={`mt-1 font-mono text-base font-semibold tabular-nums ${chgTone(activeMetrics.ann)}`}>
+                  {fmtSigned(activeMetrics.ann, 1)}
+                </div>
+              </div>
+              <div className="border border-line-subtle bg-surface-2/60 p-2.5">
+                <div className="font-mono text-[10.5px] text-ink-dim">最大回撤</div>
+                <div className="mt-1 font-mono text-base font-semibold tabular-nums text-loss">
+                  -{fmtNum(activeMetrics.mdd, 1)}%
+                </div>
+              </div>
+              <div className="border border-line-subtle bg-surface-2/60 p-2.5">
+                <div className="font-mono text-[10.5px] text-ink-dim">夏普 / 卡玛</div>
+                <div className="mt-1 font-mono text-base font-semibold tabular-nums text-ink">
+                  {fmtNum(activeMetrics.sharpe, 2)} / {fmtNum(activeMetrics.calmar, 2)}
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive Equity Curve */}
+            <div className="mt-4 border-t border-line-subtle pt-4">
+              <InteractiveAreaChart
+                points={activeNav}
+                color="var(--accent)"
+                height={158}
+                valueDigits={3}
+                ariaLabel="双动量低波轮动模拟账户净值曲线"
+              />
+            </div>
+          </div>
+
+          {/* Tabbed Sub-ledger */}
+          <div className="border border-line bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-4 py-2">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setLedgerTab('legs')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 font-mono text-xs transition-colors ${
+                    ledgerTab === 'legs'
+                      ? 'bg-surface-2 font-semibold text-ink'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  波段账本 ({data.account.nLegs})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLedgerTab('trades')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 font-mono text-xs transition-colors ${
+                    ledgerTab === 'trades'
+                      ? 'bg-surface-2 font-semibold text-ink'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <ArrowRightLeft className="h-3 w-3" />
+                  最近换仓 ({data.trades.length})
+                </button>
+              </div>
+              <span className="font-mono text-[11px] text-ink-dim">
+                胜率 {fmtNum(data.account.winRate, 1)}% · 均 {fmtSigned(data.account.avgLeg, 2)}
+              </span>
+            </div>
+
+            <div className="max-h-56 divide-y divide-line-subtle overflow-y-auto px-4 font-mono text-xs tabular-nums">
+              {ledgerTab === 'legs' ? (
+                data.legs.length > 0 ? (
+                  [...data.legs].reverse().map((lg, i) => (
+                    <div key={`${lg.buyDate}-${lg.code}-${i}`} className="flex items-center justify-between gap-2 py-2">
+                      <span className="w-20 shrink-0 text-ink-dim">{lg.buyDate.slice(2)}</span>
+                      <span className="min-w-0 flex-1 truncate font-sans text-ink-2">
+                        {lg.name}
+                        <span className="ml-1.5 font-mono text-[10.5px] text-ink-dim">{lg.holdDays}日</span>
+                      </span>
+                      <span className="hidden text-ink-dim sm:inline">
+                        {fmtNum(lg.buyPx, 3)} → {fmtNum(lg.sellPx, 3)}
+                      </span>
+                      <span className={`w-16 text-right font-semibold ${chgTone(lg.ret)}`}>
+                        {fmtSigned(lg.ret, 2)}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="py-6 text-center text-ink-dim">暂无波段记录</div>
+                )
+              ) : data.trades.length > 0 ? (
+                [...data.trades].reverse().map((tr, i) => (
+                  <div key={`${tr.date}-${i}`} className="flex items-center justify-between gap-2 py-2">
+                    <span className="w-24 shrink-0 text-ink-dim">{tr.date}</span>
+                    <span className="min-w-0 flex-1 truncate font-sans text-ink-2">
+                      {tr.from} → <b className="text-ink">{tr.to}</b>
+                    </span>
+                    <span className="w-12 text-right text-ink-dim">{tr.holdDays}日</span>
+                  </div>
+                ))
+              ) : (
+                <div className="py-6 text-center text-ink-dim">暂无换仓记录</div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}

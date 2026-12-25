@@ -1,3 +1,10 @@
+export type * from './radarTypes';
+import type {
+  RadarAdminOverview,
+  RadarConfig,
+  RadarPublicDashboard,
+} from './radarTypes';
+
 export interface SocialLink {
   label: string;
   url: string;
@@ -906,6 +913,31 @@ export const api = {
     request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(code)}`, {
       method: 'DELETE',
     }),
+
+  getRadar: (options?: { silent?: boolean }) =>
+    request<RadarPublicDashboard>('/api/radar', { cache: 'no-store', silent: options?.silent }),
+  refreshRadarLive: () =>
+    request<{ dashboard: RadarPublicDashboard; executed: boolean; warning?: string }>(
+      '/api/radar/live-refresh',
+      { method: 'POST' }
+    ),
+  adminGetRadar: () =>
+    request<RadarAdminOverview>('/api/admin/radar', { cache: 'no-store' }),
+  adminSaveRadarConfig: (config: RadarConfig, syncModules: string[] = []) =>
+    request<{ config: RadarConfig; syncResults: Record<string, string>; overview: RadarAdminOverview }>(
+      '/api/admin/radar/config',
+      { method: 'PUT', body: JSON.stringify({ config, syncModules }) }
+    ),
+  adminSyncRadar: (module: string = 'all') =>
+    request<{ results: Record<string, string>; overview: RadarAdminOverview }>(
+      '/api/admin/radar/sync',
+      { method: 'POST', body: JSON.stringify({ module }) }
+    ),
+  adminResetRadarConfig: (section: string = 'all') =>
+    request<{ config: RadarConfig; overview: RadarAdminOverview }>(
+      '/api/admin/radar/reset',
+      { method: 'POST', body: JSON.stringify({ section }) }
+    ),
 
   getNotes: () =>
     request<{ notes: NoteMeta[]; graph: KnowledgeGraph }>('/api/notes'),

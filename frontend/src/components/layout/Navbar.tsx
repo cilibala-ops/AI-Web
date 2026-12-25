@@ -12,6 +12,7 @@ import { TopProgressBar } from './MotionPrimitives';
 const navItems = [
   { to: '/', label: '首页' },
   { to: '/funds', label: 'QDII 限购' },
+  { to: '/radar', label: '市场雷达' },
   { to: '/notes', label: '笔记' },
   { to: '/projects', label: '作品' },
   { to: '/lab', label: '实验室' },

@@ -129,6 +129,9 @@ const WormholeBackdrop = lazyWithRetry(() => import('./components/three/Wormhole
 const FundsPage = lazyWithRetry(() =>
   import('./pages/FundsPage').then((m) => ({ default: m.FundsPage }))
 );
+const RadarPage = lazyWithRetry(() =>
+  import('./pages/RadarPage').then((m) => ({ default: m.RadarPage }))
+);
 const NotesPage = lazyWithRetry(() =>
   import('./pages/NotesPage').then((m) => ({ default: m.NotesPage }))
 );
@@ -152,6 +155,7 @@ const AdminPage = lazyWithRetry(() =>
 function resolveDocumentTitle(pathname: string, brand: string, brandSub: string): string {
   if (pathname.startsWith('/lab')) return `实验室 · ${brand}`;
   if (pathname.startsWith('/funds')) return `QDII 限购监控 · ${brand}`;
+  if (pathname.startsWith('/radar')) return `市场雷达 · ${brand}`;
   if (pathname.startsWith('/notes')) return `笔记 · ${brand}`;
   if (pathname.startsWith('/projects')) return `项目 · ${brand}`;
   if (pathname.startsWith('/changelog')) return `改动日志 · ${brand}`;
@@ -192,6 +196,7 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
             <Route path="/" element={<HomePage bootstrap={bootstrap} />} />
             <Route path="/lab" element={<LabPage />} />
             <Route path="/funds" element={<FundsPage />} />
+            <Route path="/radar" element={<RadarPage />} />
             <Route path="/notes" element={<NotesPage />} />
             <Route path="/notes/:slug" element={<NoteDetailPage />} />
             <Route path="/projects" element={<ProjectsPage />} />

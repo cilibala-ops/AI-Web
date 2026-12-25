@@ -39,6 +39,7 @@ import { ChangelogPanel } from '../components/admin/ChangelogPanel';
 import { SubscribersPanel } from '../components/admin/SubscribersPanel';
 import { ServerMonitorPanel } from '../components/admin/ServerMonitorPanel';
 import { VisitorsPanel } from '../components/admin/VisitorsPanel';
+import { RadarAdminPanel } from '../components/admin/RadarAdminPanel';
 
 const SIDEBAR_COLLAPSED_KEY = 'admin_sidebar_collapsed';
 
@@ -1434,6 +1435,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
         </div>
       )}
 
+      {tab === 'radar' && <RadarAdminPanel showToast={showToast} />}
       {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
       {tab === 'visitors' && <VisitorsPanel showToast={showToast} />}
       {tab === 'monitor' && <ServerMonitorPanel />}
