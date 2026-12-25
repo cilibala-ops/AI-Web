@@ -1,0 +1,499 @@
+import type { GraphEdge, KnowledgeGraph } from '../../lib/api';
+
+export interface CategoryPalette {
+  code: string;
+  dark: string;
+  darkRgb: string;
+  light: string;
+  lightRgb: string;
+}
+
+export const CATEGORY_PALETTES: readonly CategoryPalette[] = [
+  {
+    code: '01',
+    dark: '#7CC4FA',
+    darkRgb: '124, 196, 250',
+    light: '#0369A1',
+    lightRgb: '3, 105, 161',
+  },
+  {
+    code: '02',
+    dark: '#F2C17A',
+    darkRgb: '242, 193, 122',
+    light: '#B45309',
+    lightRgb: '180, 83, 9',
+  },
+  {
+    code: '03',
+    dark: '#6EE7B7',
+    darkRgb: '110, 231, 183',
+    light: '#047857',
+    lightRgb: '4, 120, 87',
+  },
+  {
+    code: '04',
+    dark: '#C4B5FD',
+    darkRgb: '196, 181, 253',
+    light: '#6D28D9',
+    lightRgb: '109, 40, 217',
+  },
+  {
+    code: '05',
+    dark: '#FDA4AF',
+    darkRgb: '253, 164, 175',
+    light: '#BE123C',
+    lightRgb: '190, 18, 60',
+  },
+  {
+    code: '06',
+    dark: '#67E8F9',
+    darkRgb: '103, 232, 249',
+    light: '#0E7490',
+    lightRgb: '14, 116, 144',
+  },
+];
+
+export interface LayoutNode {
+  idx: number;
+  id: string;
+  type: 'note' | 'tag';
+  label: string;
+  shortLabel: string;
+  slug?: string;
+  category: string;
+  palette: CategoryPalette;
+  weight: number;
+  degree: number;
+  radius: number;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  boxW: number;
+  boxH: number;
+  phaseX: number;
+  phaseY: number;
+}
+
+export interface LayoutEdge {
+  sourceIdx: number;
+  targetIdx: number;
+  sourceId: string;
+  targetId: string;
+  kind: GraphEdge['kind'];
+  sameCluster: boolean;
+  curveAmp: number;
+  curveSign: 1 | -1;
+}
+
+export interface ClusterRegion {
+  category: string;
+  palette: CategoryPalette;
+  x: number;
+  y: number;
+  radius: number;
+  count: number;
+}
+
+export interface GraphLayoutResult {
+  nodes: LayoutNode[];
+  edges: LayoutEdge[];
+  clusters: ClusterRegion[];
+  adjacency: Map<string, Set<string>>;
+  sharedTagCount: number;
+  isolatedTagCount: number;
+  noteCount: number;
+}
+
+export interface ComputeLayoutOptions {
+  width: number;
+  height: number;
+  showSharedTags: boolean;
+}
+
+/**
+ * Produce a clean short label for canvas display.
+ * Prefers the crisp prefix before a Chinese/ASCII colon when it has natural length.
+ */
+export function shortenNoteLabel(title: string, maxChars = 14): string {
+  const trimmed = title.trim();
+  if (trimmed.length <= maxChars) return trimmed;
+
+  const colonIdx = trimmed.search(/[：:]/);
+  if (colonIdx >= 6 && colonIdx <= maxChars + 2) {
+    return trimmed.slice(0, colonIdx).trim();
+  }
+  return `${trimmed.slice(0, maxChars - 1)}…`;
+}
+
+function estimateTextWidth(text: string, isNote: boolean): number {
+  let width = 0;
+  for (const ch of text) {
+    width += ch.charCodeAt(0) > 127 ? (isNote ? 11.8 : 9.8) : isNote ? 6.8 : 6.2;
+  }
+  return width;
+}
+
+function resolveClusterAnchors(
+  count: number,
+  width: number,
+  height: number
+): Array<{ x: number; y: number }> {
+  if (count <= 1) {
+    return [{ x: width * 0.5, y: height * 0.52 }];
+  }
+  if (count === 2) {
+    return [
+      { x: width * 0.31, y: height * 0.52 },
+      { x: width * 0.69, y: height * 0.52 },
+    ];
+  }
+  if (count === 3) {
+    return [
+      { x: width * 0.28, y: height * 0.46 },
+      { x: width * 0.58, y: height * 0.68 },
+      { x: width * 0.77, y: height * 0.36 },
+    ];
+  }
+  if (count === 4) {
+    return [
+      { x: width * 0.28, y: height * 0.48 },
+      { x: width * 0.61, y: height * 0.71 },
+      { x: width * 0.8, y: height * 0.36 },
+      { x: width * 0.55, y: height * 0.25 },
+    ];
+  }
+
+  const anchors: Array<{ x: number; y: number }> = [];
+  const rx = width * 0.32;
+  const ry = height * 0.3;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 - Math.PI * 0.72;
+    anchors.push({
+      x: width * 0.5 + Math.cos(angle) * rx,
+      y: height * 0.52 + Math.sin(angle) * ry,
+    });
+  }
+  return anchors;
+}
+
+export function computeClusteredGraph(
+  graph: KnowledgeGraph,
+  options: ComputeLayoutOptions
+): GraphLayoutResult {
+  const width = Math.max(options.width, 320);
+  const height = Math.max(options.height, 260);
+  const compact = width < 560;
+
+  const noteNodesRaw = graph.nodes.filter((n) => n.type === 'note');
+  const tagNodesRaw = graph.nodes.filter((n) => n.type === 'tag');
+
+  // Count how many distinct notes link to each tag
+  const tagNoteCounts = new Map<string, number>();
+  const noteRelatedCounts = new Map<string, number>();
+  for (const e of graph.edges) {
+    if (e.kind === 'tag') {
+      const tagId = e.target.startsWith('tag:') ? e.target : e.source;
+      tagNoteCounts.set(tagId, (tagNoteCounts.get(tagId) ?? 0) + 1);
+    } else if (e.kind === 'related') {
+      noteRelatedCounts.set(e.source, (noteRelatedCounts.get(e.source) ?? 0) + 1);
+      noteRelatedCounts.set(e.target, (noteRelatedCounts.get(e.target) ?? 0) + 1);
+    }
+  }
+
+  const sharedTagsRaw = tagNodesRaw.filter((t) => (tagNoteCounts.get(t.id) ?? 0) >= 2);
+  const sharedTagCount = sharedTagsRaw.length;
+  const isolatedTagCount = Math.max(0, tagNodesRaw.length - sharedTagCount);
+
+  // Group notes by category, sorted by category size descending for balanced quadrant assignment
+  const notesByCategory = new Map<string, typeof noteNodesRaw>();
+  for (const n of noteNodesRaw) {
+    const cat = n.category?.trim() || '未分类';
+    const list = notesByCategory.get(cat);
+    if (list) list.push(n);
+    else notesByCategory.set(cat, [n]);
+  }
+
+  const sortedCategories = Array.from(notesByCategory.entries()).sort((a, b) => {
+    if (b[1].length !== a[1].length) return b[1].length - a[1].length;
+    return a[0].localeCompare(b[0], 'zh-CN');
+  });
+
+  const anchors = resolveClusterAnchors(sortedCategories.length, width, height);
+  const categoryPaletteMap = new Map<string, CategoryPalette>();
+  const nodes: LayoutNode[] = [];
+
+  sortedCategories.forEach(([category, members], catIdx) => {
+    const basePalette = CATEGORY_PALETTES[catIdx % CATEGORY_PALETTES.length];
+    const palette: CategoryPalette = {
+      ...basePalette,
+      code: String(catIdx + 1).padStart(2, '0'),
+    };
+    categoryPaletteMap.set(category, palette);
+
+    const anchor = anchors[catIdx] ?? { x: width * 0.5, y: height * 0.52 };
+    const ringScaleX = Math.min(width * 0.16, compact ? 88 : 138);
+    const ringScaleY = Math.min(height * 0.24, compact ? 74 : 106);
+
+    members.forEach((n, mIdx) => {
+      let x = anchor.x;
+      let y = anchor.y;
+      if (members.length === 2) {
+        x = anchor.x + (mIdx === 0 ? -48 : 48);
+        y = anchor.y + (mIdx === 0 ? -28 : 28);
+      } else if (members.length === 3) {
+        const ang = -Math.PI / 2 + mIdx * ((Math.PI * 2) / 3) + 0.35;
+        x = anchor.x + Math.cos(ang) * Math.min(width * 0.11, 88);
+        y = anchor.y + Math.sin(ang) * Math.min(height * 0.11, 46);
+      } else if (members.length > 3) {
+        const ang = (mIdx / members.length) * Math.PI * 2 - 0.55;
+        const factor = mIdx % 2 === 0 ? 1 : 0.68;
+        x = anchor.x + Math.cos(ang) * ringScaleX * factor;
+        y = anchor.y + Math.sin(ang) * ringScaleY * factor;
+      }
+
+      const shortLabel = shortenNoteLabel(n.label, compact ? 10 : 14);
+      const degree = noteRelatedCounts.get(n.id) ?? 0;
+      const boxW = Math.min(estimateTextWidth(shortLabel, true) + 14, compact ? 124 : 172);
+
+      nodes.push({
+        idx: nodes.length,
+        id: n.id,
+        type: 'note',
+        label: n.label,
+        shortLabel,
+        slug: n.slug,
+        category,
+        palette,
+        weight: n.weight,
+        degree,
+        radius: 6 + Math.min(degree, 5) * 0.85,
+        x,
+        y,
+        homeX: anchor.x,
+        homeY: anchor.y,
+        boxW,
+        boxH: 34,
+        phaseX: nodes.length * 1.47 + 0.3,
+        phaseY: nodes.length * 2.13 + 0.9,
+      });
+    });
+  });
+
+  const nodeById = new Map<string, LayoutNode>();
+  for (const n of nodes) nodeById.set(n.id, n);
+
+  if (options.showSharedTags) {
+    const tagPalette: CategoryPalette = {
+      code: 'TG',
+      dark: '#94A3B8',
+      darkRgb: '148, 163, 184',
+      light: '#64748B',
+      lightRgb: '100, 116, 139',
+    };
+
+    sharedTagsRaw.forEach((t, tIdx) => {
+      const linkedNotes: LayoutNode[] = [];
+      for (const e of graph.edges) {
+        if (e.kind !== 'tag') continue;
+        if (e.target === t.id) {
+          const noteNode = nodeById.get(e.source);
+          if (noteNode) linkedNotes.push(noteNode);
+        } else if (e.source === t.id) {
+          const noteNode = nodeById.get(e.target);
+          if (noteNode) linkedNotes.push(noteNode);
+        }
+      }
+
+      const avgX =
+        linkedNotes.length > 0
+          ? linkedNotes.reduce((sum, item) => sum + item.x, 0) / linkedNotes.length
+          : width * 0.5;
+      const avgY =
+        linkedNotes.length > 0
+          ? linkedNotes.reduce((sum, item) => sum + item.y, 0) / linkedNotes.length
+          : height * 0.52;
+
+      const angle = tIdx * 2.17 + 0.4;
+      const shortLabel = t.label.length > 14 ? `${t.label.slice(0, 13)}…` : t.label;
+      const boxW = Math.min(estimateTextWidth(shortLabel, false) + 12, 118);
+
+      const tagNode: LayoutNode = {
+        idx: nodes.length,
+        id: t.id,
+        type: 'tag',
+        label: t.label,
+        shortLabel,
+        category: '',
+        palette: tagPalette,
+        weight: t.weight,
+        degree: tagNoteCounts.get(t.id) ?? 0,
+        radius: 3.4 + Math.min(tagNoteCounts.get(t.id) ?? 2, 5) * 0.25,
+        x: avgX + Math.cos(angle) * 32,
+        y: avgY + Math.sin(angle) * 26,
+        homeX: avgX,
+        homeY: avgY,
+        boxW,
+        boxH: 22,
+        phaseX: tIdx * 1.31 + 1.2,
+        phaseY: tIdx * 1.87 + 0.5,
+      };
+      nodes.push(tagNode);
+      nodeById.set(tagNode.id, tagNode);
+    });
+  }
+
+  // Build visible edges
+  const edges: LayoutEdge[] = [];
+  const adjacency = new Map<string, Set<string>>();
+  for (let i = 0; i < graph.edges.length; i++) {
+    const e = graph.edges[i];
+    if (e.kind === 'tag' && !options.showSharedTags) continue;
+    const s = nodeById.get(e.source);
+    const t = nodeById.get(e.target);
+    if (!s || !t) continue;
+    if (!adjacency.has(s.id)) adjacency.set(s.id, new Set());
+    if (!adjacency.has(t.id)) adjacency.set(t.id, new Set());
+    adjacency.get(s.id)?.add(t.id);
+    adjacency.get(t.id)?.add(s.id);
+
+    const sameCluster = s.type === 'note' && t.type === 'note' && s.category === t.category;
+    edges.push({
+      sourceIdx: s.idx,
+      targetIdx: t.idx,
+      sourceId: s.id,
+      targetId: t.id,
+      kind: e.kind,
+      sameCluster,
+      curveAmp: e.kind === 'tag' ? 8 : sameCluster ? 11 : 20,
+      curveSign: i % 2 === 0 ? 1 : -1,
+    });
+  }
+
+  // Deterministic relaxation with rectangular label bounding-box collision avoidance
+  const vx = new Float64Array(nodes.length);
+  const vy = new Float64Array(nodes.length);
+  const marginX = compact ? 64 : 92;
+  const marginTop = 62;
+  const marginBottom = 46;
+
+  for (let step = 0; step < 160; step++) {
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const distSq = dx * dx + dy * dy + 25;
+        const dist = Math.sqrt(distSq);
+
+        const baseRepulse =
+          a.type === 'note' && b.type === 'note'
+            ? a.category === b.category
+              ? 6400
+              : 8600
+            : a.type === 'note' || b.type === 'note'
+              ? 2800
+              : 1900;
+        const force = Math.min(baseRepulse / distSq, 7);
+        const fx = (dx / dist) * force;
+        const fy = (dy / dist) * force;
+        vx[i] -= fx;
+        vy[i] -= fy;
+        vx[j] += fx;
+        vy[j] += fy;
+
+        // Rectangular label bounding-box separation
+        const minX = (a.boxW + b.boxW) * 0.49;
+        const minY = (a.boxH + b.boxH) * 0.56;
+        const overlapX = minX - Math.abs(dx);
+        const overlapY = minY - Math.abs(dy);
+        if (overlapX > 0 && overlapY > 0) {
+          if (overlapX < overlapY) {
+            const push = overlapX * 0.17 * (dx >= 0 ? 1 : -1);
+            vx[i] -= push;
+            vx[j] += push;
+          } else {
+            const push = overlapY * 0.24 * (dy >= 0 ? 1 : -1);
+            vy[i] -= push;
+            vy[j] += push;
+          }
+        }
+      }
+    }
+
+    // Gentle attraction along intra-cluster related edges & tag bridges
+    for (const e of edges) {
+      const s = nodes[e.sourceIdx];
+      const t = nodes[e.targetIdx];
+      const dx = t.x - s.x;
+      const dy = t.y - s.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (e.kind === 'tag') {
+        const spring = (dist - 82) * 0.014;
+        const fx = (dx / dist) * spring;
+        const fy = (dy / dist) * spring;
+        vx[e.sourceIdx] += fx * 0.35;
+        vy[e.sourceIdx] += fy * 0.35;
+        vx[e.targetIdx] -= fx;
+        vy[e.targetIdx] -= fy;
+      } else if (e.sameCluster) {
+        const spring = (dist - (compact ? 94 : 128)) * 0.012;
+        const fx = (dx / dist) * spring;
+        const fy = (dy / dist) * spring;
+        vx[e.sourceIdx] += fx;
+        vy[e.sourceIdx] += fy;
+        vx[e.targetIdx] -= fx;
+        vy[e.targetIdx] -= fy;
+      }
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const homePull = n.type === 'note' ? 0.042 : 0.028;
+      vx[i] += (n.homeX - n.x) * homePull;
+      vy[i] += (n.homeY - n.y) * homePull;
+      vx[i] *= 0.76;
+      vy[i] *= 0.76;
+
+      const speed = Math.hypot(vx[i], vy[i]);
+      if (speed > 9) {
+        vx[i] = (vx[i] / speed) * 9;
+        vy[i] = (vy[i] / speed) * 9;
+      }
+
+      n.x = Math.max(marginX, Math.min(width - marginX, n.x + vx[i]));
+      n.y = Math.max(marginTop, Math.min(height - marginBottom, n.y + vy[i]));
+    }
+  }
+
+  // Compute tight semantic cluster envelopes from settled note positions
+  const clusters: ClusterRegion[] = sortedCategories.map(([category]) => {
+    const palette = categoryPaletteMap.get(category) ?? CATEGORY_PALETTES[0];
+    const members = nodes.filter((n) => n.type === 'note' && n.category === category);
+    const cx = members.reduce((sum, m) => sum + m.x, 0) / Math.max(members.length, 1);
+    const cy = members.reduce((sum, m) => sum + m.y, 0) / Math.max(members.length, 1);
+    let maxDist = 48;
+    for (const m of members) {
+      maxDist = Math.max(maxDist, Math.hypot(m.x - cx, m.y - cy) + 40);
+    }
+    return {
+      category,
+      palette,
+      x: cx,
+      y: cy,
+      radius: Math.min(maxDist, Math.min(width * 0.25, height * 0.44)),
+      count: members.length,
+    };
+  });
+
+  return {
+    nodes,
+    edges,
+    clusters,
+    adjacency,
+    sharedTagCount,
+    isolatedTagCount,
+    noteCount: noteNodesRaw.length,
+  };
+}

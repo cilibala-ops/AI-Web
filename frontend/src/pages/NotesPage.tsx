@@ -146,8 +146,12 @@ export function NotesPage() {
             <div className="animate-fade-up">
               <KnowledgeGraph
                 graph={graph}
+                notes={notes}
+                activeCategory={category}
+                activeTag={selectedTag}
                 onSelectNote={(slug) => navigate(`/notes/${slug}`)}
                 onSelectTag={(tag) => setSelectedTag((cur) => (cur === tag ? '' : tag))}
+                onSelectCategory={(cat) => setCategory(cat)}
               />
             </div>
           )}
