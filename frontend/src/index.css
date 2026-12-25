@@ -1194,10 +1194,13 @@ html.theme-switching * {
 [data-theme="wormhole-void"] {
   scroll-padding-top: 110px;
 
-  /* Apply to both the viewport and nested scrollers, including the log stage. */
-  &, * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--scroll-thumb) transparent;
+  /* Keep standard thin scrollbars for Firefox; avoid disabling ::-webkit-scrollbar
+     on Chromium 121+ where scrollbar-width overrides custom rounded tracks. */
+  @supports not selector(::-webkit-scrollbar) {
+    &, * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
   }
   .log-stage { --scroll-thumb: inherit; --scroll-thumb-hover: inherit; }
   &::-webkit-scrollbar-track, *::-webkit-scrollbar-track,
@@ -1211,6 +1214,11 @@ html.theme-switching * {
   &::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:hover {
     background: var(--scroll-thumb-hover);
   }
+  .theme-switcher-popover *::-webkit-scrollbar-track { margin-block: 8px 14px; }
+  .wormhole-mobile-menu *::-webkit-scrollbar-track { margin-block: 12px; }
+  dialog[aria-labelledby="subscription-title"]::-webkit-scrollbar-track { margin-block: 14px; }
+  .site-pet-menu::-webkit-scrollbar-track { margin-block: 10px; }
+  .wormhole-admin :is(.admin-table, .admin-card)::-webkit-scrollbar-track { margin: 10px; }
 
   .wormhole-backdrop {
     isolation: isolate;

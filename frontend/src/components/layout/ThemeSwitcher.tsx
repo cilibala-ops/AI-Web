@@ -213,20 +213,20 @@ export function ThemeSwitcher() {
           role="dialog"
           tabIndex={-1}
           aria-label="选择皮肤主题"
-          className="theme-switcher-popover fixed z-[60] w-[min(310px,90vw)] max-w-[calc(100%-24px)] border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
+          className="theme-switcher-popover fixed z-[60] flex w-[min(310px,90vw)] max-w-[calc(100%-24px)] flex-col overflow-hidden border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
         >
-          <div className="max-h-[inherit] overflow-y-auto rounded-[inherit]">
-            <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
-              <div className="flex items-center gap-2 text-xs text-ink-dim">
-                <span>主题风格</span>
-                <span>·</span>
-                <span>{themes.length} 套皮肤</span>
-              </div>
-              <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
-                Alt+T
-              </span>
+          <div className="flex shrink-0 items-center justify-between border-b border-line px-3.5 py-2.5">
+            <div className="flex items-center gap-2 text-xs text-ink-dim">
+              <span>主题风格</span>
+              <span>·</span>
+              <span>{themes.length} 套皮肤</span>
             </div>
+            <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
+              Alt+T
+            </span>
+          </div>
 
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {wormhole && <WormholeControls />}
             <div className="grid grid-cols-2 gap-2 p-3">
               {featuredFirst(themes).map((item) => {
