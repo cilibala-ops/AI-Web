@@ -11,6 +11,7 @@ const formatCoord = (value: number, pos: string, neg: string) =>
 let cachedGlobeData: VisitorGlobeData | null = null;
 
 const tau = Math.PI * 2;
+const pingDuration = 1800;
 const gold = '#ffd27d', mint = '#6ef7d8', ice = '#eaf6ff', cyan = '#68daff';
 const initialView = { yaw: 1.56, pitch: .36 };
 
@@ -137,6 +138,9 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     seenPing.current = lastPing.id;
     pulse.current = { label: normalize(lastPing.label), start: performance.now() };
     repaint.current();
+    // Clear the static ping highlight even when reduced motion stops the loop.
+    const timer = setTimeout(() => repaint.current(), pingDuration);
+    return () => clearTimeout(timer);
   }, [lastPing]);
 
   const view = useRef(initialView);
@@ -298,7 +302,7 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       }
 
       const age = now - pulse.current.start;
-      const wave = age / 1800;
+      const wave = age / pingDuration;
       const pinging = wave >= 0 && wave < 1;
       if (motion && pinging) ring(0, 0, radius * (1 + .2 * wave), cyan, .95 * (1 - wave));
 
@@ -331,16 +335,27 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         if (project(item.v) >= 0) marker(item.point, item.label, item.size * scale);
       }
       if (project(origin) >= 0) marker(base, normalize(base.city), 4.8 * scale, true);
-      hover = !!tip;
+      if (hover !== Boolean(tip)) {
+        hover = Boolean(tip);
+        hint.hidden = !hover;
+      }
       if (hover) {
         hint.style.left = Math.max(6, Math.min(x + 12, width - 184)) + 'px';
         hint.style.top = Math.max(8, y < 80 ? y + 16 : y - 76) + 'px';
         if (hint.textContent !== tip) hint.textContent = tip;
       }
-      if (hint.hidden !== !hover) hint.hidden = !hover;
     }
 
-    repaint.current = () => render(performance.now());
+    function requestDraw() {
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    function draw(now: number) {
+      frame = 0;
+      render(now, true);
+      if (!reduced.matches) requestDraw();
+    }
+    repaint.current = requestDraw;
+    reduced.addEventListener('change', requestDraw);
 
     function resize() {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -381,6 +396,7 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         pitch = Math.max(-1.5, Math.min(1.5, pitch + vy));
       }
       x = px; y = py;
+      requestDraw();
     };
     el.onpointerdown = event => {
       pointer(event);
@@ -392,18 +408,20 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     el.onlostpointercapture = event => {
       drag = false;
       if (event.pointerType === 'touch') pointer(event);
+      requestDraw();
     };
-    el.onpointerleave = event => { if (!drag && event.pointerType !== 'touch') x = -100; };
+    el.onpointerleave = event => {
+      if (!drag && event.pointerType !== 'touch') {
+        x = -100;
+        requestDraw();
+      }
+    };
 
-    function draw(now: number) {
-      frame = requestAnimationFrame(draw);
-      if (!radius || (reduced.matches && !drag && now - previous < 100)) return;
-      render(now, true);
-    }
-    frame = requestAnimationFrame(draw);
+    requestDraw();
     return () => {
       view.current = { yaw, pitch };
       repaint.current = () => {};
+      reduced.removeEventListener('change', requestDraw);
       cancelAnimationFrame(frame);
       observer.disconnect();
       el.onpointerdown = el.onpointermove = el.onlostpointercapture = el.onpointerleave = null;
@@ -411,20 +429,23 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
   }, []);
 
   const activeHome = data?.home ?? home;
-  const glass = 'absolute border border-[#a3d8ff]/20 bg-[#060e20]/75 text-[#d4ebff] shadow-sm backdrop-blur-md';
+  const glass = 'absolute border border-[#a3d8ff]/20 text-[#d4ebff] backdrop-blur-md';
+  const hud = `${glass} rounded-full bg-[#060e20]/75 shadow-sm`;
   return (
     <div className="lab-panel relative min-h-[clamp(320px,min(58vh,100vw),600px)] overflow-hidden border border-line">
       <canvas ref={canvas} aria-label="三维访客星球，可拖动旋转" className="absolute inset-0 h-full w-full touch-none cursor-grab bg-[#030712] active:cursor-grabbing" />
-      <div className={`${glass} pointer-events-none left-3 top-3 flex h-8 items-center gap-2 rounded-full px-3 font-mono text-[11px] tracking-wide sm:left-5 sm:top-5`}>
+      <div className={`${hud} pointer-events-none left-3 top-3 flex h-8 items-center gap-2 px-3 font-mono text-[11px] tracking-wide sm:left-5 sm:top-5`}>
         <Crosshair size={13} color={cyan} />
         {formatCoord(activeHome.lat, 'N', 'S')} &nbsp; {formatCoord(activeHome.lon, 'E', 'W')}
       </div>
-      <button type="button" className={`${glass} right-3 top-3 grid size-8 place-items-center rounded-full transition-colors hover:border-[#91dfff]/60 hover:bg-[#142e4d] focus-visible:outline-[#91dfff]! sm:right-5 sm:top-5`}
-        aria-label="复位星球" onClick={() => reset.current()}><RotateCcw size={15} /></button>
-      <span className={`${glass} pointer-events-none bottom-3 left-3 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs sm:bottom-5 sm:left-5`}>
+      <button type="button" aria-label="复位星球" onClick={() => reset.current()}
+        className={`${hud} right-3 top-3 grid size-8 place-items-center transition-colors hover:border-[#91dfff]/60 hover:bg-[#142e4d] focus-visible:outline-[#91dfff]! sm:right-5 sm:top-5`}>
+        <RotateCcw size={15} />
+      </button>
+      <span className={`${hud} pointer-events-none bottom-3 left-3 flex items-center gap-2 px-3 py-1.5 text-xs sm:bottom-5 sm:left-5`}>
         <Hand size={13} />拖动旋转 · 悬停或轻触查看城市
       </span>
-      <div hidden ref={tooltip} className={`${glass} pointer-events-none w-44 whitespace-pre-line rounded-xl bg-[#061126]/90! px-3 py-2 text-xs leading-5 shadow-lg`} />
+      <div hidden ref={tooltip} className={`${glass} pointer-events-none w-44 whitespace-pre-line rounded-xl bg-[#061126]/90 px-3 py-2 text-xs leading-5 shadow-lg`} />
     </div>
   );
 }
