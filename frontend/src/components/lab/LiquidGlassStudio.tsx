@@ -85,13 +85,13 @@ export function LiquidGlassStudio() {
 <div class="liquid-glass"></div>`;
     try {
       await navigator.clipboard.writeText(code);
-      setStatus('已复制 CSS + SVG');
+      setStatus('已复制样式代码');
     } catch {
       const area = document.createElement('textarea');
       area.value = code;
       document.body.append(area);
       area.select();
-      setStatus(document.execCommand('copy') ? '已复制 CSS + SVG' : '请允许访问剪贴板');
+      setStatus(document.execCommand('copy') ? '已复制样式代码' : '请允许访问剪贴板');
       area.remove();
     }
   }
@@ -104,7 +104,7 @@ export function LiquidGlassStudio() {
             style={{ background: backdrop === 3 ? `url("${photo}") center / cover` : backgrounds[backdrop][1] }} />
           {backdrop === 0 && <Orbits />}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between bg-linear-to-b from-black/65 to-transparent p-4 font-mono text-[11px] tracking-wider sm:p-6">
-            <span>03 / OPTICS</span><span>{width} × 152</span>
+            <span>03 / 光学实验</span><span>{width} × 152</span>
           </div>
           <svg width="0" height="0" aria-hidden="true">
             <defs>
@@ -136,8 +136,8 @@ export function LiquidGlassStudio() {
               el.style.setProperty('--py', String(clamp((e.clientY - box.top - grip.current.y) / (box.height - rect.height))));
             }}>
             <Orbit size={42} strokeWidth={1.25} />
-            <div><div className="text-xl font-semibold tracking-tight">Liquid Glass</div>
-              <div className="mt-1 font-mono text-[10px] tracking-[.22em]">OBSERVATORY</div></div>
+            <div><div className="text-xl font-semibold tracking-tight">液态玻璃</div>
+              <div className="mt-1 font-mono text-[10px] tracking-[.22em]">观测站实验室</div></div>
           </div>
           <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 to-transparent p-4 text-xs sm:p-6">拖动镜片 · 移动光标查看高光</span>
         </div>
@@ -150,10 +150,10 @@ export function LiquidGlassStudio() {
             e.target.value = '';
           }} />
         </div>
-        <p className="mt-3 text-xs leading-5 text-ink-dim">图片仅在本机预览。建议使用 Chromium 浏览器查看 SVG 折射效果。</p>
+        <p className="mt-3 text-xs leading-5 text-ink-dim">图片仅在本机预览。建议使用 Chrome / Edge 浏览器查看完整折射效果。</p>
       </div>
       <div className="lab-panel flex min-w-0 flex-col border border-line bg-surface p-4 sm:p-6">
-        <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">03 / LIQUID GLASS STUDIO</div>
+        <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">03 / 液态玻璃工坊</div>
         <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink">iOS 27 液态玻璃</h2>
         <div className="my-5 flex flex-wrap gap-2">
           {presets.map(p => <button key={p.name} className="choice" aria-pressed={settings.name === p.name} onClick={() => set(p)}>{p.name}</button>)}
@@ -165,7 +165,7 @@ export function LiquidGlassStudio() {
               onChange={value => set({ ...settings, [key]: value, name: '' })} />
           </label>
         ))}
-        <button className="primary mt-auto w-full bg-accent text-accent-ink" onClick={copy}><Copy size={15} />{status || '复制 CSS + SVG Filter'}</button>
+        <button className="primary mt-auto w-full bg-accent text-accent-ink" onClick={copy}><Copy size={15} />{status || '复制样式代码'}</button>
       </div>
     </section>
   );

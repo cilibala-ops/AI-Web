@@ -5,7 +5,7 @@ export const percent = (n: number) => (n * 100).toFixed(1) + '%';
 export const cutoff = '2026 年 12 月暂用 23 日指数、18 日汇率';
 export const metrics = (r: Result) => [
   ['期末市值', money(r.value)], ['累计收益率', percent(r.totalReturn)],
-  ['净值 CAGR', percent(r.cagr)], ['最大回撤', percent(-r.drawdown)],
+  ['年化收益率', percent(r.cagr)], ['最大回撤', percent(-r.drawdown)],
 ];
 
 export function chart(r: Result, w: number, h: number) {
@@ -112,7 +112,7 @@ export function downloadCard(
   // 2. Top Header
   const startMonth = r.points[0].month;
   const endMonth = r.points[r.points.length - 1].month;
-  text('02  /  NASDAQ-100 TIME MACHINE', 36, 40, 11, muted, true);
+  text('02  /  纳指 100 时光机', 36, 40, 11, muted, true);
   if (theme.themeName) {
     text(`靠谱档案 · ${theme.themeName}`, 684, 40, 11, dim, false, 'right');
   }
@@ -241,7 +241,7 @@ export function downloadCard(
   );
 
   // 7. Footer disclaimer
-  text('NASDAQ-100 × 美元兑人民币   ·   ' + cutoffLabel, 36, 514, 11.5, muted);
+  text('纳斯达克 100 × 美元兑人民币   ·   ' + cutoffLabel, 36, 514, 11.5, muted);
   text('月度人民币净值模拟，未计股息、税费及跟踪误差。历史表现不代表未来收益。', 36, 536, 11, dim);
 
   const link = document.createElement('a');

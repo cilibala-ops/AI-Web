@@ -97,7 +97,7 @@ export function NdxTimeMachine() {
   const strategy = (mode === 'dca' ? '每月定投 ' : '一次投入 ') + money(Number(amount));
   return (
     <section>
-      <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">02 / NASDAQ-100 TIME MACHINE</div>
+      <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">02 / 纳指 100 时光机</div>
       <h2 className="mt-2 text-balance text-lg font-semibold tracking-tight text-ink sm:text-xl">{headline}</h2>
       <div className="my-5 grid gap-2 min-[460px]:grid-cols-2 lg:flex lg:flex-wrap">
         {presets.map(([title, from, sum, type]) => (
@@ -150,16 +150,16 @@ export function NdxTimeMachine() {
             } catch {
               setError('导出失败，请检查浏览器下载设置。');
             }
-          }}><Download size={16} />下载时光机报告卡 · 2× PNG</button>
+          }}><Download size={16} />下载时光机报告卡 · 高清图</button>
           <p className="text-center text-xs text-ink-dim">卡片配色自动跟随当前皮肤（{theme.name}）</p>
           {error && <span role="alert">{error}</span>}
         </div>
       </div>
       <p className="mt-6 text-xs leading-6 text-ink-muted">
-        * {cutoffLabel}。历史数据取自 FRED 的 <a className="underline" href="https://fred.stlouisfed.org/series/NASDAQ100">NASDAQ-100</a> 与 <a className="underline" href="https://fred.stlouisfed.org/series/DEXCHUS">美元兑人民币</a> 每月末次观测。
-        {source && <>最新数据来自{source === 'EastMoney' ? '东方财富（离岸人民币）' : ' FRED（在岸人民币）'}，当月汇率尚未发布时沿用上次汇率。</>}
+        * {cutoffLabel}。历史数据取自美联储经济数据库的 <a className="underline" href="https://fred.stlouisfed.org/series/NASDAQ100">纳斯达克 100 指数</a> 与 <a className="underline" href="https://fred.stlouisfed.org/series/DEXCHUS">美元兑人民币汇率</a> 每月末次观测。
+        {source && <>最新数据来自{source === 'EastMoney' ? '东方财富（离岸人民币）' : '美联储经济数据库（在岸人民币）'}，当月汇率尚未发布时沿用上次汇率。</>}
         定投从起始月末买入，末月只估值，虚线为累计投入本金。<br />
-        累计收益率以全部本金为基数，CAGR 和最大回撤按人民币月度单位净值计算，剔除追加本金影响。未计股息、税费及跟踪误差，历史表现不代表未来收益。
+        累计收益率以全部本金为基数，年化收益率和最大回撤按人民币月度单位净值计算，剔除追加本金影响。未计股息、税费及跟踪误差，历史表现不代表未来收益。
       </p>
     </section>
   );

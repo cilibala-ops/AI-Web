@@ -7,7 +7,7 @@ import { arc, geometry, vector, type Vector } from './globeGeometry';
 const home = { city: '上海', country: '中国', lat: 31.2304, lon: 121.4737, visits: 0, uniqueIps: 0 };
 const normalize = (city: string) => city.replace(/市$/, '').toLowerCase();
 const formatCoord = (value: number, pos: string, neg: string) =>
-  `${Math.abs(value).toFixed(2)}° ${value >= 0 ? pos : neg}`;
+  `${value >= 0 ? pos : neg} ${Math.abs(value).toFixed(2)}°`;
 let cachedGlobeData: VisitorGlobeData | null = null;
 
 const tau = Math.PI * 2;
@@ -233,7 +233,7 @@ function drawMeteor(ctx: CanvasRenderingContext2D, width: number, height: number
 
 function homeBadge(ctx: CanvasRenderingContext2D, city: string, x: number, y: number, width: number, height: number) {
   ctx.font = '600 11px Menlo, Consolas, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace';
-  const text = `${city} · HOME`;
+  const text = `${city} · 观测站`;
   const w = ctx.measureText(text).width + 22;
   const left = Math.min(x + 28, width / 2 - w - 8);
   const top = y + 94 < height / 2 ? y + 17 : y - 41;
@@ -592,7 +592,7 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       <canvas ref={canvas} aria-label="三维访客星球，可拖动旋转" className="absolute inset-0 h-full w-full touch-none cursor-grab bg-[#030712] active:cursor-grabbing" />
       <div className={`${hud} pointer-events-none left-3 top-3 flex h-8 items-center gap-2 px-3 font-mono text-[11px] tracking-wide sm:left-5 sm:top-5`}>
         <Crosshair size={13} color={cyan} />
-        {formatCoord(activeHome.lat, 'N', 'S')} &nbsp; {formatCoord(activeHome.lon, 'E', 'W')}
+        {formatCoord(activeHome.lat, '北纬', '南纬')} &nbsp; {formatCoord(activeHome.lon, '东经', '西经')}
       </div>
       <button type="button" aria-label="复位星球" onClick={() => reset.current()}
         className={`${hud} right-3 top-3 grid size-8 place-items-center transition-colors hover:border-[#91dfff]/60 hover:bg-[#142e4d] focus-visible:outline-[#91dfff]! sm:right-5 sm:top-5`}>
@@ -632,7 +632,7 @@ export function VisitorGlobe() {
       <GlobeCanvas data={data} />
       <div className="lab-panel flex min-w-0 flex-col gap-5 border border-line bg-surface p-4 sm:p-6">
         <div>
-          <div className="font-mono text-xs tracking-[0.14em] text-ink-dim">01 / VISITOR RADAR</div>
+          <div className="font-mono text-xs tracking-[0.14em] text-ink-dim">01 / 访客雷达</div>
           <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink">访客星球</h2>
         </div>
         <div className="flex justify-between gap-2 border-y border-line py-4">
@@ -653,7 +653,7 @@ export function VisitorGlobe() {
           setStatus('正在发送…');
           try { await sendPing(.15 + Math.random() * .7, .2 + Math.random() * .6); setStatus('✦ 脉冲已发送'); }
           catch (e) { setStatus(e instanceof Error ? e.message : '发送失败'); }
-        }}>{status || '发送星光脉冲 (Ping)'}</button>
+        }}>{status || '发送星光脉冲'}</button>
       </div>
     </section>
   );

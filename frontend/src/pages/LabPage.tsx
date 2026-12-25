@@ -43,8 +43,8 @@ export default function LabPage() {
     <div className="lab mx-auto max-w-[1280px] border-x border-line-subtle tabular-nums">
       <header className="flex flex-col justify-between gap-6 border-b border-line px-6 py-8 sm:px-10 md:flex-row md:items-end">
         <div>
-          <div className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
-            OBSERVATORY LAB
+          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">
+            观测站实验室
           </div>
           <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
             实验室
