@@ -476,9 +476,8 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
       Skeleton: () => React.createElement('div'),
     },
   });
-  const html = renderToStaticMarkup(React.createElement(RadarPage))
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ');
+  const rawHtml = renderToStaticMarkup(React.createElement(RadarPage));
+  const html = rawHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
   assert.ok(html.includes('市场雷达'));
   assert.ok(html.includes('跨市场宏观量化观测台'));
@@ -525,7 +524,7 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
   ])
     assert.ok(html.includes(label), `missing ${label}`);
   assert.ok(!html.includes('快速定位'), 'old horizontal quick-jump bar should be removed');
-  assert.ok(html.includes('01 / 07') || html.includes('01/07') || html.includes('01 /07'));
+  assert.ok(rawHtml.includes('雷达模块目录（当前 01/07）'));
   assert.ok(html.includes('跨市场状态'));
   for (const forbidden of [
     'MACRO',
@@ -578,9 +577,8 @@ test('RadarPage degrades cleanly when snapshots are still syncing', () => {
       Skeleton: () => React.createElement('div'),
     },
   });
-  const html = renderToStaticMarkup(React.createElement(RadarPage))
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ');
+  const rawHtml = renderToStaticMarkup(React.createElement(RadarPage));
+  const html = rawHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   assert.ok(html.includes('正在等待市场状态雷达首次同步数据'));
   assert.ok(html.includes('正在等待美联储利率周期数据同步'));
   assert.ok(html.includes('正在等待市场情绪与板块热力图数据同步'));

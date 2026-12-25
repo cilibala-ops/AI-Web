@@ -1,4 +1,4 @@
-/* Radar domain styles: interactive KPI cells & floating collapsible TOC across all 4 themes */
+/* Radar domain styles: interactive KPI cells & minimal right-edge TOC rail across all 4 themes */
 
 .radar-kpi-cell {
   position: relative;
@@ -34,106 +34,171 @@
   transform: translate(1.5px, -1.5px);
 }
 
-/* Floating collapsible directory */
+/* Right-edge centered vertical observatory tick rail */
 .radar-toc-root {
   position: fixed;
-  right: 1rem;
-  bottom: 4.25rem;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
   z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .radar-toc-root {
-    right: 1.5rem;
-    bottom: 4.75rem;
+    right: 0.375rem;
   }
 }
 
-.radar-toc-trigger {
-  position: relative;
-  overflow: hidden;
+@media (min-width: 1440px) {
+  .radar-toc-root {
+    right: 1.125rem;
+  }
+}
+
+.radar-toc-rail {
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.625rem 0.4rem;
   border-radius: 9999px;
+  background: transparent;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+@media (min-width: 768px) {
+  .radar-toc-rail {
+    display: flex;
+  }
+}
+
+.radar-toc-rail:hover,
+.radar-toc-rail[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--surface) 64%, transparent);
+}
+
+.radar-toc-tick {
+  display: block;
+  height: 2px;
+  width: 10px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--ink-dim) 58%, transparent);
+  transition:
+    width 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    opacity 180ms ease;
+}
+
+.radar-toc-rail:hover .radar-toc-tick:not([data-active="true"]) {
+  width: 13px;
+  background: color-mix(in srgb, var(--ink-muted) 75%, transparent);
+}
+
+.radar-toc-tick[data-active="true"] {
+  width: 20px;
+  height: 2.5px;
+  background: var(--accent);
+}
+
+/* Mobile flush right-edge micro handle */
+.radar-toc-mobile-handle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 24px;
+  height: 44px;
+  border-radius: 10px 0 0 10px;
   border: 1px solid var(--line-strong);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-right: 0;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 8px 24px -10px rgb(0 0 0 / 0.28);
+  box-shadow: -4px 4px 16px -6px rgb(0 0 0 / 0.28);
   transition:
-    border-color 160ms ease,
     background-color 160ms ease,
-    transform 140ms ease,
-    box-shadow 160ms ease;
+    border-color 160ms ease;
 }
 
-.radar-toc-trigger:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
-  transform: translateY(-1px);
-}
-
-.radar-toc-trigger:active {
-  transform: translateY(0);
+@media (min-width: 768px) {
+  .radar-toc-mobile-handle {
+    display: none;
+  }
 }
 
 .radar-toc-panel {
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1px solid var(--line-strong);
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 18px 42px -14px rgb(0 0 0 / 0.36);
-  transform-origin: bottom right;
-  animation: radar-toc-enter 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-shadow: 0 14px 36px -12px rgb(0 0 0 / 0.34);
+  transform-origin: right center;
+  animation: radar-toc-enter 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @keyframes radar-toc-enter {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateX(6px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateX(0) scale(1);
   }
 }
 
 /* Porcelain light theme softer shadows */
-[data-theme="porcelain"] .radar-toc-trigger {
-  box-shadow: 0 6px 18px -8px rgb(15 23 42 / 0.16);
+[data-theme="porcelain"] .radar-toc-panel {
+  box-shadow: 0 14px 32px -12px rgb(15 23 42 / 0.16);
 }
 
-[data-theme="porcelain"] .radar-toc-panel {
-  box-shadow: 0 16px 36px -12px rgb(15 23 42 / 0.18);
+[data-theme="porcelain"] .radar-toc-mobile-handle {
+  box-shadow: -4px 4px 14px -6px rgb(15 23 42 / 0.14);
 }
 
 /* Wormhole / Wormhole-Void liquid glass alignment */
-:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-trigger,
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-tick[data-active="true"] {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 68%, transparent);
+}
+
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-mobile-handle,
 :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-panel {
-  border: 1px solid rgb(255 255 255 / 0.16);
+  border: 1px solid rgb(255 255 255 / 0.15);
   background:
-    linear-gradient(155deg, rgb(255 255 255 / 0.09), transparent 55%),
-    linear-gradient(to top, rgb(255 255 255 / 0.05), transparent 12px),
-    rgb(18 22 32 / max(0.72, var(--glass-tint-alpha, 0.63)));
+    linear-gradient(155deg, rgb(255 255 255 / 0.08), transparent 55%),
+    linear-gradient(to top, rgb(255 255 255 / 0.045), transparent 12px),
+    rgb(18 22 32 / max(0.74, var(--glass-tint-alpha, 0.63)));
   box-shadow:
     inset 0 0 0 1px rgb(0 0 0 / var(--glass-edge-darkness, 0.25)),
-    inset 0 -1px 2px rgb(255 255 255 / 0.08),
-    0 12px 30px -10px rgb(0 0 0 / 0.52);
+    inset 0 -1px 2px rgb(255 255 255 / 0.07),
+    0 12px 30px -10px rgb(0 0 0 / 0.5);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
 
-:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-panel {
-  border-radius: 22px;
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-mobile-handle {
+  border-right: 0;
 }
 
-:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-trigger:hover {
-  border-color: rgb(205 238 255 / 0.36);
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .radar-toc-panel {
+  border-radius: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .radar-toc-panel {
     animation: none;
   }
-  .radar-toc-trigger,
+  .radar-toc-tick,
+  .radar-toc-rail,
+  .radar-toc-mobile-handle,
   .radar-kpi-cell,
   .radar-kpi-jump {
     transition: none;

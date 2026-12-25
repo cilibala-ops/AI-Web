@@ -14,11 +14,7 @@ import {
   RADAR_MODULE_EYEBROW,
   radarAdviceMeta,
 } from '../components/radar/radarLocale';
-import {
-  computeScrollProgress,
-  pickEnabledModuleKey,
-  resolveActiveRadarModule,
-} from '../components/radar/radarToc';
+import { pickEnabledModuleKey, resolveActiveRadarModule } from '../components/radar/radarToc';
 import '../components/radar/radar.css';
 import {
   api,
@@ -52,7 +48,6 @@ export function RadarPage() {
   const [bannerMsg, setBannerMsg] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [activeMod, setActiveMod] = useState<RadarModuleKey | ''>('');
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [showBackTop, setShowBackTop] = useState(false);
   const reqSeqRef = useRef(0);
   const scrollLockUntilRef = useRef(0);
@@ -145,7 +140,6 @@ export function RadarPage() {
       const scrollY = window.scrollY;
       const vh = window.innerHeight;
       const docHeight = document.documentElement.scrollHeight;
-      setScrollProgress(computeScrollProgress(scrollY, vh, docHeight));
       setShowBackTop(scrollY > 360);
 
       if (Date.now() < scrollLockUntilRef.current) return;
@@ -622,7 +616,6 @@ export function RadarPage() {
         modules={modules}
         health={data?.health}
         activeKey={activeMod}
-        progressPct={scrollProgress}
         showBackTop={showBackTop}
         onSelect={scrollToModule}
         onScrollTop={scrollToTop}
