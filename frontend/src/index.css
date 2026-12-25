@@ -1457,6 +1457,12 @@ html.theme-switching * {
     }
   }
 
+  .wormhole-content .note-reading-progress {
+    top: 0;
+    height: 2px;
+    z-index: 60;
+  }
+
   .wormhole-top-scrim {
     position: fixed;
     inset: 0 0 auto;

@@ -58,11 +58,13 @@ function NotePageContent({ slug }: { slug: string }) {
     const onScroll = () => {
       const h = document.documentElement;
       const total = h.scrollHeight - h.clientHeight;
-      setProgress(total > 0 ? Math.min(100, (h.scrollTop / total) * 100) : 0);
+      const top = window.scrollY || h.scrollTop;
+      setProgress(total > 0 ? Math.min(100, (top / total) * 100) : 0);
     };
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [note]);
 
   const handleLike = async () => {
     if (!note || liked) return;
@@ -109,7 +111,7 @@ function NotePageContent({ slug }: { slug: string }) {
 
   return (
     <>
-      <div className="fixed inset-x-0 top-14 z-40 h-[1px] bg-transparent">
+      <div className="note-reading-progress pointer-events-none fixed inset-x-0 top-14 z-40 h-[1px] bg-transparent">
         <div
           className="h-full bg-accent transition-[width] duration-75"
           style={{ width: `${progress}%` }}
