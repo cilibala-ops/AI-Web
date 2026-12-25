@@ -11,15 +11,16 @@ function Curve({ result }: { result: Result }) {
   const current = focus ?? end;
   const active = points[current];
   const { x, y, max } = chart(result, 700, 230);
-  const path = (key: 'value' | 'bank') => points.map((p, i) => x(i) + ',' + y(p[key])).join(' ');
+  const path = (key: 'value' | 'principal') => points.map((p, i) => x(i) + ',' + y(p[key])).join(' ');
   const events = milestones.map(([date, label]) => ({ date, label, i: points.findIndex(p => p.month === date) })).filter(m => m.i >= 0);
   return (
     <div>
       <div className="my-5 flex flex-wrap justify-between gap-2 font-mono text-xs">
-        <strong>{active.month}</strong><span className="text-accent">● 纳指 100 {money(active.value)}</span>
-        <span className="text-ink-muted">┄ 定存 2.2% {money(active.bank)}</span>
+        <strong>{active.month}</strong>
+        <span className="text-ink-muted">┄ 本金 {money(active.principal)}</span>
+        <span className="text-accent">● 纳指 100 {money(active.value)}</span>
       </div>
-      <svg viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label="人民币市值与银行定存比较"
+      <svg viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label="人民币市值与累计本金比较"
         className="h-[clamp(180px,27vh,300px)] w-full touch-pan-y overflow-visible"
         onPointerLeave={() => highlight(null)} onPointerMove={e => {
           const rect = e.currentTarget.getBoundingClientRect();
@@ -32,7 +33,7 @@ function Curve({ result }: { result: Result }) {
         </defs>
         {[0, .25, .5, .75, 1].map(t => <line key={t} x2="700" y1={y(max*t)} y2={y(max*t)} stroke="var(--line)" />)}
         <polygon points={`0,230 ${path('value')} 700,230`} fill="url(#ndx-area)" />
-        <polyline points={path('bank')} stroke="var(--ink-muted)" strokeDasharray="5 6" strokeWidth="1.5" fill="none" />
+        <polyline points={path('principal')} stroke="var(--ink-muted)" strokeDasharray="5 6" strokeWidth="1.5" fill="none" />
         <polyline points={path('value')} stroke="var(--accent)" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
         {events.map(({ i, date, label }) => (
           <circle key={i} cx={x(i)} cy={y(points[i].value)} r="5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2">
@@ -116,8 +117,12 @@ export function NdxTimeMachine() {
             <input type="number" min={1} max={1e8} value={amount} onChange={e => setAmount(e.target.value)} />
           </label>
           {r && <dl className="space-y-2 border-y border-line py-4 text-xs text-ink-muted">
-            {[[`累计本金 · ${mode === 'dca' ? months : 1} 笔`, r.principal], ['定存期末', r.bank], ['相较定存', r.value - r.bank]].map(([label, value]) =>
-              <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="font-mono text-ink">{money(+value)}</dd></div>)}
+            {[
+              [`累计本金 · ${mode === 'dca' ? months : 1} 笔`, money(r.principal)],
+              ['期末市值', money(r.value)],
+              ['累计收益', (r.value >= r.principal ? '+' : '') + money(r.value - r.principal)],
+            ].map(([label, value]) =>
+              <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="font-mono text-ink">{value}</dd></div>)}
           </dl>}
           <select aria-label="报告卡片风格" className="mt-auto" value={paper ? 'paper' : 'space'} onChange={e => setPaper(e.target.value === 'paper')}>
             <option value="space">深空暗夜 · Dark Space</option><option value="paper">瑞士纸张 · Swiss Paper</option>
@@ -132,7 +137,7 @@ export function NdxTimeMachine() {
       <p className="mt-6 text-xs leading-6 text-ink-muted">
         * {cutoffLabel}。历史数据取自 FRED 的 <a className="underline" href="https://fred.stlouisfed.org/series/NASDAQ100">NASDAQ-100</a> 与 <a className="underline" href="https://fred.stlouisfed.org/series/DEXCHUS">美元兑人民币</a> 每月末次观测。
         {source && <>最新数据来自{source === 'EastMoney' ? '东方财富（离岸人民币）' : ' FRED（在岸人民币）'}，当月汇率尚未发布时沿用上次汇率。</>}
-        定投从起始月末买入，末月只估值。定存按年化 2.2% 模拟复利。<br />
+        定投从起始月末买入，末月只估值，虚线为累计投入本金。<br />
         累计收益率以全部本金为基数，CAGR 和最大回撤按人民币月度单位净值计算，剔除追加本金影响。未计股息、税费及跟踪误差，历史表现不代表未来收益。
       </p>
     </section>

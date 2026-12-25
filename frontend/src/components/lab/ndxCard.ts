@@ -9,7 +9,7 @@ export const metrics = (r: Result) => [
 ];
 
 export function chart(r: Result, w: number, h: number) {
-  const max = Math.max(...r.points.map(p => Math.max(p.value, p.bank))) * 1.08;
+  const max = Math.max(...r.points.map(p => Math.max(p.value, p.principal))) * 1.08;
   const x = (i: number) => i * w / (r.points.length - 1);
   const y = (n: number) => h * (1 - n / max);
   return { max, x, y };
@@ -54,17 +54,17 @@ export function downloadCard(r: Result, paper: boolean, strategy: string, cutoff
   ctx.translate(40, 233);
   ctx.fillStyle = grid;
   for (let i = 0; i <= 4; i++) ctx.fillRect(0, i * 40, 640, 1);
-  for (const key of ['bank', 'value'] as const) {
+  for (const key of ['principal', 'value'] as const) {
     ctx.beginPath();
-    ctx.strokeStyle = key === 'bank' ? muted : accent;
-    ctx.setLineDash(key === 'bank' ? [5, 6] : []);
-    ctx.lineWidth = key === 'bank' ? 1.6 : 3;
+    ctx.strokeStyle = key === 'principal' ? muted : accent;
+    ctx.setLineDash(key === 'principal' ? [5, 6] : []);
+    ctx.lineWidth = key === 'principal' ? 1.6 : 3;
     r.points.forEach((p, i) => ctx.lineTo(x(i), y(p[key])));
     ctx.stroke();
   }
   ctx.restore();
-  text('本金  ' + money(r.principal), 40, 430, 16, ink, true);
-  text('虚线   /   定存 2.2%   ' + money(r.bank), 390, 430, 15, muted, false, 288);
+  text('虚线  /  累计本金  ' + money(r.principal), 40, 430, 15, muted, false, 310);
+  text('累计收益  ' + (r.value >= r.principal ? '+' : '') + money(r.value - r.principal), 390, 430, 16, ink, true, 288);
   ctx.fillStyle = accent;
   ctx.fillRect(40, 458, 47, 4);
   text('NASDAQ-100 × 美元兑人民币   ·   ' + cutoffLabel, 40, 497, 13, muted);
