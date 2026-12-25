@@ -1,4 +1,6 @@
 export type * from './radarTypes';
+export type * from './stocksTypes';
+import type { Stocks13F, StocksManagerDetail, StocksChains, StocksEarnings } from './stocksTypes';
 import type {
   RadarAdminOverview,
   RadarConfig,
@@ -557,7 +559,7 @@ async function request<T>(path: string, init?: RequestInit & { silent?: boolean 
   }
   const method = (fetchInit.method || 'GET').toUpperCase();
   const needsAdminSecret =
-    (method !== 'GET' && !path.startsWith('/api/kline/')) || path.startsWith('/api/admin/') || path.startsWith('/api/auth/');
+    (method !== 'GET' && !path.startsWith('/api/kline/') && path !== '/api/stocks/chains/refresh') || path.startsWith('/api/admin/') || path.startsWith('/api/auth/');
   const secret = needsAdminSecret ? getStoredAdminSecret() : '';
   if (secret) {
     headers.set('X-Admin-Secret', secret);
@@ -877,6 +879,26 @@ const fundsCache = createReadCache<FundsDashboard>(
   'funds',
   'no-cache'
 );
+const stocks13F = createReadCache<Stocks13F>(
+  '/api/stocks/13f',
+  (v): v is Stocks13F => Boolean(v && Array.isArray(v.managers) && Array.isArray(v.consensus)),
+  'stocks_13f_v1', 'no-cache'
+);
+const stocksManagers = createKeyedReadCache<StocksManagerDetail>(
+  cik => `/api/stocks/13f/${encodeURIComponent(cik)}`,
+  (v): v is StocksManagerDetail => Boolean(v && Array.isArray(v.holdings) && Array.isArray(v.exited))
+);
+const stocksChains = createReadCache<StocksChains>(
+  '/api/stocks/chains',
+  (v): v is StocksChains => Boolean(v && Array.isArray(v.chains)),
+  'stocks_chains_v1', 'no-cache'
+);
+const stocksEarnings = createReadCache<StocksEarnings>(
+  '/api/stocks/earnings',
+  (v): v is StocksEarnings => Boolean(v && Array.isArray(v.items)),
+  'stocks_earnings_v1', 'no-cache'
+);
+
 const radarCache = createReadCache<RadarPublicDashboard>(
   '/api/radar',
   (d): d is RadarPublicDashboard => Boolean(d && Array.isArray(d.modules)),
@@ -1286,6 +1308,25 @@ export const api = {
     }).finally(() => fundsCache.invalidate());
   },
 
+  getStocks13F: stocks13F.get,
+  prefetchStocks13F: stocks13F.prefetch,
+  readCachedStocks13F: stocks13F.read,
+  getStocks13FManager: stocksManagers.get,
+  readCachedStocks13FManager: stocksManagers.read,
+  getStocksChains: stocksChains.get,
+  prefetchStocksChains: stocksChains.prefetch,
+  readCachedStocksChains: stocksChains.read,
+  getStocksEarnings: stocksEarnings.get,
+  readCachedStocksEarnings: stocksEarnings.read,
+  refreshStocksChainsLive: async () => {
+    stocksChains.invalidate();
+    const gen = stocksChains.generation();
+    const res = await request<{ dashboard: StocksChains; executed: boolean; warning?: string }>(
+      '/api/stocks/chains/refresh', { method: 'POST' }
+    );
+    stocksChains.writeIfGeneration(gen, res.dashboard);
+    return res;
+  },
   getRadar: (options?: { silent?: boolean; force?: boolean }) => radarCache.get(options),
   prefetchRadar: radarCache.prefetch,
   readCachedRadar: radarCache.read,

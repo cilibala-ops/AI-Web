@@ -1,5 +1,5 @@
 export const routes = {
-  home: '/', funds: '/funds', notes: '/notes', projects: '/projects', lab: '/lab', changelog: '/changelog',
+  home: '/', funds: '/funds', stocks: '/stocks', notes: '/notes', projects: '/projects', lab: '/lab', changelog: '/changelog',
 };
 const pets = ['fly', 'jetpack', 'wave', 'walk', 'sleep', 'wake'];
 const commands = ['help', 'whoami', 'neofetch', 'ls', 'open', 'theme', 'pet', 'ping', 'clear', 'exit'] as const;

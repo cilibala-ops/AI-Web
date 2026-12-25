@@ -12,6 +12,10 @@ export function loadFundsPage() {
   return import('../pages/FundsPage').then((m) => ({ default: m.FundsPage }));
 }
 
+export function loadStocksPage() {
+  return import('../pages/StocksPage').then((m) => ({ default: m.StocksPage }));
+}
+
 export function loadRadarPage() {
   return import('../pages/RadarPage').then((m) => ({ default: m.RadarPage }));
 }
@@ -49,6 +53,13 @@ export function prefetchFundsRoute() {
   if (saveData()) return;
   void loadFundsPage().catch(() => {});
   void api.prefetchFunds();
+}
+
+export function prefetchStocksRoute() {
+  if (saveData()) return;
+  void loadStocksPage().catch(() => {});
+  void api.prefetchStocks13F();
+  void api.prefetchStocksChains();
 }
 
 export function prefetchRadarRoute() {
@@ -101,6 +112,7 @@ function makeIntent(fn: () => void) {
 }
 
 export const fundsIntent = makeIntent(prefetchFundsRoute);
+export const stocksIntent = makeIntent(prefetchStocksRoute);
 export const radarIntent = makeIntent(prefetchRadarRoute);
 export const notesIntent = makeIntent(prefetchNotesRoute);
 export const projectsIntent = makeIntent(prefetchProjectsRoute);
@@ -121,6 +133,8 @@ export function navRouteIntent(to: string) {
   switch (to) {
     case '/funds':
       return fundsIntent;
+    case '/stocks':
+      return stocksIntent;
     case '/radar':
       return radarIntent;
     case '/notes':

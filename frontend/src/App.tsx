@@ -20,6 +20,7 @@ import {
   loadProjectDetailPage,
   loadProjectsPage,
   loadRadarPage,
+  loadStocksPage,
 } from './lib/routePrefetch';
 import { isWormholeTheme, ThemeProvider, useTheme } from './lib/theme';
 import { PresenceProvider } from './lib/presence';
@@ -152,6 +153,14 @@ const FundsPage = lazyWithRetry(() => {
   void api.prefetchFunds();
   return loadFundsPage();
 });
+const StocksPage = lazyWithRetry(() => {
+  if (new URLSearchParams(window.location.search).get('tab') === 'chain') {
+    void api.prefetchStocksChains();
+  } else {
+    void api.prefetchStocks13F();
+  }
+  return loadStocksPage();
+});
 const RadarPage = lazyWithRetry(() => {
   void api.prefetchRadar();
   return loadRadarPage();
@@ -189,6 +198,7 @@ const AdminPage = lazyWithRetry(() =>
 function resolveDocumentTitle(pathname: string, brand: string, brandSub: string): string {
   if (pathname.startsWith('/lab')) return `实验室 · ${brand}`;
   if (pathname.startsWith('/funds')) return `QDII 限购监控 · ${brand}`;
+  if (pathname.startsWith('/stocks')) return `个股研报 · ${brand}`;
   if (pathname.startsWith('/radar')) return `市场雷达 · ${brand}`;
   if (pathname.startsWith('/notes')) return `笔记 · ${brand}`;
   if (pathname.startsWith('/projects')) return `项目 · ${brand}`;
@@ -231,6 +241,7 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
             <Route path="/lab" element={<LabPage />} />
             <Route path="/funds" element={<FundsPage />} />
             <Route path="/radar" element={<RadarPage />} />
+            <Route path="/stocks" element={<StocksPage />} />
             <Route path="/notes" element={<NotesPage />} />
             <Route path="/notes/:slug" element={<NoteDetailPage />} />
             <Route path="/projects" element={<ProjectsPage />} />

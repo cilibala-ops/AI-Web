@@ -13,6 +13,7 @@ const navItems = [
   { to: '/', label: '首页' },
   { to: '/funds', label: 'QDII 限购' },
   { to: '/radar', label: '市场雷达' },
+  { to: '/stocks', label: '个股研报' },
   { to: '/notes', label: '笔记' },
   { to: '/projects', label: '作品' },
   { to: '/lab', label: '实验室' },
@@ -235,7 +236,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           </span>
         </Link>
 
-        <nav ref={navRef} className="relative hidden h-full items-center md:flex">
+        <nav ref={navRef} className="relative hidden h-full items-center lg:flex">
           {wormhole && (
             <span
               aria-hidden="true"
@@ -286,7 +287,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
             aria-expanded={wormhole ? open : undefined}
             aria-controls={wormhole && open ? 'wormhole-mobile-menu' : undefined}
             onClick={() => setOpen((v) => !v)}
-            className="flex h-9 w-9 items-center justify-center border border-line text-ink md:hidden"
+            className="flex h-9 w-9 items-center justify-center border border-line text-ink lg:hidden"
           >
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -294,14 +295,14 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
       </div>
 
       {open && (wormhole ? createPortal(
-        <div ref={menuRef} id="wormhole-mobile-menu" className="wormhole-mobile-menu md:hidden">
+        <div ref={menuRef} id="wormhole-mobile-menu" className="wormhole-mobile-menu lg:hidden">
           <nav aria-label="移动导航" className="max-h-[inherit] overflow-y-auto overscroll-contain rounded-[inherit]">
             {mobileItems}
           </nav>
         </div>,
         document.body
       ) : (
-        <div className="max-h-[calc(100dvh-90px)] overflow-y-auto border-t border-line bg-bg md:hidden">
+        <div className="max-h-[calc(100dvh-90px)] overflow-y-auto border-t border-line bg-bg lg:hidden">
           {mobileItems}
         </div>
       ))}

@@ -28,6 +28,7 @@ import (
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
 	"observatory/internal/radar"
+	"observatory/internal/stocks"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
@@ -49,7 +50,7 @@ func testServer(t *testing.T) *Server {
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
 	vis := visitors.NewService(conn, noopGeoResolver{})
-	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), kline.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), stocks.NewService(conn, nil, nil), kline.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -901,4 +902,29 @@ func TestKlinePublicRoutes(t *testing.T) {
 		t.Fatal(board)
 	}
 	public("POST", "/api/kline/sessions/missing/reveal", "{}", 410)
+}
+
+func TestStocksRoutes(t *testing.T) {
+	h := testServer(t).Router()
+	for _, path := range []string{"13f", "13f/0001067983", "chains", "earnings"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/stocks/"+path, nil))
+		if w.Code != 200 || !json.Valid(w.Body.Bytes()) {
+			t.Fatal(path, w.Code)
+		}
+	}
+	request(t, h, "GET", "/api/stocks/13f/unknown", "", 404)
+	request(t, h, "POST", "/api/admin/stocks/sync", `{"scope":"invalid"}`, 400)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("POST", "/api/admin/stocks/sync", nil))
+	if w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+	r := httptest.NewRequest("POST", "/api/stocks/chains/refresh", nil)
+	r.Header.Set("Origin", "https://evil.example")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Fatal(w.Code)
+	}
 }

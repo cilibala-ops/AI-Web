@@ -26,6 +26,7 @@ import (
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
 	"observatory/internal/radar"
+	"observatory/internal/stocks"
 	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
@@ -38,6 +39,7 @@ type Server struct {
 	db             *sql.DB
 	fundService    *funds.Service
 	ndxSvc         *ndx.Service
+	stocksSvc      *stocks.Service
 	radarSvc       *radar.Service
 	klineSvc       *kline.Service
 	subSvc         *funds.SubscriptionService
@@ -61,6 +63,7 @@ func NewServer(
 	fundSvc *funds.Service,
 	ndxSvc *ndx.Service,
 	radarSvc *radar.Service,
+	stocksSvc *stocks.Service,
 	klineSvc *kline.Service,
 	subSvc *funds.SubscriptionService,
 	logSvc *changelog.Service,
@@ -78,6 +81,7 @@ func NewServer(
 		fundService:    fundSvc,
 		ndxSvc:         ndxSvc,
 		radarSvc:       radarSvc,
+		stocksSvc:      stocksSvc,
 		klineSvc:       klineSvc,
 		subSvc:         subSvc,
 		changelog:      logSvc,
@@ -132,6 +136,11 @@ func (s *Server) Router() http.Handler {
 		r.Post("/kline/sessions/{id}/reveal", s.revealKline)
 		read("/kline/leaderboard", s.klineBoard)
 		read("/kline/stats", s.klineStats)
+		read("/stocks/13f", s.handleStocksOverview)
+		read("/stocks/13f/{cik}", s.handleStocksManager)
+		read("/stocks/chains", s.handleStocksChains)
+		read("/stocks/earnings", s.handleStocksEarnings)
+		r.Post("/stocks/chains/refresh", s.handleStocksLive)
 		read("/radar", s.handleGetRadar)
 		r.Post("/radar/live-refresh", s.handleRadarLiveRefresh)
 		r.Get("/presence/stream", s.handleStream)
@@ -181,6 +190,7 @@ func (s *Server) Router() http.Handler {
 
 			r.Put("/site", s.handleAdminSaveSite)
 			r.Get("/funds", s.handleAdminFunds)
+			r.Post("/stocks/sync", s.handleStocksSync)
 			r.Route("/radar", func(r chi.Router) {
 				r.Get("/", s.handleAdminGetRadar)
 				r.Put("/config", s.handleAdminSaveRadarConfig)
@@ -291,7 +301,7 @@ func needsOriginCheck(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		path := r.URL.Path
-		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/radar") || strings.HasPrefix(path, "/api/kline") || path == "/api/auth/logout"
+		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/stocks") || strings.HasPrefix(path, "/api/radar") || strings.HasPrefix(path, "/api/kline") || path == "/api/auth/logout"
 	}
 	return false
 }

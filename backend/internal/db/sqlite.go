@@ -46,6 +46,23 @@ func Open(dbPath string) (*sql.DB, error) {
 
 func migrate(conn *sql.DB) error {
 	schema := `
+CREATE TABLE IF NOT EXISTS sec_13f_snapshots (
+	cik TEXT PRIMARY KEY,
+	manager_name TEXT NOT NULL,
+	payload_json TEXT NOT NULL,
+	report_date TEXT NOT NULL DEFAULT '',
+	filing_date TEXT NOT NULL DEFAULT '',
+	fetched_at TEXT NOT NULL,
+	status TEXT NOT NULL DEFAULT 'ok',
+	error_msg TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS stocks_cache (
+	key TEXT PRIMARY KEY,
+	payload_json TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS kline_bars (
 	symbol TEXT NOT NULL,
 	market TEXT NOT NULL,
