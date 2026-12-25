@@ -22,34 +22,33 @@ function OnlinePill() {
   const { connected, onlineCount } = usePresence();
   return (
     <Link to="/lab?tab=globe" title="访客星球"
-      className="hidden shrink-0 items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-[11px] text-ink-muted hover:text-ink lg:flex">
-      <span className={`size-1.5 rounded-full ${connected ? 'bg-status-open' : 'bg-ink-dim'}`} />
-      {connected ? `${onlineCount} 人同频` : '离线'}
+      className="hidden w-[86px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2.5 py-1 font-mono text-[11px] tabular-nums text-ink-muted hover:text-ink lg:flex">
+      <span className={`size-1.5 shrink-0 rounded-full ${connected ? 'bg-status-open' : 'bg-ink-dim'}`} />
+      <span>{connected ? `${onlineCount} 人同频` : '离线'}</span>
     </Link>
   );
 }
 
+function formatClock() {
+  return new Date().toLocaleTimeString('zh-CN', {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 function LiveClock() {
-  const [clock, setClock] = useState('');
+  const [clock, setClock] = useState(formatClock);
 
   useEffect(() => {
-    const tick = () => {
-      const now = new Date();
-      setClock(
-        now.toLocaleTimeString('zh-CN', {
-          hour12: false,
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      );
-    };
+    const tick = () => setClock(formatClock());
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, []);
 
-  return <span className="text-ink">{clock}</span>;
+  return <span className="inline-block w-[8ch] text-right text-ink">{clock}</span>;
 }
 
 export function Navbar({ site }: { site: SiteConfig | null }) {
