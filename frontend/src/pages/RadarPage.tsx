@@ -1,12 +1,12 @@
-import { Compass, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Skeleton } from '../components/layout/MotionPrimitives';
-import { pillButton } from '../components/layout/pillButton';
 import { DivChannelSection } from '../components/radar/DivChannelSection';
 import { DualMomentumSection } from '../components/radar/DualMomentumSection';
 import { EquityBondSpreadSection } from '../components/radar/EquityBondSpreadSection';
 import { FedCycleSection } from '../components/radar/FedCycleSection';
 import { MarketSentimentSection } from '../components/radar/MarketSentimentSection';
+import { RadarFloatingToc } from '../components/radar/RadarFloatingToc';
 import { RatioThermometerSection } from '../components/radar/RatioThermometerSection';
 import { RegimeMatrixSection } from '../components/radar/RegimeMatrixSection';
 import {
@@ -14,7 +14,19 @@ import {
   RADAR_MODULE_EYEBROW,
   radarAdviceMeta,
 } from '../components/radar/radarLocale';
-import { api, type RadarModuleConfig, type RadarPublicDashboard, readSWRCache } from '../lib/api';
+import {
+  computeScrollProgress,
+  pickEnabledModuleKey,
+  resolveActiveRadarModule,
+} from '../components/radar/radarToc';
+import '../components/radar/radar.css';
+import {
+  api,
+  type RadarModuleConfig,
+  type RadarModuleKey,
+  type RadarPublicDashboard,
+  readSWRCache,
+} from '../lib/api';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 
 const RADAR_CACHE_KEY = 'radar_dashboard_v1';
@@ -39,8 +51,11 @@ export function RadarPage() {
   const [cooldown, setCooldown] = useState(() => readInitialRadar()?.cooldownRemaining || 0);
   const [bannerMsg, setBannerMsg] = useState<string>('');
   const [error, setError] = useState<string>('');
-  const [activeMod, setActiveMod] = useState<string>('');
+  const [activeMod, setActiveMod] = useState<RadarModuleKey | ''>('');
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [showBackTop, setShowBackTop] = useState(false);
   const reqSeqRef = useRef(0);
+  const scrollLockUntilRef = useRef(0);
 
   const loadRadar = useCallback(async (silent = false) => {
     const seq = ++reqSeqRef.current;
@@ -101,11 +116,73 @@ export function RadarPage() {
     }
   };
 
-  const scrollToModule = (key: string) => {
+  const scrollToModule = useCallback((key: RadarModuleKey) => {
     setActiveMod(key);
+    scrollLockUntilRef.current = Date.now() + 900;
     const el = document.getElementById(`radar-${key}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+    if (!el) return;
+    const navBottom =
+      document.querySelector<HTMLElement>('.site-navbar')?.getBoundingClientRect().bottom ?? 64;
+    const offset = Math.max(64, Math.round(navBottom) + 12);
+    const targetTop = window.scrollY + el.getBoundingClientRect().top - offset;
+    window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+  }, []);
+
+  const scrollToTop = useCallback(() => {
+    scrollLockUntilRef.current = Date.now() + 900;
+    const firstKey = data?.modules?.[0]?.key ?? '';
+    setActiveMod(firstKey);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [data?.modules]);
+
+  useEffect(() => {
+    const enabledModules = data?.modules ?? [];
+    if (enabledModules.length === 0) return;
+
+    let rafId = 0;
+    const syncScroll = () => {
+      rafId = 0;
+      const scrollY = window.scrollY;
+      const vh = window.innerHeight;
+      const docHeight = document.documentElement.scrollHeight;
+      setScrollProgress(computeScrollProgress(scrollY, vh, docHeight));
+      setShowBackTop(scrollY > 360);
+
+      if (Date.now() < scrollLockUntilRef.current) return;
+
+      const samples = enabledModules
+        .map((m) => {
+          const el = document.getElementById(`radar-${m.key}`);
+          if (!el) return null;
+          return { key: m.key, top: el.getBoundingClientRect().top };
+        })
+        .filter((item): item is { key: RadarModuleKey; top: number } => item !== null);
+
+      const atBottom = scrollY + vh >= docHeight - 24;
+      const triggerOffset = Math.min(240, Math.max(180, Math.round(vh * 0.25)));
+      const nextActive = resolveActiveRadarModule(samples, {
+        triggerOffset,
+        atBottom,
+      });
+      if (nextActive) {
+        setActiveMod((prev) => (prev === nextActive ? prev : nextActive));
+      }
+    };
+
+    const onScrollOrResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(syncScroll);
+    };
+
+    syncScroll();
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [data?.modules]);
 
   const renderModule = (mod: RadarModuleConfig, idx: number) => {
     const eyebrow = RADAR_MODULE_EYEBROW[mod.key] || '观测模块';
@@ -222,6 +299,10 @@ export function RadarPage() {
   }
 
   const modules = data?.modules ?? [];
+  const kpiRegimeTarget = pickEnabledModuleKey(modules, ['regime']);
+  const kpiDualTarget = pickEnabledModuleKey(modules, ['dual']);
+  const kpiValuationTarget = pickEnabledModuleKey(modules, ['ratio', 'sg']);
+  const kpiFedTarget = pickEnabledModuleKey(modules, ['fed']);
   const regimeTotal =
     (data?.regime?.bull ?? 0) + (data?.regime?.range ?? 0) + (data?.regime?.bear ?? 0);
   const bullPct = regimeTotal > 0 ? ((data?.regime?.bull ?? 0) / regimeTotal) * 100 : 0;
@@ -329,18 +410,25 @@ export function RadarPage() {
         )}
       </header>
 
-      {/* Seamless 4-Column Telemetry KPI Bar — aligned with FundsPage */}
+      {/* Seamless 4-Column Telemetry KPI Bar — clickable to jump to core modules */}
       <div className="grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         {/* KPI 1: Cross-market Regime Distribution */}
-        <div className="flex flex-col justify-between p-6 sm:px-8">
-          <div>
+        <button
+          type="button"
+          disabled={!kpiRegimeTarget}
+          data-clickable={kpiRegimeTarget ? 'true' : 'false'}
+          onClick={() => kpiRegimeTarget && scrollToModule(kpiRegimeTarget)}
+          className="radar-kpi-cell flex flex-col justify-between p-6 disabled:cursor-default sm:px-8"
+        >
+          <div className="w-full">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs text-ink-dim">跨市场状态分布</span>
-              {regimeTotal > 0 && (
-                <span className="font-mono text-xs text-ink-muted tabular-nums">
-                  共 {regimeTotal} 个市场
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted tabular-nums">
+                {regimeTotal > 0 && <span>共 {regimeTotal} 个市场</span>}
+                {kpiRegimeTarget && (
+                  <ArrowUpRight className="radar-kpi-jump h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </span>
             </div>
             {data?.regime ? (
               <>
@@ -371,16 +459,28 @@ export function RadarPage() {
               style={{ width: `${bearPct}%` }}
             />
           </div>
-        </div>
+        </button>
 
         {/* KPI 2: Dual Momentum Signal */}
-        <div className="flex flex-col justify-between p-6 sm:px-8">
-          <div>
+        <button
+          type="button"
+          disabled={!kpiDualTarget}
+          data-clickable={kpiDualTarget ? 'true' : 'false'}
+          onClick={() => kpiDualTarget && scrollToModule(kpiDualTarget)}
+          className="radar-kpi-cell flex flex-col justify-between p-6 disabled:cursor-default sm:px-8"
+        >
+          <div className="w-full">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs text-ink-dim">双动量当前信号</span>
-              {data?.dual && (
-                <span className="font-mono text-xs text-accent">{dualAdvice.label}</span>
-              )}
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-accent">
+                {data?.dual && <span>{dualAdvice.label}</span>}
+                {kpiDualTarget && (
+                  <ArrowUpRight
+                    className="radar-kpi-jump h-3.5 w-3.5 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
             </div>
             {data?.dual ? (
               <>
@@ -402,16 +502,28 @@ export function RadarPage() {
               style={{ width: `${dualWeightPct}%` }}
             />
           </div>
-        </div>
+        </button>
 
         {/* KPI 3: Valuation & Equity-Bond Thermometer */}
-        <div className="flex flex-col justify-between p-6 sm:px-8">
-          <div>
+        <button
+          type="button"
+          disabled={!kpiValuationTarget}
+          data-clickable={kpiValuationTarget ? 'true' : 'false'}
+          onClick={() => kpiValuationTarget && scrollToModule(kpiValuationTarget)}
+          className="radar-kpi-cell flex flex-col justify-between p-6 disabled:cursor-default sm:px-8"
+        >
+          <div className="w-full">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs text-ink-dim">估值与股债温度</span>
-              {data?.ratio && (
-                <span className="font-mono text-xs text-status-limited">{data.ratio.zone}</span>
-              )}
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-status-limited">
+                {data?.ratio && <span>{data.ratio.zone}</span>}
+                {kpiValuationTarget && (
+                  <ArrowUpRight
+                    className="radar-kpi-jump h-3.5 w-3.5 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
             </div>
             {ratioPct !== null ? (
               <>
@@ -435,22 +547,32 @@ export function RadarPage() {
               style={{ width: `${Math.max(0, Math.min(100, ratioPct ?? 0))}%` }}
             />
           </div>
-        </div>
+        </button>
 
         {/* KPI 4: Federal Reserve Rate */}
-        <div className="flex flex-col justify-between p-6 sm:px-8">
-          <div>
+        <button
+          type="button"
+          disabled={!kpiFedTarget}
+          data-clickable={kpiFedTarget ? 'true' : 'false'}
+          onClick={() => kpiFedTarget && scrollToModule(kpiFedTarget)}
+          className="radar-kpi-cell flex flex-col justify-between p-6 disabled:cursor-default sm:px-8"
+        >
+          <div className="w-full">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs text-ink-dim">美联储目标利率</span>
-              {data?.fed && (
-                <span
-                  className={`font-mono text-xs ${
-                    data.fed.current.type === '加息' ? 'text-gain' : 'text-loss'
-                  }`}
-                >
-                  {data.fed.current.type}周期
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs">
+                {data?.fed && (
+                  <span className={data.fed.current.type === '加息' ? 'text-gain' : 'text-loss'}>
+                    {data.fed.current.type}周期
+                  </span>
+                )}
+                {kpiFedTarget && (
+                  <ArrowUpRight
+                    className="radar-kpi-jump h-3.5 w-3.5 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
             </div>
             {data?.fed ? (
               <>
@@ -473,39 +595,8 @@ export function RadarPage() {
               style={{ width: `${fedPeakRatio}%` }}
             />
           </div>
-        </div>
+        </button>
       </div>
-
-      {/* Refined Pill Anchor Navigation Toolbar — aligned with FundsPage */}
-      {modules.length > 0 && (
-        <nav
-          aria-label="雷达模块导航"
-          className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/85 px-6 py-4 sm:px-10"
-        >
-          <span className="mr-1 inline-flex items-center gap-1.5 font-mono text-xs text-ink-dim">
-            <Compass className="h-3.5 w-3.5" />
-            快速定位
-          </span>
-          {modules.map((m, idx) => {
-            const active = activeMod === m.key;
-            return (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => scrollToModule(m.key)}
-                className={pillButton(active)}
-              >
-                <span
-                  className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}
-                >
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-                <span>{localizeRadarText(m.title)}</span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
 
       {error && (
         <div className="border-b border-danger-border bg-danger-bg px-6 py-3 text-xs text-danger sm:px-10">
@@ -526,6 +617,16 @@ export function RadarPage() {
         {localizeRadarText(data?.meta?.disclaimer) ||
           '公开市场数据由服务端定时抓取并缓存，仅供研究与观测，不构成任何投资建议。'}
       </footer>
+
+      <RadarFloatingToc
+        modules={modules}
+        health={data?.health}
+        activeKey={activeMod}
+        progressPct={scrollProgress}
+        showBackTop={showBackTop}
+        onSelect={scrollToModule}
+        onScrollTop={scrollToTop}
+      />
     </div>
   );
 }

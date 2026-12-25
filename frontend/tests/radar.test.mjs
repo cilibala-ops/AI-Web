@@ -27,6 +27,7 @@ function loadTsModule(absPath, overrides = {}, cache = new Map()) {
     exports: mod.exports,
     module: mod,
     require(id) {
+      if (id.endsWith('.css')) return {};
       if (overrides[id]) return overrides[id];
       if (id.startsWith('.')) {
         const base = path.resolve(path.dirname(absPath), id);
@@ -523,6 +524,9 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
     '过热线',
   ])
     assert.ok(html.includes(label), `missing ${label}`);
+  assert.ok(!html.includes('快速定位'), 'old horizontal quick-jump bar should be removed');
+  assert.ok(html.includes('01 / 07') || html.includes('01/07') || html.includes('01 /07'));
+  assert.ok(html.includes('跨市场状态'));
   for (const forbidden of [
     'MACRO',
     'OBSERVATORY',
@@ -635,4 +639,71 @@ test('treemap preserves 31 industry areas without overlap or overflow at phone a
   )) {
     assert.ok(Math.max(t.width / t.height, t.height / t.width) < 2.5);
   }
+});
+
+const { computeScrollProgress, pickEnabledModuleKey, resolveActiveRadarModule } = loadTsModule(
+  path.join(srcRoot, 'components/radar/radarToc.ts')
+);
+
+test('resolveActiveRadarModule tracks viewport position and bottom edge accurately', () => {
+  const samples = [
+    { key: 'regime', top: 280 },
+    { key: 'dual', top: 960 },
+    { key: 'ratio', top: 1700 },
+    { key: 'sentiment', top: 2400 },
+  ];
+  assert.equal(resolveActiveRadarModule([]), '');
+  assert.equal(resolveActiveRadarModule(samples, { triggerOffset: 148 }), 'regime');
+  assert.equal(
+    resolveActiveRadarModule(
+      [
+        { key: 'regime', top: -420 },
+        { key: 'dual', top: 120 },
+        { key: 'ratio', top: 820 },
+      ],
+      { triggerOffset: 148 }
+    ),
+    'dual'
+  );
+  assert.equal(
+    resolveActiveRadarModule(
+      [
+        { key: 'regime', top: -1800 },
+        { key: 'dual', top: -900 },
+        { key: 'ratio', top: -240 },
+        { key: 'div_channel', top: 190 },
+        { key: 'fed', top: 880 },
+      ],
+      { triggerOffset: 200 }
+    ),
+    'div_channel'
+  );
+  assert.equal(
+    resolveActiveRadarModule(
+      [
+        { key: 'regime', top: -1800 },
+        { key: 'dual', top: -900 },
+        { key: 'ratio', top: 180 },
+        { key: 'sentiment', top: 640 },
+      ],
+      { triggerOffset: 148, atBottom: true }
+    ),
+    'sentiment'
+  );
+});
+
+test('computeScrollProgress clamps cleanly and handles non-scrollable pages', () => {
+  assert.equal(computeScrollProgress(0, 900, 900), 0);
+  assert.equal(computeScrollProgress(0, 900, 600), 0);
+  assert.equal(computeScrollProgress(500, 900, 2900), 25);
+  assert.equal(computeScrollProgress(2500, 900, 2900), 100);
+  assert.equal(computeScrollProgress(-100, 900, 2900), 0);
+});
+
+test('pickEnabledModuleKey resolves preferred KPI jump target with fallback', () => {
+  const enabled = [{ key: 'regime' }, { key: 'sg' }, { key: 'fed' }];
+  assert.equal(pickEnabledModuleKey(enabled, ['regime']), 'regime');
+  assert.equal(pickEnabledModuleKey(enabled, ['ratio', 'sg']), 'sg');
+  assert.equal(pickEnabledModuleKey(enabled, ['dual']), null);
+  assert.equal(pickEnabledModuleKey([], ['regime']), null);
 });
