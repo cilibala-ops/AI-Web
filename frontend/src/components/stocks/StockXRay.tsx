@@ -3,10 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { pillButton } from '../layout/pillButton';
 import { StockHeading, StockSearchInput, stockLink } from './StockPrimitives';
-import { api, type DCFBaseline, type StockMatch, type StockXRayData } from '../../lib/api';
+import { api, type DCFBaseline, type QuarterlyOverview, type StockMatch, type StockXRayData } from '../../lib/api';
 import { percent, tone } from './shared';
 import { buildSensitivityMatrix, discountRates, growthVerdict, multiples, solveReverseDCF } from './xrayMath';
-import { AnnualCharts, RiverChart } from './XRayCharts';
+import { AnnualCharts, QuarterlyCharts, RiverChart } from './XRayCharts';
 
 const popular = [
   ['sh600519', '贵州茅台'], ['sh600036', '招商银行'], ['sz300750', '宁德时代'], ['hk00700', '腾讯控股'],
@@ -167,6 +167,33 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
   </section>;
 }
 
+function QuarterlySection({ quarterly: q, currency }: { quarterly?: QuarterlyOverview; currency: string }) {
+  if (!q?.reports.length) return <section>
+    <h3>近期业绩追踪</h3>
+    <p className="stock-note">暂无该标的的近期季报数据，可参考下方多年年报趋势。</p>
+  </section>;
+  return <section className="space-y-3">
+    <h3 className="flex flex-wrap items-baseline gap-y-1">近期业绩追踪
+      <small title={q.latestDate}>最新披露：{q.latestLabel} · {q.basisLabel}</small>
+    </h3>
+    <div className="xr-card xr-qsummary flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-status={q.status}>
+      <strong>{q.tag}</strong>
+      <p className="min-w-[min(100%,16rem)] flex-1 leading-6">{q.summary}</p>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {q.cards.map(c => <article key={c.title} className="xr-light xr-qcard" data-status={c.status}>
+        <h4><span role="img" aria-label={c.status === 'na' ? '数据不足' : lights[c.status]} />{c.title}</h4>
+        <div className="mt-1 text-xs text-ink-muted">{c.subtitle}</div>
+        <strong className="mt-3 block text-xl tabular-nums">{c.value}</strong>
+        <p>{c.detail}</p>
+      </article>)}
+    </div>
+    <p className="text-xs leading-5 text-ink-muted">说明：同比 = 和去年同一时期对比，可避开淡旺季干扰；本区块仅反映近期趋势，不改变上方年报体检评分。</p>
+    {q.reports.length >= 2 ? <QuarterlyCharts quarterly={q} currency={currency} />
+      : <p className="stock-note">目前只有一期数据，至少需要两期才能展示走势。</p>}
+  </section>;
+}
+
 function SingleReport({ stock }: { stock: StockXRayData }) {
   const latest = stock.reports[stock.reports.length - 1];
   return <>
@@ -188,6 +215,7 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
         <p>按可用项折算为百分制，经营现金流按每股数据估算。</p>
       </div>
     </section>
+    <QuarterlySection quarterly={stock.quarterly} currency={stock.dcf.currency} />
     <section><h3 className="mb-4">多年财报趋势</h3><AnnualCharts reports={stock.reports} /></section>
     <RiverChart band={stock.band} />
     <Sandbox dcf={stock.dcf} />
@@ -229,7 +257,21 @@ function PeerComparison({ stocks, inspect }: { stocks: StockXRayData[]; inspect:
               </svg>}
             </td>)}
           </tr>;
-        })}</tbody>
+        })}
+        {([['最新季营收同比', 'revenueYoY'], ['最新季利润同比', 'profitYoY']] as const).map(([title, key]) =>
+          <tr key={key} className="hover:bg-surface-hover/70">
+            <td>{title}</td>
+            {stocks.map(s => {
+              const q = s.quarterly;
+              const latest = q?.reports[q.reports.length - 1];
+              const value = latest?.[key] ?? null;
+              return <td key={s.symbol}>
+                <span className={`font-mono tabular-nums ${tone(value)}`}>{percent(value)}</span>
+                {latest && <div className="mt-1 text-xs text-ink-muted" title={latest.date}>{latest.reportName} · {q?.basisLabel}</div>}
+              </td>;
+            })}
+          </tr>)}
+        </tbody>
       </table>
     </div>
     <p className="mt-3 text-xs leading-5 text-ink-muted">箭头表示比较方向，高亮为组内最优值。各行按独立尺度绘制，非正市盈率不参与排名。财年截止日与行业口径可能不同。</p>

@@ -2,12 +2,14 @@ package stocks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -192,7 +194,8 @@ func TestValuationAndDCF(t *testing.T) {
 
 type xrayMock struct {
 	radar.Upstream
-	calls atomic.Int32
+	calls        atomic.Int32
+	quarterlyErr error
 }
 
 func (m *xrayMock) Search(context.Context, string) ([]StockMatch, error) { return []StockMatch{}, nil }
@@ -208,6 +211,12 @@ func (m *xrayMock) FetchFinancials(_ context.Context, market, code string) (Fina
 		suffix = ".N"
 	}
 	return Financials{Name: code, SecuCode: code + suffix, Reports: []AnnualReport{{Date: "2025-12-31", EPS: ptr(2), BPS: ptr(10), Profit: ptr(4e8)}}}, nil
+}
+
+func (m *xrayMock) FetchQuarterly(context.Context, string, string) (QuarterlyData, error) {
+	return QuarterlyData{Basis: "single", Reports: []QuarterlyReport{{
+		Date: "2026-03-31", Label: "26Q1", ReportName: "2026 Q1", PeriodType: "single", Profit: ptr(-100),
+	}}}, m.quarterlyErr
 }
 
 func (m *xrayMock) FetchTencentKline(_ context.Context, symbol string, count int, fq string) ([]radar.DailyBar, error) {
@@ -347,5 +356,197 @@ func TestAdminStocksOverviewAndCacheDeletion(t *testing.T) {
 		if n, err := s.DeleteXRayCache(ctx, tc.key); err != nil || n != tc.want {
 			t.Fatal(tc, n, err)
 		}
+	}
+}
+
+func TestFetchQuarterly(t *testing.T) {
+	for _, tc := range []struct {
+		market, code, basis, body, labels, latest string
+		metrics                                   [6]float64
+	}{
+		{"sh", "600519", "single", `{"data":[
+			{"REPORT_DATE":"2024-09-30"},
+			{"REPORT_DATE":"2026-09-30 00:00:00","TOTALOPERATEREVE":"100","TOTALOPERATEREVETZ":3,"PARENTNETPROFIT":40,"PARENTNETPROFITTZ":"3.8","GROSS_PROFIT_RATIO":null,"XSMLL":60,"XSJLL":39},
+			{"REPORT_DATE":"2026-09-30"},{"REPORT_DATE":"2026-02-30"},{"REPORT_DATE":"bad"},
+			{"REPORT_DATE":"2025-03-31"},{"REPORT_DATE":"2025-06-30"},{"REPORT_DATE":"2025-09-30"},
+			{"REPORT_DATE":"2024-12-31"},{"REPORT_DATE":"2026-03-31"},{"REPORT_DATE":"2025-12-31"},{"REPORT_DATE":"2026-06-30"}
+		]}`, "24Q4 25Q1 25Q2 25Q3 25Q4 26Q1 26Q2 26Q3", "2026 Q3", [6]float64{100, 3, 40, 3.8, 60, 39}},
+		{"sz", "300750", "single", `{"data":[
+			{"REPORT_DATE":"2026-12-31","TOTALOPERATEREVE":200,"TOTALOPERATEREVETZ":5,"PARENTNETPROFIT":15,"PARENTNETPROFITTZ":-1,"GROSS_PROFIT_RATIO":20,"NET_PROFIT_RATIO":7.5,"XSMLL":10,"XSJLL":5}
+		]}`, "26Q4", "2026 Q4", [6]float64{200, 5, 15, -1, 20, 7.5}},
+		{"us", "NVDA", "single", `{"result":{"data":[
+			{"REPORT_DATE":"2026-10-25","DATE_TYPE_CODE":"004"},
+			{"REPORT_DATE":"2026-10-25","DATE_TYPE_CODE":"006","REPORT_TYPE":"2027/Q3","OPERATE_INCOME":120,"OPERATE_INCOME_YOY":22,"PARENT_HOLDER_NETPROFIT":"30","PARENT_HOLDER_NETPROFIT_YOY":18,"GROSS_PROFIT_RATIO":60,"NET_PROFIT_RATIO":25},
+			{"REPORT_DATE":"2026-10-25","DATE_TYPE_CODE":"006"},
+			{"REPORT_DATE":"2026-07-26","DATE_TYPE_CODE":"002"},{"REPORT_DATE":"2026-07-26","DATE_TYPE_CODE":"008","REPORT_TYPE":"2027/Q2"},
+			{"REPORT_DATE":"2026-04-26","DATE_TYPE_CODE":"003","REPORT_TYPE":"2027/Q1"},
+			{"REPORT_DATE":"2026-01-25","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2026-01-25","DATE_TYPE_CODE":"007"},
+			{"REPORT_DATE":"2025-01-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2025-07-31","DATE_TYPE_CODE":"002"},{"REPORT_DATE":"2025-10-31","DATE_TYPE_CODE":"004"}
+		]}}`, "26Q4 27Q1 27Q2 27Q3", "2027 Q3", [6]float64{120, 22, 30, 18, 60, 25}},
+		{"hk", "00700", "cumulative", `{"result":{"data":[
+			{"REPORT_DATE":"2026-09-30","DATE_TYPE_CODE":"004","REPORT_TYPE":"2026年三季报","OPERATE_INCOME":300,"OPERATE_INCOME_YOY":5,"HOLDER_PROFIT":60,"HOLDER_PROFIT_YOY":7,"GROSS_PROFIT_RATIO":55,"NET_PROFIT_RATIO":20},
+			{"REPORT_DATE":"2026-06-30","DATE_TYPE_CODE":"002"},{"REPORT_DATE":"2026-06-30","DATE_TYPE_CODE":"002"},
+			{"REPORT_DATE":"2026-03-31","DATE_TYPE_CODE":"003"},{"REPORT_DATE":"2025-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2025-09-30","DATE_TYPE_CODE":"006"}
+		]}}`, "25年报 26一季 26中报 26三季", "2026年三季报", [6]float64{300, 5, 60, 7, 55, 20}},
+		{"hk", "01299", "semiannual", `{"result":{"data":[
+			{"REPORT_DATE":"2026-06-30","DATE_TYPE_CODE":"002","OPERATE_INCOME":100,"OPERATE_INCOME_YOY":3,"HOLDER_PROFIT":12,"HOLDER_PROFIT_YOY":-5,"GROSS_PROFIT_RATIO":25,"NET_PROFIT_RATIO":"12"},
+			{"REPORT_DATE":"2025-12-31","DATE_TYPE_CODE":"001","REPORT_TYPE":"2025年年报"},{"REPORT_DATE":"2025-06-30","DATE_TYPE_CODE":"002"},
+			{"REPORT_DATE":"2024-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2024-06-30","DATE_TYPE_CODE":"002"},
+			{"REPORT_DATE":"2023-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2023-06-30","DATE_TYPE_CODE":"002"},
+			{"REPORT_DATE":"2022-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2022-09-30","DATE_TYPE_CODE":"004"}
+		]}}`, "22年报 23中报 23年报 24中报 24年报 25中报 25年报 26中报", "2026年中报", [6]float64{100, 3, 12, -5, 25, 12}},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			u := NewHTTPXRayUpstream()
+			u.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+				q := r.URL.Query()
+				if tc.market == "sh" || tc.market == "sz" {
+					if r.URL.Host != "emweb.securities.eastmoney.com" || r.URL.Path != "/PC_HSF10/NewFinanceAnalysis/ZYZBAjaxNew" || q.Get("type") != "2" || q.Get("code") != strings.ToUpper(tc.market)+tc.code {
+						t.Fatal(r.URL)
+					}
+				} else {
+					report, filter, size := "RPT_USF10_FN_GMAININDICATOR", `(SECURITY_CODE="NVDA")`, "24"
+					if tc.market == "hk" {
+						report, filter, size = "RPT_HKF10_FN_MAININDICATOR", `(SECUCODE="`+tc.code+`.HK")`, "16"
+					}
+					if r.URL.Host != "datacenter.eastmoney.com" || r.URL.Path != "/securities/api/data/v1/get" || q.Get("reportName") != report ||
+						q.Get("filter") != filter || q.Get("pageSize") != size || q.Get("sortColumns") != "REPORT_DATE" || q.Get("sortTypes") != "-1" ||
+						q.Get("columns") != "ALL" || q.Get("pageNumber") != "1" || !strings.Contains(r.URL.RawQuery, "%22") {
+						t.Fatal(r.URL)
+					}
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})
+			got, err := u.FetchQuarterly(t.Context(), tc.market, tc.code)
+			labels := strings.Fields(tc.labels)
+			if err != nil || got.Basis != tc.basis || len(got.Reports) != len(labels) {
+				t.Fatal(got, err)
+			}
+			for i, r := range got.Reports {
+				if r.Label != labels[i] || r.PeriodType != tc.basis || len(r.Date) != 10 || i > 0 && r.Date <= got.Reports[i-1].Date {
+					t.Fatal(r)
+				}
+			}
+			last := got.Reports[len(labels)-1]
+			if last.ReportName != tc.latest {
+				t.Fatal(last)
+			}
+			for i, v := range []*float64{last.Revenue, last.RevenueYoY, last.Profit, last.ProfitYoY, last.GrossMargin, last.NetMargin} {
+				near(t, v, tc.metrics[i])
+			}
+		})
+	}
+}
+
+func TestBuildQuarterly(t *testing.T) {
+	empty := buildQuarterly(QuarterlyData{}, nil)
+	b, err := json.Marshal(empty)
+	if err != nil || empty.Status != "na" || empty.Tag != "暂无数据" || empty.Summary == "" || !strings.Contains(string(b), `"cards":[],"reports":[]`) {
+		t.Fatal(string(b), err)
+	}
+	for _, tc := range []struct {
+		previous, revenue, profit, amount float64
+		tag, status, detail               string
+	}{
+		{-5, 3, 3.8, 20, "企稳回暖", "green", "本期增速"},
+		{10, 15, 20, 20, "势头向好", "green", "本期增速"},
+		{5, 3, -2, 20, "增收不增利", "amber", "卖得多却赚得少"},
+		{-1, 3, -2, 20, "业绩承压", "red", "卖得多却赚得少"},
+		{5, 10, 20, -2, "业绩承压", "red", "没有赚到钱"},
+		{5, 10, 20, 0, "业绩承压", "red", "没有赚到钱"},
+		{10, 3, 4, 20, "增速放缓", "amber", "本期增速"},
+		{1, 5, 6, 20, "稳健增长", "green", "本期增速"},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			q := buildQuarterly(QuarterlyData{Basis: "single", Reports: []QuarterlyReport{
+				{RevenueYoY: ptr(5), ProfitYoY: ptr(tc.previous), GrossMargin: ptr(31)},
+				{Date: "2026-09-30", ReportName: "2026 Q3", RevenueYoY: ptr(tc.revenue), ProfitYoY: ptr(tc.profit), Profit: ptr(tc.amount), GrossMargin: ptr(32), NetMargin: ptr(15)},
+			}}, []AnnualReport{{}, {RevenueYoY: ptr(2), ProfitYoY: ptr(3)}})
+			if q.Tag != tc.tag || q.Status != tc.status || q.Summary == "" || q.LatestLabel != "2026 Q3" || q.LatestDate != "2026-09-30" || q.BasisLabel != "单季口径" || len(q.Cards) != 4 {
+				t.Fatal(q)
+			}
+			if !strings.Contains(q.Cards[0].Detail, "+2.0%") || !strings.Contains(q.Cards[1].Detail, tc.detail) || !strings.Contains(q.Cards[3].Detail, "比上期提高 1.0 个百分点，净利率 15.0%") {
+				t.Fatal(q.Cards)
+			}
+			if tc.amount <= 0 && q.Cards[1].Value != "当期亏损" || tc.tag == "企稳回暖" && (q.Cards[0].Value != "+3.0%" || q.Cards[1].Value != "+3.8%") ||
+				tc.previous < 0 && tc.profit < 0 && !strings.Contains(q.Cards[2].Detail, "连续 2 季下滑") {
+				t.Fatal(q.Cards)
+			}
+		})
+	}
+	rows := []QuarterlyReport{
+		{ProfitYoY: ptr(1), NetMargin: ptr(10)}, {ProfitYoY: ptr(-1)}, {ProfitYoY: ptr(1), NetMargin: ptr(17)},
+		{ProfitYoY: ptr(2), NetMargin: ptr(18)}, {ProfitYoY: ptr(3), NetMargin: ptr(16)},
+	}
+	for _, basis := range []string{"single", "cumulative", "semiannual"} {
+		q := buildQuarterly(QuarterlyData{Basis: basis, Reports: rows}, nil)
+		unit, change := "期", "比去年同期提高 6.0"
+		if basis == "single" {
+			unit = "季"
+		} else if basis == "semiannual" {
+			change = "比去年同期下降 1.0"
+		}
+		if q.Cards[2].Value != "3 / 4" || !strings.Contains(q.Cards[2].Detail, "连续 3 "+unit+"增长") ||
+			q.Cards[3].Value != "净利率 16.0%" || !strings.Contains(q.Cards[3].Detail, change) ||
+			basis == "semiannual" && q.Cards[3].Status != "amber" ||
+			basis != "semiannual" && q.Cards[3].Status != "green" ||
+			basis != "single" && q.Cards[0].Subtitle != "最新报告期营收同比" {
+			t.Fatal(q.Cards)
+		}
+	}
+	squeeze := buildQuarterly(QuarterlyData{Basis: "single", Reports: []QuarterlyReport{
+		{GrossMargin: ptr(40)}, {GrossMargin: ptr(36.5), NetMargin: ptr(12)},
+	}}, nil)
+	if squeeze.Cards[3].Status != "red" {
+		t.Fatal(squeeze.Cards[3])
+	}
+	missing := buildQuarterly(QuarterlyData{Reports: []QuarterlyReport{{}}}, nil)
+	if len(missing.Cards) != 4 || missing.Status != "na" {
+		t.Fatal(missing)
+	}
+	for _, c := range missing.Cards {
+		if c.Status != "na" || c.Value != "—" {
+			t.Fatal(c)
+		}
+	}
+}
+
+func TestXRayLegacyCacheAndQuarterlyFailure(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	mock := &xrayMock{}
+	s := NewService(conn, mock, nil)
+	s.SetXRayUpstream(mock)
+	now := time.Now().UTC()
+	s.now = func() time.Time { return now }
+	ctx := t.Context()
+	_, err = conn.Exec(`INSERT INTO stocks_xray_cache VALUES ('usNVDA','{"reports":[{"date":"2025-12-31"}]}',?)`, stamp(now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() XRay {
+		t.Helper()
+		x, err := s.GetXRay(ctx, "NVDA", "ip")
+		if err != nil || x.Quarterly == nil || x.Quarterly.Reports == nil || x.Quarterly.Cards == nil {
+			t.Fatal(x, err)
+		}
+		return x
+	}
+	fresh := get()
+	if fresh.Quarterly.Tag != "业绩承压" || !reflect.DeepEqual(get(), fresh) || mock.calls.Load() != 1 {
+		t.Fatal(fresh)
+	}
+	now = now.Add(xrayTTL)
+	mock.quarterlyErr = errors.New("quarterly offline")
+	degraded := get()
+	if degraded.Quarterly.Status != "na" || len(degraded.Quarterly.Reports) != 0 || len(degraded.Quarterly.Cards) != 0 || !reflect.DeepEqual(get(), degraded) || mock.calls.Load() != 2 {
+		t.Fatal(degraded)
+	}
+	fresh.FetchedAt, fresh.Quarterly = degraded.FetchedAt, degraded.Quarterly
+	if !reflect.DeepEqual(fresh, degraded) {
+		t.Fatal("quarterly results affected the annual X-Ray")
 	}
 }

@@ -62,7 +62,7 @@ func (s *Service) cachedXRay(ctx context.Context, key string) (XRay, bool) {
 	var fetched string
 	var x XRay
 	err := s.db.QueryRowContext(ctx, "SELECT payload_json,fetched_at FROM stocks_xray_cache WHERE symbol=?", key).Scan(&data, &fetched)
-	if err != nil || s.now().Sub(parseStamp(fetched)) >= xrayTTL || json.Unmarshal(data, &x) != nil || len(x.Reports) == 0 {
+	if err != nil || s.now().Sub(parseStamp(fetched)) >= xrayTTL || json.Unmarshal(data, &x) != nil || len(x.Reports) == 0 || x.Quarterly == nil {
 		return XRay{}, false
 	}
 	// Move to the newest rowid without advancing fetched_at (absolute TTL).
@@ -140,12 +140,19 @@ func (s *Service) GetXRay(ctx context.Context, rawSymbol, clientIP string) (XRay
 
 func (s *Service) fetchXRay(ctx context.Context, symbol, market, code string) (XRay, error) {
 	var financials Financials
+	var quarterly QuarterlyData
 	var quote StockQuote
 	var quoteErr, reportErr error
 	var wg sync.WaitGroup
-	wg.Add(1)
+	wg.Add(3)
 	go func() { defer wg.Done(); financials, reportErr = s.xray.FetchFinancials(ctx, market, code) }()
-	quote, quoteErr = s.xray.FetchQuote(ctx, symbol)
+	go func() { defer wg.Done(); quote, quoteErr = s.xray.FetchQuote(ctx, symbol) }()
+	go func() {
+		defer wg.Done()
+		if data, err := s.xray.FetchQuarterly(ctx, market, code); err == nil {
+			quarterly = data
+		}
+	}()
 	wg.Wait()
 	if err := errors.Join(reportErr, quoteErr); err != nil {
 		return XRay{}, err
@@ -178,6 +185,7 @@ func (s *Service) fetchXRay(ctx context.Context, symbol, market, code string) (X
 	x.Band, x.Drawdown52w = valuation(quote, x.Reports, bars)
 	x.DCF = baseline(market, quote, x.Reports)
 	x.HealthChecks, x.HealthScore, x.HealthGrade = health(x)
+	x.Quarterly = buildQuarterly(quarterly, financials.Reports)
 	x.FetchedAt = stamp(s.now())
 	return x, nil
 }

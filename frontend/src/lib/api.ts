@@ -881,11 +881,11 @@ const fundsCache = createReadCache<FundsDashboard>(
 );
 const stockXRay = createKeyedReadCache<StockXRayData>(
   symbol => `/api/stocks/xray?symbol=${encodeURIComponent(symbol)}`,
-  (v): v is StockXRayData => Boolean(v?.reports?.length && v.quote && v.band && v.dcf)
+  (v): v is StockXRayData => Boolean(v?.reports?.length && v.quote && v.band && v.dcf && v.quarterly)
 );
 const stockComparisons = createKeyedReadCache<StockXRayData[]>(
   symbols => `/api/stocks/compare?symbols=${encodeURIComponent(symbols)}`,
-  (v): v is StockXRayData[] => Array.isArray(v) && v.every(x => x.reports?.length)
+  (v): v is StockXRayData[] => Array.isArray(v) && v.every(x => x?.reports?.length && Boolean(x.quarterly))
 );
 const stocks13F = createReadCache<Stocks13F>(
   '/api/stocks/13f',

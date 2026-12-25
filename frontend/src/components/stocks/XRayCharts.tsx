@@ -1,4 +1,6 @@
-import type { AnnualReport, ValuationBand } from '../../lib/stocksTypes';
+import { useState } from 'react';
+import type { AnnualReport, QuarterlyOverview, ValuationBand } from '../../lib/stocksTypes';
+import { pillButton } from '../layout/pillButton';
 import { percent } from './shared';
 
 const accent = 'var(--accent)', loss = 'var(--loss)', limited = 'var(--status-limited)';
@@ -88,6 +90,89 @@ export function AnnualCharts({ reports }: { reports: AnnualReport[] }) {
       <div className="mt-2 flex flex-wrap justify-around gap-2 text-xs text-ink-muted">
         {margins.map(([key, label]) => <span key={key}>{label} <b className="text-ink">{percent(reports[reports.length - 1][key], false)}</b></span>)}
       </div>
+    </figure>
+  </div>;
+}
+
+const growthLines = [['revenueYoY', '营收同比', accent], ['profitYoY', '利润同比', limited]] as const;
+const marginLines = [['grossMargin', '毛利率', accent], ['netMargin', '净利率', limited]] as const;
+
+export function QuarterlyCharts({ quarterly, currency }: { quarterly: QuarterlyOverview; currency: string }) {
+  const [efficiency, setEfficiency] = useState(false);
+  const reports = quarterly.reports.slice(-8);
+  const last = reports[reports.length - 1];
+  const x = (i: number) => 68 + (i + .5) * 420 / reports.length;
+  const labels = reports.map((r, i) => <text x={x(i)} y="201" key={r.date}>{r.label}</text>);
+  const amount = (v: Numeric) => v == null ? null : v / 1e8;
+  const bars = scale(reports.flatMap(r => amounts.map(([key]) => amount(r[key]))));
+  const lines = efficiency
+    ? marginLines.filter(([key]) => key !== 'grossMargin' || reports.some(r => r.grossMargin != null))
+    : growthLines;
+  const values = reports.flatMap(r => lines.map(([key]) => r[key]));
+  const ratios = scale(values);
+  const zero = ratios.y(0);
+  // Keep the zero label legible even when the range barely crosses zero.
+  const ticks = efficiency ? ratios.ticks : ratios.ticks.filter(v => Math.abs(ratios.y(v) - zero) > 16);
+  const unit = '亿 ' + currency;
+  return <div className="grid gap-4 lg:grid-cols-2">
+    <figure className="xr-card">
+      <figcaption className="flex min-h-8 flex-wrap items-center">营收与净利润 <small>{unit} · 下方为同比增速</small></figcaption>
+      <Legend items={amounts.map(([, , label, color]) => [label, color])} />
+      <div className="overflow-x-auto">
+        <svg className="xr-plot" viewBox="0 0 500 256" role="img" aria-label={`近期营收与净利润（${unit}）及同比`}>
+          <Grid {...bars} width={500} />
+          {reports.map((r, i) => <g key={r.date}>
+            {amounts.map(([key, growth, label, color], k) => {
+              const v = amount(r[key]), rate = r[growth];
+              const rateText = rate == null ? '—' : (rate > 0 ? '+' : '') + rate.toFixed(Math.abs(rate) < 100 ? 1 : 0) + '%';
+              return <g key={key}>
+                {v != null && <rect x={x(i) + (k ? 1 : -16)} width="15" rx="2" fill={color}
+                  y={bars.y(Math.max(0, v))} height={Math.abs(bars.y(v) - bars.y(0))}>
+                  <title>{`${r.reportName} · ${label} ${v.toFixed(2)} ${unit} · 同比 ${percent(rate)}`}</title>
+                </rect>}
+                <text x={x(i)} y={224 + k * 21} fontSize={Math.min(12, 76 / rateText.length)}
+                  fill={!rate ? 'var(--ink-muted)' : rate > 0 ? 'var(--gain)' : loss}>
+                  {rateText}<title>{`${r.reportName} · ${label}同比 ${percent(rate)}`}</title>
+                </text>
+              </g>;
+            })}
+          </g>)}
+          {amounts.map(([, , label, color], i) => <text key={label} x="30" y={224 + i * 21} fill={color}>{label}</text>)}
+          {labels}
+        </svg>
+      </div>
+    </figure>
+    <figure className="xr-card">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2">
+        近 {reports.length} {quarterly.basis === 'single' ? '季' : '期'}走势
+        <span role="group" aria-label="切换近期走势" className="inline-flex gap-1.5 font-normal">
+          <button type="button" className={pillButton(!efficiency)} aria-pressed={!efficiency} onClick={() => setEfficiency(false)}>增速走势</button>
+          <button type="button" className={pillButton(efficiency)} aria-pressed={efficiency} onClick={() => setEfficiency(true)}>赚钱效率</button>
+        </span>
+      </figcaption>
+      <Legend items={lines.map(([, label, color]) => [label, color])} />
+      {values.every(v => v == null) ? <p className="stock-note">暂无可用的{efficiency ? '利润率' : '同比增速'}数据。</p> : <>
+        <div className="overflow-x-auto">
+          <svg className="xr-plot" viewBox="0 0 500 212" role="img" aria-label={lines.map(([, label]) => label).join('与') + '走势'}>
+            <Grid ticks={ticks} y={ratios.y} width={500} unit="%" />
+            {!efficiency && <g>
+              <line x1="62" x2="494" y1={zero} y2={zero} stroke="var(--ink-muted)" strokeDasharray="6 4" strokeWidth="1.5" />
+              <text x="55" y={zero + 4} textAnchor="end" fill="var(--ink)">0%</text>
+            </g>}
+            {lines.map(([key, label, color]) => <g key={key}>
+              <path d={line(reports.map(r => r[key]), x, ratios.y)} stroke={color} strokeWidth="2.5" fill="none" />
+              {reports.map((r, i) => r[key] == null ? null :
+                <circle key={r.date} cx={x(i)} cy={ratios.y(r[key])} r="4" fill={color}>
+                  <title>{`${r.reportName} · ${label} ${percent(r[key], !efficiency)}`}</title>
+                </circle>)}
+            </g>)}
+            {labels}
+          </svg>
+        </div>
+        <div className="mt-2 flex flex-wrap justify-around gap-2 text-xs tabular-nums text-ink-muted">
+          {lines.map(([key, label]) => <span key={key}>最新{label} <b className="text-ink">{percent(last[key], !efficiency)}</b></span>)}
+        </div>
+      </>}
     </figure>
   </div>;
 }

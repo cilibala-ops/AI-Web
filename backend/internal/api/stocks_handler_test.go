@@ -28,6 +28,10 @@ func (stockSource) FetchFinancials(_ context.Context, market, code string) (stoc
 	return stocks.Financials{Name: code, Reports: []stocks.AnnualReport{{Date: "2025-12-31"}}}, nil
 }
 
+func (stockSource) FetchQuarterly(context.Context, string, string) (stocks.QuarterlyData, error) {
+	return stocks.QuarterlyData{}, nil
+}
+
 func (stockSource) FetchTencentKline(context.Context, string, int, string) ([]radar.DailyBar, error) {
 	return nil, nil
 }
@@ -42,6 +46,11 @@ func TestStockLookupRoutes(t *testing.T) {
 	body := request(t, h, "GET", "/api/stocks/compare?symbols=NVDA%2C00700%2C600519", "", 200)
 	if err := json.Unmarshal([]byte(body), &results); err != nil || len(results) != 3 || results[0].Symbol != "usNVDA" || results[1].Symbol != "hk00700" || results[2].Symbol != "sh600519" {
 		t.Fatal(body, err)
+	}
+	for _, x := range results {
+		if x.Quarterly == nil || x.Quarterly.Cards == nil || x.Quarterly.Reports == nil {
+			t.Fatal(body)
+		}
 	}
 	request(t, h, "GET", "/api/stocks/xray?symbol=600519", "", 200)
 	request(t, h, "GET", "/api/stocks/search?q=600519", "", 200)

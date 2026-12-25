@@ -145,9 +145,22 @@ test('reverse DCF discounts earnings plus terminal value and handles losses', ()
   assert.match(growthVerdict(20, 5), /高出历史/);
 });
 
+const quarterly = {
+  basis: 'single', basisLabel: '单季口径', latestLabel: '2027 Q3', latestDate: '2026-10-25',
+  tag: '企稳回暖', status: 'green', summary: '利润同比恢复增长。',
+  cards: ['卖货增速', '赚钱增速', '近期节奏', '赚钱效率'].map(title =>
+    ({ title, subtitle: '本期', value: '+3.8%', detail: '同比增长', status: 'green' })),
+  reports: [
+    { date: '2026-07-26', label: '27Q2', reportName: '2027 Q2', periodType: 'single', revenue: 2e9, profit: -1e8,
+      revenueYoY: null, profitYoY: -8, grossMargin: null, netMargin: -5 },
+    { date: '2026-10-25', label: '27Q3', reportName: '2027 Q3', periodType: 'single', revenue: 3e9, profit: 6e8,
+      revenueYoY: 3, profitYoY: 3.8, grossMargin: null, netMargin: 20 },
+  ],
+};
 const xray = {
   symbol: 'usNVDA.OQ', market: 'us', name: '英伟达', fetchedAt: '2026-12-26T00:00:00Z',
   healthScore: 90, healthGrade: '优等白马', drawdown52w: -8,
+  quarterly: { ...quarterly, reports: [], cards: [], status: 'na', tag: '暂无数据' },
   quote: { price: 25, changePct: 1.3, marketCapYi: 250, peTtm: 25, pb: 5 },
   reports: [2023, 2024, 2025].map(year => ({
     date: year + '-12-31', revenue: 3e9, profit: year === 2023 ? -1e8 : 1e9,
@@ -173,6 +186,7 @@ test('stock analysis SSR reads deep links, draws all panels and degrades on loss
   assert.equal(html.match(/class="xr-light"/g).length, 10);
   assert.equal(html.match(/type="range"/g).length, 2);
   assert.equal(html.match(/class="xr-plot"/g).length, 3);
+  assert.match(html, /暂无该标的的近期季报数据/);
   const loss = renderXRay({}, { readCachedStockXRay: () => ({
     ...xray, dcf: { ...xray.dcf, baseEarnings: null }, band: { points: [], pePct: null },
   }) });
@@ -181,8 +195,32 @@ test('stock analysis SSR reads deep links, draws all panels and degrades on loss
   assert.doesNotMatch(html + loss, /NaN|Infinity/);
 });
 
+test('quarterly tracker renders between annual sections, with signed growth and sparse reports', () => {
+  const render = reports => renderXRay({}, { readCachedStockXRay: () => ({ ...xray, quarterly: { ...quarterly, reports } }) });
+  const html = render(quarterly.reports);
+  assert.match(html, /10 项财务排雷.*近期业绩追踪.*多年财报趋势/s);
+  assert.equal(html.match(/class="xr-light xr-qcard"/g).length, 4);
+  for (const text of ['最新披露：2027 Q3 · 单季口径', '企稳回暖', '不改变上方年报体检评分', '27Q2', '27Q3',
+    '2027 Q3 · 营收 30.00 亿 USD', 'var(--loss)">-8.0%', 'var(--gain)">+3.8%', 'aria-pressed="true">增速走势',
+    '营收同比与利润同比走势', 'stroke-dasharray="6 4"', '>0%</text>']) assert.ok(html.includes(text), text);
+  const single = render(quarterly.reports.slice(-1));
+  assert.match(single, /目前只有一期数据/);
+  assert.doesNotMatch(single, /切换近期走势/);
+  assert.doesNotMatch(html + single, /NaN|Infinity/);
+});
+
+test('efficiency view hides missing gross margins and shows latest net margin', t => {
+  const { QuarterlyCharts } = modules()('components/stocks/XRayCharts');
+  const useState = React.useState;
+  t.mock.method(React, 'useState', () => useState(true));
+  const html = renderToStaticMarkup(React.createElement(QuarterlyCharts, { quarterly, currency: 'HKD' }));
+  assert.match(html, /aria-pressed="true">赚钱效率/);
+  assert.match(html, /最新净利率.*20\.00%/);
+  assert.doesNotMatch(html, /毛利率|NaN|Infinity/);
+});
+
 test('peer SSR shows ordered peers, presets and direction-aware highlights', () => {
-  const other = { ...xray, symbol: 'usAMD.OQ', name: '超威半导体', healthScore: 70, quote: { ...xray.quote, peTtm: 20 } };
+  const other = { ...xray, quarterly, symbol: 'usAMD.OQ', name: '超威半导体', healthScore: 70, quote: { ...xray.quote, peTtm: 20 } };
   const html = renderXRay({ peers: 'usNVDA.OQ,usAMD.OQ' }, { readCachedStockComparison: keys => {
     assert.deepEqual(keys, [xray.symbol, other.symbol]);
     return [xray, other];
@@ -191,6 +229,7 @@ test('peer SSR shows ordered peers, presets and direction-aware highlights', () 
     '超威半导体', '资产负债率', '营收增速', '利润增速', '体检得分']) assert.ok(html.includes(label), label);
   assert.match(html, /data-best="true">20\.00<svg/);
   assert.match(html, /data-best="true">90<svg/);
+  assert.match(html, /最新季营收同比.*\+3\.00%.*最新季利润同比.*\+3\.80%.*2027 Q3 · 单季口径/s);
   assert.doesNotMatch(html, /NaN|Infinity/);
 });
 
@@ -206,6 +245,15 @@ test('chain skips fund links and radar exposes Chinese health links without a ro
     const html = renderToStaticMarkup(React.createElement(HeatDetail, { item, market }));
     assert.ok(html.includes(`href="/stocks?tab=xray&amp;symbol=${symbol}">深度体检</a>`));
   }
+});
+
+test('legacy X-Ray data is not cached for single or mixed peer results', async t => {
+  const legacy = { ...xray, quarterly: undefined };
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url.includes('xray?') ? legacy : [xray, legacy]));
+  await api.getStockXRay('AAPL');
+  await api.compareStocks(['NVDA', 'AAPL']);
+  assert.equal(api.readCachedStockXRay('AAPL'), null);
+  assert.equal(api.readCachedStockComparison(['NVDA', 'AAPL']), null);
 });
 
 test('stock lookup clients encode queries and comparison symbols', async t => {

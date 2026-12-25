@@ -130,6 +130,39 @@ export interface HealthCheck {
   verdict: string;
 }
 
+export interface QuarterlyReport {
+  date: string;
+  label: string;
+  reportName: string;
+  periodType: 'single' | 'cumulative' | 'semiannual';
+  revenue: number | null;
+  revenueYoY: number | null;
+  profit: number | null;
+  profitYoY: number | null;
+  grossMargin: number | null;
+  netMargin: number | null;
+}
+
+export interface QuarterlyCard {
+  title: string;
+  subtitle: string;
+  value: string;
+  detail: string;
+  status: HealthCheck['status'];
+}
+
+export interface QuarterlyOverview {
+  basis: QuarterlyReport['periodType'];
+  basisLabel: string;
+  latestLabel: string;
+  latestDate: string;
+  status: QuarterlyCard['status'];
+  tag: string;
+  summary: string;
+  cards: QuarterlyCard[];
+  reports: QuarterlyReport[];
+}
+
 export interface ValuationBand {
   points: {
     date: string;
@@ -163,6 +196,7 @@ export interface StockXRayData extends StockMatch {
     pb: number | null;
   };
   reports: AnnualReport[];
+  quarterly?: QuarterlyOverview;
   drawdown52w: number | null;
   healthChecks: HealthCheck[];
   healthScore: number;

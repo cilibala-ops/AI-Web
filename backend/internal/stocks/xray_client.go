@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,10 +92,29 @@ type Financials struct {
 	Reports        []AnnualReport
 }
 
+type QuarterlyReport struct {
+	Date        string   `json:"date"`
+	Label       string   `json:"label"`
+	ReportName  string   `json:"reportName"`
+	PeriodType  string   `json:"periodType"`
+	Revenue     *float64 `json:"revenue"`
+	RevenueYoY  *float64 `json:"revenueYoY"`
+	Profit      *float64 `json:"profit"`
+	ProfitYoY   *float64 `json:"profitYoY"`
+	GrossMargin *float64 `json:"grossMargin"`
+	NetMargin   *float64 `json:"netMargin"`
+}
+
+type QuarterlyData struct {
+	Basis   string            `json:"basis"`
+	Reports []QuarterlyReport `json:"reports"`
+}
+
 type XRayUpstream interface {
 	Search(context.Context, string) ([]StockMatch, error)
 	FetchQuote(context.Context, string) (StockQuote, error)
 	FetchFinancials(context.Context, string, string) (Financials, error)
+	FetchQuarterly(context.Context, string, string) (QuarterlyData, error)
 }
 
 type HTTPXRayUpstream struct{ client *http.Client }
@@ -197,18 +217,30 @@ func (u *HTTPXRayUpstream) FetchQuote(ctx context.Context, sym string) (StockQuo
 	return q, nil
 }
 
-func (u *HTTPXRayUpstream) FetchFinancials(ctx context.Context, market, code string) (Financials, error) {
+func (u *HTTPXRayUpstream) fetchIndicators(ctx context.Context, market, code string, quarterly bool) ([]byte, error) {
 	var endpoint string
 	if market == "sh" || market == "sz" {
-		endpoint = "https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/ZYZBAjaxNew?type=1&code=" + url.QueryEscape(strings.ToUpper(market)+code)
-	} else {
-		report, filter := "RPT_USF10_FN_GMAININDICATOR", `(SECURITY_CODE="`+code+`")`
-		if market == "hk" {
-			report, filter = "RPT_HKF10_FN_MAININDICATOR", `(SECUCODE="`+code+`.HK")`
+		kind := "1"
+		if quarterly {
+			kind = "2"
 		}
-		endpoint = "https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=" + report + "&columns=ALL&filter=" + url.QueryEscape(filter+`(DATE_TYPE_CODE="001")`) + "&pageNumber=1&pageSize=10&sortTypes=-1&sortColumns=REPORT_DATE"
+		endpoint = "https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/ZYZBAjaxNew?type=" + kind + "&code=" + url.QueryEscape(strings.ToUpper(market)+code)
+	} else {
+		report, filter, size := "RPT_USF10_FN_GMAININDICATOR", `(SECURITY_CODE="`+code+`")`, "24"
+		if market == "hk" {
+			report, filter, size = "RPT_HKF10_FN_MAININDICATOR", `(SECUCODE="`+code+`.HK")`, "16"
+		}
+		if !quarterly {
+			filter += `(DATE_TYPE_CODE="001")`
+			size = "10"
+		}
+		endpoint = "https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=" + report + "&columns=ALL&filter=" + url.QueryEscape(filter) + "&pageNumber=1&pageSize=" + size + "&sortTypes=-1&sortColumns=REPORT_DATE"
 	}
-	b, err := u.get(ctx, endpoint, 4<<20)
+	return u.get(ctx, endpoint, 4<<20)
+}
+
+func (u *HTTPXRayUpstream) FetchFinancials(ctx context.Context, market, code string) (Financials, error) {
+	b, err := u.fetchIndicators(ctx, market, code, false)
 	if err != nil {
 		return Financials{}, err
 	}
@@ -232,13 +264,13 @@ func (row indicatorRow) number(keys ...string) *float64 {
 	return nil
 }
 
-func parseFinancials(market string, b []byte) (Financials, error) {
+func indicatorRows(market string, b []byte) ([]indicatorRow, error) {
 	var data struct {
 		Data   []indicatorRow
 		Result struct{ Data []indicatorRow }
 	}
 	if err := json.Unmarshal(b, &data); err != nil {
-		return Financials{}, err
+		return nil, err
 	}
 	rows := data.Data
 	domestic := market == "sh" || market == "sz"
@@ -246,6 +278,15 @@ func parseFinancials(market string, b []byte) (Financials, error) {
 		rows = data.Result.Data
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].text("REPORT_DATE") > rows[j].text("REPORT_DATE") })
+	return rows, nil
+}
+
+func parseFinancials(market string, b []byte) (Financials, error) {
+	rows, err := indicatorRows(market, b)
+	if err != nil {
+		return Financials{}, err
+	}
+	domestic := market == "sh" || market == "sz"
 	var result Financials
 	for _, row := range rows {
 		date := row.text("REPORT_DATE")
@@ -302,4 +343,89 @@ func parseFinancials(market string, b []byte) (Financials, error) {
 	}
 	sort.Slice(result.Reports, func(i, j int) bool { return result.Reports[i].Date < result.Reports[j].Date })
 	return result, nil
+}
+
+var (
+	usQuarter    = map[string]string{"003": "Q1", "008": "Q2", "006": "Q3", "007": "Q4"}
+	usReportType = regexp.MustCompile(`^([0-9]{4})/(Q[1-4])$`)
+	hkPeriod     = map[string]string{"001": "年报", "002": "中报", "003": "一季报", "004": "三季报"}
+	hkReportType = regexp.MustCompile(`^([0-9]{4})年?(年报|中报|一季报|三季报)$`)
+)
+
+func (u *HTTPXRayUpstream) FetchQuarterly(ctx context.Context, market, code string) (QuarterlyData, error) {
+	b, err := u.fetchIndicators(ctx, market, code, true)
+	if err != nil {
+		return QuarterlyData{}, err
+	}
+	rows, err := indicatorRows(market, b)
+	if err != nil {
+		return QuarterlyData{}, err
+	}
+	data := QuarterlyData{Basis: "single", Reports: make([]QuarterlyReport, 0, 8)}
+	if market == "hk" {
+		data.Basis = "semiannual"
+	}
+	// Newest first. Filter before deduplicating: US cumulative and single
+	// quarters can share a date. Only the retained rows determine HK basis.
+	for _, row := range rows {
+		date := row.text("REPORT_DATE")
+		if len(date) < 10 {
+			continue
+		}
+		date = date[:10]
+		if n := len(data.Reports); n > 0 && data.Reports[n-1].Date == date {
+			continue
+		}
+		end, err := time.Parse(time.DateOnly, date)
+		if err != nil {
+			continue
+		}
+		r := QuarterlyReport{Date: date}
+		num := row.number
+		year, kind, name := date[:4], row.text("DATE_TYPE_CODE"), row.text("REPORT_TYPE")
+		if market == "sh" || market == "sz" {
+			q := fmt.Sprintf("Q%d", (end.Month()-1)/3+1)
+			r.Label, r.ReportName = year[2:]+q, year+" "+q
+			r.Revenue, r.RevenueYoY = num("TOTALOPERATEREVE"), num("TOTALOPERATEREVETZ")
+			r.Profit, r.ProfitYoY = num("PARENTNETPROFIT"), num("PARENTNETPROFITTZ")
+			r.GrossMargin, r.NetMargin = num("GROSS_PROFIT_RATIO", "XSMLL"), num("NET_PROFIT_RATIO", "XSJLL")
+		} else {
+			r.Revenue, r.RevenueYoY = num("OPERATE_INCOME"), num("OPERATE_INCOME_YOY")
+			r.GrossMargin, r.NetMargin = num("GROSS_PROFIT_RATIO"), num("NET_PROFIT_RATIO")
+			if market == "hk" {
+				period := hkPeriod[kind]
+				if period == "" {
+					continue
+				}
+				if kind == "003" || kind == "004" {
+					data.Basis = "cumulative"
+				}
+				r.ReportName = year + "年" + period
+				if parts := hkReportType.FindStringSubmatch(name); parts != nil {
+					year, period, r.ReportName = parts[1], parts[2], name
+				}
+				r.Label = year[2:] + strings.Replace(period, "季报", "季", 1)
+				r.Profit, r.ProfitYoY = num("HOLDER_PROFIT"), num("HOLDER_PROFIT_YOY")
+			} else {
+				q := usQuarter[kind]
+				if q == "" {
+					continue
+				}
+				if parts := usReportType.FindStringSubmatch(name); parts != nil {
+					year, q = parts[1], parts[2]
+				}
+				r.Label, r.ReportName = year[2:]+q, year+" "+q
+				r.Profit, r.ProfitYoY = num("PARENT_HOLDER_NETPROFIT"), num("PARENT_HOLDER_NETPROFIT_YOY")
+			}
+		}
+		data.Reports = append(data.Reports, r)
+		if len(data.Reports) == 8 {
+			break
+		}
+	}
+	slices.Reverse(data.Reports)
+	for i := range data.Reports {
+		data.Reports[i].PeriodType = data.Basis
+	}
+	return data, nil
 }

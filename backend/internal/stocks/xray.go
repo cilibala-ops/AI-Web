@@ -41,17 +41,38 @@ type DCFBaseline struct {
 	ImpliedGrowth10y *float64 `json:"impliedGrowth10y"`
 }
 
+type QuarterlyCard struct {
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle"`
+	Value    string `json:"value"`
+	Detail   string `json:"detail"`
+	Status   string `json:"status"`
+}
+
+type QuarterlyOverview struct {
+	Basis       string            `json:"basis"`
+	BasisLabel  string            `json:"basisLabel"`
+	LatestLabel string            `json:"latestLabel"`
+	LatestDate  string            `json:"latestDate"`
+	Status      string            `json:"status"`
+	Tag         string            `json:"tag"`
+	Summary     string            `json:"summary"`
+	Cards       []QuarterlyCard   `json:"cards"`
+	Reports     []QuarterlyReport `json:"reports"`
+}
+
 type XRay struct {
 	StockMatch
-	Quote        StockQuote     `json:"quote"`
-	Reports      []AnnualReport `json:"reports"`
-	Drawdown52w  *float64       `json:"drawdown52w"`
-	HealthChecks []HealthCheck  `json:"healthChecks"`
-	HealthScore  int            `json:"healthScore"`
-	HealthGrade  string         `json:"healthGrade"`
-	Band         ValuationBand  `json:"band"`
-	DCF          DCFBaseline    `json:"dcf"`
-	FetchedAt    string         `json:"fetchedAt"`
+	Quote        StockQuote         `json:"quote"`
+	Reports      []AnnualReport     `json:"reports"`
+	Drawdown52w  *float64           `json:"drawdown52w"`
+	HealthChecks []HealthCheck      `json:"healthChecks"`
+	HealthScore  int                `json:"healthScore"`
+	HealthGrade  string             `json:"healthGrade"`
+	Band         ValuationBand      `json:"band"`
+	DCF          DCFBaseline        `json:"dcf"`
+	FetchedAt    string             `json:"fetchedAt"`
+	Quarterly    *QuarterlyOverview `json:"quarterly"`
 }
 
 func ptr(v float64) *float64 { return &v }
@@ -341,4 +362,189 @@ func health(x XRay) ([]HealthCheck, int, string) {
 		grade = "风险警示"
 	}
 	return checks, score, grade
+}
+
+func buildQuarterly(data QuarterlyData, annual []AnnualReport) *QuarterlyOverview {
+	q := &QuarterlyOverview{
+		Basis: data.Basis, Status: "na", Tag: "暂无数据", Summary: "暂无该标的的近期季报数据，可参考下方多年年报趋势。",
+		Cards: []QuarterlyCard{}, Reports: []QuarterlyReport{},
+	}
+	period, unit := "单季", "季"
+	switch data.Basis {
+	case "cumulative":
+		q.BasisLabel, period, unit = "港股累计口径", "报告期", "期"
+	case "semiannual":
+		q.BasisLabel, period, unit = "半年报口径", "报告期", "期"
+	default:
+		q.Basis, q.BasisLabel = "single", "单季口径"
+	}
+	rows := data.Reports
+	n := len(rows)
+	if n == 0 {
+		return q
+	}
+	last := rows[n-1]
+	q.LatestLabel, q.LatestDate, q.Reports = last.ReportName, last.Date, rows
+	var year AnnualReport
+	if len(annual) > 0 {
+		year = annual[len(annual)-1]
+	}
+	sales := quarterlyGrowth("卖货增速", "最新"+period+"营收同比", last.RevenueYoY, year.RevenueYoY)
+	earnings := quarterlyGrowth("赚钱增速", "最新"+period+"利润同比", last.ProfitYoY, year.ProfitYoY)
+	if last.Profit != nil && *last.Profit <= 0 {
+		earnings.Status, earnings.Value, earnings.Detail = "red", "当期亏损", "本期没有赚到钱，需留意后续能否恢复盈利。"
+	} else if last.RevenueYoY != nil && *last.RevenueYoY > 0 && last.ProfitYoY != nil && *last.ProfitYoY < 0 {
+		earnings.Detail = "卖得多却赚得少，留意成本和费用的变化。"
+	}
+	q.Cards = []QuarterlyCard{sales, earnings, quarterlyRhythm(rows[max(0, n-4):], unit), quarterlyEfficiency(rows, q.Basis)}
+	q.Status, q.Tag, q.Summary = quarterlyDiagnosis(rows)
+	return q
+}
+
+func quarterlyDiagnosis(rows []QuarterlyReport) (status, tag, summary string) {
+	last := rows[len(rows)-1]
+	var prev QuarterlyReport
+	if len(rows) > 1 {
+		prev = rows[len(rows)-2]
+	}
+	r, p := last.RevenueYoY, last.ProfitYoY
+	prefix := "最新一期"
+	if last.ReportName != "" {
+		prefix = fmt.Sprintf("最新一期（%s）", last.ReportName)
+	}
+	metrics := ""
+	switch {
+	case r != nil && p != nil:
+		metrics = fmt.Sprintf("营收同比 %+.1f%%、净利润同比 %+.1f%%，", *r, *p)
+	case p != nil:
+		metrics = fmt.Sprintf("净利润同比 %+.1f%%，", *p)
+	case r != nil:
+		metrics = fmt.Sprintf("营收同比 %+.1f%%，", *r)
+	}
+	switch {
+	case last.Profit != nil && *last.Profit <= 0:
+		return "red", "业绩承压", prefix + "出现亏损，暂时没有赚到钱，接下来重点关注何时恢复盈利。"
+	case p == nil:
+		return "na", "有待观察", prefix + "缺少利润同比数据，暂时难以判断赚钱势头。"
+	case *p < 0 && prev.ProfitYoY != nil && *prev.ProfitYoY < 0:
+		return "red", "业绩承压", prefix + metrics + "最近两期利润都低于去年同期，盈利尚未回暖。"
+	case *p <= 0 && r != nil && *r > 0:
+		return "amber", "增收不增利", prefix + metrics + "东西卖得更多但赚得更少，建议留意成本、降价或费用变化。"
+	case *p < 0:
+		return "red", "业绩承压", prefix + metrics + "净利润低于去年同期，需观察下一期能否止跌。"
+	case *p > 0 && prev.ProfitYoY != nil && *prev.ProfitYoY <= 0:
+		return "green", "企稳回暖", prefix + metrics + "上期下滑后本期重新转正，有企稳回暖迹象，可观察后续能否延续。"
+	case r == nil || *r <= 0 || *p == 0:
+		return "amber", "有待观察", prefix + metrics + "营收与利润尚未同步向上，建议结合下期财报继续观察。"
+	case prev.ProfitYoY != nil && prev.RevenueYoY != nil && *p < *prev.ProfitYoY && *r < *prev.RevenueYoY:
+		return "amber", "增速放缓", prefix + metrics + "收入和利润仍在增长，但扩张速度都比上一期有所放缓。"
+	case *p >= 10 && *r >= 10:
+		return "green", "势头向好", prefix + metrics + "营收和利润双双保持两位数增长，生意越做越大、赚得也更多。"
+	default:
+		return "green", "稳健增长", prefix + metrics + "收入与净利润均较去年同期稳步提升。"
+	}
+}
+
+func quarterlyGrowth(title, subtitle string, rate, annual *float64) QuarterlyCard {
+	c := QuarterlyCard{Title: title, Subtitle: subtitle, Status: "na", Value: "—", Detail: "本期缺少同比数据。"}
+	if rate == nil {
+		return c
+	}
+	c.Status, c.Value = signal(*rate > 0, *rate < 0), fmt.Sprintf("%+.1f%%", *rate)
+	c.Detail = "暂无完整年度增速可对比。"
+	if annual != nil {
+		c.Detail = fmt.Sprintf("最新年报同比 %+.1f%%，%s。", *annual, rateChange(*rate-*annual, "本期增速"))
+	}
+	return c
+}
+
+func rateChange(delta float64, subject string) string {
+	if math.Abs(delta) < .05 {
+		return subject + "基本持平"
+	}
+	if delta < 0 {
+		return fmt.Sprintf("%s下降 %.1f 个百分点", subject, -delta)
+	}
+	return fmt.Sprintf("%s提高 %.1f 个百分点", subject, delta)
+}
+
+func quarterlyRhythm(rows []QuarterlyReport, unit string) QuarterlyCard {
+	c := QuarterlyCard{Title: "近期节奏", Subtitle: "近 4 " + unit + "增长次数", Status: "na", Value: "—", Detail: "暂无利润同比数据。"}
+	positive, known, streak := 0, 0, 0
+	last := rows[len(rows)-1].ProfitYoY
+	for _, row := range rows {
+		v := row.ProfitYoY
+		if v == nil {
+			streak = 0
+			continue
+		}
+		known++
+		if *v > 0 {
+			positive++
+		}
+		if last != nil && (*last > 0 && *v > 0 || *last < 0 && *v < 0) {
+			streak++
+		} else {
+			streak = 0
+		}
+	}
+	if known == 0 {
+		return c
+	}
+	c.Value = fmt.Sprintf("%d / %d", positive, known)
+	c.Status = signal(positive*2 > known, positive == 0 && last != nil && *last < 0)
+	c.Detail = fmt.Sprintf("有数据的 %d %s中，%d %s利润同比增长。", known, unit, positive, unit)
+	if streak >= 2 {
+		direction := "增长"
+		if *last < 0 {
+			direction, c.Status = "下滑", "red"
+		}
+		c.Detail = fmt.Sprintf("利润同比连续 %d %s%s。", streak, unit, direction)
+	}
+	return c
+}
+
+func quarterlyEfficiency(rows []QuarterlyReport, basis string) QuarterlyCard {
+	c := QuarterlyCard{Title: "赚钱效率", Subtitle: "毛利率与净利率", Status: "na", Value: "—", Detail: "本期缺少利润率数据。"}
+	n := len(rows)
+	last := rows[n-1]
+	label, margin := "毛利率", func(r QuarterlyReport) *float64 { return r.GrossMargin }
+	if last.GrossMargin == nil {
+		label, margin = "净利率", func(r QuarterlyReport) *float64 { return r.NetMargin }
+	}
+	v := margin(last)
+	if v == nil {
+		return c
+	}
+	c.Value, c.Detail = fmt.Sprintf("%s %.1f%%", label, *v), "暂无可比数据"
+	lag := 4
+	if basis == "semiannual" {
+		lag = 2
+	}
+	var prior *float64
+	comparison := "比去年同期"
+	if n > lag {
+		candidate := rows[n-1-lag]
+		// Missing disclosures can shift the index. Allow for 52/53-week
+		// fiscal years, but don't label a different quarter as last year's.
+		end, endErr := time.Parse(time.DateOnly, last.Date)
+		start, startErr := time.Parse(time.DateOnly, candidate.Date)
+		if endErr != nil || startErr != nil || math.Abs(end.Sub(start).Hours()/24-365) <= 14 {
+			prior = margin(candidate)
+		}
+	}
+	if prior == nil && n > 1 {
+		prior, comparison = margin(rows[n-2]), "比上期"
+	}
+	if prior != nil {
+		delta := *v - *prior
+		c.Status, c.Detail = signal(delta >= -.5 && *v > 0, delta <= -3 || *v <= 0), rateChange(delta, comparison)
+	} else if *v <= 0 {
+		c.Status = "red"
+	}
+	if last.GrossMargin != nil && last.NetMargin != nil {
+		c.Detail += fmt.Sprintf("，净利率 %.1f%%", *last.NetMargin)
+	}
+	c.Detail += "。"
+	return c
 }
