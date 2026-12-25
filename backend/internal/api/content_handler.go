@@ -10,6 +10,13 @@ import (
 	"observatory/internal/funds"
 )
 
+type BootstrapMilestone struct {
+	ID    string `json:"id"`
+	Date  string `json:"date"`
+	Title string `json:"title"`
+	Level string `json:"level"`
+}
+
 func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	site := s.site.Get()
 
@@ -57,6 +64,34 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	milestones := make([]BootstrapMilestone, 0, 2)
+	if s.changelog != nil {
+		if res, err := s.changelog.List(); err == nil {
+			for _, e := range res.Entries {
+				if e.Level == "milestone" {
+					milestones = append(milestones, BootstrapMilestone{
+						ID: e.ID, Date: e.Date, Title: e.Title, Level: e.Level,
+					})
+					if len(milestones) == 2 {
+						break
+					}
+				}
+			}
+			if len(milestones) < 2 {
+				for _, e := range res.Entries {
+					if e.Level == "major" {
+						milestones = append(milestones, BootstrapMilestone{
+							ID: e.ID, Date: e.Date, Title: e.Title, Level: e.Level,
+						})
+						if len(milestones) == 2 {
+							break
+						}
+					}
+				}
+			}
+		}
+	}
+
 	w.Header().Set("Cache-Control", "public, max-age=15")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"site":           site,
@@ -64,6 +99,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		"topPurchasable": topPurchasable,
 		"notes":          notes,
 		"projects":       projects,
+		"milestones":     milestones,
 	})
 }
 

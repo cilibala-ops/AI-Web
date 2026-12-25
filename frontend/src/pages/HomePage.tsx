@@ -4,6 +4,7 @@ import {
   DEFAULT_HOME_SECTIONS,
   formatCurrencyCompact,
   formatLimitByStatus,
+  type BootstrapMilestone,
   type BootstrapPayload,
 } from '../lib/api';
 import { useTheme, useWormholeMotion } from '../lib/theme';
@@ -24,10 +25,17 @@ function WormholeTitle({ title }: { title: string }) {
   );
 }
 
-function WormholeOrbit() {
+const FALLBACK_ORBIT_MILESTONES: [BootstrapMilestone, BootstrapMilestone] = [
+  { id: 'fallback-latest', date: '2026-12-25', title: '上线实验室工作台与全站隐藏终端', level: 'milestone' },
+  { id: 'fallback-prev', date: '2026-12-24', title: '时空虫洞液态玻璃深度重构', level: 'milestone' },
+];
+
+function WormholeOrbit({ milestones }: { milestones?: BootstrapMilestone[] }) {
   const { wormholeMode, setWormholeMode, setWormholePaused } = useTheme();
   const { reduced, playing } = useWormholeMotion();
   const label = reduced ? '已遵循系统减少动态效果设置' : playing ? '暂停星空动效' : '播放星空动效';
+  const latest = milestones?.[0] ?? FALLBACK_ORBIT_MILESTONES[0];
+  const previous = milestones?.[1] ?? FALLBACK_ORBIT_MILESTONES[1];
 
   const toggle = () => {
     if (wormholeMode === 'reading') setWormholeMode('immersive');
@@ -71,13 +79,13 @@ function WormholeOrbit() {
         <span className="beacon one" aria-hidden="true"></span>
         <span className="beacon two" aria-hidden="true"></span>
         <span className="beacon far" aria-hidden="true"></span>
-        <Link to="/funds" className="log-node gold">
-          <time dateTime="2026-12-21">2026-12-21</time>
-          <span>全市场 QDII 限购雷达 <ArrowUpRight /></span>
+        <Link to="/changelog" {...changelogIntent} title={previous.title} className="log-node gold">
+          <time dateTime={previous.date}>{previous.date}</time>
+          <span><span className="log-node-title">{previous.title}</span> <ArrowUpRight /></span>
         </Link>
-        <Link to="/changelog" {...changelogIntent} className="log-node cyan">
-          <time dateTime="2026-12-23">2026-12-23</time>
-          <span>时空虫洞上线 <ArrowUpRight /></span>
+        <Link to="/changelog" {...changelogIntent} title={latest.title} className="log-node cyan">
+          <time dateTime={latest.date}>{latest.date}</time>
+          <span><span className="log-node-title">{latest.title}</span> <ArrowUpRight /></span>
         </Link>
       </div>
       <div className="wormhole-hud">
@@ -157,7 +165,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
         </div>
 
         {wormhole ? (
-          <WormholeOrbit />
+          <WormholeOrbit milestones={bootstrap?.milestones} />
         ) : (
           <div className="relative h-[300px] border-t border-line sm:h-[380px] lg:col-span-5 lg:h-auto lg:min-h-[460px] lg:border-t-0">
             <MonochromeField />

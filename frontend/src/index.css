@@ -1878,6 +1878,7 @@ html.theme-switching * {
     flex-direction: column;
     gap: 2px;
     padding: 10px 14px;
+    max-width: min(260px, 44vw);
     line-height: 1.55;
     white-space: nowrap;
     transition: transform .3s, border-color .3s;
@@ -1886,8 +1887,9 @@ html.theme-switching * {
     transform: translateY(-4px);
   }
   .wormhole-orbit .log-node time { color: var(--signal); font: 11px/1.55 ui-monospace, monospace; letter-spacing: .075em; }
-  .wormhole-orbit .log-node span { font-size: 13px; display: flex; align-items: center; gap: 10px; }
-  .wormhole-orbit .log-node svg { width: 13px; height: 13px; color: var(--signal); }
+  .wormhole-orbit .log-node > span { font-size: 13px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .wormhole-orbit .log-node-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wormhole-orbit .log-node svg { width: 13px; height: 13px; color: var(--signal); flex-shrink: 0; }
   .wormhole-orbit .log-node.gold {
     --signal: var(--gold);
     left: max(48%, calc(60.9% - 176px));

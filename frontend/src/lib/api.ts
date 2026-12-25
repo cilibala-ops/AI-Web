@@ -319,12 +319,20 @@ export interface ProjectDetail extends ProjectMeta {
   toc: TOCItem[];
 }
 
+export interface BootstrapMilestone {
+  id: string;
+  date: string;
+  title: string;
+  level: ChangelogLevel;
+}
+
 export interface BootstrapPayload {
   site: SiteConfig;
   summary: FundSummary;
   topPurchasable: FundItem[];
   notes: NoteMeta[];
   projects: ProjectMeta[];
+  milestones?: BootstrapMilestone[];
 }
 
 export interface AuthUser {
