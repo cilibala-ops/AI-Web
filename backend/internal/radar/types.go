@@ -266,9 +266,12 @@ func DefaultConfig() Config {
 // ---------- Upstream raw data types ----------
 
 type DailyBar struct {
-	Date  string  `json:"d"`
-	Open  float64 `json:"o,omitempty"`
-	Close float64 `json:"c"`
+	Date   string  `json:"d"`
+	Open   float64 `json:"o,omitempty"`
+	Close  float64 `json:"c"`
+	High   float64 `json:"h,omitempty"`
+	Low    float64 `json:"l,omitempty"`
+	Volume float64 `json:"v,omitempty"`
 }
 
 type RealtimeQuote struct {

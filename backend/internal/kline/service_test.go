@@ -1,0 +1,388 @@
+package kline
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"observatory/internal/db"
+	"observatory/internal/radar"
+)
+
+func testService(t *testing.T) *Service {
+	t.Helper()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "lab.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return NewService(conn, nil)
+}
+
+func near(t *testing.T, got, want float64) {
+	t.Helper()
+	if !(math.Abs(got-want) < 1e-8) {
+		t.Fatalf("got %.12f want %.12f", got, want)
+	}
+}
+
+func TestReplay(t *testing.T) {
+	bars := []BlindBar{{Close: 5}, {Close: 100}, {Close: 120}, {Close: 90}, {Close: 130}}
+	actions := []TradeAction{{1, "buy", .5}, {2, "buy", 1}, {3, "sell", .25}, {4, "sell", 1}}
+	r, err := EvaluateActions(bars, 2, actions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := 50000/100.05, 50000/120.06
+	q := a + b
+	final := q * (90*.25 + 130*.75) * .9995
+	for i, n := range []float64{50000 + a*100, q * 120, q * 90 * (.75 + .25*.9995), final} {
+		near(t, r.EquityCurve[i], n)
+	}
+	near(t, r.TotalReturn, final/100000-1)
+	near(t, r.BenchmarkReturn, .3)
+	near(t, r.Alpha, r.TotalReturn-.3)
+	near(t, r.MaxDrawdown, 1-90*(.75+.25*.9995)/120)
+	near(t, r.WinRate, .5)
+	if r.TradesCount != 4 || r.RankTitle == "" {
+		t.Fatal(r)
+	}
+	flat, err := EvaluateActions(bars, 2, nil)
+	if err != nil || flat.TotalReturn != 0 || flat.MaxDrawdown != 0 || flat.WinRate != 0 {
+		t.Fatal(flat, err)
+	}
+	full, err := EvaluateActions(bars[:2], 2, actions[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, full.MaxDrawdown, 1-(50000+a*100)/100000)
+}
+
+func TestInvalidReplay(t *testing.T) {
+	bars := []BlindBar{{Close: 100}, {Close: 100}, {Close: 105}}
+	for _, actions := range [][]TradeAction{
+		{{0, "buy", 1}}, {{3, "buy", 1}}, {{1, "short", 1}}, {{1, "buy", 0}}, {{1, "buy", -.5}}, {{1, "buy", 1.1}}, {{1, "buy", math.NaN()}},
+		{{1, "buy", 1}, {1, "sell", 1}}, {{2, "buy", .5}, {1, "buy", .5}}, {{1, "sell", 1}}, {{1, "buy", 1}, {2, "buy", .5}},
+	} {
+		if _, err := EvaluateActions(bars, 2, actions); err != ErrInvalid {
+			t.Error(actions, err)
+		}
+	}
+	for _, n := range []int{0, -1, 4} {
+		if _, err := EvaluateActions(bars, n, nil); err != ErrInvalid {
+			t.Error(n, err)
+		}
+	}
+	for _, price := range []float64{0, -1, math.Inf(1), math.NaN()} {
+		if _, err := EvaluateActions([]BlindBar{{Close: price}}, 1, nil); err != ErrInvalid {
+			t.Error(price, err)
+		}
+	}
+}
+
+func create(t *testing.T, s *Service, market string, rounds int) Session {
+	t.Helper()
+	session, err := s.CreateSession(t.Context(), market, rounds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session
+}
+
+func TestBlindSession(t *testing.T) {
+	s := testService(t)
+	ctx := t.Context()
+	if _, err := s.CreateSession(ctx, "xx", 60); err != ErrInvalid {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateSession(ctx, "all", 30); err != ErrInvalid {
+		t.Fatal(err)
+	}
+	for _, m := range []string{"cn", "hk", "us", "all"} {
+		for _, n := range []int{0, 90, 120} {
+			game := create(t, s, m, n)
+			if !game.Fallback || game.Rounds != max(n, 60) || len(game.Bars) != 60 || game.Bars[59].Close != 100 {
+				t.Fatal(m, n)
+			}
+		}
+	}
+	v := stock{"usNVDA.OQ", "英伟达", "us"}
+	raw := append([]radar.DailyBar(nil), demos["us"][:180]...)
+	for i := range raw {
+		raw[i].Open = 2000
+		raw[i].Close = 2500
+		raw[i].Low = 1500
+		raw[i].High = 3000
+	}
+	if err := s.replaceSeries(ctx, v, raw); err != nil {
+		t.Fatal(err)
+	}
+	game := create(t, s, "all", 120)
+	if game.Fallback || !create(t, s, "cn", 90).Fallback {
+		t.Fatal("wrong source")
+	}
+	public := game
+	public.SessionID = "" // The random token can contain arbitrary substrings.
+	data, err := json.Marshal(public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"symbol", "name", "market", "date", "NVDA", "英伟达", "2022-", "\"close\":2500", "\"open\":2000"} {
+		if strings.Contains(string(data), leak) {
+			t.Fatal(leak)
+		}
+	}
+	b := game.Bars[59]
+	if b.Open != 80 || b.High != 120 || b.Low != 60 || b.Close != 100 || b.Volume != raw[59].Volume {
+		t.Fatal(b)
+	}
+	if _, err := s.RevealSession(ctx, game.SessionID, RevealRequest{}, ""); err != ErrInvalid {
+		t.Fatal(err)
+	}
+	step := StepRequest{59, 1, &TradeAction{59, "buy", 1}}
+	for range 2 {
+		if bars, err := s.Step(game.SessionID, step); err != nil || len(bars) != 1 {
+			t.Fatal(bars, err)
+		}
+	}
+	if _, err := s.Step(game.SessionID, StepRequest{59, 5, nil}); err != ErrConflict {
+		t.Fatal(err)
+	}
+	if _, err := s.Step(game.SessionID, StepRequest{60, 1, &TradeAction{61, "sell", 1}}); err != ErrInvalid {
+		t.Fatal(err)
+	}
+	for _, i := range []int{60, 65} {
+		if _, err := s.Step(game.SessionID, StepRequest{i, 5, nil}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end := 71
+	req := RevealRequest{EndIdx: &end, Actions: []TradeAction{*step.Action}}
+	if _, err := s.RevealSession(ctx, game.SessionID, req, ""); err != ErrConflict {
+		t.Fatal(err)
+	}
+	end = 70
+	r, err := s.RevealSession(ctx, game.SessionID, req, "")
+	if err != nil || r.DisplayCode != "NVDA" || r.Name != v.name || r.Fallback || len(r.Dates) != 71 || r.StartDate != raw[59].Date || r.EndDate != raw[70].Date || len(r.EquityCurve) != 12 || r.TradesCount != 1 {
+		t.Fatal(r, err)
+	}
+	near(t, r.TotalReturn, 1/1.0005-1)
+	if _, err := s.Step(game.SessionID, StepRequest{70, 1, nil}); err != ErrConflict {
+		t.Fatal(err)
+	}
+}
+
+func TestExpiryAndLRU(t *testing.T) {
+	s := testService(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	session := create(t, s, "cn", 60)
+	for i := range capacity - 1 {
+		s.remember(&game{id: fmt.Sprint(i), expires: now.Add(ttl)})
+	}
+	if _, err := s.lookup(session.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	create(t, s, "hk", 60)
+	if _, err := s.lookup("0"); err != ErrExpired || len(s.sessions) != capacity {
+		t.Fatal(err)
+	}
+	if _, err := s.lookup(session.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(ttl)
+	if _, err := s.Step(session.SessionID, StepRequest{59, 5, nil}); err != ErrExpired {
+		t.Fatal(err)
+	}
+}
+
+func ready(t *testing.T, s *Service) string {
+	t.Helper()
+	id := create(t, s, "cn", 60).SessionID
+	for _, i := range []int{59, 64} {
+		if _, err := s.Step(id, StepRequest{i, 5, nil}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
+}
+
+func TestConcurrentSubmissionAndLimit(t *testing.T) {
+	s := testService(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	ctx := t.Context()
+	id := ready(t, s)
+	req := RevealRequest{SubmitLeaderboard: true, Nickname: " \n\x01 "}
+	if r, err := s.RevealSession(ctx, id, req, "ip"); err != nil || r.Submitted {
+		t.Fatal(r, err)
+	}
+	req.Nickname = "  甲\x00乙\n" + strings.Repeat("丙", 20)
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, err := s.RevealSession(ctx, id, req, "ip")
+			if err != nil || !r.Submitted {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	rows, err := s.Leaderboard(ctx, "all", 100)
+	if err != nil || len(rows) != 1 || rows[0].Nickname != "甲乙"+strings.Repeat("丙", 14) || rows[0].Rounds != 10 {
+		t.Fatal(rows, err)
+	}
+	for range 9 {
+		if _, err := s.RevealSession(ctx, ready(t, s), req, "ip"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id = ready(t, s)
+	if _, err := s.RevealSession(ctx, id, req, "ip"); err != ErrLimited {
+		t.Fatal(err)
+	}
+	now = now.Add(10 * time.Minute)
+	if _, err := s.RevealSession(ctx, id, req, "ip"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLeaderboardOrder(t *testing.T) {
+	s := testService(t)
+	ctx := t.Context()
+	for i, alpha := range []float64{.01, .03, .03, .04} {
+		market := "us"
+		if i == 3 {
+			market = "hk"
+		}
+		if err := s.submit(ctx, "ip", "test", &Reveal{Market: market, EvalResult: EvalResult{Alpha: alpha, TotalReturn: float64(i) / 100, EquityCurve: []float64{1, 2}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := s.Leaderboard(ctx, "all", 2)
+	if err != nil || len(all) != 2 || all[0].Alpha != .04 || all[1].TotalReturn != .02 {
+		t.Fatal(all, err)
+	}
+	us, err := s.Leaderboard(ctx, "us", 0)
+	if err != nil || len(us) != 3 || us[0].TotalReturn != .02 || us[1].Rank != 2 || us[2].Alpha != .01 {
+		t.Fatal(us, err)
+	}
+}
+
+type mockSource struct {
+	radar.Upstream
+	mu                  sync.Mutex
+	calls, active, peak int
+	fail                bool
+}
+
+func (m *mockSource) FetchTencentKline(ctx context.Context, sym string, count int, fq string) ([]radar.DailyBar, error) {
+	m.mu.Lock()
+	m.calls++
+	m.active++
+	m.peak = max(m.active, m.peak)
+	m.mu.Unlock()
+	defer func() { m.mu.Lock(); m.active--; m.mu.Unlock() }()
+	if count != 800 || fq != "qfq" || m.fail {
+		return nil, errors.New("unavailable")
+	}
+	time.Sleep(time.Millisecond)
+	return demos["cn"], nil
+}
+func TestSyncCorpus(t *testing.T) {
+	s := testService(t)
+	mock := &mockSource{}
+	s.upstream = mock
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	ctx := t.Context()
+	s.syncCorpus(ctx, corpus[:4], 0)
+	stats, err := s.Stats(ctx)
+	if err != nil || stats.Synced != 4 || stats.Total != 36 || mock.peak > 2 {
+		t.Fatal(stats, err, mock.peak)
+	}
+	s.syncCorpus(ctx, corpus[:4], 0)
+	if mock.calls != 4 {
+		t.Fatal(mock.calls)
+	}
+	now = now.Add(25 * time.Hour)
+	mock.fail = true
+	s.syncCorpus(ctx, corpus[:4], 0)
+	if mock.calls != 8 || create(t, s, "cn", 90).Fallback {
+		t.Fatal("stale snapshot lost")
+	}
+	bad := append([]radar.DailyBar(nil), demos["cn"]...)
+	bad[0] = bad[1]
+	if err := s.replaceSeries(ctx, corpus[0], bad); err == nil {
+		t.Fatal("duplicate dates")
+	}
+	if stats, err = s.Stats(ctx); err != nil || stats.Synced != 4 {
+		t.Fatal("failed transaction", stats, err)
+	}
+}
+
+func TestFullGames(t *testing.T) {
+	s := testService(t)
+	for _, rounds := range []int{60, 90, 120} {
+		game := create(t, s, "us", rounds)
+		id := game.SessionID
+		actions := []TradeAction{{59, "buy", .5}, {60, "sell", .25}}
+		for _, a := range actions {
+			segment, err := s.Step(id, StepRequest{a.BarIdx, 1, &a})
+			if err != nil || len(segment) != 1 {
+				t.Fatal(err, segment)
+			}
+			game.Bars = append(game.Bars, segment...)
+		}
+		for len(game.Bars) < warmup+rounds {
+			remaining := warmup + rounds - len(game.Bars)
+			segment, err := s.Step(id, StepRequest{len(game.Bars) - 1, 5, nil})
+			if err != nil || len(segment) != min(remaining, 5) {
+				t.Fatal(remaining, err, segment)
+			}
+			game.Bars = append(game.Bars, segment...)
+		}
+		if _, err := s.Step(id, StepRequest{len(game.Bars) - 1, 1, nil}); err != ErrInvalid {
+			t.Fatal(err)
+		}
+		result, err := s.RevealSession(t.Context(), id, RevealRequest{Actions: actions}, "")
+		if err != nil || !result.Fallback || result.Market != "us" || len(result.EquityCurve) != rounds+1 || len(result.Dates) != warmup+rounds {
+			t.Fatal(rounds, err)
+		}
+		expected, err := EvaluateActions(game.Bars, warmup, actions)
+		if err != nil {
+			t.Fatal(err)
+		}
+		near(t, result.Alpha, expected.Alpha)
+		near(t, result.MaxDrawdown, expected.MaxDrawdown)
+		near(t, result.TotalReturn, expected.TotalReturn)
+	}
+}
+
+func TestConcurrentDecisionsCannotBranch(t *testing.T) {
+	s := testService(t)
+	id := create(t, s, "hk", 60).SessionID
+	results := make(chan error, 2)
+	for _, ratio := range []float64{.25, 1} {
+		go func() {
+			_, err := s.Step(id, StepRequest{59, 1, &TradeAction{59, "buy", ratio}})
+			results <- err
+		}()
+	}
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || second != ErrConflict {
+		t.Fatalf("concurrent decisions: %v and %v", first, second)
+	}
+}

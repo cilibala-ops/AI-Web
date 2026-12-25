@@ -23,6 +23,7 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/db"
 	"observatory/internal/funds"
+	"observatory/internal/kline"
 	"observatory/internal/mailer"
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
@@ -48,7 +49,7 @@ func testServer(t *testing.T) *Server {
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
 	vis := visitors.NewService(conn, noopGeoResolver{})
-	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), kline.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -83,7 +84,7 @@ func TestOriginPolicy(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ method, path string }{
-		{"POST", "/api/presence/ping"}, {"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"},
+		{"POST", "/api/kline/sessions"}, {"POST", "/api/presence/ping"}, {"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		r.Header.Set("Origin", "https://public.example.evil.example")
@@ -869,4 +870,35 @@ func TestETagsExcludedFromOtherRoutes(t *testing.T) {
 			t.Fatalf("%s: %d %v", path, w.Code, w.Header())
 		}
 	}
+}
+
+func TestKlinePublicRoutes(t *testing.T) {
+	h := testServer(t).Router()
+	public := func(method, path, body string, status int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if w.Code != status {
+			t.Fatalf("%s %s: got %d, want %d: %s", method, path, w.Code, status, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	public("GET", "/api/kline/stats", "", 200)
+	public("POST", "/api/kline/sessions", `{"rounds":5}`, 400)
+	body := public("POST", "/api/kline/sessions", `{"marketFilter":"hk"}`, 200)
+	var game kline.Session
+	if json.Unmarshal([]byte(body), &game) != nil || len(game.Bars) != 60 {
+		t.Fatal(body)
+	}
+	path := "/api/kline/sessions/" + game.SessionID
+	public("POST", path+"/reveal", "{}", 400)
+	public("POST", path+"/step", `{"barIdx":59,"days":5}`, 200)
+	public("POST", path+"/step", `{"barIdx":64,"days":5}`, 200)
+	public("POST", path+"/reveal", `{"actions":[{"barIdx":60,"type":"buy","ratio":1}]}`, 409)
+	public("POST", path+"/reveal", `{"nickname":"玩家","submitLeaderboard":true,"alpha":999}`, 200)
+	board := public("GET", "/api/kline/leaderboard?marketFilter=hk", "", 200)
+	if !strings.Contains(board, "玩家") || strings.Contains(board, `"alpha":999`) {
+		t.Fatal(board)
+	}
+	public("POST", "/api/kline/sessions/missing/reveal", "{}", 410)
 }

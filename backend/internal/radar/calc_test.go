@@ -224,8 +224,37 @@ func TestParseTencentKline_RescalesUnadjustedHFQLastBar(t *testing.T) {
 	if len(bars) != 2 {
 		t.Fatalf("expected 2 bars, got %d", len(bars))
 	}
+	if bars[1].High != 6.72 || bars[1].Low != 6.60 || bars[1].Volume != 200 {
+		t.Fatalf("bad adjusted range: %+v", bars[1])
+	}
 	// factor = 6.648 / 1.662 = 4.0 -> 1.68 * 4.0 = 6.72
 	if math.Abs(bars[1].Close-6.72) > 0.01 {
 		t.Fatalf("expected rescaled HFQ close ~6.72, got %.4f", bars[1].Close)
+	}
+}
+
+func TestTencentOptionalOHLCV(t *testing.T) {
+	bars, err := parseTencentKline([]byte(`{"data":{"x":{"qfqday":[["2024-01-01",3,2],["2024-01-02","NaN",4,"bad",0,-1],["2024-01-03",5,6,"8",2,100]]}}}`), "x", "qfq")
+	if err != nil || len(bars) != 3 || bars[0].High != 3 || bars[0].Low != 2 || bars[0].Volume != 0 || bars[1].High != 4 || bars[1].Low != 4 || bars[1].Volume != 0 || bars[2].High != 8 || bars[2].Low != 2 || bars[2].Volume != 100 {
+		t.Fatalf("optional fields: %+v %v", bars, err)
+	}
+}
+
+func TestTencentKlinePath(t *testing.T) {
+	cases := []struct {
+		sym, fq, wantPath, wantTail string
+	}{
+		{"sh600519", "qfq", "/appstock/app/fqkline/get", ",qfq"},
+		{"sz159941", "hfq", "/appstock/app/fqkline/get", ",hfq"},
+		{"hk00700", "qfq", "/appstock/app/hkfqkline/get", ",qfq"},
+		{"usNVDA.OQ", "qfq", "/appstock/app/usfqkline/get", ",qfq"},
+		{"usNDX", "", "/appstock/app/newfqkline/get", ",qfq"},
+		{"sh000300", "", "/appstock/app/kline/kline", ""},
+	}
+	for _, tc := range cases {
+		gotPath, gotTail := tencentKlinePath(tc.sym, tc.fq)
+		if gotPath != tc.wantPath || gotTail != tc.wantTail {
+			t.Errorf("tencentKlinePath(%q, %q) = (%q, %q), want (%q, %q)", tc.sym, tc.fq, gotPath, gotTail, tc.wantPath, tc.wantTail)
+		}
 	}
 }

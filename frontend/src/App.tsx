@@ -134,6 +134,7 @@ class RouteErrorBoundary extends Component<
 const LabPage = lazyWithRetry(() => {
   const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
   if (tab === 'ndx') void api.prefetchNdxHistory();
+  else if (tab === 'kline') void api.prefetchKlineStats();
   else if (!tab || tab === 'globe') void api.prefetchVisitorGlobe();
   return loadLabPage();
 });

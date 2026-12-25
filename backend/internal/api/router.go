@@ -22,6 +22,7 @@ import (
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/funds"
+	"observatory/internal/kline"
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
 	"observatory/internal/radar"
@@ -38,6 +39,7 @@ type Server struct {
 	fundService    *funds.Service
 	ndxSvc         *ndx.Service
 	radarSvc       *radar.Service
+	klineSvc       *kline.Service
 	subSvc         *funds.SubscriptionService
 	changelog      *changelog.Service
 	content        *content.Loader
@@ -59,6 +61,7 @@ func NewServer(
 	fundSvc *funds.Service,
 	ndxSvc *ndx.Service,
 	radarSvc *radar.Service,
+	klineSvc *kline.Service,
 	subSvc *funds.SubscriptionService,
 	logSvc *changelog.Service,
 	contentLoader *content.Loader,
@@ -75,6 +78,7 @@ func NewServer(
 		fundService:    fundSvc,
 		ndxSvc:         ndxSvc,
 		radarSvc:       radarSvc,
+		klineSvc:       klineSvc,
 		subSvc:         subSvc,
 		changelog:      logSvc,
 		content:        contentLoader,
@@ -123,6 +127,11 @@ func (s *Server) Router() http.Handler {
 		}
 		r.Get("/health", s.handleHealth)
 		read("/ndx/history", s.handleNdxHistory)
+		r.Post("/kline/sessions", s.createKline)
+		r.Post("/kline/sessions/{id}/step", s.stepKline)
+		r.Post("/kline/sessions/{id}/reveal", s.revealKline)
+		read("/kline/leaderboard", s.klineBoard)
+		read("/kline/stats", s.klineStats)
 		read("/radar", s.handleGetRadar)
 		r.Post("/radar/live-refresh", s.handleRadarLiveRefresh)
 		r.Get("/presence/stream", s.handleStream)
@@ -282,7 +291,7 @@ func needsOriginCheck(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		path := r.URL.Path
-		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/radar") || path == "/api/auth/logout"
+		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/radar") || strings.HasPrefix(path, "/api/kline") || path == "/api/auth/logout"
 	}
 	return false
 }

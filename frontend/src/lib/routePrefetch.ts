@@ -86,6 +86,8 @@ export function prefetchLabRoute(tab?: string | null) {
   void loadLabPage().catch(() => {});
   if (tab === 'ndx') {
     void api.prefetchNdxHistory();
+  } else if (tab === 'kline') {
+    void api.prefetchKlineStats();
   } else if (!tab || tab === 'globe') {
     void api.prefetchVisitorGlobe();
   }
@@ -127,6 +129,8 @@ export function navRouteIntent(to: string) {
       return projectsIntent;
     case '/lab':
       return labIntent;
+    case '/lab?tab=kline':
+      return makeIntent(() => prefetchLabRoute('kline'));
     case '/changelog':
       return changelogIntent;
     default:

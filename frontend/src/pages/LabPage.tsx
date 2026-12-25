@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChartSpline, Globe2, Layers3 } from 'lucide-react';
+import { ChartCandlestick, ChartSpline, Globe2, Layers3 } from 'lucide-react';
 import { LiquidGlassStudio } from '../components/lab/LiquidGlassStudio';
 import { VisitorGlobe } from '../components/lab/VisitorGlobe';
+import { KlineTrainer } from '../components/lab/KlineTrainer';
 import { NdxTimeMachine } from '../components/lab/NdxTimeMachine';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 import '../components/lab/lab.css';
@@ -11,6 +12,7 @@ const tabs = [
   { id: 'globe', title: '访客星球', icon: Globe2, panel: VisitorGlobe },
   { id: 'ndx', title: '纳指时光机', icon: ChartSpline, panel: NdxTimeMachine },
   { id: 'glass', title: '液态玻璃', icon: Layers3, panel: LiquidGlassStudio },
+  { id: 'kline', title: 'K线盲测', icon: ChartCandlestick, panel: KlineTrainer },
 ];
 
 export default function LabPage() {
@@ -41,7 +43,7 @@ export default function LabPage() {
 
   return (
     <div className="lab mx-auto max-w-[1280px] border-x border-line-subtle tabular-nums">
-      <header className="flex flex-col justify-between gap-6 border-b border-line px-6 py-8 sm:px-10 md:flex-row md:items-end">
+      <header className="flex flex-col justify-between gap-6 border-b border-line px-3 py-8 min-[380px]:px-6 sm:px-10 md:flex-row md:items-end">
         <div>
           <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">
             观测站实验室
@@ -50,7 +52,7 @@ export default function LabPage() {
             实验室
           </h1>
           <p className="mt-2 text-xs text-ink-muted">
-            探索访客足迹、纳指历史与光学效果。
+            探索访客足迹、纳指历史、光学效果与交易策略。
           </p>
         </div>
         <nav ref={segmented} aria-label="实验项目" className="wormhole-segmented relative inline-flex shrink-0 border border-line text-xs">
@@ -63,13 +65,13 @@ export default function LabPage() {
                 tab.id === id ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-muted hover:text-ink'
               }`}
               onClick={() => setParams(prev => { prev.set('tab', id); return prev; })}>
-              <Icon size={15} aria-hidden="true" className="hidden min-[410px]:block" />
+              <Icon size={15} aria-hidden="true" className="hidden min-[480px]:block" />
               {title}
             </button>
           ))}
         </nav>
       </header>
-      <div className="p-6 sm:p-10">
+      <div className={tab.id === 'kline' ? 'px-3 py-6 sm:p-10' : 'p-6 sm:p-10'}>
         <Panel />
       </div>
     </div>

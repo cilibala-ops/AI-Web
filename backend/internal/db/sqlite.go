@@ -46,6 +46,38 @@ func Open(dbPath string) (*sql.DB, error) {
 
 func migrate(conn *sql.DB) error {
 	schema := `
+CREATE TABLE IF NOT EXISTS kline_bars (
+	symbol TEXT NOT NULL,
+	market TEXT NOT NULL,
+	trade_date TEXT NOT NULL,
+	open REAL NOT NULL,
+	high REAL NOT NULL,
+	low REAL NOT NULL,
+	close REAL NOT NULL,
+	volume REAL NOT NULL DEFAULT 0,
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY(symbol, trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_kline_bars_market_symbol ON kline_bars(market, symbol, trade_date);
+
+CREATE TABLE IF NOT EXISTS kline_leaderboard (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	nickname TEXT NOT NULL,
+	market_filter TEXT NOT NULL,
+	rounds INTEGER NOT NULL DEFAULT 60,
+	total_return REAL NOT NULL,
+	benchmark_return REAL NOT NULL,
+	alpha REAL NOT NULL,
+	max_drawdown REAL NOT NULL,
+	trades_count INTEGER NOT NULL,
+	revealed_symbol TEXT NOT NULL,
+	revealed_name TEXT NOT NULL,
+	period_label TEXT NOT NULL,
+	rank_title TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kline_leaderboard_rank ON kline_leaderboard(alpha DESC, total_return DESC, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS ndx_monthly_points (
 	month TEXT PRIMARY KEY,
 	close REAL NOT NULL,

@@ -101,3 +101,29 @@
   }
   .primary { position: relative; }
 }
+
+.lab .kline button:disabled { cursor: default; opacity: .48; }
+.lab .kline-deck .choice {
+  min-height: 44px;
+  padding-inline: .375rem;
+  font-weight: 600;
+}
+.lab .kline-deck :is(.kline-buy, .kline-sell) {
+  color: var(--trade);
+  background: color-mix(in srgb, var(--trade) 10%, transparent);
+  border-color: color-mix(in srgb, var(--trade) 45%, transparent);
+}
+.lab .kline-deck :is(.kline-buy, .kline-sell):enabled:hover {
+  background: color-mix(in srgb, var(--trade) 20%, transparent);
+}
+.kline-buy { --trade: var(--gain); }
+.kline-sell { --trade: var(--loss); }
+.kline-board :is(th, td) {
+  border-top: 1px solid var(--line-subtle);
+  padding: .8rem 1rem .8rem 0;
+}
+.kline-board th { font-weight: 500; }
+:is([data-theme="wormhole"], [data-theme="wormhole-void"]) .kline .lab-panel {
+  background: var(--glass-content-fill);
+  backdrop-filter: blur(var(--glass-content-blur));
+}

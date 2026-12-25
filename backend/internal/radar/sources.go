@@ -135,17 +135,26 @@ func (u *HTTPUpstream) FetchTencentKline(ctx context.Context, sym string, count 
 	return out, nil
 }
 
-func (u *HTTPUpstream) fetchTencentChunk(ctx context.Context, sym, startDate, endDate string, count int, fq string) ([]DailyBar, error) {
-	path := "/appstock/app/kline/kline"
-	tail := ""
+func tencentKlinePath(sym, fq string) (string, string) {
 	if fq == "hfq" || fq == "qfq" {
-		path = "/appstock/app/fqkline/get"
-		tail = "," + fq
-	} else if sym == "usNDX" {
-		// Tencent kline/kline returns only 1 bar for usNDX; newfqkline/get returns full history.
-		path = "/appstock/app/newfqkline/get"
-		tail = ",qfq"
+		switch {
+		case strings.HasPrefix(sym, "us"):
+			return "/appstock/app/usfqkline/get", "," + fq
+		case strings.HasPrefix(sym, "hk"):
+			return "/appstock/app/hkfqkline/get", "," + fq
+		default:
+			return "/appstock/app/fqkline/get", "," + fq
+		}
 	}
+	if sym == "usNDX" {
+		// Tencent kline/kline returns only 1 bar for usNDX; newfqkline/get returns full history.
+		return "/appstock/app/newfqkline/get", ",qfq"
+	}
+	return "/appstock/app/kline/kline", ""
+}
+
+func (u *HTTPUpstream) fetchTencentChunk(ctx context.Context, sym, startDate, endDate string, count int, fq string) ([]DailyBar, error) {
+	path, tail := tencentKlinePath(sym, fq)
 
 	var lastErr error
 	for _, host := range tencentHosts {
@@ -224,10 +233,19 @@ func parseTencentKline(body []byte, sym, fq string) ([]DailyBar, error) {
 		if !okC || closeVal <= 0 || math.IsNaN(closeVal) || math.IsInf(closeVal, 0) {
 			continue
 		}
-		if !okO || openVal <= 0 {
+		if !okO || openVal <= 0 || math.IsNaN(openVal) || math.IsInf(openVal, 0) {
 			openVal = closeVal
 		}
-		byDate[dateStr] = DailyBar{Date: dateStr, Open: openVal, Close: closeVal}
+		field := func(i int, fallback float64) float64 {
+			if i < len(row) {
+				if v, ok := parseJSONFloat(row[i]); ok && v > 0 && !math.IsInf(v, 0) {
+					return v
+				}
+			}
+			return fallback
+		}
+		byDate[dateStr] = DailyBar{Date: dateStr, Open: openVal, Close: closeVal,
+			High: max(openVal, closeVal, field(3, 0)), Low: min(openVal, closeVal, field(4, closeVal)), Volume: field(5, 0)}
 	}
 	out := make([]DailyBar, 0, len(byDate))
 	for _, b := range byDate {
@@ -256,6 +274,8 @@ func parseTencentKline(body []byte, sym, fq string) ([]DailyBar, error) {
 						if nearSpot && hasAdjFactor {
 							last.Open = last.Open * factor
 							last.Close = last.Close * factor
+							last.High *= factor
+							last.Low *= factor
 						}
 					}
 				}

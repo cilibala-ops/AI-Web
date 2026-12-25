@@ -557,7 +557,7 @@ async function request<T>(path: string, init?: RequestInit & { silent?: boolean 
   }
   const method = (fetchInit.method || 'GET').toUpperCase();
   const needsAdminSecret =
-    method !== 'GET' || path.startsWith('/api/admin/') || path.startsWith('/api/auth/');
+    (method !== 'GET' && !path.startsWith('/api/kline/')) || path.startsWith('/api/admin/') || path.startsWith('/api/auth/');
   const secret = needsAdminSecret ? getStoredAdminSecret() : '';
   if (secret) {
     headers.set('X-Admin-Secret', secret);
@@ -1003,7 +1003,80 @@ export interface SystemNeofetch {
   onlineCount: number;
 }
 
+export type KlineMarket = 'all' | 'cn' | 'hk' | 'us';
+export type KlineRounds = 60 | 90 | 120;
+export interface BlindBar {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+export interface TradeAction {
+  barIdx: number;
+  type: 'buy' | 'sell';
+  ratio: number;
+}
+export interface KlineSession {
+  sessionId: string;
+  rounds: KlineRounds;
+  warmupCount: number;
+  bars: BlindBar[];
+  fallback: boolean;
+}
+export interface KlineStep {
+  barIdx: number;
+  days: 1 | 5;
+  action?: TradeAction;
+}
+export interface KlineReveal {
+  symbol: string;
+  displayCode: string;
+  name: string;
+  market: Exclude<KlineMarket, 'all'>;
+  startDate: string;
+  endDate: string;
+  dates: string[];
+  periodLabel: string;
+  fallback: boolean;
+  submitted: boolean;
+  totalReturn: number;
+  benchmarkReturn: number;
+  alpha: number;
+  maxDrawdown: number;
+  winRate: number;
+  tradesCount: number;
+  rankTitle: string;
+  equityCurve: number[];
+}
+export interface KlineEntry extends Pick<KlineReveal, 'market' | 'alpha' | 'totalReturn' | 'periodLabel' | 'rankTitle'> {
+  nickname: string;
+  revealedName: string;
+  rounds: number;
+  rank: number;
+}
+export interface KlineStats { synced: number; total: number }
+const klineStatsCache = createReadCache<KlineStats>('/api/kline/stats',
+  (d): d is KlineStats => typeof d?.synced === 'number' && typeof d?.total === 'number');
+
 export const api = {
+  createKlineSession: (marketFilter: KlineMarket, rounds: KlineRounds) =>
+    request<KlineSession>('/api/kline/sessions', {
+      method: 'POST', body: JSON.stringify({ marketFilter, rounds }), silent: true,
+    }),
+  stepKlineSession: (id: string, step: KlineStep) =>
+    request<{ bars: BlindBar[] }>(`/api/kline/sessions/${encodeURIComponent(id)}/step`, {
+      method: 'POST', body: JSON.stringify(step), silent: true,
+    }),
+  revealKlineSession: (id: string, body: {
+    endIdx: number; actions: TradeAction[]; nickname?: string; submitLeaderboard?: boolean;
+  }) => request<KlineReveal>(`/api/kline/sessions/${encodeURIComponent(id)}/reveal`, {
+    method: 'POST', body: JSON.stringify(body), silent: true,
+  }),
+  getKlineLeaderboard: (marketFilter: KlineMarket = 'all', limit = 10) =>
+    request<{ entries: KlineEntry[] }>(`/api/kline/leaderboard?marketFilter=${marketFilter}&limit=${limit}`, { silent: true }),
+  getKlineStats: (force = false) => klineStatsCache.get({ silent: true, force }),
+  prefetchKlineStats: klineStatsCache.prefetch,
   getNdxHistory: (options?: { silent?: boolean; force?: boolean }) =>
     ndxCache.get({ silent: options?.silent ?? true, force: options?.force }),
   prefetchNdxHistory: ndxCache.prefetch,

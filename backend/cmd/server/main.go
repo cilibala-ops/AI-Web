@@ -18,6 +18,7 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/db"
 	"observatory/internal/funds"
+	"observatory/internal/kline"
 	"observatory/internal/mailer"
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
@@ -92,10 +93,12 @@ func main() {
 
 	radarSvc := radar.NewService(conn, nil)
 	radarSvc.Start(ctx)
+	klineSvc := kline.NewService(conn, radar.NewHTTPUpstream())
+	klineSvc.Start(ctx)
 
 	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
 
-	srv := api.NewServer(conn, fundSvc, ndxSvc, radarSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
+	srv := api.NewServer(conn, fundSvc, ndxSvc, radarSvc, klineSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
 	httpServer := &http.Server{
 		Addr:              host + ":" + port,
 		Handler:           srv.Router(),
