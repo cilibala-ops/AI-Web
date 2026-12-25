@@ -91,16 +91,18 @@ function useAdminData<T>(load: () => Promise<T>, showToast: Props['showToast']) 
 
 function DataTable({ columns, children, empty }: { columns: string[]; children: ReactNode; empty?: string }) {
   return (
-    <div className="admin-table max-h-[28rem] overflow-auto border border-line">
-      <table className="w-full whitespace-nowrap text-left text-xs tabular-nums text-ink-2">
-        <thead className="sticky top-0 z-10 bg-surface text-ink-muted backdrop-blur-md">
-          <tr>{columns.map(label => <th key={label} className="px-4 py-3 font-medium">{label}</th>)}</tr>
-        </thead>
-        <tbody className="divide-y divide-line [&_td]:px-4 [&_td]:py-3 [&_tr:hover]:bg-surface/60">
-          {children}
-        </tbody>
-      </table>
-      {empty && <p className="py-8 text-center text-xs text-ink-dim">{empty}</p>}
+    <div className="admin-table overflow-hidden border border-line">
+      <div className="max-h-[28rem] overflow-auto overscroll-contain">
+        <table className="w-full whitespace-nowrap text-left text-xs tabular-nums text-ink-2">
+          <thead className="bg-surface text-ink-muted">
+            <tr>{columns.map(label => <th key={label} className="px-4 py-3 font-medium">{label}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-line [&_td]:px-4 [&_td]:py-3 [&_tr:hover]:bg-surface/60">
+            {children}
+          </tbody>
+        </table>
+        {empty && <p className="py-8 text-center text-xs text-ink-dim">{empty}</p>}
+      </div>
     </div>
   );
 }

@@ -373,8 +373,9 @@ export function RadarAdminPanel({
           {/* Sync Logs */}
           <div className="admin-card rounded-xl border border-line bg-surface p-5">
             <h3 className="mb-3 text-sm font-semibold text-ink">最近同步记录（最新 50 条）</h3>
-            <div className="max-h-72 overflow-auto rounded-xl border border-line-subtle">
-              <table className="w-full border-collapse font-mono text-xs tabular-nums">
+            <div className="overflow-hidden rounded-xl border border-line-subtle">
+              <div className="max-h-72 overflow-auto overscroll-contain">
+                <table className="w-full border-collapse font-mono text-xs tabular-nums">
                 <thead>
                   <tr className="border-b border-line-subtle bg-surface-2 text-xs text-ink-dim">
                     <th className="px-3 py-2 text-left font-normal">时间</th>
@@ -415,7 +416,8 @@ export function RadarAdminPanel({
                     ))
                   )}
                 </tbody>
-              </table>
+                </table>
+              </div>
             </div>
           </div>
         </div>

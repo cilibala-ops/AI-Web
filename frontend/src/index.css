@@ -1218,7 +1218,7 @@ html.theme-switching * {
   .wormhole-mobile-menu *::-webkit-scrollbar-track { margin-block: 12px; }
   dialog[aria-labelledby="subscription-title"]::-webkit-scrollbar-track { margin-block: 14px; }
   .site-pet-menu::-webkit-scrollbar-track { margin-block: 10px; }
-  .wormhole-admin :is(.admin-table, .admin-card)::-webkit-scrollbar-track { margin: 10px; }
+  .wormhole-admin :is(.admin-table, .admin-table > div, .admin-card)::-webkit-scrollbar-track { margin: 10px; }
 
   .wormhole-backdrop {
     isolation: isolate;
@@ -1434,16 +1434,12 @@ html.theme-switching * {
     }
     .admin-card.divide-y { overflow: clip; }
     .admin-table {
-      overflow: auto;
       background: rgb(255 255 255 / 0.04);
     }
-    .admin-table thead { background: var(--admin-fill); }
-    .admin-table thead.sticky {
-      background: rgb(18 21 29 / 0.94);
-      -webkit-backdrop-filter: blur(12px);
-      backdrop-filter: blur(12px);
-      box-shadow: inset 0 -1px 0 var(--line);
+    .admin-table:not(.overflow-hidden) {
+      overflow: auto;
     }
+    .admin-table thead { background: var(--admin-fill); }
     .admin-table :is(th, td) { padding-inline: clamp(10px, 1vw, 16px); }
     .admin-table tbody tr:hover { background: var(--surface-hover); }
     :is(div, p):is(.bg-danger-bg, .bg-ok-bg) {
@@ -2206,9 +2202,6 @@ html.theme-switching * {
       rgba(0, 0, 0, 0.62) 44%,
       transparent 100%
     );
-  }
-  .wormhole-admin .admin-table thead.sticky {
-    background: rgb(12 14 20 / 0.96);
   }
   .wormhole-hero::before {
     background: radial-gradient(ellipse at 36% 47%, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.38) 35%, transparent 72%);
