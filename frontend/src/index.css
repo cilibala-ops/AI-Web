@@ -1382,7 +1382,7 @@ html.theme-switching * {
   .wormhole-admin > aside {
     position: sticky;
     top: 12px;
-    z-index: 1;
+    z-index: 28;
     height: calc(100vh - 24px);
     overflow: hidden;
   }
@@ -1430,6 +1430,12 @@ html.theme-switching * {
       background: rgb(255 255 255 / 0.04);
     }
     .admin-table thead { background: var(--admin-fill); }
+    .admin-table thead.sticky {
+      background: rgb(18 21 29 / 0.94);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      box-shadow: inset 0 -1px 0 var(--line);
+    }
     .admin-table :is(th, td) { padding-inline: clamp(10px, 1vw, 16px); }
     .admin-table tbody tr:hover { background: var(--surface-hover); }
     :is(div, p):is(.bg-danger-bg, .bg-ok-bg) {
@@ -1494,11 +1500,17 @@ html.theme-switching * {
       background: linear-gradient(var(--admin-fill), transparent), var(--admin-well);
       border-color: var(--line);
       color: var(--ink);
-      &:focus {
-        outline: none;
-        border-color: var(--line-strong);
-        box-shadow: 0 0 0 3px var(--surface-hover);
-      }
+    }
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus,
+    select:focus-visible {
+      outline: none;
+      border-color: var(--line-strong);
+      box-shadow: 0 0 0 3px var(--surface-hover);
+    }
+    select:focus:not(:focus-visible) {
+      outline: none;
+      border-color: var(--line-strong);
+      box-shadow: none;
     }
     input[type="checkbox"] { accent-color: var(--ink-body); }
     select option { background: #202126; color: var(--ink); }
@@ -1614,6 +1626,16 @@ html.theme-switching * {
       to bottom,
       rgba(3, 6, 17, 0.72) 0%,
       rgba(3, 6, 17, 0.28) 52%,
+      transparent 100%
+    );
+  }
+  .wormhole-top-scrim--admin {
+    height: 34px;
+    z-index: 25;
+    background: linear-gradient(
+      to bottom,
+      rgba(3, 6, 17, 0.88) 0%,
+      rgba(3, 6, 17, 0.56) 44%,
       transparent 100%
     );
   }
@@ -2169,6 +2191,17 @@ html.theme-switching * {
       transparent 100%
     );
   }
+  .wormhole-top-scrim--admin {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.92) 0%,
+      rgba(0, 0, 0, 0.62) 44%,
+      transparent 100%
+    );
+  }
+  .wormhole-admin .admin-table thead.sticky {
+    background: rgb(12 14 20 / 0.96);
+  }
   .wormhole-hero::before {
     background: radial-gradient(ellipse at 36% 47%, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.38) 35%, transparent 72%);
   }
@@ -2176,6 +2209,94 @@ html.theme-switching * {
     .wormhole-hero::before {
       background: linear-gradient(transparent, rgba(0, 0, 0, 0.66) 33%, rgba(0, 0, 0, 0.72) 70%, transparent);
     }
+  }
+}
+
+/* Render customizable downward-opening select pickers on Chromium 135+ so macOS
+   translucent native popups never overlap and ghost the underlying select text. */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    cursor: pointer;
+  }
+  select::picker-icon {
+    color: var(--ink-muted);
+    font-size: 0.7em;
+    transition: transform 160ms ease;
+  }
+  select:open::picker-icon {
+    transform: rotate(180deg);
+  }
+  select::picker(select) {
+    margin-block: 6px;
+    padding: 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--ink);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 7px 11px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-body);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  select option:hover,
+  select option:focus-visible {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+  select option:checked {
+    background: var(--surface-active);
+    color: var(--ink);
+    font-weight: 500;
+  }
+  select option::checkmark {
+    color: var(--accent);
+    font-size: 0.85em;
+  }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) select::picker(select) {
+    border-radius: 14px;
+    background: rgb(18 21 29 / 0.96);
+    border-color: rgb(255 255 255 / 0.22);
+    box-shadow:
+      0 14px 36px rgb(0 0 0 / 0.56),
+      inset 0 1px 0 rgb(255 255 255 / 0.12);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(18px) saturate(135%);
+  }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) :is(.wormhole-admin, .wormhole-content, dialog) select option,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) select option {
+    background: transparent;
+    color: var(--ink-body);
+  }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) :is(.wormhole-admin, .wormhole-content, dialog) select option:hover,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) :is(.wormhole-admin, .wormhole-content, dialog) select option:focus-visible,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) select option:hover,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) select option:focus-visible {
+    background: rgb(255 255 255 / 0.11);
+    color: var(--ink);
+  }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) :is(.wormhole-admin, .wormhole-content, dialog) select option:checked,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) select option:checked {
+    background: rgb(255 255 255 / 0.16);
+    color: var(--ink);
+  }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-admin select option::checkmark {
+    color: var(--ink);
   }
 }
 

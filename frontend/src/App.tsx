@@ -291,7 +291,10 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
             <WormholeBackdrop showNebula={showNebula} />
           </Suspense>
           <WormholeLiquidGlassFilters />
-          {!isAdminRoute && <div className="wormhole-top-scrim" aria-hidden="true" />}
+          <div
+            className={isAdminRoute ? 'wormhole-top-scrim wormhole-top-scrim--admin' : 'wormhole-top-scrim'}
+            aria-hidden="true"
+          />
         </>
       )}
       {!isAdminRoute && <Navbar site={site} />}

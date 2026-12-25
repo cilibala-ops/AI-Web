@@ -279,7 +279,7 @@ export function RadarAdminPanel({
                         aria-label={`启用 ${mod.title}`}
                         className="h-4 w-4 accent-[var(--accent)]"
                       />
-                      <span className="w-32 truncate font-mono text-xs text-ink-dim">
+                      <span className="min-w-[10.5rem] whitespace-nowrap font-mono text-xs text-ink-dim">
                         {RADAR_MODULE_NAMES[mod.key] || mod.key}
                       </span>
                     </div>
@@ -481,12 +481,13 @@ export function RadarAdminPanel({
               </div>
             </div>
 
-            <div className="space-y-2">
-              {draft.regime.markets.map((m, idx) => (
-                <div
-                  key={`${m.key}-${idx}`}
-                  className="grid items-center gap-2 rounded-xl border border-line bg-bg/60 p-2.5 md:grid-cols-[auto_90px_76px_100px_120px_90px_110px_68px_84px_auto]"
-                >
+            <div className="overflow-x-auto pb-1">
+              <div className="space-y-2 md:min-w-[920px]">
+                {draft.regime.markets.map((m, idx) => (
+                  <div
+                    key={`${m.key}-${idx}`}
+                    className="grid items-center gap-2 rounded-xl border border-line bg-bg/60 p-2.5 md:grid-cols-[auto_84px_72px_96px_minmax(110px,1fr)_88px_104px_78px_78px_auto]"
+                  >
                   <input
                     type="checkbox"
                     checked={m.enabled}
@@ -531,8 +532,9 @@ export function RadarAdminPanel({
                       <Trash2 className="h-3 w-3" />
                     </button>
                   </div>
-                </div>
-              ))}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
