@@ -49,16 +49,20 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
     gold: random() < 0.12
   }));
   const rays = Array.from({
-    length: Math.min(470, Math.ceil(width * 0.31))
-  }, () => ({
-    a: random() * TAU,
-    z: random(),
-    speed: 0.012 + random() * 0.025,
-    length: 0.012 + random() ** 2 * 0.117,
-    gold: random() < 0.19,
-    width: 0.32 + random() ** 2 * 0.95,
-    power: 0.16 + random() ** 2 * 0.69
-  }));
+    length: Math.min(340, Math.ceil(width * 0.24))
+  }, () => {
+    const hero = random() < 0.28;
+    return {
+      a: random() * TAU,
+      z: random(),
+      hero,
+      speed: hero ? 0.085 + random() * 0.125 : 0.055 + random() * 0.095,
+      length: hero ? 0.11 + random() ** 1.4 * 0.26 : 0.045 + random() ** 1.8 * 0.155,
+      gold: random() < 0.26,
+      width: hero ? 1.15 + random() * 1.15 : 0.58 + random() ** 1.6 * 0.82,
+      power: hero ? 0.82 + random() * 0.18 : 0.4 + random() ** 1.5 * 0.5
+    };
+  });
   const sparks = Array.from({
     length: 47
   }, (_, i) => ({
@@ -111,33 +115,76 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
     }
     fx.lineCap = 'round';
 
-    // Radial rays accelerate briefly on scroll.
+    // Radial warp streaks accelerate briefly on scroll, matching the changelog wormhole's
+    // three-layer luminous beam (outer bloom, saturated body, incandescent core).
     for (const s of rays) {
-      const z = (s.z + time * s.speed + flight * 0.026) % 1;
+      const z = (s.z + time * s.speed + flight * 0.045) % 1;
       const r = 0.255 + 2.35 * (1 - z) ** 2;
-      const a = s.a + 0.125 * Math.log(r) + 0.008 * Math.sin(time * 0.2 + s.a);
+      const sway = 0.008 * Math.sin(time * 0.2 + s.a);
+      const a = s.a + 0.125 * Math.log(r) + sway;
       const p = project(r, a);
-      if (p[0] < -80 || p[0] > width + 80 || p[1] < -80 || p[1] > height + 80) continue;
-      const tail = r + s.length * (0.48 + r * 0.8) * (1 + Math.abs(flight) * 0.25);
-      const q = project(tail, a + 0.035 * (tail - r));
-      let fade = clamp((r - 0.27) * 3, 0, 1) * clamp((2.6 - r) * 1.3, 0, 1);
-      if (!mobile) fade *= 0.17 + 0.83 * clamp((p[0] - cx) / unit + 1.52, 0, 1);
-      const alpha = s.power * fade * (0.79 + 0.21 * Math.sin(s.a * 9 + time * 0.5));
-      if (alpha < 0.018) continue;
-      const rgb = s.gold ? '255,178,103' : '112,222,255';
-      const gradient = fx.createLinearGradient(p[0], p[1], q[0], q[1]);
-      gradient.addColorStop(0, `rgba(${rgb},${alpha})`);
-      gradient.addColorStop(1, `rgba(${rgb},0)`);
-      fx.strokeStyle = gradient;
+      if (p[0] < -120 || p[0] > width + 120 || p[1] < -120 || p[1] > height + 120) continue;
+      const tail = Math.min(2.8, r + s.length * (0.58 + r * 0.78) * (1 + Math.abs(flight) * 0.5));
+      const midR = r + (tail - r) * 0.45;
+      const m = project(midR, s.a + 0.125 * Math.log(midR) + sway);
+      const q = project(tail, s.a + 0.125 * Math.log(tail) + sway);
+      let fade = clamp((r - 0.27) * 3.2, 0, 1) * clamp((2.6 - r) * 1.35, 0, 1);
+      if (!mobile) fade *= 0.14 + 0.86 * clamp((p[0] - cx) / unit + 1.52, 0, 1);
+      const alpha = s.power * fade * (0.82 + 0.18 * Math.sin(s.a * 9 + time * 0.7));
+      if (alpha < 0.025) continue;
+
+      const depthScale = 0.52 + 0.48 * clamp((r - 0.25) / 1.4, 0, 1);
+      const w = s.width * depthScale;
+      const haloRgb = s.gold ? '255,118,28' : '58,196,255';
+      const beamRgb = s.gold ? '255,182,78' : '120,234,255';
+      const coreRgb = s.gold ? '255,245,220' : '242,253,255';
+      const ctrlX = 2 * m[0] - 0.5 * (p[0] + q[0]);
+      const ctrlY = 2 * m[1] - 0.5 * (p[1] + q[1]);
+
       fx.beginPath();
       fx.moveTo(p[0], p[1]);
-      fx.lineTo(q[0], q[1]);
-      fx.globalAlpha = 0.18;
-      fx.lineWidth = s.width * 4.1;
+      fx.quadraticCurveTo(ctrlX, ctrlY, q[0], q[1]);
+
+      const halo = fx.createLinearGradient(p[0], p[1], q[0], q[1]);
+      halo.addColorStop(0, `rgba(${haloRgb},${Math.min(1, alpha * 0.52)})`);
+      halo.addColorStop(0.06, `rgba(${haloRgb},${Math.min(1, alpha * 0.68)})`);
+      halo.addColorStop(0.3, `rgba(${haloRgb},${alpha * 0.32})`);
+      halo.addColorStop(0.68, `rgba(${haloRgb},${alpha * 0.08})`);
+      halo.addColorStop(1, `rgba(${haloRgb},0)`);
+      fx.strokeStyle = halo;
+      fx.lineWidth = w * 5.2;
       fx.stroke();
-      fx.globalAlpha = 1;
-      fx.lineWidth = s.width;
+
+      const beam = fx.createLinearGradient(p[0], p[1], q[0], q[1]);
+      beam.addColorStop(0, `rgba(${beamRgb},${Math.min(1, alpha * 0.82)})`);
+      beam.addColorStop(0.05, `rgba(${beamRgb},${Math.min(1, alpha * 1.12)})`);
+      beam.addColorStop(0.24, `rgba(${beamRgb},${alpha * 0.72})`);
+      beam.addColorStop(0.58, `rgba(${beamRgb},${alpha * 0.2})`);
+      beam.addColorStop(1, `rgba(${beamRgb},0)`);
+      fx.strokeStyle = beam;
+      fx.lineWidth = w * 1.55;
       fx.stroke();
+
+      if (alpha > 0.2) {
+        const core = fx.createLinearGradient(p[0], p[1], q[0], q[1]);
+        core.addColorStop(0, `rgba(${coreRgb},${Math.min(1, alpha * 0.88)})`);
+        core.addColorStop(0.05, `rgba(${coreRgb},${Math.min(1, alpha * 1.2)})`);
+        core.addColorStop(0.2, `rgba(${coreRgb},${Math.min(1, alpha * 0.74)})`);
+        core.addColorStop(0.52, `rgba(${coreRgb},0)`);
+        fx.strokeStyle = core;
+        fx.lineWidth = Math.max(0.75, w * 0.7);
+        fx.stroke();
+      }
+
+      if (s.hero && alpha > 0.48) {
+        const flareR = w * 5.5;
+        const flare = fx.createRadialGradient(p[0], p[1], 0, p[0], p[1], flareR);
+        flare.addColorStop(0, `rgba(${coreRgb},${Math.min(0.9, alpha * 0.75)})`);
+        flare.addColorStop(0.32, `rgba(${beamRgb},${alpha * 0.35})`);
+        flare.addColorStop(1, `rgba(${haloRgb},0)`);
+        fx.fillStyle = flare;
+        fx.fillRect(p[0] - flareR, p[1] - flareR, flareR * 2, flareR * 2);
+      }
     }
 
     // Sparks and short tails travel along the bright rings.

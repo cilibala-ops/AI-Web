@@ -99,7 +99,7 @@ export default function WormholeBackdrop() {
 
     const frame = (now: number) => {
       frameId = requestAnimationFrame(frame);
-      if (previous && now - previous < 30) return;
+      if (previous && now - previous < 14) return;
       const dt = previous ? Math.min(0.055, (now - previous) / 1000) : 0.016;
       previous = now;
       time += dt;
