@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { pillButton } from '../layout/pillButton';
+import { StockHeading, StockSearchInput, stockLink } from './StockPrimitives';
 import { api, type DCFBaseline, type StockMatch, type StockXRayData } from '../../lib/api';
 import { percent, tone } from './shared';
 import { buildSensitivityMatrix, discountRates, growthVerdict, multiples, solveReverseDCF } from './xrayMath';
@@ -15,6 +17,12 @@ const presets = [
   ['茅台 vs 五粮液', 'sh600519', 'sz000858'], ['宁德时代 vs 比亚迪', 'sz300750', 'sz002594'],
 ];
 const markets = { sh: '沪股', sz: '深股', hk: '港股', us: '美股' };
+const gradeStyles: Record<string, string> = {
+  优等白马: 'pill-status-open',
+  质地稳健: 'pill-accent-soft',
+  存在分歧: 'pill-status-warn',
+  风险警示: 'border-danger-border bg-danger-bg text-danger',
+};
 const lights = { green: '良好', amber: '关注', red: '警示', na: '未计分' };
 const identity = (symbol: string) => symbol.replace(/^(us|hk|sh|sz)/, '').replace(/\.(OQ|N)$/i, '').toUpperCase();
 const decimal = (v: number | null) => v?.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? '—';
@@ -50,7 +58,7 @@ function StockSearch({ choose, disabled }: { choose: (symbol: string) => void; d
     choose(symbol);
   }
 
-  return <form className="relative min-w-0 flex-1" role="search" onSubmit={e => {
+  return <form className="relative min-w-0" role="search" onSubmit={e => {
     e.preventDefault();
     if (!q || disabled) return;
     const exact = matches.find(m => identity(m.symbol) === identity(q) || m.name === q);
@@ -58,10 +66,8 @@ function StockSearch({ choose, disabled }: { choose: (symbol: string) => void; d
     const target = matches[active] ?? exact ?? (/^[a-z]+$/.test(q) ? matches[0] : undefined);
     if (target || direct || matches.length) pick(target?.symbol ?? (direct ? q : matches[0].symbol));
   }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
-    <div className="xr-search">
-      <Search size={18} className="shrink-0 text-ink-muted" />
-      <input aria-label="搜索沪深、港股、美股" type="search" autoComplete="off" maxLength={50}
-        className="min-w-0 flex-1 bg-transparent py-3 text-sm" disabled={disabled}
+    <div className="relative">
+      <StockSearchInput aria-label="搜索沪深、港股、美股" autoComplete="off" maxLength={50} disabled={disabled}
         placeholder={disabled ? '已选满 3 只，请先移除一只' : '搜索股票名称、代码或拼音'}
         value={input} onFocus={() => setOpen(true)}
         onChange={e => { setInput(e.target.value); setOpen(true); setActive(-1); setMatches([]); setMessage('搜索中…'); }}
@@ -75,14 +81,14 @@ function StockSearch({ choose, disabled }: { choose: (symbol: string) => void; d
             setActive(i => ((i < 0 && step < 0 ? 0 : i) + step + matches.length) % matches.length);
           }
         }} />
-      <button className="text-sm font-semibold text-accent" disabled={!q || disabled}>查询</button>
+      <button type="submit" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink transition-colors" disabled={!q || disabled}>查询</button>
     </div>
     {open && q && <div className="xr-dropdown">
       {message && <p role="status" className="p-3 text-xs text-ink-muted">{message}</p>}
       {matches.map((m, i) => <button key={m.symbol} type="button" data-active={i === active}
         ref={button => { if (i === active) button?.scrollIntoView({ block: 'nearest' }); }}
         onMouseDown={e => e.preventDefault()} onClick={() => pick(m.symbol)}>
-        <span>{m.name}</span><span className="text-xs text-ink-muted">{markets[m.market]} · {m.symbol}</span>
+        <span>{m.name}</span><span className="font-mono text-xs text-ink-muted">{markets[m.market]} · {m.symbol}</span>
       </button>)}
     </div>}
   </form>;
@@ -95,9 +101,9 @@ function Hero({ stock: s }: { stock: StockXRayData }) {
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-2xl font-semibold">{s.name}</h2>
-          <span className="xr-tag">{markets[s.market]}</span><span className="font-mono text-sm text-ink-muted">{s.symbol}</span>
+          <span className="pill-accent-soft rounded-full border px-2.5 py-1 font-mono text-xs">{markets[s.market]} · {s.symbol}</span>
         </div>
-        <div className="mt-2 flex items-baseline gap-3">
+        <div className="mt-2 flex flex-wrap items-baseline gap-3 font-mono tabular-nums">
           <strong className="text-3xl tracking-tight">{decimal(q.price)}</strong>
           <span className="text-xs text-ink-muted">{s.dcf.currency}</span>
           <b className={tone(q.changePct)}>{percent(q.changePct)}</b>
@@ -105,14 +111,17 @@ function Hero({ stock: s }: { stock: StockXRayData }) {
       </div>
       <div className="flex items-center gap-3">
         <div className="xr-score" style={{ background: `conic-gradient(var(--accent) ${s.healthScore}%, var(--line) 0)` }}>
-          <strong>{s.healthScore}</strong>
+          <strong className="font-mono">{s.healthScore}</strong>
         </div>
-        <div><p className="mb-1 text-xs text-ink-muted">体检得分 / 100</p><b className="xr-tag">{s.healthGrade}</b></div>
+        <div>
+          <p className="mb-1 text-xs text-ink-muted">体检得分 / 100</p>
+          <b className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${gradeStyles[s.healthGrade] ?? 'pill-accent-soft'}`}>{s.healthGrade}</b>
+        </div>
       </div>
     </div>
-    <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-5 sm:grid-cols-4">
+    <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-5 sm:grid-cols-4 [&_dd]:font-mono">
       <div><dt>总市值 · 亿 {s.dcf.currency}</dt><dd>{decimal(q.marketCapYi)}</dd></div>
-      <div><dt>PE-TTM</dt><dd>{decimal(q.peTtm)} {s.band.pePct != null && <span className="xr-tag">{s.band.pePct.toFixed(0)}% 分位</span>}</dd></div>
+      <div><dt>PE-TTM</dt><dd>{decimal(q.peTtm)} {s.band.pePct != null && <span className="pill-accent-soft inline-block rounded-full border px-2 py-0.5 text-xs font-medium">{s.band.pePct.toFixed(0)}% 分位</span>}</dd></div>
       <div><dt>市净率 PB</dt><dd>{decimal(q.pb)}</dd></div>
       <div><dt>距 52 周高点</dt><dd>{percent(s.drawdown52w)}</dd></div>
     </dl>
@@ -128,7 +137,7 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
   return <section className="xr-card">
     <h3>反向 DCF · 隐含增速沙盒</h3>
     {implied == null ? <p className="stock-note">{growthVerdict(implied, histCagr)}</p> :
-      <div className="mt-5 grid items-center gap-7 lg:grid-cols-[1fr_1.1fr_1.2fr]">
+      <div className="mt-5 grid grid-cols-1 items-center gap-7 lg:grid-cols-[1fr_1.1fr_1.2fr]">
         <div className="space-y-5 text-sm">
           <label className="block">折现率 WACC <b className="float-right">{wacc}%</b>
             <input type="range" min="6" max="14" step="0.5" value={wacc} onChange={e => setWacc(+e.target.value)} />
@@ -143,14 +152,16 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
           <p>历史利润复合增速 <b>{percent(histCagr)}</b></p>
           <p className="mt-2 text-xs leading-5 text-ink-muted">{growthVerdict(implied, histCagr)}</p>
         </div>
-        <table className="xr-sensitivity">
-          <caption>敏感性分析 · 隐含年化增速</caption>
-          <thead><tr><th>折现率</th>{multiples.map(m => <th key={m}>{m}×</th>)}</tr></thead>
-          <tbody>{matrix.map((row, i) => <tr key={i}>
-            <th>{discountRates[i]}%</th>
-            {row.map((v, j) => <td key={j} data-best={discountRates[i] === wacc && multiples[j] === multiple}>{percent(v, false)}</td>)}
-          </tr>)}</tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="xr-sensitivity font-mono text-xs tabular-nums">
+            <caption>敏感性分析 · 隐含年化增速</caption>
+            <thead className="bg-surface-2/80 font-mono text-xs text-ink-dim"><tr><th>折现率</th>{multiples.map(m => <th key={m}>{m}×</th>)}</tr></thead>
+            <tbody className="divide-y divide-line-subtle text-xs">{matrix.map((row, i) => <tr key={i} className="hover:bg-surface-hover/70">
+              <th>{discountRates[i]}%</th>
+              {row.map((v, j) => <td key={j} data-best={discountRates[i] === wacc && multiples[j] === multiple}>{percent(v, false)}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
       </div>}
     <p className="mt-4 text-xs leading-5 text-ink-muted">以最新年报净利润近似可分配现金流，将未来十年盈利和第十年末终值折现至当前市值。历史复合增速最多取五年。模型未调整汇率、再投资和股本变化，结果仅供情景分析。</p>
   </section>;
@@ -168,7 +179,14 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
           <p>{c.verdict}</p>
         </article>)}
       </div>
-      <p className="mt-3 text-xs leading-5 text-ink-muted">绿灯得 2 分，黄灯得 1 分，红灯得 0 分，灰色不计分。按可用项折算为百分制，经营现金流按每股数据估算。</p>
+      <div className="xr-legend mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-5 text-ink-muted">
+        {([['green', 2], ['amber', 1], ['red', 0], ['na', null]] as const).map(([status, points]) => (
+          <div key={status} className="inline-flex items-center gap-2">
+            <span data-status={status} />{lights[status]}{points != null && ` ${points} 分`}
+          </div>
+        ))}
+        <p>按可用项折算为百分制，经营现金流按每股数据估算。</p>
+      </div>
     </section>
     <section><h3 className="mb-4">多年财报趋势</h3><AnnualCharts reports={stock.reports} /></section>
     <RiverChart band={stock.band} />
@@ -187,11 +205,11 @@ function PeerComparison({ stocks, inspect }: { stocks: StockXRayData[]; inspect:
     <h3>同行横评 <small>点击公司名查看单股体检</small></h3>
     <div className="stock-table mt-4">
       <table className="xr-peers">
-        <thead><tr><th>最新年报</th>{stocks.map(s => <th key={s.symbol}>
-          <button className="font-semibold text-accent hover:underline" onClick={() => inspect(s.symbol)}>{s.name} ↗</button>
+        <thead className="bg-surface-2/80 font-mono text-xs text-ink-dim"><tr><th>最新年报</th>{stocks.map(s => <th key={s.symbol}>
+          <button className={stockLink} onClick={() => inspect(s.symbol)}>{s.name} ↗</button>
           <div className="mt-1 text-xs">{s.reports[s.reports.length - 1].date}</div>
         </th>)}</tr></thead>
-        <tbody>{metrics.map(([title, key]) => {
+        <tbody className="divide-y divide-line-subtle text-xs">{metrics.map(([title, key]) => {
           const lower = key === 'debtRatio' || key === 'peTtm';
           const values = stocks.map(s => {
             if (key === 'healthScore') return s.healthScore;
@@ -202,8 +220,8 @@ function PeerComparison({ stocks, inspect }: { stocks: StockXRayData[]; inspect:
           const best = lower ? Math.min(...valid) : Math.max(...valid);
           const max = Math.max(...valid, 0), min = Math.min(...valid, 0);
           const position = (v: number) => 100 * (v - min) / (max - min || 1);
-          return <tr key={key}><td>{title} {lower ? '↓' : '↑'}</td>
-            {values.map((v, i) => <td key={stocks[i].symbol} data-best={valid.length > 1 && best === v}>
+          return <tr key={key} className="hover:bg-surface-hover/70"><td>{title} {lower ? '↓' : '↑'}</td>
+            {values.map((v, i) => <td key={stocks[i].symbol} className="font-mono tabular-nums" data-best={valid.length > 1 && best === v}>
               {key === 'peTtm' ? decimal(v) : key === 'healthScore' ? v : percent(v, false)}
               {v != null && <svg aria-hidden viewBox="0 0 100 4" className="mt-1 ml-auto w-20">
                 <rect width="100" height="4" rx="2" fill="var(--line)" />
@@ -259,25 +277,28 @@ export function StockXRay() {
 
   return <div className="xr space-y-6">
     <section>
-      <div className="flex flex-col-reverse gap-3 md:flex-row md:items-center md:gap-6">
-        <StockSearch key={code + compare} choose={choose} disabled={full} />
-        <div className="flex gap-1.5">
-          <button className="stock-pill" aria-pressed={!compare} onClick={() => compare && inspect(peers[0] || symbol)}>单股 X 光体检</button>
-          <button className="stock-pill" aria-pressed={compare} onClick={() => !compare && compareWith([symbol])}>同行横评（最多 3 只）</button>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <StockHeading eyebrow="03 · 深度体检" title="个股 X 光机" />
+        <div className="flex flex-wrap gap-2">
+          <button className={pillButton(!compare)} aria-pressed={!compare} onClick={() => compare && inspect(peers[0] || symbol)}>单股 X 光体检</button>
+          <button className={pillButton(compare)} aria-pressed={compare} onClick={() => !compare && compareWith([symbol])}>同行横评（最多 3 只）</button>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {popular.map(([s, name]) => <button key={s} className="stock-pill"
-          aria-pressed={compare ? includes(s) : identity(s) === identity(symbol)}
-          disabled={compare && (full || includes(s))} onClick={() => choose(s)}>{name}</button>)}
+      <StockSearch key={code + compare} choose={choose} disabled={full} />
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {popular.map(([s, name]) => {
+          const selected = compare ? includes(s) : identity(s) === identity(symbol);
+          return <button key={s} className={pillButton(selected)} aria-pressed={selected}
+            disabled={compare && (full || selected)} onClick={() => choose(s)}>{name}</button>;
+        })}
       </div>
       {compare && <>
-        <div className="my-4 flex flex-wrap gap-4 text-xs text-ink-muted">
-          {presets.map(([label, a, b]) => <button key={label} className="hover:text-accent" onClick={() => compareWith([a, b])}>{label}</button>)}
+        <div className="my-4 flex flex-wrap gap-2">
+          {presets.map(([label, a, b]) => <button key={label} className={pillButton()} onClick={() => compareWith([a, b])}>{label}</button>)}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           已选 {peers.length} / 3
-          {peers.map((s, i) => <button className="xr-tag inline-flex items-center gap-2" key={i} aria-label={'移除 ' + s}
+          {peers.map((s, i) => <button className="pill-accent-soft inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs" key={i} aria-label={'移除 ' + s}
             onClick={() => compareWith(peers.filter((_, index) => i !== index))}>{s}<X size={14} /></button>)}
         </div>
       </>}

@@ -37,20 +37,24 @@ function Leaderboard({ revision }: { revision: number }) {
   return <section className="lab-panel min-w-0 border border-line bg-surface p-4 sm:p-6">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <h3 className="flex items-center gap-2 font-semibold"><Trophy size={17} className="text-accent" />全站战绩榜</h3>
-      <select aria-label="榜单市场" className="choice" value={market} onChange={e => setMarket(e.target.value as KlineMarket)}>
+      <select aria-label="榜单市场"
+        className="rounded-full border border-line bg-surface/80 px-3.5 py-1.5 text-xs text-ink transition-colors hover:border-line-strong focus:border-accent"
+        value={market} onChange={e => setMarket(e.target.value as KlineMarket)}>
         {Object.entries(markets).map(([key, name]) => <option key={key} value={key}>{key === 'all' ? '全部市场' : name}</option>)}
       </select>
     </div>
-    {entries?.length ? <div className="overflow-x-auto">
+    {entries?.length ? <div className="overflow-x-auto rounded-xl border border-line bg-surface/80">
       <table className="kline-board w-full whitespace-nowrap text-left text-xs">
-        <thead className="text-ink-muted"><tr>
+        <thead className="bg-surface-2/70 font-mono text-xs text-ink-dim"><tr>
           {['名次', '昵称', '超额 Alpha', '收益率', '标的', '交易区间', '称号'].map(label => <th key={label}>{label}</th>)}
         </tr></thead>
-        <tbody>{entries.map(row => <tr key={row.rank}>
-          <td className="font-mono text-accent">{String(row.rank).padStart(2, '0')}</td>
-          <td><bdi>{row.nickname}</bdi></td><td className={tone(row.alpha)}>{pct(row.alpha)}</td>
-          <td className={tone(row.totalReturn)}>{pct(row.totalReturn)}</td>
-          <td>{markets[row.market]} · {row.revealedName}</td><td>{row.periodLabel} · {row.rounds} 日</td>
+        <tbody className="divide-y divide-line-subtle">{entries.map(row => <tr key={row.rank} className="hover:bg-surface-hover/70">
+          <td className="font-mono text-accent tabular-nums">{String(row.rank).padStart(2, '0')}</td>
+          <td><bdi>{row.nickname}</bdi></td>
+          <td className={`font-mono tabular-nums ${tone(row.alpha)}`}>{pct(row.alpha)}</td>
+          <td className={`font-mono tabular-nums ${tone(row.totalReturn)}`}>{pct(row.totalReturn)}</td>
+          <td>{markets[row.market]} · {row.revealedName}</td>
+          <td className="font-mono tabular-nums">{row.periodLabel} · {row.rounds} 日</td>
           <td>{row.rankTitle}</td>
         </tr>)}</tbody>
       </table>
@@ -98,8 +102,8 @@ function Report({ result: r, benchmark, busy, submit }: {
         <p>交易 {r.tradesCount} 笔　·　卖出胜率 {(r.winRate * 100).toFixed(1)}%　·　最大回撤 {pct(-r.maxDrawdown)}</p>
         {r.submitted ? <p role="status" className="text-accent">战绩已提交，榜单展示超额收益前十名。</p> :
           <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); submit(nickname.trim()); }}>
-            <input aria-label="榜单昵称" value={nickname} placeholder="公开昵称（选填）" maxLength={16}
-              className="lab-chip min-w-0 flex-1 border border-line bg-surface-2 px-3 py-2 text-sm"
+            <input type="text" aria-label="榜单昵称" value={nickname} placeholder="公开昵称（选填）" maxLength={16}
+              className="min-w-0 flex-1 basis-40 rounded-full border border-line bg-surface/80 px-3.5 py-2 text-xs text-ink placeholder:text-ink-dim transition-colors focus:border-accent"
               onChange={e => setNickname(e.target.value)} />
             <button className="choice" disabled={busy || !nickname.trim()}>提交全站战绩榜</button>
           </form>}
@@ -212,8 +216,8 @@ export function KlineTrainer() {
   return <section className="kline grid min-w-0 gap-5 text-ink">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <div className="font-mono text-xs tracking-wider text-ink-dim">04 / K 线盲测</div>
-        <h2 className="mt-2 text-xl font-semibold tracking-tight">K 线双盲实盘训练营</h2>
+        <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">04 / K 线盲测</div>
+        <h2 className="mt-2 text-balance text-lg font-semibold tracking-tight text-ink sm:text-xl">K 线双盲实盘训练营</h2>
         <p className="mt-2 text-xs leading-5 text-ink-muted">隐去股票和日期，从 100 点出发。每次按当前收盘价成交，再揭开下一根 K 线。</p>
       </div>
       {stats && <span className="text-xs text-ink-dim">历史行情已同步 {stats.synced} / {stats.total} 只</span>}

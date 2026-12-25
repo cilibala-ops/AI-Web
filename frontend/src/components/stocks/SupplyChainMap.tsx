@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 import { api, type ChainNode, type StocksChains, type StocksEarnings, type SupplyChain } from '../../lib/api';
+import { pillButton } from '../layout/pillButton';
+import { StockHeading, stockLink } from './StockPrimitives';
 import { percent, tone, useSnapshot } from './shared';
 
 const tiers = ['overseas', 'midstream', 'domestic'] as const;
@@ -88,10 +90,10 @@ function Topology({ chain }: { chain: SupplyChain }) {
       <div className="border-t border-line bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 className="font-semibold">{active.name} <span className="font-mono text-xs text-ink-muted">{code(active.symbol)}</span></h3>
+            <h3 className="font-semibold">{active.name} <span className="pill-accent-soft rounded-full border px-2 py-0.5 font-mono text-xs">{code(active.symbol)}</span></h3>
             <p className="mt-1 text-xs text-ink-muted">行情 {active.quoteDate || '—'} · 日线 {active.barDate || '—'}</p>
           </div>
-          <dl className="grid w-full grid-cols-4 gap-1 text-xs sm:w-auto sm:gap-10 sm:text-sm">
+          <dl className="grid w-full grid-cols-2 gap-3 text-xs min-[480px]:grid-cols-4 sm:w-auto sm:gap-8 [&_dd]:font-mono">
             <div><dt>现价</dt><dd>{active.price == null ? '—' : currency + active.price.toFixed(2)}</dd></div>
             {([['日涨跌', active.change1d], ['5日', active.change5d], ['20日', active.change20d]] as const).map(([label, v]) =>
               <div key={label}><dt>{label}</dt><dd className={tone(v)}>{percent(v)}</dd></div>)}
@@ -99,7 +101,7 @@ function Topology({ chain }: { chain: SupplyChain }) {
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
           {active.symbol !== 'sh518880' && !/ETF/i.test(active.name) &&
-            <a className="font-semibold text-accent hover:underline" href={`/stocks?tab=xray&symbol=${encodeURIComponent(active.symbol)}`}>个股体检 ↗</a>}
+            <a className={stockLink} href={`/stocks?tab=xray&symbol=${encodeURIComponent(active.symbol)}`}>个股体检 ↗</a>}
           <span className="text-ink-muted">关联逻辑</span>
           {related.map(e => <span className="rounded-md border border-line px-2 py-1" key={e.from + e.to}>
             {e.from === active.symbol ? '→ ' + byId.get(e.to)?.node.name : byId.get(e.from)?.node.name + ' →'} · {e.relation}
@@ -114,7 +116,7 @@ function EarningsCalendar() {
   const { data, failed, retry } = useSnapshot(api.readCachedStocksEarnings, api.getStocksEarnings, needsEarnings);
   return (
     <section className="mt-10 border-t border-line pt-8">
-      <h2 className="flex items-center gap-2 text-xl font-semibold"><CalendarDays size={21} />核心财报日历</h2>
+      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl"><CalendarDays size={21} />核心财报日历</h2>
       <p className="mt-2 mb-5 text-xs leading-6 text-ink-muted">按往年节奏估算下次披露窗口，倒计时至窗口首日。财季按各公司财年标注，具体时间以公司公告为准。</p>
       {failed ? <button className="stock-note" onClick={retry}>财报日历加载失败，点击重试</button> :
         !data?.updatedAt && <p className="stock-note">历史波动数据同步中…</p>}
@@ -122,13 +124,13 @@ function EarningsCalendar() {
         {data?.items.map(e => (
           <article key={e.symbol} className="stock-event">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold">{e.name} <span className="font-mono text-xs font-normal text-ink-muted">{code(e.symbol)}</span></h3>
-              <span className="rounded-full bg-accent-soft px-2 py-1 text-xs text-accent">{e.daysUntil ? e.daysUntil + ' 天后' : '窗口内'}</span>
+              <h3 className="flex flex-wrap items-center gap-1.5 font-semibold">{e.name} <span className="pill-accent-soft rounded-full border px-2 py-0.5 font-mono text-xs font-normal">{code(e.symbol)}</span></h3>
+              <span className="pill-accent-soft shrink-0 rounded-full border px-2 py-1 text-xs">{e.daysUntil ? e.daysUntil + ' 天后' : '窗口内'}</span>
             </div>
             <div className="mt-4 flex flex-wrap justify-between gap-1 text-xs">
               <span>{e.quarter}</span><time dateTime={e.windowStart}>{e.windowStart} 至 {e.windowEnd.slice(5)}</time>
             </div>
-            <dl className="mt-3 space-y-1.5 border-t border-line pt-3 text-xs">
+            <dl className="mt-3 space-y-1.5 border-t border-line pt-3 text-xs [&_dd]:font-mono">
               <div><dt>财报后首日平均绝对涨跌 · {e.sampleCount} 次</dt><dd className="text-accent">{percent(e.postEarningsAvgAbs, false)}</dd></div>
               <div><dt>20 日年化波动率</dt><dd>{percent(e.volatility20d, false)}</dd></div>
               <div><dt>近一年单日最大绝对涨跌</dt><dd>{percent(e.maxAbs1y, false)}</dd></div>
@@ -176,9 +178,9 @@ export function SupplyChainMap() {
   return (
     <>
       <section>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold sm:text-2xl">跨市场产业链传导地图</h2>
-          <button className="stock-pill inline-flex items-center gap-2" disabled={!chain || busy || cooling} onClick={refresh}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <StockHeading eyebrow="02 · 跨市场传导" title="跨市场产业链传导地图" />
+          <button className={pillButton()} disabled={!chain || busy || cooling} onClick={refresh}>
             <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />{cooling ? cooldown + 's 后刷新' : busy ? '刷新中' : '刷新实时行情'}
           </button>
         </div>
@@ -187,33 +189,35 @@ export function SupplyChainMap() {
         </p>
         {failed && <button className="stock-note" onClick={retry}>产业链数据加载失败，点击重试</button>}
         <div className="my-5 flex flex-wrap gap-2">
-          {data?.chains.map(c => <button key={c.id} className="stock-pill" aria-pressed={chain?.id === c.id} onClick={() => setId(c.id)}>{c.name}</button>)}
+          {data?.chains.map(c => <button key={c.id} className={pillButton(chain?.id === c.id)} aria-pressed={chain?.id === c.id} onClick={() => setId(c.id)}>{c.name}</button>)}
         </div>
         {chain && <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-5 rounded-xl border border-line bg-surface p-4 sm:px-6">
-            <div>
+          <div className="stock-table mb-4 flex flex-wrap items-center justify-between gap-y-4">
+            <div className="px-5 pt-4 xl:py-4">
               <h3 className="font-semibold">{chain.verdict}</h3>
               <p className="mt-1 text-xs text-ink-muted">强弱差为海外核心层减去 A 股映射层，按有效行情等权计算。</p>
             </div>
-            <table className="w-full text-right text-xs sm:w-auto sm:text-sm">
-              <thead className="text-ink-muted"><tr>
-                {['周期', '海外均值', '港股均值', 'A 股均值', '强弱差'].map(label =>
-                  <th key={label} className="pb-1 font-normal sm:pl-5">{label}</th>)}
-              </tr></thead>
-              <tbody>
-                {(['1d', '5d'] as const).map(period => (
-                  <tr key={period}>
-                    <th className="font-normal text-ink-muted">{period === '1d' ? '1日' : '5日'}</th>
-                    {(['overseasAvg', 'hkAvg', 'domesticAvg', 'spread'] as const).map(metric => {
-                      const value = chain[`${metric}${period}`];
-                      return <td key={metric} className={`py-0.5 font-medium ${tone(value)}`}>
-                        {percent(value, true, metric === 'spread' ? ' pp' : '%')}
-                      </td>;
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="w-full overflow-x-auto xl:w-auto">
+              <table>
+                <thead className="bg-surface-2/80 font-mono text-xs text-ink-dim"><tr>
+                  {['周期', '海外均值', '港股均值', 'A 股均值', '强弱差'].map(label =>
+                    <th key={label}>{label}</th>)}
+                </tr></thead>
+                <tbody className="divide-y divide-line-subtle text-xs">
+                  {(['1d', '5d'] as const).map(period => (
+                    <tr key={period} className="hover:bg-surface-hover/70">
+                      <th className="font-normal text-ink-muted">{period === '1d' ? '1日' : '5日'}</th>
+                      {(['overseasAvg', 'hkAvg', 'domesticAvg', 'spread'] as const).map(metric => {
+                        const value = chain[`${metric}${period}`];
+                        return <td key={metric} className={`font-mono tabular-nums ${tone(value)}`}>
+                          {percent(value, true, metric === 'spread' ? ' pp' : '%')}
+                        </td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
           <p className="mb-2 text-xs text-ink-muted sm:hidden">左右滑动查看三层关系，点选股票查看联动。</p>
           <Topology key={chain.id} chain={chain} />

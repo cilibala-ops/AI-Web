@@ -1,7 +1,7 @@
 import type { AnnualReport, ValuationBand } from '../../lib/stocksTypes';
 import { percent } from './shared';
 
-const accent = 'var(--accent)', blue = '#5997de', gold = '#dc9940';
+const accent = 'var(--accent)', loss = 'var(--loss)', limited = 'var(--status-limited)';
 const top = 16, bottom = 180;
 type Numeric = number | null;
 
@@ -36,10 +36,10 @@ function Legend({ items }: { items: [string, string][] }) {
 }
 
 const margins = [
-  ['roe', 'ROE', accent], ['grossMargin', '毛利率', blue], ['netMargin', '净利率', gold],
+  ['roe', 'ROE', 'var(--ink)'], ['grossMargin', '毛利率', loss], ['netMargin', '净利率', limited],
 ] as const;
 const amounts = [
-  ['revenue', 'revenueYoY', '营收', accent], ['profit', 'profitYoY', '净利润', blue],
+  ['revenue', 'revenueYoY', '营收', accent], ['profit', 'profitYoY', '净利润', 'var(--ink-muted)'],
 ] as const;
 
 export function AnnualCharts({ reports }: { reports: AnnualReport[] }) {
@@ -92,7 +92,7 @@ export function AnnualCharts({ reports }: { reports: AnnualReport[] }) {
   </div>;
 }
 
-const references = [['p20', 'P20', blue], ['p50', 'P50', '#2fb58d'], ['p80', 'P80', gold]] as const;
+const references = [['p20', 'P20', loss], ['p50', 'P50', limited], ['p80', 'P80', 'var(--gain)']] as const;
 
 export function RiverChart({ band }: { band: ValuationBand }) {
   const { points, peMin, peMedian, peMax, pePct } = band;
@@ -112,7 +112,7 @@ export function RiverChart({ band }: { band: ValuationBand }) {
             {points.map((p, i) => {
               const prev = points[i - 1];
               if (prev?.p20 == null || p.p20 == null || prev.p80 == null || p.p80 == null) return null;
-              return <path key={p.date} fill="#2fb58d" opacity=".12" d={`M${x(i - 1)},${axis.y(prev.p20)} L${x(i)},${axis.y(p.p20)} L${x(i)},${axis.y(p.p80)} L${x(i - 1)},${axis.y(prev.p80)}Z`} />;
+              return <path key={p.date} fill={accent} opacity=".12" d={`M${x(i - 1)},${axis.y(prev.p20)} L${x(i)},${axis.y(p.p20)} L${x(i)},${axis.y(p.p80)} L${x(i - 1)},${axis.y(prev.p80)}Z`} />;
             })}
             {references.map(([key, , color]) =>
               <path key={key} d={line(points.map(p => p[key]), x, axis.y)} stroke={color} strokeWidth="1.8" fill="none" />)}
@@ -127,7 +127,7 @@ export function RiverChart({ band }: { band: ValuationBand }) {
           <div className="relative my-3 h-2 rounded-full bg-line">
             {pePct != null && <span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: pePct + '%' }} />}
           </div>
-          <dl className="mb-3 flex justify-between text-ink">
+          <dl className="mb-3 flex justify-between text-ink [&_dd]:font-mono">
             {([['最低', peMin], ['中位', peMedian], ['最高', peMax]] as const).map(([label, value]) =>
               <div key={label}><dt>{label} PE</dt><dd>{value?.toFixed(2) ?? '—'}</dd></div>)}
           </dl>

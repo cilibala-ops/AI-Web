@@ -6,6 +6,7 @@ import {
   type RadarModuleConfig,
   type RadarPublicDashboard,
 } from '../lib/api';
+import { pillButton } from '../components/layout/pillButton';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 import {
@@ -478,11 +479,7 @@ export function RadarPage() {
                 key={m.key}
                 type="button"
                 onClick={() => scrollToModule(m.key)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs transition-all ${
-                  active
-                    ? 'bg-accent font-semibold text-accent-ink shadow-xs'
-                    : 'border border-line bg-bg/70 text-ink-muted hover:border-line-strong hover:text-ink'
-                }`}
+                className={pillButton(active)}
               >
                 <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}>
                   {String(idx + 1).padStart(2, '0')}

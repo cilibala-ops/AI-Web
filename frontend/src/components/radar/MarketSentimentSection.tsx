@@ -6,6 +6,7 @@ import type {
   RadarSentimentOverview,
   RadarSentimentSnapshot,
 } from '../../lib/api';
+import { pillButton } from '../layout/pillButton';
 import { chgTone, fmtNum, fmtSigned, ModuleShell, StaleNotice } from './RadarChartPrimitives';
 import { localizeRadarText } from './radarLocale';
 import { computeTreemap } from './treemapLayout';
@@ -86,11 +87,10 @@ function Selector<T extends string>({ label, options, value, onChange }: {
   onChange: (key: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-2xl border border-line bg-bg/60 p-1 sm:rounded-full">
+    <div role="group" aria-label={label} className="inline-flex flex-wrap items-center gap-2">
       {(Object.keys(options) as T[]).map(key => (
         <button type="button" key={key} aria-pressed={key === value} onClick={() => onChange(key)}
-          className={`rounded-full px-2.5 py-1.5 text-xs transition-colors sm:px-3 ${key === value
-            ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-muted hover:text-ink'}`}>
+          className={pillButton(key === value)}>
           {options[key]}
         </button>
       ))}
@@ -130,7 +130,7 @@ export function HeatDetail({ item, market }: { item: RadarHeatmapItem; market: M
       ) : (
         <p className="border-t border-line-subtle pt-4 text-sm">最新价 <strong className={numeric}>{fmtNum(item.price)}</strong> {market === 'hkTech' ? '港元' : '美元'}</p>
       )}
-      {symbol && <a className="self-start text-sm font-semibold text-accent hover:underline"
+      {symbol && <a className="inline-flex items-center gap-1.5 self-start rounded-full border border-line bg-surface-2 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/50 hover:text-accent"
         href={`/stocks?tab=xray&symbol=${encodeURIComponent(symbol)}`}>深度体检</a>}
       <p className="text-[11px] text-ink-dim">悬停查看详情，点击选中方块</p>
     </div>
