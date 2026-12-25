@@ -139,7 +139,14 @@ const LabPage = lazyWithRetry(() => {
 });
 const GeekTerminal = lazyWithRetry(() => import('./components/terminal/GeekTerminal'));
 const SitePet = lazyWithRetry(() => import('./components/pet/SitePet'));
-const WormholeBackdrop = lazyWithRetry(() => import('./components/three/WormholeBackdrop'));
+const loadWormholeBackdrop = () => import('./components/three/WormholeBackdrop');
+const WormholeBackdrop = lazyWithRetry(loadWormholeBackdrop);
+if (
+  typeof document !== 'undefined' &&
+  isWormholeTheme(document.documentElement.dataset.theme)
+) {
+  void loadWormholeBackdrop();
+}
 const FundsPage = lazyWithRetry(() => {
   void api.prefetchFunds();
   return loadFundsPage();

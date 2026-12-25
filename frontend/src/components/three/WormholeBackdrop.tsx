@@ -3,6 +3,49 @@ import { useLocation } from 'react-router-dom';
 import { useWormholeMotion } from '../../lib/theme';
 import { createLights, type Scene } from './wormholeScene';
 
+const NEBULA_CACHE_NAME = 'yellven-wormhole-nebula-v1';
+const MAX_CACHED_NEBULAS = 3;
+
+function nebulaCacheUrl(sceneKey: string): string {
+  return `${window.location.origin}/__wormhole-nebula-cache/v1/${encodeURIComponent(sceneKey)}`;
+}
+
+async function readCachedNebula(sceneKey: string): Promise<Blob | null> {
+  if (typeof window === 'undefined' || !('caches' in window)) return null;
+  try {
+    const cache = await window.caches.open(NEBULA_CACHE_NAME);
+    const hit = await cache.match(nebulaCacheUrl(sceneKey));
+    return hit ? await hit.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedNebula(sceneKey: string, blob: Blob | null): Promise<void> {
+  if (!blob || typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const cache = await window.caches.open(NEBULA_CACHE_NAME);
+    const url = nebulaCacheUrl(sceneKey);
+    await cache.put(
+      url,
+      new Response(blob, {
+        headers: { 'Content-Type': blob.type || 'image/webp' },
+      })
+    );
+    const keys = await cache.keys();
+    if (keys.length > MAX_CACHED_NEBULAS) {
+      await Promise.all(
+        keys
+          .filter((req) => req.url !== url)
+          .slice(0, keys.length - MAX_CACHED_NEBULAS)
+          .map((req) => cache.delete(req))
+      );
+    }
+  } catch {
+    // Ignore storage quota or private browsing cache restrictions.
+  }
+}
+
 function measureScene(bounds: DOMRect): Scene {
   const width = Math.round(bounds.width);
   const height = Math.round(bounds.height);
@@ -84,7 +127,12 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let drawLights: ReturnType<typeof createLights>;
     let worker: Worker | undefined;
     let resizeTimer: number | undefined;
+    let cacheSaveTimer: number | undefined;
     let frameId = 0;
+    let revealFrame1 = 0;
+    let revealFrame2 = 0;
+    let renderToken = 0;
+    let disposed = false;
     let enabled = playingRef.current;
     let previous = 0;
     let time = 0;
@@ -92,12 +140,73 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let flight = 0, lastScroll = window.scrollY;
     let lastSceneKey = '';
 
+    const revealNebula = () => {
+      if (!nebula || nebula.dataset.ready === 'true') return;
+      cancelAnimationFrame(revealFrame1);
+      cancelAnimationFrame(revealFrame2);
+      // Wait two frames so the GPU texture upload commits at opacity 0 before fading in.
+      revealFrame1 = requestAnimationFrame(() => {
+        revealFrame2 = requestAnimationFrame(() => {
+          if (!disposed && nebula.isConnected) nebula.dataset.ready = 'true';
+        });
+      });
+    };
+
+    const paintNebula = async (
+      source: ImageData | Blob,
+      fullW: number,
+      fullH: number,
+      token: number,
+      persistKey?: string
+    ): Promise<boolean> => {
+      if (!nebula || !backdrop || disposed || token !== renderToken) return false;
+      const syncSize = (w: number, h: number) => {
+        if (nebula.width !== w) nebula.width = w;
+        if (nebula.height !== h) nebula.height = h;
+      };
+
+      if (typeof createImageBitmap === 'function') {
+        try {
+          const bitmap = await createImageBitmap(source);
+          if (disposed || token !== renderToken) {
+            bitmap.close();
+            return false;
+          }
+          syncSize(fullW, fullH);
+          backdrop.imageSmoothingEnabled = true;
+          backdrop.imageSmoothingQuality = 'high';
+          backdrop.drawImage(bitmap, 0, 0, fullW, fullH);
+          bitmap.close();
+          revealNebula();
+          if (persistKey) {
+            window.clearTimeout(cacheSaveTimer);
+            cacheSaveTimer = window.setTimeout(() => {
+              if (disposed || token !== renderToken) return;
+              nebula.toBlob((blob) => { void writeCachedNebula(persistKey, blob); }, 'image/webp', 0.92);
+            }, 350);
+          }
+          return true;
+        } catch {
+          // Fall back to direct ImageData paint below.
+        }
+      }
+
+      if (source instanceof ImageData && !disposed && token === renderToken) {
+        syncSize(source.width, source.height);
+        backdrop.putImageData(source, 0, 0);
+        revealNebula();
+        return true;
+      }
+      return false;
+    };
+
     const resize = () => {
       const scene = measureScene(cosmos.getBoundingClientRect());
       const { width, height, cx, cy, unit, ratio, mobile } = scene;
       const sceneKey = `${width}x${height}:${cx.toFixed(2)},${cy.toFixed(2)}:${unit.toFixed(2)}:${ratio.toFixed(4)}:${mobile ? 1 : 0}`;
       if (sceneKey === lastSceneKey) return;
       lastSceneKey = sceneKey;
+      const token = ++renderToken;
       universe.style.transformOrigin = `${cx}px ${cy}px`;
       lights.width = Math.round(width * ratio);
       lights.height = Math.round(height * ratio);
@@ -105,19 +214,29 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       drawLights(time, parallaxX, parallaxY, flight);
 
       if (showNebula && nebula && backdrop) {
+        const fullScale = Math.min(ratio, Math.sqrt(1_940_000 / Math.max(1, width * height)));
+        const fullW = Math.max(1, Math.round(width * fullScale));
+        const fullH = Math.max(1, Math.round(height * fullScale));
+
         worker?.terminate();
-        worker = new Worker(new URL('./wormholeField.worker.ts', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
-          nebula.width = data.width;
-          nebula.height = data.height;
-          backdrop.putImageData(data, 0, 0);
-          if (nebula.dataset.ready !== 'true') {
-            requestAnimationFrame(() => {
-              if (nebula.isConnected) nebula.dataset.ready = 'true';
-            });
+        worker = undefined;
+        window.clearTimeout(cacheSaveTimer);
+
+        void (async () => {
+          const cached = await readCachedNebula(sceneKey);
+          if (disposed || token !== renderToken) return;
+          if (cached && await paintNebula(cached, fullW, fullH, token)) {
+            return;
           }
-        };
-        worker.postMessage(scene);
+          if (disposed || token !== renderToken) return;
+          worker = new Worker(new URL('./wormholeField.worker.ts', import.meta.url), { type: 'module' });
+          worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
+            if (disposed || token !== renderToken) return;
+            const isFull = data.width >= fullW - 1 && data.height >= fullH - 1;
+            void paintNebula(data, fullW, fullH, token, isFull ? sceneKey : undefined);
+          };
+          worker.postMessage(scene);
+        })();
       }
     };
 
@@ -179,9 +298,14 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     document.addEventListener('pointerleave', onPointerLeave);
     document.addEventListener('visibilitychange', syncPlayback);
     return () => {
+      disposed = true;
+      renderToken++;
       playback.current = null;
       cancelAnimationFrame(frameId);
+      cancelAnimationFrame(revealFrame1);
+      cancelAnimationFrame(revealFrame2);
       window.clearTimeout(resizeTimer);
+      window.clearTimeout(cacheSaveTimer);
       worker?.terminate();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll);
@@ -198,7 +322,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       <div ref={cosmosRef} className="wormhole-cosmos">
         <div ref={universeRef} className="absolute inset-0">
           {showNebula && <canvas ref={nebulaRef} className="wormhole-nebula" />}
-          <canvas ref={lightsRef} className="mix-blend-screen" />
+          <canvas ref={lightsRef} className="wormhole-lights mix-blend-screen" />
         </div>
       </div>
       <div ref={shadeRef} className="wormhole-shade" />
