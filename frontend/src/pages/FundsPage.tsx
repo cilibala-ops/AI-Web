@@ -287,15 +287,17 @@ function formatDateOnly(iso: string | undefined) {
   return iso.slice(0, 10);
 }
 
+let fundsSessionCache: FundsDashboard | null = null;
+
+function readInitialFunds(): FundsDashboard | null {
+  return fundsSessionCache ?? readSWRCache<FundsDashboard>('funds', 1000 * 60 * 15);
+}
+
 export function FundsPage() {
   const { themeId } = useTheme();
   const wormhole = themeId === 'wormhole';
-  const [data, setData] = useState<FundsDashboard | null>(() =>
-    readSWRCache<FundsDashboard>('funds', 1000 * 60 * 15)
-  );
-  const [loading, setLoading] = useState(
-    () => !readSWRCache<FundsDashboard>('funds', 1000 * 60 * 15)
-  );
+  const [data, setData] = useState<FundsDashboard | null>(readInitialFunds);
+  const [loading, setLoading] = useState(() => !readInitialFunds());
   const [error, setError] = useState('');
 
   const [indexFilter, setIndexFilter] = useState<IndexFilter>('all');
@@ -335,8 +337,10 @@ export function FundsPage() {
 
   const load = useCallback(async () => {
     setError('');
+    const silent = Boolean(readInitialFunds());
     try {
-      const res = await api.getFunds();
+      const res = await api.getFunds({ silent });
+      fundsSessionCache = res;
       setData(res);
       writeSWRCache('funds', res);
     } catch (err) {

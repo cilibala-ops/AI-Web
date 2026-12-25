@@ -843,7 +843,7 @@ export const api = {
     request<{ ok: boolean }>(`/api/admin/subscribers/${id}/test-email`, { method: 'POST' }),
 
   getFundSubscriptionConfig: () =>
-    request<{ enabled: boolean }>('/api/funds/subscriptions/config', { cache: 'no-store' }),
+    request<{ enabled: boolean }>('/api/funds/subscriptions/config', { cache: 'no-store', silent: true }),
   sendFundSubscriptionCode: (email: string) =>
     request<{ ok: boolean }>('/api/funds/subscriptions/send-code', {
       method: 'POST', body: JSON.stringify({ email }),
@@ -858,7 +858,8 @@ export const api = {
     }),
 
   adminGetFunds: () => request<FundsDashboard>('/api/admin/funds', { cache: 'no-store' }),
-  getFunds: () => request<FundsDashboard>('/api/funds', { cache: 'no-store' }),
+  getFunds: (options?: { silent?: boolean }) =>
+    request<FundsDashboard>('/api/funds', { cache: 'no-store', silent: options?.silent }),
   refreshFunds: () =>
     request<{ dashboard: FundsDashboard; skipped: boolean }>('/api/funds/refresh', {
       method: 'POST',
@@ -907,6 +908,7 @@ export const api = {
   bumpView: (type: ContentType, slug: string) =>
     request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`, {
       method: 'POST',
+      silent: true,
     }),
   bumpLike: (type: ContentType, slug: string) =>
     request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/like`, {
