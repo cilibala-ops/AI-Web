@@ -43,7 +43,7 @@ function renderFund(fund) {
       if (id === '../lib/api') return { ...api, readSWRCache: () => data };
       if (id === '../lib/theme')
         return {
-          useTheme: () => ({ themeId: 'paper' }),
+          useTheme: () => ({ themeId: 'porcelain' }),
           isWormholeTheme: (v) => v === 'wormhole' || v === 'wormhole-void',
         };
       return id.startsWith('.') ? {} : require(id);

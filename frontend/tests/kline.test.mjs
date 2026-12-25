@@ -140,7 +140,7 @@ test('2x PNG cards draw a titled report and both curves across editorial and gla
     maxDrawdown: 0.02,
     winRate: 1,
   };
-  for (const id of ['paper', 'obsidian', 'wormhole', 'wormhole-void']) {
+  for (const id of ['porcelain', 'obsidian', 'wormhole', 'wormhole-void']) {
     const labels = [],
       scales = [],
       points = [],
@@ -172,10 +172,10 @@ test('2x PNG cards draw a titled report and both curves across editorial and gla
               },
             },
     };
-    downloadKlineCard({ ...result, fallback: id === 'paper' }, [100000, 106000, 110000], {
+    downloadKlineCard({ ...result, fallback: id === 'porcelain' }, [100000, 106000, 110000], {
       id,
       name: id,
-      mode: id === 'paper' ? 'light' : 'dark',
+      mode: id === 'porcelain' ? 'light' : 'dark',
     });
     assert.equal(canvas.width, 1440);
     assert.equal(canvas.height, 1120);
@@ -183,7 +183,12 @@ test('2x PNG cards draw a titled report and both curves across editorial and gla
     assert.deepEqual(links, [['data:image/png', 'Kline-NVDA-2024-02-02-' + id + '.png']]);
     assert.equal(
       backgrounds[0],
-      { paper: '#f8f5ed', obsidian: '#101620', wormhole: '#060c1b', 'wormhole-void': '#000000' }[id]
+      {
+        porcelain: '#f8f5ed',
+        obsidian: '#101620',
+        wormhole: '#060c1b',
+        'wormhole-void': '#000000',
+      }[id]
     );
     assert.equal(points.length, 4);
     assert.ok(points.flat().every(Number.isFinite));
@@ -202,7 +207,7 @@ test('2x PNG cards draw a titled report and both curves across editorial and gla
     }
     assert.equal(
       labels.some((label) => label.includes('内置模拟行情')),
-      id === 'paper'
+      id === 'porcelain'
     );
   }
 });

@@ -170,7 +170,7 @@ test('report card inherits active site theme, draws a 2x PNG and initiates downl
   };
   downloadCard(
     simulate(0, 100, 'lump'),
-    { themeId: 'paper', themeName: '宣纸白', mode: 'light' },
+    { themeId: 'porcelain', themeName: '青瓷晨雾', mode: 'light' },
     '一次投入 ¥100'
   );
   const series = mergeHistory(history, [{ month: '2027-01', close: 28000, rate: 6.8 }]);
@@ -194,7 +194,7 @@ test('report card inherits active site theme, draws a 2x PNG and initiates downl
     [2, 2],
   ]);
   assert.deepEqual(downloads, [
-    'NDX-2010-01-paper.png',
+    'NDX-2010-01-porcelain.png',
     'NDX-2010-01-wormhole.png',
     'NDX-2010-01-wormhole-void.png',
   ]);

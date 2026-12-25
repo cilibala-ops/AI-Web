@@ -1,4 +1,4 @@
-# Frontend Standards: UI Alignment, 8-Theme Tokens, Chinese UX & Code Quality
+# Frontend Standards: UI Alignment, 4-Theme Tokens, Chinese UX & Code Quality
 
 ## 1. Simplified Chinese UX Red Line (全界面简体中文)
 
@@ -18,9 +18,9 @@
   - Icons: exclusively use `lucide-react` with consistent stroke weight and sizing.
   - Numeric alignment: all prices, percentages, counts, dates, and timestamps MUST use `font-mono tabular-nums`.
 
-## 3. Multi-Theme Compatibility (8 套皮肤全兼容)
+## 3. Multi-Theme Compatibility (4 套皮肤全兼容)
 
-- The site ships **8 themes** (`obsidian`, `paper`, `blueprint`, `terminal`, `pine`, `porcelain`, `wormhole`, `wormhole-void`), including **2 light themes** (`paper`, `porcelain`) and **2 liquid-glass wormhole themes** (`wormhole`, `wormhole-void`, each with `immersive` and `reading` modes).
+- The site ships **4 themes** (`obsidian`, `porcelain`, `wormhole`, `wormhole-void`), including **1 light theme** (`porcelain`) and **2 liquid-glass wormhole themes** (`wormhole`, `wormhole-void`, each with `immersive` and `reading` modes).
 - **Semantic tokens only**: NEVER hardcode Tailwind palette colors (`bg-slate-900`, `text-white`, `bg-black`, `text-gray-400`, etc.) or raw hex colors in JSX/CSS. Always use semantic tokens defined in `index.css`:
   - Surfaces & borders: `bg-bg`, `bg-surface`, `bg-surface-2`, `bg-surface-hover`, `bg-overlay`, `border-line`, `border-line-subtle`, `border-line-strong`
   - Text & accents: `text-ink`, `text-ink-2`, `text-ink-body`, `text-ink-muted`, `text-ink-dim`, `text-ink-faint`, `bg-accent`, `text-accent-ink`, `bg-accent-soft`

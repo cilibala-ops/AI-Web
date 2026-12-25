@@ -74,7 +74,7 @@ export function downloadCard(
   const themeId = theme.themeId || 'wormhole';
   const wormhole = themeId === 'wormhole' || themeId === 'wormhole-void';
   const voidWormhole = themeId === 'wormhole-void';
-  const light = theme.mode === 'light' || themeId === 'paper' || themeId === 'porcelain';
+  const light = theme.mode === 'light' || themeId === 'porcelain';
 
   const bg = voidWormhole
     ? '#000000'

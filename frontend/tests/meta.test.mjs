@@ -68,8 +68,12 @@ test('inline theme whitelist matches the React registry and its color modes', ()
   const registry = {};
   vm.runInNewContext(outputText, { exports: registry, require: createRequire(import.meta.url) });
   const themes = Object.fromEntries(registry.THEMES.map(({ id, mode }) => [id, mode]));
-  assert.equal(themes.wormhole, 'dark');
-  assert.equal(themes['wormhole-void'], 'dark');
+  assert.deepEqual(themes, {
+    obsidian: 'dark',
+    porcelain: 'light',
+    wormhole: 'dark',
+    'wormhole-void': 'dark',
+  });
   assert.equal(registry.DEFAULT_THEME_ID, 'wormhole');
   const html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8');
   const whitelist = html.match(/var valid\s*=\s*({[^}]+})/)?.[1];
@@ -80,7 +84,9 @@ test('inline theme whitelist matches the React registry and its color modes', ()
     assert.equal(root.dataset.theme, id);
     assert.equal(root.mode, mode);
   }
-  assert.equal(runThemeScript('constructor').dataset.theme, registry.DEFAULT_THEME_ID);
+  for (const removed of ['paper', 'blueprint', 'terminal', 'pine', 'constructor']) {
+    assert.equal(runThemeScript(removed).dataset.theme, registry.DEFAULT_THEME_ID);
+  }
 });
 
 test('inline wormhole preferences restore reading mode and bound the atmosphere', () => {

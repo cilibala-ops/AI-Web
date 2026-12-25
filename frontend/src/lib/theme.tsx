@@ -9,15 +9,7 @@ import {
   useState,
 } from 'react';
 
-export type ThemeId =
-  | 'obsidian'
-  | 'paper'
-  | 'blueprint'
-  | 'terminal'
-  | 'pine'
-  | 'porcelain'
-  | 'wormhole'
-  | 'wormhole-void';
+export type ThemeId = 'obsidian' | 'porcelain' | 'wormhole' | 'wormhole-void';
 
 export function isWormholeTheme(id: unknown): id is 'wormhole' | 'wormhole-void' {
   return id === 'wormhole' || id === 'wormhole-void';
@@ -100,70 +92,6 @@ export const THEMES: ThemeDefinition[] = [
       shade: [0.16, 0.16, 0.155],
       line: [0.95, 0.95, 0.935],
       accent: [1.0, 1.0, 0.98],
-      isLight: 0,
-    },
-  },
-  {
-    id: 'paper',
-    name: '宣纸白',
-    enName: 'SWISS PAPER',
-    tagline: '瑞士编排 · 朱砂暖纸',
-    mode: 'light',
-    metaColor: '#F6F4EF',
-    swatches: ['#F6F4EF', '#EAE5DB', '#C24124', '#181715'],
-    shader: {
-      bg: [0.965, 0.957, 0.937],
-      shade: [0.89, 0.87, 0.835],
-      line: [0.16, 0.145, 0.13],
-      accent: [0.76, 0.255, 0.14],
-      isLight: 1,
-    },
-  },
-  {
-    id: 'blueprint',
-    name: '深海蓝图',
-    enName: 'BLUEPRINT',
-    tagline: '精密制图 · 午夜青蓝',
-    mode: 'dark',
-    metaColor: '#07111E',
-    swatches: ['#07111E', '#0E1F35', '#38BDF8', '#E8F3FF'],
-    shader: {
-      bg: [0.027, 0.067, 0.118],
-      shade: [0.09, 0.21, 0.36],
-      line: [0.46, 0.78, 0.98],
-      accent: [0.22, 0.74, 0.97],
-      isLight: 0,
-    },
-  },
-  {
-    id: 'terminal',
-    name: '琥珀终端',
-    enName: 'AMBER CRT',
-    tagline: '复古量化 · 荧光琥珀',
-    mode: 'dark',
-    metaColor: '#0C0A07',
-    swatches: ['#0C0A07', '#18130D', '#F59E0B', '#F7EAD2'],
-    shader: {
-      bg: [0.047, 0.039, 0.027],
-      shade: [0.22, 0.15, 0.07],
-      line: [0.96, 0.67, 0.16],
-      accent: [1.0, 0.82, 0.36],
-      isLight: 0,
-    },
-  },
-  {
-    id: 'pine',
-    name: '静谧松林',
-    enName: 'ALPINE PINE',
-    tagline: '护眼墨绿 · 翡翠微光',
-    mode: 'dark',
-    metaColor: '#08110E',
-    swatches: ['#08110E', '#10201A', '#6EE7B7', '#EDF4EE'],
-    shader: {
-      bg: [0.031, 0.067, 0.055],
-      shade: [0.08, 0.22, 0.17],
-      line: [0.54, 0.9, 0.74],
-      accent: [0.43, 0.91, 0.72],
       isLight: 0,
     },
   },

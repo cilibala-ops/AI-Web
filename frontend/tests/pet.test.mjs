@@ -665,11 +665,7 @@ test('speech recognizes nested routes, themes, times, actions and wake-up withou
   for (const [themeId, pattern] of Object.entries({
     wormhole: /星云/,
     'wormhole-void': /虚空/,
-    terminal: /终端/,
     obsidian: /黑白/,
-    paper: /纸/,
-    pine: /翠绿/,
-    blueprint: /深海/,
     porcelain: /钴蓝/,
   }))
     check({ themeId }, pattern, 0.99);
