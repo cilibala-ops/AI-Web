@@ -6,6 +6,15 @@ import { arc, geometry, vector, type Vector } from './globeGeometry';
 
 const home = { city: '上海', country: '中国', lat: 31.2304, lon: 121.4737, visits: 0, uniqueIps: 0 };
 const normalize = (city: string) => city.replace(/市$/, '').toLowerCase();
+let cachedGlobeData: VisitorGlobeData | null = null;
+
+function buildSceneData(data: VisitorGlobeData | null) {
+  const base = data?.home ?? home;
+  const origin = vector(base.lat, base.lon);
+  const cities = (data?.points ?? []).map(point => ({ point, v: vector(point.lat, point.lon), label: normalize(point.city) }));
+  const arcs = cities.slice(0, 64).map(({ v }) => arc(v, origin));
+  return { base, origin, cities, arcs };
+}
 
 function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -15,6 +24,12 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
   const seenPing = useRef(lastPing?.id);
   const pulse = useRef({ label: '', start: -5000 });
   const reset = useRef(() => {});
+  const scene = useRef(buildSceneData(data));
+  const repaint = useRef(() => {});
+  useEffect(() => {
+    scene.current = buildSceneData(data);
+    repaint.current();
+  }, [data]);
   useEffect(() => { live.current = new Set(locations.map(p => normalize(p.label))); }, [locations]);
   useEffect(() => {
     if (!lastPing || seenPing.current === lastPing.id) return;
@@ -29,59 +44,22 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     const hint = tooltip.current!;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const { dots, grid } = geometry();
-    const base = data?.home ?? home;
-    const origin = vector(base.lat, base.lon);
-    const cities = (data?.points ?? []).map(point => ({ point, v: vector(point.lat, point.lon), label: normalize(point.city) }));
-    const arcs = cities.slice(0, 64).map(({ v }) => arc(v, origin));
     let width = 0, height = 0, radius = 0, vx = 0, vy = 0;
     let { yaw, pitch } = view.current;
     let x = -100, y = -100, drag = false, hover = false, frame = 0, previous = 0;
-    reset.current = () => { yaw = 1.76; pitch = .45; vx = vy = 0; };
-    function resize() {
-      const ratio = Math.min(2, window.devicePixelRatio);
-      width = el.clientWidth;
-      height = el.clientHeight;
-      radius = Math.min(width, height) * .414;
-      el.width = width * ratio;
-      el.height = height * ratio;
-      ctx.setTransform(ratio, 0, 0, ratio, width / 2 * ratio, height / 2 * ratio);
-    }
-    const observer = new ResizeObserver(resize);
-    observer.observe(el);
-    resize();
-    const pointer = (event: PointerEvent) => {
-      const rect = el.getBoundingClientRect();
-      const px = event.clientX - rect.left, py = event.clientY - rect.top;
-      if (drag) {
-        vx = (x - px) * .006;
-        vy = (py - y) * .006;
-        yaw += vx;
-        pitch = Math.max(-1.5, Math.min(1.5, pitch + vy));
-      }
-      x = px; y = py;
-    };
-    el.onpointerdown = event => {
-      pointer(event);
-      el.setPointerCapture(event.pointerId);
-      drag = true;
-      vx = vy = 0;
-    };
-    el.onpointermove = pointer;
-    el.onlostpointercapture = event => {
-      drag = false;
-      if (event.pointerType === 'touch') pointer(event);
-    };
-    el.onpointerleave = event => { if (!drag && event.pointerType !== 'touch') x = -100; };
+    reset.current = () => { yaw = 1.76; pitch = .45; vx = vy = 0; render(performance.now()); };
 
-    function draw(now: number) {
-      frame = requestAnimationFrame(draw);
-      if (!radius || now - previous < (reduced.matches && !drag ? 100 : 32)) return;
-      const dt = Math.min(2, (now - previous) / 33);
-      previous = now;
-      if (!drag && !reduced.matches && !hover) {
-        yaw += (vx + .0019) * dt;
-        pitch = Math.max(-1.5, Math.min(1.5, pitch + vy * dt));
-        vx *= .91 ** dt; vy *= .91 ** dt;
+    function render(now: number, advance = false) {
+      if (!radius) return;
+      const { base, origin, cities, arcs } = scene.current;
+      if (advance) {
+        const dt = previous ? Math.min(2, (now - previous) / 33) : 1;
+        previous = now;
+        if (!drag && !reduced.matches && !hover) {
+          yaw += (vx + .0019) * dt;
+          pitch = Math.max(-1.5, Math.min(1.5, pitch + vy * dt));
+          vx *= .91 ** dt; vy *= .91 ** dt;
+        }
       }
       const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
       let u = 0, v = 0;
@@ -91,8 +69,8 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         v = radius * (z * sp - b * cp);
         return z * cp + b * sp >= 0;
       }
-      function circle(x: number, y: number, r: number, color: string, ring = false) {
-        ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+      function circle(cx: number, cyPos: number, r: number, color: string, ring = false) {
+        ctx.beginPath(); ctx.arc(cx, cyPos, r, 0, 2 * Math.PI);
         if (ring) { ctx.strokeStyle = color; ctx.stroke(); }
         else { ctx.fillStyle = color; ctx.fill(); }
       }
@@ -161,14 +139,66 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       if (project(origin)) marker(base, '上海', true);
       hint.hidden = !hover;
     }
+
+    repaint.current = () => render(performance.now());
+
+    function resize() {
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const nextWidth = el.clientWidth;
+      const nextHeight = el.clientHeight;
+      if (!nextWidth || !nextHeight) return;
+      const pixelW = Math.round(nextWidth * ratio);
+      const pixelH = Math.round(nextHeight * ratio);
+      if (width === nextWidth && height === nextHeight && el.width === pixelW && el.height === pixelH) return;
+      width = nextWidth;
+      height = nextHeight;
+      radius = Math.min(width, height) * .414;
+      el.width = pixelW;
+      el.height = pixelH;
+      ctx.setTransform(ratio, 0, 0, ratio, width / 2 * ratio, height / 2 * ratio);
+      render(performance.now());
+    }
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    resize();
+    const pointer = (event: PointerEvent) => {
+      const rect = el.getBoundingClientRect();
+      const px = event.clientX - rect.left, py = event.clientY - rect.top;
+      if (drag) {
+        vx = (x - px) * .006;
+        vy = (py - y) * .006;
+        yaw += vx;
+        pitch = Math.max(-1.5, Math.min(1.5, pitch + vy));
+      }
+      x = px; y = py;
+    };
+    el.onpointerdown = event => {
+      pointer(event);
+      el.setPointerCapture(event.pointerId);
+      drag = true;
+      vx = vy = 0;
+    };
+    el.onpointermove = pointer;
+    el.onlostpointercapture = event => {
+      drag = false;
+      if (event.pointerType === 'touch') pointer(event);
+    };
+    el.onpointerleave = event => { if (!drag && event.pointerType !== 'touch') x = -100; };
+
+    function draw(now: number) {
+      frame = requestAnimationFrame(draw);
+      if (!radius || now - previous < (reduced.matches && !drag ? 100 : 32)) return;
+      render(now, true);
+    }
     frame = requestAnimationFrame(draw);
     return () => {
       view.current = { yaw, pitch };
+      repaint.current = () => {};
       cancelAnimationFrame(frame);
       observer.disconnect();
       el.onpointerdown = el.onpointermove = el.onlostpointercapture = el.onpointerleave = null;
     };
-  }, [data]);
+  }, []);
 
   return (
     <div className="relative overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_center,#102649,#040917_75%)] text-white">
@@ -183,12 +213,13 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
 
 export function VisitorGlobe() {
   const { onlineCount, locations, connected, lastPing, sendPing } = usePresence();
-  const [data, setData] = useState<VisitorGlobeData | null>(null);
+  const [data, setData] = useState<VisitorGlobeData | null>(() => cachedGlobeData);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState('');
   useEffect(() => {
     let active = true;
     const load = () => api.getVisitorGlobe().then(result => {
+      cachedGlobeData = result;
       if (active) { setData(result); setFailed(false); }
     }).catch(() => { if (active) setFailed(true); });
     void load();
