@@ -7,7 +7,7 @@ import {
   type StocksManager,
 } from '../../lib/api';
 import { pillButton } from '../layout/pillButton';
-import { StockHeading, StockSearchInput, stockLink } from './StockPrimitives';
+import { StockHeading, StockSearchInput, StockXRayLink } from './StockPrimitives';
 import { percent, quarter, tone, usd, useSnapshot } from './shared';
 
 const actionStyles: Record<HoldingAction, string> = {
@@ -40,13 +40,9 @@ export function filterHoldings(rows: StocksHolding[], filter: Filter, query: str
 
 function HoldingCode({ ticker, cusip }: { ticker: string; cusip: string }) {
   return ticker ? (
-    <a
-      className={stockLink}
-      title="查看个股体检"
-      href={`/stocks?tab=xray&symbol=us${encodeURIComponent(ticker)}`}
-    >
+    <StockXRayLink title="查看个股体检" symbol={`us${ticker}`}>
       {ticker} ↗
-    </a>
+    </StockXRayLink>
   ) : (
     <strong className="font-mono">{cusip}</strong>
   );

@@ -1,5 +1,5 @@
 import { Copy, Orbit, Upload } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { LabRange } from './LabRange';
 import { buildLiquidDisplacementMap } from './liquidGlassMath';
 
@@ -92,9 +92,18 @@ export function LiquidGlassStudio() {
     return () => clearTimeout(timer);
   }, [status]);
 
+  const deferredWidth = useDeferredValue(width);
+  const deferredRadius = useDeferredValue(radius);
+  const deferredBevel = useDeferredValue(bevel);
   const map = useMemo(
-    () => buildLiquidDisplacementMap(width, 152, Math.min(radius, width / 2), bevel),
-    [width, radius, bevel]
+    () =>
+      buildLiquidDisplacementMap(
+        deferredWidth,
+        152,
+        Math.min(deferredRadius, deferredWidth / 2),
+        deferredBevel
+      ),
+    [deferredWidth, deferredRadius, deferredBevel]
   );
   const diffusion = `blur(${blur}px) saturate(${saturate}%)`;
   const filter = `${diffusion} url(#studio-lens)`;
@@ -195,13 +204,15 @@ export function LiquidGlassStudio() {
               if (!el.hasPointerCapture(e.pointerId)) return;
               const box = el.parentElement!.getBoundingClientRect();
               const clamp = (n: number) => Math.max(0, Math.min(1, n));
+              const availW = box.width - rect.width;
+              const availH = box.height - rect.height;
               el.style.setProperty(
                 '--px',
-                String(clamp((e.clientX - box.left - grip.current.x) / (box.width - rect.width)))
+                String(availW > 0 ? clamp((e.clientX - box.left - grip.current.x) / availW) : 0.5)
               );
               el.style.setProperty(
                 '--py',
-                String(clamp((e.clientY - box.top - grip.current.y) / (box.height - rect.height)))
+                String(availH > 0 ? clamp((e.clientY - box.top - grip.current.y) / availH) : 0.5)
               );
             }}
           >

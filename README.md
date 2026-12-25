@@ -135,18 +135,21 @@ flowchart LR
 ├── backend/                     # Go 独立后端 (Zero-CGO + modernc.org/sqlite)
 │   ├── cmd/server/main.go       # 服务入口、配置加载与优雅退出
 │   └── internal/
-│       ├── api/                 # REST 路由与业务 Handler (含 /api/bootstrap & /api/admin)
+│       ├── api/                 # REST 路由、预编码快照缓存与业务 Handler (含 /api/bootstrap & /api/admin)
 │       ├── auth/                # Google OAuth 2.0 + 邮箱白名单 + HMAC Cookie 会话
+│       ├── cache/               # 带绝对过期时间的轻量级进程内有界 LRU 缓存泛型组件
 │       ├── changelog/           # 嵌入式发版改动日志 (entries.json) 启动幂等同步与 CRUD 服务
 │       ├── config/              # site.json 热加载与持久化
 │       ├── content/             # Markdown 解析、TOC 提取、知识图谱构建与写入
 │       ├── db/                  # SQLite WAL 初始化、建表迁移与默认 QDII 基金种子
 │       ├── funds/               # 东方财富采集、状态归一化、异动检测、定时巡检与邮件订阅推送
+│       ├── kline/               # K 线双盲实盘训练营题库同步、服务端锁仓推进与战绩榜服务
 │       ├── mailer/              # 零依赖标准库 SMTP 发信模块（465 TLS / 587 STARTTLS）
 │       ├── ndx/                 # 纳斯达克 100 收盘点位与美元汇率定时自动同步（东方财富 + FRED 容灾）
 │       ├── presence/            # 纯内存 SSE 实时同频中心与 Ping 脉冲广播（限流 + 优雅退出）
-│       ├── radar/               # 市场雷达 6 大宏观量化观测模块（抓取、回测计算、SQLite 持久化与定时调度）
-│       ├── sysmon/              # 零依赖 Linux /proc & statfs 服务器实时监控采集器
+│       ├── radar/               # 市场雷达 7 大宏观与情绪量化观测模块（抓取、回测计算、SQLite 持久化与定时调度）
+│       ├── stocks/              # 个股研报台（13F 机构季报、跨市场产业链、财报 X 光机缓存与单飞限流）
+│       ├── sysmon/              # 零依赖 Linux /proc & statfs 服务器实时监控采集器（无 STW 运行时指标）
 │       └── visitors/            # 访客记录服务（30s 去重、双源异步 GeoIP + 坐标聚合地球与明细清理）
 ├── frontend/                    # React + Vite + Tailwind v4 独立前端
 │   ├── src/

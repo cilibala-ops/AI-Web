@@ -1,5 +1,5 @@
 import { Mail, RefreshCw, Search, Send, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type AdminSubscribersPayload,
   type AdminUpdateSubscriberInput,
@@ -25,9 +25,13 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
 });
 
-function formatTime(value: string) {
-  return value ? dateFormat.format(new Date(value)) : '—';
+export function formatSubscriberTime(value: string) {
+  if (!value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : dateFormat.format(d);
 }
+
+const formatTime = formatSubscriberTime;
 
 export function SubscribersPanel({ showToast }: Props) {
   const [data, setData] = useState<AdminSubscribersPayload>();
@@ -38,19 +42,32 @@ export function SubscribersPanel({ showToast }: Props) {
   const [busy, setBusy] = useState<number>();
   const [deleting, setDeleting] = useState<number>();
   const [editing, setEditing] = useState<{ id: number; codes: string }>();
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError('');
     setDeleting(undefined);
     setEditing(undefined);
     try {
-      setData(await api.adminListSubscribers());
+      const next = await api.adminListSubscribers();
+      if (mountedRef.current && seq === reqSeqRef.current) setData(next);
     } catch (err) {
-      setError((err as Error).message);
-      setData(undefined);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setError((err as Error).message);
+        setData(undefined);
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reqSeqRef.current) setLoading(false);
     }
   }, []);
 

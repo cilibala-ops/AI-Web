@@ -112,6 +112,9 @@ func (u *HTTPUpstream) FetchTencentKline(ctx context.Context, sym string, count 
 
 	byDate := make(map[string]DailyBar, count)
 	for y := startYear; y <= endYear; y += 4 {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		yEnd := y + 3
 		fromStr := fmt.Sprintf("%04d-01-01", y)
 		toStr := fmt.Sprintf("%04d-12-31", yEnd)
@@ -119,6 +122,9 @@ func (u *HTTPUpstream) FetchTencentKline(ctx context.Context, sym string, count 
 			toStr = ""
 		}
 		bars, err := u.fetchTencentChunk(ctx, sym, fromStr, toStr, 1000, fq)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err != nil {
 			continue
 		}
@@ -164,6 +170,9 @@ func (u *HTTPUpstream) fetchTencentChunk(ctx context.Context, sym, startDate, en
 	var lastErr error
 	for _, host := range tencentHosts {
 		for attempt := 0; attempt < 2; attempt++ {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			target := fmt.Sprintf("%s%s?param=%s,day,%s,%s,%d%s&_=%d",
 				host, path, url.QueryEscape(sym), startDate, endDate, count, tail, time.Now().UnixMilli())
 			body, err := u.getBytes(ctx, target, "", 8<<20)
@@ -552,11 +561,20 @@ func (u *HTTPUpstream) FetchFredSeries(ctx context.Context, seriesID, cosd strin
 	var body []byte
 	var err error
 	for attempt := 0; attempt < 2; attempt++ {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		body, err = u.getBytesWith(ctx, u.h1Client, target, "", 4<<20)
 		if err == nil {
 			break
 		}
-		time.Sleep(time.Duration(attempt+1) * 300 * time.Millisecond)
+		if attempt == 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(300 * time.Millisecond):
+			}
+		}
 	}
 	if err != nil {
 		return nil, err

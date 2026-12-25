@@ -27,6 +27,7 @@ export default function GeekTerminal({ onClose }: { onClose: () => void }) {
   const history = useRef<string[]>([]);
   const cursor = useRef(0);
   const draft = useRef('');
+  const backdropPress = useRef(false);
   const [value, setValue] = useState('');
   const [lines, setLines] = useState<string[]>(['已接入观测站。输入 help 查看命令。']);
   const [busy, setBusy] = useState(false);
@@ -103,8 +104,12 @@ export default function GeekTerminal({ onClose }: { onClose: () => void }) {
       ref={modal}
       aria-label="Observatory Terminal"
       onCancel={onClose}
+      onPointerDown={(e) => {
+        backdropPress.current = e.target === modal.current;
+      }}
       onClick={(e) => {
-        if (e.target === modal.current) onClose();
+        if (backdropPress.current && e.target === modal.current) onClose();
+        backdropPress.current = false;
       }}
       className="mx-auto mt-[12dvh] w-[min(92vw,660px)] overflow-hidden rounded-2xl border border-white/20 bg-[#08131cf5] font-mono text-sm text-slate-100 shadow-2xl backdrop:bg-black/25"
     >

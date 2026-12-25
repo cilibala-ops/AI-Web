@@ -22,6 +22,8 @@ import { isWormholeTheme, useTheme, useWormholeMotion } from '../lib/theme';
 
 const MonochromeField = lazy(loadMonochromeField);
 if (
+  typeof window !== 'undefined' &&
+  window.location.pathname === '/' &&
   typeof document !== 'undefined' &&
   document.documentElement.dataset.theme &&
   !isWormholeTheme(document.documentElement.dataset.theme)

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   api,
@@ -104,7 +104,7 @@ function StockSearch({
           /^(?:(?:sh|sz)?\d{6}|(?:hk)?\d{5}|(?:us)?[a-z]{1,6}(?:-[a-z]|\.[ab])?(?:\.(?:oq|n))?)$/i.test(
             q
           );
-        const target = matches[active] ?? exact ?? (/^[a-z]+$/.test(q) ? matches[0] : undefined);
+        const target = matches[active] ?? exact ?? (/^[a-z]+$/i.test(q) ? matches[0] : undefined);
         if (target || direct || matches.length)
           pick(target?.symbol ?? (direct ? q : matches[0].symbol));
       }}
@@ -247,8 +247,14 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
   const [wacc, setWacc] = useState(9);
   const [multiple, setMultiple] = useState(15);
   const { marketCap, baseEarnings, histCagr } = dcf;
-  const implied = solveReverseDCF(marketCap, baseEarnings, wacc, multiple);
-  const matrix = buildSensitivityMatrix(marketCap, baseEarnings);
+  const implied = useMemo(
+    () => solveReverseDCF(marketCap, baseEarnings, wacc, multiple),
+    [marketCap, baseEarnings, wacc, multiple]
+  );
+  const matrix = useMemo(
+    () => buildSensitivityMatrix(marketCap, baseEarnings),
+    [marketCap, baseEarnings]
+  );
   return (
     <section className="xr-card">
       <h3>反向 DCF · 隐含增速沙盒</h3>

@@ -166,12 +166,14 @@ func (l *Loader) DeleteProject(rawSlug string) error {
 
 func (l *Loader) invalidateNotes() {
 	l.mu.Lock()
+	l.revision++
 	l.noteCache = nil
 	l.mu.Unlock()
 }
 
 func (l *Loader) invalidateProjects() {
 	l.mu.Lock()
+	l.revision++
 	l.projSig = ""
 	l.projects = nil
 	l.mu.Unlock()

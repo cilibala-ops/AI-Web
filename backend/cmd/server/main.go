@@ -84,22 +84,22 @@ func main() {
 		DBPath:             dbPath,
 		BandwidthLimitMbps: bandwidthLimitMbps,
 	})
-	sysMonitor.Start(ctx)
 
 	visitorSvc := visitors.NewService(conn, nil)
-	visitorSvc.Start(ctx)
 
 	ndxSvc := ndx.NewService(conn)
-	ndxSvc.Start(ctx)
 
 	radarSvc := radar.NewService(conn, nil)
-	radarSvc.Start(ctx)
-	stocksSvc := stocks.NewService(conn, radar.NewHTTPUpstream(), nil)
-	stocksSvc.Start(ctx)
-	klineSvc := kline.NewService(conn, radar.NewHTTPUpstream())
-	klineSvc.Start(ctx)
 
-	fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute)
+	stocksSvc := stocks.NewService(conn, radar.NewHTTPUpstream(), nil)
+
+	klineSvc := kline.NewService(conn, radar.NewHTTPUpstream())
+
+	pollers := []<-chan struct{}{
+		sysMonitor.Start(ctx), visitorSvc.Start(ctx), ndxSvc.Start(ctx), radarSvc.Start(ctx),
+		stocksSvc.Start(ctx), klineSvc.Start(ctx),
+		fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute),
+	}
 
 	srv := api.NewServer(conn, fundSvc, ndxSvc, radarSvc, stocksSvc, klineSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
 	httpServer := &http.Server{
@@ -127,7 +127,24 @@ func main() {
 	cancel()
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
-	_ = httpServer.Shutdown(shutdownCtx)
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Printf("HTTP shutdown: %v", err)
+		_ = httpServer.Close()
+	}
+	// No new handlers or polls should enqueue metadata and mail work after drain.
+	drained := make(chan struct{})
+	go func() {
+		for _, done := range pollers {
+			<-done
+		}
+		fundSvc.WaitWorkers()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(5 * time.Second):
+		log.Print("background shutdown timed out")
+	}
 }
 
 func envOrDefault(key, fallback string) string {

@@ -8,7 +8,7 @@ import {
   type SupplyChain,
 } from '../../lib/api';
 import { pillButton } from '../layout/pillButton';
-import { StockHeading, stockLink } from './StockPrimitives';
+import { StockHeading, StockXRayLink } from './StockPrimitives';
 import { percent, tone, useSnapshot } from './shared';
 
 const tiers = ['overseas', 'midstream', 'domestic'] as const;
@@ -166,12 +166,7 @@ function Topology({ chain }: { chain: SupplyChain }) {
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
           {active.symbol !== 'sh518880' && !/ETF/i.test(active.name) && (
-            <a
-              className={stockLink}
-              href={`/stocks?tab=xray&symbol=${encodeURIComponent(active.symbol)}`}
-            >
-              个股体检 ↗
-            </a>
+            <StockXRayLink symbol={active.symbol}>个股体检 ↗</StockXRayLink>
           )}
           <span className="text-ink-muted">关联逻辑</span>
           {related.map((e) => (

@@ -11,7 +11,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   api,
   type RadarAdminOverview,
@@ -54,17 +54,30 @@ export function RadarAdminPanel({
   const [saving, setSaving] = useState(false);
   const [syncingMod, setSyncingMod] = useState<string | null>(null);
   const [newMeetingDate, setNewMeetingDate] = useState('');
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const res = await api.adminGetRadar();
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setOverview(res);
       setDraft(res.config);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : '加载市场雷达配置失败', 'error');
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        showToast(e instanceof Error ? e.message : '加载市场雷达配置失败', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reqSeqRef.current) setLoading(false);
     }
   }, [showToast]);
 

@@ -1,6 +1,7 @@
 package funds
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -42,7 +43,6 @@ var (
 	// ErrRateLimited indicates EastMoney returned HTTP 403/429 or explicit rate-limiting.
 	ErrRateLimited = errors.New("eastmoney rate limited")
 
-	catalogArrayRegex  = regexp.MustCompile(`(?s)var\s+r\s*=\s*(\[.*\])\s*;?`)
 	trackingErrorRegex = regexp.MustCompile(`(?s)年化跟踪误差\s*</th>\s*<th[^>]*>\s*同类平均跟踪误差\s*</th>\s*</tr>\s*<tr[^>]*>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>\s*([0-9]+(?:\.[0-9]+)?)\s*%`)
 	htmlTrRegex        = regexp.MustCompile(`(?s)<tr[^>]*>(.*?)</tr>`)
 	htmlTdRegex        = regexp.MustCompile(`(?s)<td[^>]*>(.*?)</td>`)
@@ -380,19 +380,21 @@ func (c *EastMoneyClient) DiscoverUSIndexFunds(ctx context.Context) ([]Discovere
 
 // ParseUSIndexCatalog extracts all off-exchange NASDAQ-100 and S&P 500 funds from fundcode_search.js bytes.
 func ParseUSIndexCatalog(body []byte) ([]DiscoveredFund, error) {
-	m := catalogArrayRegex.FindSubmatch(body)
-	if len(m) < 2 {
-		return nil, fmt.Errorf("unexpected eastmoney catalog payload format")
+	start, end := bytes.IndexByte(body, '['), bytes.LastIndexByte(body, ']')
+	if start < 0 || end <= start {
+		return nil, errors.New("基金目录格式错误")
 	}
-
-	var rows [][]string
-	if err := json.Unmarshal(m[1], &rows); err != nil {
-		return nil, fmt.Errorf("parse eastmoney catalog json: %w", err)
+	dec := json.NewDecoder(bytes.NewReader(body[start : end+1]))
+	if _, err := dec.Token(); err != nil {
+		return nil, err
 	}
-
 	discovered := make([]DiscoveredFund, 0, 128)
 	seen := make(map[string]struct{}, 128)
-	for _, row := range rows {
+	var row []string
+	for dec.More() {
+		if err := dec.Decode(&row); err != nil {
+			return nil, fmt.Errorf("parse eastmoney catalog json: %w", err)
+		}
 		if len(row) < 4 {
 			continue
 		}
@@ -419,6 +421,9 @@ func ParseUSIndexCatalog(body []byte) ([]DiscoveredFund, error) {
 			IndexType:  indexType,
 			ShareClass: shareClass,
 		})
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, err
 	}
 	return discovered, nil
 }

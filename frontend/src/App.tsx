@@ -13,22 +13,24 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from './components/layout/Footer';
 import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
 import { Navbar } from './components/layout/Navbar';
-import { WormholeLiquidGlassFilters } from './components/layout/WormholeLiquidGlassFilters';
 import { api, type BootstrapPayload, readSWRCache, subscribeBootstrap } from './lib/api';
 import { PresenceProvider } from './lib/presence';
 import {
   loadChangelogPage,
   loadFundsPage,
+  loadHomePage,
   loadLabPage,
+  loadMarkdownRenderer,
   loadNoteDetailPage,
   loadNotesPage,
   loadProjectDetailPage,
   loadProjectsPage,
   loadRadarPage,
   loadStocksPage,
+  prefetchLabTab,
+  prefetchStocksTab,
 } from './lib/routePrefetch';
 import { isWormholeTheme, ThemeProvider, useTheme } from './lib/theme';
-import { HomePage } from './pages/HomePage';
 
 const CHUNK_RELOAD_KEY = 'yellven_chunk_reload_ts';
 
@@ -128,18 +130,26 @@ class RouteErrorBoundary extends Component<
   }
 }
 
+const HomePage = lazyWithRetry(loadHomePage);
+if (typeof window !== 'undefined' && window.location.pathname === '/') {
+  void loadHomePage();
+}
+
 const LabPage = lazyWithRetry(() => {
   const tab =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
-  if (tab === 'ndx') void api.prefetchNdxHistory();
-  else if (tab === 'kline') void api.prefetchKlineStats();
-  else if (!tab || tab === 'globe') void api.prefetchVisitorGlobe();
+  prefetchLabTab(tab);
   return loadLabPage();
 });
 const GeekTerminal = lazyWithRetry(() => import('./components/terminal/GeekTerminal'));
 const SitePet = lazyWithRetry(() => import('./components/pet/SitePet'));
 const loadWormholeBackdrop = () => import('./components/three/WormholeBackdrop');
 const WormholeBackdrop = lazyWithRetry(loadWormholeBackdrop);
+const loadWormholeLiquidGlassFilters = () =>
+  import('./components/layout/WormholeLiquidGlassFilters').then((m) => ({
+    default: m.WormholeLiquidGlassFilters,
+  }));
+const WormholeLiquidGlassFilters = lazyWithRetry(loadWormholeLiquidGlassFilters);
 if (typeof document !== 'undefined' && isWormholeTheme(document.documentElement.dataset.theme)) {
   void loadWormholeBackdrop();
 }
@@ -148,11 +158,14 @@ const FundsPage = lazyWithRetry(() => {
   return loadFundsPage();
 });
 const StocksPage = lazyWithRetry(() => {
-  if (new URLSearchParams(window.location.search).get('tab') === 'chain') {
-    void api.prefetchStocksChains();
-  } else {
-    void api.prefetchStocks13F();
-  }
+  const params =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search)
+      : new URLSearchParams();
+  prefetchStocksTab(params.get('tab'), {
+    symbol: params.get('symbol'),
+    peers: params.get('peers'),
+  });
   return loadStocksPage();
 });
 const RadarPage = lazyWithRetry(() => {
@@ -164,6 +177,7 @@ const NotesPage = lazyWithRetry(() => {
   return loadNotesPage();
 });
 const NoteDetailPage = lazyWithRetry(() => {
+  void loadMarkdownRenderer();
   const match =
     typeof window !== 'undefined' ? window.location.pathname.match(/^\/notes\/([^/?#]+)/) : null;
   if (match?.[1]) {
@@ -180,6 +194,7 @@ const ProjectsPage = lazyWithRetry(() => {
   return loadProjectsPage();
 });
 const ProjectDetailPage = lazyWithRetry(() => {
+  void loadMarkdownRenderer();
   const match =
     typeof window !== 'undefined' ? window.location.pathname.match(/^\/projects\/([^/?#]+)/) : null;
   if (match?.[1]) {
@@ -195,9 +210,10 @@ const ChangelogPage = lazyWithRetry(() => {
   void api.prefetchChangelog();
   return loadChangelogPage();
 });
-const AdminPage = lazyWithRetry(() =>
-  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
-);
+const AdminPage = lazyWithRetry(() => {
+  void api.prefetchAuthMe();
+  return import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }));
+});
 
 function resolveDocumentTitle(pathname: string, brand: string, brandSub: string): string {
   if (pathname.startsWith('/lab')) return `实验室 · ${brand}`;
@@ -229,7 +245,14 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
     if (pathname.startsWith('/admin')) return;
     const ref = !initialReferrerSent.current ? document.referrer || '' : '';
     initialReferrerSent.current = true;
-    api.recordVisit(pathname, ref);
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(() => api.recordVisit(pathname, ref), {
+        timeout: 900,
+      });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = window.setTimeout(() => api.recordVisit(pathname, ref), 500);
+    return () => window.clearTimeout(timer);
   }, [pathname]);
 
   useEffect(() => {
@@ -304,6 +327,12 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const showNebula = themeId === 'wormhole';
   const site = bootstrap?.site ?? null;
 
+  useEffect(() => {
+    if (!isAdminRoute) {
+      void api.getBootstrap({ silent: Boolean(bootstrap) }).catch(() => {});
+    }
+  }, [isAdminRoute]);
+
   return (
     <div
       className={`flex min-h-screen flex-col text-ink ${showWormhole ? 'isolate bg-transparent' : 'bg-bg'}`}
@@ -313,7 +342,9 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
           <Suspense fallback={null}>
             <WormholeBackdrop showNebula={showNebula} />
           </Suspense>
-          <WormholeLiquidGlassFilters />
+          <Suspense fallback={null}>
+            <WormholeLiquidGlassFilters />
+          </Suspense>
           <div
             className={
               isAdminRoute ? 'wormhole-top-scrim wormhole-top-scrim--admin' : 'wormhole-top-scrim'
@@ -352,10 +383,13 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = subscribeBootstrap(setBootstrap);
-    void api.getBootstrap().catch(() => {});
-
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') void api.revalidateBootstrap();
+      if (
+        document.visibilityState === 'visible' &&
+        !window.location.pathname.startsWith('/admin')
+      ) {
+        void api.revalidateBootstrap();
+      }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {

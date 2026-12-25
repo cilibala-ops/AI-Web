@@ -212,7 +212,7 @@ func TestSentimentLiveReusesBreadth(t *testing.T) {
 		t.Fatal("320-bar refresh must retain the older annual observations")
 	}
 	up.failRank = true
-	if err = svc.SyncModule(ctx, ModuleSentiment, "live"); err == nil || svc.GetPublicDashboard().Sentiment != prev || svc.GetPublicDashboard().Health[ModuleSentiment].Status != "error" {
+	if err = svc.SyncModule(ctx, ModuleSentiment, "live"); err == nil || svc.GetPublicDashboard().Sentiment != prev || svc.GetPublicDashboard().Health[ModuleSentiment].Status != "ok" {
 		t.Fatal("rank outage should retain last snapshot")
 	}
 }
@@ -317,5 +317,108 @@ func TestLiveDoesNotWaitForBreadthBackfill(t *testing.T) {
 	close(up.release)
 	if err := <-done; err != nil || len(svc.GetPublicDashboard().Sentiment.BreadthHistory) != 120 {
 		t.Fatalf("full sync: %v", err)
+	}
+}
+
+type spotProbe struct {
+	fakeUpstream
+	history atomic.Int32
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *spotProbe) FetchTencentKline(ctx context.Context, sym string, n int, fq string) ([]DailyBar, error) {
+	p.history.Add(1)
+	return p.fakeUpstream.FetchTencentKline(ctx, sym, n, fq)
+}
+
+func (p *spotProbe) FetchTencentRealtime(ctx context.Context, syms []string) (map[string]RealtimeQuote, error) {
+	if len(syms) == 1 && syms[0] == "probe" && p.entered != nil {
+		close(p.entered)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-p.release:
+			return nil, errors.New("报价失败")
+		}
+	}
+	return p.fakeUpstream.FetchTencentRealtime(ctx, syms)
+}
+
+func TestLiveFailurePreservesHealthAndIsolatesScheduledSync(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "live.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	p := &spotProbe{entered: make(chan struct{}), release: make(chan struct{})}
+	s := NewService(conn, p)
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	seed := func(module string, payload any) {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.recordSuccess(module, "schedule", s.cfgRev, data, "2026-12-24", "2026-12-24T08:00:00Z", 10)
+	}
+	seed(ModuleRegime, RegimeSnapshot{Markets: []RegimeMarketItem{{Sym: "probe", Close: 100, Phase: "牛", At: "2026-12-24"}}})
+	seed(ModuleRatio, RatioSnapshot{N: 2500})
+	live := make(chan error, 1)
+	go func() { _, _, err := s.RefreshLive(ctx); live <- err }()
+	select {
+	case <-p.entered:
+	case <-ctx.Done():
+		t.Fatal("spot path not used")
+	}
+	if n := p.history.Load(); n != 0 {
+		t.Fatal("unexpected history fetch", n)
+	}
+	// The scheduled worker must complete independently of the blocked spot quote.
+	if err := s.SyncModule(ctx, ModuleRegime, "schedule"); err != nil {
+		t.Fatal(err)
+	}
+	if p.history.Load() == 0 {
+		t.Fatal("scheduled sync joined the live flight")
+	}
+	prior := s.GetPublicDashboard().Regime
+	close(p.release)
+	if err := <-live; err == nil {
+		t.Fatal("expected warning")
+	}
+	if s.GetPublicDashboard().Regime != prior {
+		t.Fatal("live failure replaced full sync")
+	}
+	for _, svc := range []*Service{s, NewService(conn, p)} {
+		h := svc.GetPublicDashboard().Health[ModuleRegime]
+		if h.Status != "ok" || h.ErrorMsg != "" {
+			t.Fatal(h)
+		}
+	}
+	var failures int
+	if err := conn.QueryRow("SELECT count(*) FROM radar_sync_logs WHERE trigger='live' AND module=? AND status='error'", ModuleRegime).Scan(&failures); err != nil || failures != 1 {
+		t.Fatal(failures, err)
+	}
+}
+
+func TestLiveSpotDetachedFromFirstCaller(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "live.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	p := &spotProbe{}
+	s := NewService(conn, p)
+	s.nowFn = func() time.Time { return time.Date(2026, 12, 25, 11, 0, 0, 0, beijingLoc) }
+	s.recordSuccess(ModuleRegime, "schedule", s.cfgRev, []byte(`{"markets":[{"sym":"probe","close":100,"phase":"牛","at":"2026-12-24"}]}`), "", "", 1)
+	old := s.GetPublicDashboard().Regime
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.SyncModule(ctx, ModuleRegime, "live"); err != nil {
+		t.Fatal(err)
+	}
+	next := s.GetPublicDashboard().Regime
+	if p.history.Load() != 0 || old.Markets[0].Close != 100 || next.Markets[0].Close != 1.5 || next.Bull != 1 || next.SnapAt == "" {
+		t.Fatal(old, next)
 	}
 }

@@ -25,25 +25,31 @@ var (
 	ErrBusy     = errors.New("题库同步进行中")
 	ErrExpired  = errors.New("本局已过期，请新开一局")
 	ErrConflict = errors.New("本局进度已锁定，无法修改此前的操作")
-	ErrLimited  = errors.New("十分钟内最多上榜 10 次，请稍后重试")
+	ErrLimited  = errors.New("操作过于频繁，请稍后重试")
 )
 
 type Service struct {
-	db          *sql.DB
-	upstream    radar.Upstream
-	now         func() time.Time
-	mu          sync.Mutex
-	sessions    map[string]*list.Element
-	recent      list.List
-	syncMu      sync.Mutex
-	syncing     atomic.Bool
-	submitMu    sync.Mutex
-	submissions map[string][]time.Time
+	db             *sql.DB
+	upstream       radar.Upstream
+	now            func() time.Time
+	mu             sync.Mutex
+	creations      map[string][]time.Time
+	coverageMu     sync.Mutex
+	cachedCoverage map[string]coverage
+	stats          Stats
+	boards         map[string][]Entry
+	sessions       map[string]*list.Element
+	recent         list.List
+	syncMu         sync.Mutex
+	syncing        atomic.Bool
+	submitMu       sync.Mutex
+	submissions    map[string][]time.Time
 }
 
 func NewService(db *sql.DB, upstream radar.Upstream) *Service {
 	return &Service{
 		db: db, upstream: upstream, now: time.Now,
+		creations: make(map[string][]time.Time), boards: make(map[string][]Entry),
 		sessions:    make(map[string]*list.Element),
 		submissions: make(map[string][]time.Time),
 	}
@@ -75,7 +81,15 @@ func (s *Service) remember(g *game) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.recent.Len() >= capacity {
-		old := s.recent.Remove(s.recent.Back()).(*game)
+		victim := s.recent.Back()
+		now := s.now()
+		for e := victim; e != nil; e = e.Prev() {
+			if !now.Before(e.Value.(*game).expires) {
+				victim = e
+				break
+			}
+		}
+		old := s.recent.Remove(victim).(*game)
 		delete(s.sessions, old.id)
 	}
 	s.sessions[g.id] = s.recent.PushFront(g)
@@ -143,7 +157,33 @@ func (s *Service) sample(ctx context.Context, market string, n int) (stock, []ra
 	return v, bars, false, nil
 }
 
-func (s *Service) CreateSession(ctx context.Context, market string, rounds int) (Session, error) {
+func (s *Service) allowCreation(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	cutoff := now.Add(-5 * time.Minute)
+	hits := s.creations[ip]
+	for len(hits) > 0 && !hits[0].After(cutoff) {
+		hits = hits[1:]
+	}
+	if len(hits) >= 60 {
+		return false
+	}
+	if len(hits) == 0 && len(s.creations) >= 4096 {
+		for key, times := range s.creations {
+			if !times[len(times)-1].After(cutoff) {
+				delete(s.creations, key)
+			}
+		}
+		if len(s.creations) >= 4096 {
+			return false
+		}
+	}
+	s.creations[ip] = append(hits, now)
+	return true
+}
+
+func (s *Service) CreateSession(ctx context.Context, market string, rounds int, ip string) (Session, error) {
 	if market == "" {
 		market = "all"
 	}
@@ -152,6 +192,9 @@ func (s *Service) CreateSession(ctx context.Context, market string, rounds int) 
 	}
 	if !validMarket(market) || (rounds != 60 && rounds != 90 && rounds != 120) {
 		return Session{}, ErrInvalid
+	}
+	if !s.allowCreation(ip) {
+		return Session{}, ErrLimited
 	}
 	v, raw, fallback, err := s.sample(ctx, market, warmup+rounds)
 	if err != nil {

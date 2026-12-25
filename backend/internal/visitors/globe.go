@@ -2,8 +2,10 @@ package visitors
 
 import (
 	"context"
+	"database/sql"
 	"math"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -134,11 +136,48 @@ func (s *Service) LookupCityByIP(ctx context.Context, ip string) string {
 	if !publicIP(ip) {
 		return ""
 	}
+	s.cityMu.Lock()
+	defer s.cityMu.Unlock()
+	if label, ok := s.cities.Get(ip, s.nowFn()); ok {
+		return label
+	}
 	var city, region, location string
-	if s.db.QueryRowContext(ctx, "SELECT city,region,location FROM visitor_ips WHERE ip=?", ip).Scan(&city, &region, &location) != nil {
+	err := s.db.QueryRowContext(ctx, "SELECT city,region,location FROM visitor_ips WHERE ip=?", ip).Scan(&city, &region, &location)
+	if err != nil && err != sql.ErrNoRows {
 		return ""
 	}
-	return cityLabel(city, region, location)
+	label := cityLabel(city, region, location)
+	ttl := 6 * time.Hour
+	if label == "" {
+		ttl = 5 * time.Minute
+	}
+	s.cities.Put(ip, label, s.nowFn().Add(ttl))
+	return label
+}
+
+func (s *Service) invalidateLocations(ip string) {
+	s.cityMu.Lock()
+	if ip == "" {
+		s.cities.Clear()
+	} else {
+		s.cities.Delete(ip)
+		s.unresolved.Delete(ip)
+	}
+	s.cityMu.Unlock()
+	s.invalidateGlobe()
+}
+
+func (s *Service) invalidateGlobe() {
+	s.globeMu.Lock()
+	s.globeGen++
+	s.globeUntil = time.Time{}
+	s.globeMu.Unlock()
+}
+
+func (s *Service) GlobeRevision() uint64 {
+	s.globeMu.RLock()
+	defer s.globeMu.RUnlock()
+	return s.globeGen
 }
 
 type GlobePoint struct {
@@ -158,10 +197,20 @@ type GlobeResponse struct {
 }
 
 func (s *Service) GlobePoints(ctx context.Context) (GlobeResponse, error) {
+	s.globeMu.RLock()
+	if s.nowFn().Before(s.globeUntil) {
+		out := s.globe
+		s.globeMu.RUnlock()
+		out.Points = slices.Clone(out.Points)
+		return out, nil
+	}
+	s.globeMu.RUnlock()
 	s.globeMu.Lock()
 	defer s.globeMu.Unlock()
 	if s.nowFn().Before(s.globeUntil) {
-		return s.globe, nil
+		out := s.globe
+		out.Points = slices.Clone(out.Points)
+		return out, nil
 	}
 	out := GlobeResponse{Home: GlobePoint{City: "上海", Country: "中国", Lat: 31.2304, Lon: 121.4737}, Points: []GlobePoint{}}
 	rows, err := s.db.QueryContext(ctx, "SELECT ip,country,region,city,location,lat,lon,visit_count FROM visitor_ips")
@@ -222,6 +271,7 @@ func (s *Service) GlobePoints(ctx context.Context) (GlobeResponse, error) {
 		return a.Visits > b.Visits
 	})
 	s.globe = out
+	s.globe.Points = slices.Clone(out.Points)
 	s.globeUntil = s.nowFn().Add(time.Minute)
 	return out, nil
 }

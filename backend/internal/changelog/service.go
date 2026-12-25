@@ -119,13 +119,50 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, nil
 }
 
+func (s *Service) Revision() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.generation
+}
+
+type Milestone struct {
+	ID    string `json:"id"`
+	Date  string `json:"date"`
+	Title string `json:"title"`
+	Level string `json:"level"`
+}
+
+func (s *Service) TopMilestones(limit int) ([]Milestone, error) {
+	raw, err := s.current()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Milestone, 0, min(max(0, limit), len(raw.Entries)))
+	for _, level := range []string{"milestone", "major"} {
+		for _, e := range raw.Entries {
+			if len(out) >= limit {
+				return out, nil
+			}
+			if e.Level == level {
+				out = append(out, Milestone{e.ID, e.Date, e.Title, e.Level})
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *Service) List() (ListResult, error) {
+	out, err := s.current()
+	return out.clone(), err
+}
+
+func (s *Service) current() (ListResult, error) {
 	s.mu.RLock()
 	snapshot, generation := s.snapshot, s.generation
 	s.mu.RUnlock()
 	// Published snapshots are immutable, including the nested string slices.
 	if snapshot != nil {
-		return snapshot.clone(), nil
+		return *snapshot, nil
 	}
 
 	out := ListResult{Entries: []Entry{}}
@@ -159,7 +196,7 @@ func (s *Service) List() (ListResult, error) {
 		s.snapshot = &out
 	}
 	s.mu.Unlock()
-	return out.clone(), nil
+	return out, nil
 }
 
 // Use fixed-width UTC timestamps so text ordering preserves creation order.

@@ -1,6 +1,7 @@
 export const routes = {
   home: '/',
   funds: '/funds',
+  radar: '/radar',
   stocks: '/stocks',
   notes: '/notes',
   projects: '/projects',

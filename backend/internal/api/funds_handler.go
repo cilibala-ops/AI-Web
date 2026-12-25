@@ -14,7 +14,7 @@ import (
 func (s *Server) handleGetFunds(w http.ResponseWriter, r *http.Request) {
 	payload, err := s.fundService.GetDashboard(r.Context())
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "读取基金数据失败", err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
@@ -41,7 +41,11 @@ func refreshErrorStatus(err error) int {
 func (s *Server) handleRefreshFunds(w http.ResponseWriter, r *http.Request) {
 	payload, skipped, err := s.fundService.AdminRefresh(r.Context())
 	if err != nil {
-		writeJSON(w, refreshErrorStatus(err), map[string]any{"error": err.Error()})
+		if errors.Is(err, funds.ErrRateLimited) {
+			writeJSON(w, refreshErrorStatus(err), map[string]string{"error": "基金数据源暂时限流，请稍后重试"})
+		} else {
+			writeFailure(w, refreshErrorStatus(err), "刷新基金数据失败，请稍后重试", err)
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -50,16 +54,23 @@ func (s *Server) handleRefreshFunds(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleGetFundEvents(w http.ResponseWriter, r *http.Request) {
+func fundEventLimit(r *http.Request) int {
 	limit := 30
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil {
 			limit = n
 		}
 	}
-	events, err := s.fundService.ListEvents(limit)
+	if limit < 1 || limit > 100 {
+		return 30
+	}
+	return limit
+}
+
+func (s *Server) handleGetFundEvents(w http.ResponseWriter, r *http.Request) {
+	events, err := s.fundService.ListEvents(fundEventLimit(r))
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "读取限购记录失败", err)
 		return
 	}
 	writeCachedJSON(w, r, http.StatusOK, map[string]any{"events": events})
@@ -73,7 +84,7 @@ func (s *Server) handleAddFund(w http.ResponseWriter, r *http.Request) {
 
 	item, err := s.fundService.AddFund(r.Context(), in)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusBadRequest, "添加基金失败，请核对基金代码", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"fund": item})
@@ -91,7 +102,7 @@ func (s *Server) handleUpdateFund(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "未找到该基金"})
 			return
 		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusBadRequest, "更新基金失败，请检查填写内容", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -104,7 +115,7 @@ func (s *Server) handleDeleteFund(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "未找到该基金"})
 			return
 		}
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "删除基金失败", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

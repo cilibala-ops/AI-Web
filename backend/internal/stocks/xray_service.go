@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +30,58 @@ func (s *Service) SearchStocks(ctx context.Context, q string) ([]StockMatch, err
 	if q == "" || !utf8.ValidString(q) || utf8.RuneCountInString(q) > 50 {
 		return nil, ErrQuery
 	}
-	return s.xray.Search(ctx, q)
+	if hits, ok := s.searches.Get(q, s.now()); ok {
+		return slices.Clone(hits), nil
+	}
+	gen := s.lookupGeneration()
+	result := s.searchSF.DoChan(strconv.FormatUint(gen, 10)+":"+q, func() (any, error) {
+		if hits, ok := s.searches.Get(q, s.now()); ok {
+			return hits, nil
+		}
+		fetch, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		select {
+		case s.xraySlots <- struct{}{}:
+			defer func() { <-s.xraySlots }()
+		case <-fetch.Done():
+			return nil, fetch.Err()
+		}
+		hits, err := s.xray.Search(fetch, q)
+		s.cacheMu.RLock()
+		defer s.cacheMu.RUnlock()
+		if err == nil && gen == s.cacheGen {
+			s.searches.Put(q, hits, s.now().Add(5*time.Minute))
+		}
+		return hits, err
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case res := <-result:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return slices.Clone(res.Val.([]StockMatch)), nil
+	}
+}
+
+func (s *Service) lookupGeneration() uint64 {
+	s.cacheMu.RLock()
+	defer s.cacheMu.RUnlock()
+	return s.cacheGen
+}
+
+func (s *Service) clearLookups() {
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	s.clearLookupsLocked()
+}
+
+func (s *Service) clearLookupsLocked() {
+	s.cacheGen++
+	s.xrayCache.Clear()
+	s.noData.Clear()
+	s.searches.Clear()
 }
 
 func (s *Service) allowLookup(ip string) bool {
@@ -58,6 +111,11 @@ func (s *Service) allowLookup(ip string) bool {
 }
 
 func (s *Service) cachedXRay(ctx context.Context, key string) (XRay, bool) {
+	if x, ok := s.xrayCache.Get(key, s.now()); ok {
+		return x, true
+	}
+	s.cacheMu.RLock()
+	defer s.cacheMu.RUnlock()
 	var data []byte
 	var fetched string
 	var x XRay
@@ -65,9 +123,7 @@ func (s *Service) cachedXRay(ctx context.Context, key string) (XRay, bool) {
 	if err != nil || s.now().Sub(parseStamp(fetched)) >= xrayTTL || json.Unmarshal(data, &x) != nil || len(x.Reports) == 0 || x.Quarterly == nil {
 		return XRay{}, false
 	}
-	// Move to the newest rowid without advancing fetched_at (absolute TTL).
-	_, _ = s.db.ExecContext(ctx, `UPDATE stocks_xray_cache SET rowid=(SELECT max(rowid)+1 FROM stocks_xray_cache)
- WHERE symbol=? AND rowid<(SELECT max(rowid) FROM stocks_xray_cache)`, key)
+	s.xrayCache.Put(key, x, parseStamp(fetched).Add(xrayTTL))
 	return x, true
 }
 
@@ -87,7 +143,7 @@ func (s *Service) saveXRay(ctx context.Context, key string, x XRay) error {
 	if _, err = tx.ExecContext(ctx, "INSERT OR REPLACE INTO stocks_xray_cache(symbol,payload_json,fetched_at) VALUES(?,?,?)", key, string(data), x.FetchedAt); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM stocks_xray_cache WHERE rowid IN (SELECT rowid FROM stocks_xray_cache ORDER BY rowid DESC LIMIT -1 OFFSET ?)`, xrayCapacity); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM stocks_xray_cache WHERE symbol IN (SELECT symbol FROM stocks_xray_cache ORDER BY fetched_at DESC, rowid DESC LIMIT -1 OFFSET ?)`, xrayCapacity); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -99,21 +155,28 @@ func (s *Service) GetXRay(ctx context.Context, rawSymbol, clientIP string) (XRay
 		return XRay{}, err
 	}
 	key := market + code // bare ticker, search result and 13F links share a snapshot
+	if _, ok := s.noData.Get(key, s.now()); ok {
+		return XRay{}, ErrNoData
+	}
+	gen := s.lookupGeneration()
 	if x, ok := s.cachedXRay(ctx, key); ok {
 		return x, nil
 	}
 	if ctx.Err() != nil {
 		return XRay{}, ctx.Err()
 	}
-	result := s.xraySF.DoChan(key, func() (any, error) {
+	if !s.allowLookup(clientIP) {
+		return XRay{}, ErrRateLimit
+	}
+	result := s.xraySF.DoChan(strconv.FormatUint(gen, 10)+":"+key, func() (any, error) {
 		// A disconnected first caller must not cancel the other waiters.
 		fetch, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
 		defer cancel()
 		if x, ok := s.cachedXRay(fetch, key); ok {
 			return x, nil
 		}
-		if !s.allowLookup(clientIP) {
-			return nil, ErrRateLimit
+		if _, ok := s.noData.Get(key, s.now()); ok {
+			return nil, ErrNoData
 		}
 		select {
 		case s.xraySlots <- struct{}{}:
@@ -122,10 +185,21 @@ func (s *Service) GetXRay(ctx context.Context, rawSymbol, clientIP string) (XRay
 			return nil, fetch.Err()
 		}
 		x, err := s.fetchXRay(fetch, symbol, market, code)
+		s.cacheMu.RLock()
+		defer s.cacheMu.RUnlock()
+		if gen != s.cacheGen {
+			return x, err
+		}
 		if err != nil {
+			if errors.Is(err, ErrNoData) {
+				s.noData.Put(key, true, s.now().Add(2*time.Minute))
+			}
 			return nil, err
 		}
-		return x, s.saveXRay(fetch, key, x)
+		if err = s.saveXRay(fetch, key, x); err == nil {
+			s.xrayCache.Put(key, x, parseStamp(x.FetchedAt).Add(xrayTTL))
+		}
+		return x, err
 	})
 	select {
 	case <-ctx.Done():

@@ -62,7 +62,7 @@ func (s *Server) handleAdminSaveRadarConfig(w http.ResponseWriter, r *http.Reque
 	}
 	saved, err := s.radarSvc.SaveConfig(r.Context(), body.Config)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusBadRequest, "保存雷达设置失败，请检查填写内容", err)
 		return
 	}
 
@@ -78,7 +78,7 @@ func (s *Server) handleAdminSaveRadarConfig(w http.ResponseWriter, r *http.Reque
 			}
 			if radar.IsValidModule(mod) {
 				if err := s.radarSvc.SyncModule(ctx, mod, "admin_config"); err != nil {
-					syncResults[mod] = err.Error()
+					syncResults[mod] = "同步失败，请稍后重试"
 				} else {
 					syncResults[mod] = "ok"
 				}
@@ -117,11 +117,11 @@ func (s *Server) handleAdminSyncRadar(w http.ResponseWriter, r *http.Request) {
 		results = s.radarSvc.SyncAll(ctx, "admin_manual")
 	} else {
 		if !radar.IsValidModule(mod) {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "未知的雷达模块：" + mod})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "未知的雷达模块"})
 			return
 		}
 		if err := s.radarSvc.SyncModule(ctx, mod, "admin_manual"); err != nil {
-			results[mod] = err.Error()
+			results[mod] = "同步失败，请稍后重试"
 		} else {
 			results[mod] = "ok"
 		}
@@ -146,7 +146,7 @@ func (s *Server) handleAdminResetRadar(w http.ResponseWriter, r *http.Request) {
 	}
 	saved, err := s.radarSvc.ResetConfig(r.Context(), strings.TrimSpace(body.Section))
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusBadRequest, "重置雷达设置失败，请检查分组", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

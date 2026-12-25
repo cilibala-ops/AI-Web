@@ -17,8 +17,12 @@ import { chart, cutoff, downloadCard, metrics, money } from './ndxCard';
 function Curve({ result }: { result: Result }) {
   const { points } = result;
   const [focus, highlight] = useState<number | null>(null);
+  const startMonth = points[0]?.month;
+  useEffect(() => {
+    highlight(null);
+  }, [startMonth]);
   const end = points.length - 1;
-  const current = focus ?? end;
+  const current = focus !== null && focus <= end ? focus : end;
   const active = points[current];
   const { x, y, max, valuePoints, principalPoints, events } = useMemo(() => {
     const c = chart(result, 700, 230);
@@ -176,8 +180,12 @@ export function NdxTimeMachine() {
   const [amount, setAmount] = useState('5388');
   const [mode, setMode] = useState<Mode>('lump');
   const [error, setError] = useState('');
-  const valid = Number(amount) >= 1 && Number(amount) <= 1e8;
-  const r = valid ? simulate(start, Number(amount), mode, series) : null;
+  const numAmount = Number(amount);
+  const valid = numAmount >= 1 && numAmount <= 1e8;
+  const r = useMemo(
+    () => (valid ? simulate(start, numAmount, mode, series) : null),
+    [valid, start, numAmount, mode, series]
+  );
   const months = series.length - start - 1;
   const headline = `如果 ${Math.floor(months / 12) || ''}${months >= 12 ? ' 年' : ''}${months % 12 ? ' ' + (months % 12) + ' 个月' : ''}前买了纳指`;
   const strategy = (mode === 'dca' ? '每月定投 ' : '一次投入 ') + money(Number(amount));
@@ -221,7 +229,7 @@ export function NdxTimeMachine() {
                   </div>
                 ))}
               </div>
-              <Curve key={start} result={r} />
+              <Curve result={r} />
             </>
           ) : (
             <p role="alert" className="text-sm text-danger">

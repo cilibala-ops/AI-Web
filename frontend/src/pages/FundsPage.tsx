@@ -14,7 +14,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { SubscribeModal } from '../components/funds/SubscribeModal';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 import {
@@ -745,7 +745,7 @@ export function FundsPage() {
   const { themeId } = useTheme();
   const wormhole = isWormholeTheme(themeId);
   const [data, setData] = useState<FundsDashboard | null>(readInitialFunds);
-  const [loading, setLoading] = useState(() => !readInitialFunds());
+  const [loading, setLoading] = useState<boolean>(() => data === null);
   const [error, setError] = useState('');
 
   const [indexFilter, setIndexFilter] = useState<IndexFilter>('all');
@@ -756,6 +756,7 @@ export function FundsPage() {
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [watchedCodes, setWatchedCodes] = useState<Set<string>>(() => readLocalWatchlist());
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [sortKey, setSortKey] = useState<SortKey>('limit_desc');
   const loadSeqRef = useRef(0);
 
@@ -833,7 +834,7 @@ export function FundsPage() {
 
   const shareScoped = useMemo(() => {
     const list = data?.funds || [];
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return list.filter((f) => {
       if (shareFilter === 'STANDARD' && !isStandardDisplayFund(f)) return false;
       if (shareFilter === 'A' && (!isStandardDisplayFund(f) || f.shareClass !== 'A')) return false;
@@ -852,7 +853,7 @@ export function FundsPage() {
       }
       return true;
     });
-  }, [data, shareFilter, starredOnly, watchedCodes, query]);
+  }, [data, shareFilter, starredOnly, watchedCodes, deferredQuery]);
 
   const watchedInCurrentShareCount = useMemo(() => {
     const list = data?.funds || [];
@@ -974,6 +975,17 @@ export function FundsPage() {
     }
     return { agencySum, directSum, hasUnlimited, purchasable };
   }, [filtered]);
+
+  const formattedEvents = useMemo(
+    () =>
+      (data?.events || []).map((ev) => ({
+        ev,
+        badge: eventLabel(ev),
+        detail: formatEventDetail(ev),
+        timeStr: new Date(ev.detectedAt).toLocaleString('zh-CN', { hour12: false }),
+      })),
+    [data?.events]
+  );
 
   const summary = data?.summary;
   const totalFunds = summary?.totalFunds || 0;
@@ -1456,7 +1468,7 @@ export function FundsPage() {
               <FundRow
                 key={fund.code}
                 fund={fund}
-                idx={idx}
+                idx={Math.min(idx, 13)}
                 isOpen={expandedCode === fund.code}
                 isWatched={watchedCodes.has(fund.code)}
                 onToggleExpand={toggleExpand}
@@ -1486,35 +1498,30 @@ export function FundsPage() {
           </span>
         </div>
 
-        {(data?.events || []).length === 0 ? (
+        {formattedEvents.length === 0 ? (
           <div className="rounded-xl border border-line-subtle bg-surface px-5 py-4 text-xs text-ink-dim">
             暂无异动记录。新增跟踪的基金、代销或直销额度变动、申购暂停与恢复都会自动记录在这里。
           </div>
         ) : (
           <div className="divide-y divide-line-subtle overflow-hidden rounded-xl border border-line">
-            {data!.events.map((ev) => {
-              const badge = eventLabel(ev);
-              return (
-                <div
-                  key={ev.id}
-                  className="flex flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3 text-xs transition-colors hover:bg-surface-hover"
-                >
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 font-mono text-xs ${badge.cls}`}
-                    >
-                      {badge.text}
-                    </span>
-                    <span className="font-mono text-ink-muted">{ev.code}</span>
-                    <span className="font-medium text-ink">{ev.fundName}</span>
-                    <span className="font-mono text-ink-body">{formatEventDetail(ev)}</span>
-                  </div>
-                  <span className="font-mono text-xs tabular-nums text-ink-faint">
-                    {new Date(ev.detectedAt).toLocaleString('zh-CN', { hour12: false })}
+            {formattedEvents.map(({ ev, badge, detail, timeStr }) => (
+              <div
+                key={ev.id}
+                className="flex flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3 text-xs transition-colors hover:bg-surface-hover"
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-mono text-xs ${badge.cls}`}
+                  >
+                    {badge.text}
                   </span>
+                  <span className="font-mono text-ink-muted">{ev.code}</span>
+                  <span className="font-medium text-ink">{ev.fundName}</span>
+                  <span className="font-mono text-ink-body">{detail}</span>
                 </div>
-              );
-            })}
+                <span className="font-mono text-xs tabular-nums text-ink-faint">{timeStr}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>

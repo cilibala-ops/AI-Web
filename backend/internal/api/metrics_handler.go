@@ -104,22 +104,30 @@ func (s *Server) bumpMetric(w http.ResponseWriter, r *http.Request, field string
 		cooldown = time.Hour
 		views, likes = 0, 1
 	}
+	var counts metricPair
+	wrote := false
 	err = s.metrics.increment(key, time.Now(), cooldown, func() error {
-		s.invalidateMetricsCache()
-		defer s.invalidateMetricsCache()
-		_, err := s.db.ExecContext(r.Context(), `
+		wrote = true
+		err := s.db.QueryRowContext(r.Context(), `
 			INSERT INTO content_metrics (content_type, slug, views, likes, updated_at)
 			VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT(content_type, slug) DO UPDATE SET
 				views = views + excluded.views,
 				likes = likes + excluded.likes,
 				updated_at = excluded.updated_at
-		`, cType, slug, views, likes, time.Now().Format(time.RFC3339))
+ RETURNING views,likes
+		`, cType, slug, views, likes, time.Now().Format(time.RFC3339)).Scan(&counts.views, &counts.likes)
+		if err == nil {
+			s.invalidateMetricsCache()
+		}
 		return err
 	})
-	var counts metricPair
-	if err == nil {
-		err = s.db.QueryRowContext(r.Context(), "SELECT views, likes FROM content_metrics WHERE content_type = ? AND slug = ?", cType, slug).Scan(&counts.views, &counts.likes)
+	if err == nil && !wrote {
+		var ok bool
+		counts, ok = s.loadMetricsMap(cType)[slug]
+		if !ok {
+			err = s.db.QueryRowContext(r.Context(), "SELECT views, likes FROM content_metrics WHERE content_type = ? AND slug = ?", cType, slug).Scan(&counts.views, &counts.likes)
+		}
 	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "统计更新失败"})

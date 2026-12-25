@@ -9,11 +9,11 @@ const preDeployTotal =
     : null;
 const minTotalFunds = Number(process.env.MIN_TOTAL_FUNDS || '60');
 
-async function fetchWithTimeout(url, timeoutMs = 10_000) {
+async function fetchWithTimeout(url, { headers, timeoutMs = 10_000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { signal: controller.signal, headers: { 'User-Agent': 'observatory-verify/1.0' } });
+    return await fetch(url, { signal: controller.signal, headers: { 'User-Agent': 'observatory-verify/1.0', ...headers } });
   } finally {
     clearTimeout(timer);
   }
@@ -52,8 +52,8 @@ async function main() {
   assert.ok(Array.isArray(boot.notes) && boot.notes.length > 0, '/api/bootstrap notes list is empty');
   assert.ok(Array.isArray(boot.projects) && boot.projects.length > 0, '/api/bootstrap projects list is empty');
 
-  const boot304 = await fetch(`${siteUrl}/api/bootstrap`, {
-    headers: { 'User-Agent': 'observatory-verify/1.0', 'If-None-Match': bootEtag },
+  const boot304 = await fetchWithTimeout(`${siteUrl}/api/bootstrap`, {
+    headers: { 'If-None-Match': bootEtag },
   });
   assert.equal(boot304.status, 304, `/api/bootstrap If-None-Match expected 304, got ${boot304.status}`);
 

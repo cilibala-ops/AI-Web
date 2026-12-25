@@ -7,19 +7,20 @@ import (
 	"runtime"
 	"time"
 
+	"observatory/internal/sysmon"
 	"observatory/internal/visitors"
 )
 
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	if s.hub == nil {
-		http.Error(w, "offline", 503)
+		writeJSON(w, 503, map[string]string{"error": "在线服务暂不可用"})
 		return
 	}
 	ip := visitors.NormalizeIP(r.RemoteAddr)
 	label := s.visitors.LookupCityByIP(r.Context(), ip)
 	client := s.hub.Subscribe(ip, label)
 	if client == nil {
-		http.Error(w, "stream limit", 429)
+		writeJSON(w, 429, map[string]string{"error": "在线连接过多，请稍后重试"})
 		return
 	}
 	defer s.hub.Unsubscribe(client)
@@ -73,7 +74,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
 	if s.hub == nil {
-		http.Error(w, "offline", 503)
+		writeJSON(w, 503, map[string]string{"error": "在线服务暂不可用"})
 		return
 	}
 	body := struct{ X, Y float64 }{.5, .5}
@@ -127,16 +128,15 @@ func (s *Server) handleNeofetch(w http.ResponseWriter, r *http.Request) {
 		if s.hub != nil {
 			online = s.hub.Count()
 		}
-		var m runtime.MemStats
-		runtime.ReadMemStats(&m)
+		heap, total := sysmon.RuntimeMemory()
 		// Explicit public allowlist. Do not embed the admin metrics snapshot.
 		s.neo = map[string]any{
 			"os":            runtime.GOOS,
 			"arch":          runtime.GOARCH,
 			"goVersion":     runtime.Version(),
 			"uptimeSeconds": int64(time.Since(s.startedAt).Seconds()),
-			"memAllocMB":    float64(m.Alloc) / 1048576,
-			"memSysMB":      float64(m.Sys) / 1048576,
+			"memAllocMB":    float64(heap) / 1048576,
+			"memSysMB":      float64(total) / 1048576,
 			"dbSizeMB":      size,
 			"goroutines":    runtime.NumGoroutine(),
 			"notesCount":    notes,

@@ -163,7 +163,9 @@ test('changelog CRUD uses the private routes, uncached reads and encoded entry I
   assert.deepEqual(
     fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
       assert.equal(init.credentials, 'include');
-      if (!init.method) assert.equal(init.cache, 'no-store');
+      if (!init.method) {
+        assert.equal(init.cache, url === '/api/changelog' ? 'no-cache' : 'no-store');
+      }
       return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
     }),
     [
@@ -207,7 +209,7 @@ test('changelog intent and navigation share silent GETs, with separate fresh sna
   t.after(subscribeLoading((n) => loading.push(n)));
   const clock = t.mock.method(Date, 'now', () => 1_000_000);
   fetchMock.mock.mockImplementation(async (path, init) => {
-    assert.equal(init.cache, 'no-store');
+    assert.equal(init.cache, path === '/api/changelog' ? 'no-cache' : 'no-store');
     return Response.json(changelogPayload(path));
   });
   const [, , pub, admin] = await Promise.all([
@@ -343,4 +345,72 @@ test('likes and views follow content identity across renames and reset on slug r
   await recordViewOnce('note', 'renamed', 'first');
   await recordViewOnce('note', 'sample', 'second');
   assert.equal(calls.mock.callCount(), 3);
+});
+
+test('bumpView and bumpLike update list and detail SWR snapshots in-place without destroying caches', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const { api, readSWRCache } = await import('../src/lib/api.ts?inplace-metrics');
+  fetchMock.mock.mockImplementation(async (url) => {
+    if (url === '/api/notes') {
+      return Response.json({
+        notes: [
+          {
+            slug: 'perf',
+            title: 'Perf',
+            date: '2026-12-25',
+            category: '架构',
+            tags: ['Go'],
+            summary: 's',
+            related: [],
+            readingTime: 3,
+            featured: true,
+            views: 10,
+            likes: 2,
+          },
+        ],
+        graph: { nodes: [], edges: [] },
+      });
+    }
+    if (url === '/api/notes/perf') {
+      return Response.json({
+        note: {
+          slug: 'perf',
+          title: 'Perf',
+          date: '2026-12-25',
+          category: '架构',
+          tags: ['Go'],
+          summary: 's',
+          related: [],
+          readingTime: 3,
+          featured: true,
+          views: 10,
+          likes: 2,
+          content: '## Hi',
+          toc: [],
+        },
+        related: [],
+      });
+    }
+    if (url === '/api/metrics/note/perf/view') {
+      return Response.json({ views: 11, likes: 2 });
+    }
+    if (url === '/api/metrics/note/perf/like') {
+      return Response.json({ views: 11, likes: 3 });
+    }
+    return Response.json({ ok: true });
+  });
+
+  await api.getNotes();
+  await api.getNote('perf');
+  await api.bumpView('note', 'perf');
+  assert.equal(api.readCachedNotes()?.notes[0]?.views, 11);
+  assert.equal(api.readCachedNote('perf')?.note.views, 11);
+  assert.equal(readSWRCache('notes')?.notes[0]?.views, 11);
+  // Repeated readSWRCache hits reuse memoized object reference without re-parsing
+  assert.equal(readSWRCache('notes'), readSWRCache('notes'));
+
+  await api.bumpLike('note', 'perf');
+  assert.equal(api.readCachedNotes()?.notes[0]?.likes, 3);
+  assert.equal(api.readCachedNote('perf')?.note.likes, 3);
+  assert.equal(readSWRCache('notes')?.notes[0]?.likes, 3);
 });

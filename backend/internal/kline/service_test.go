@@ -89,7 +89,7 @@ func TestInvalidReplay(t *testing.T) {
 
 func create(t *testing.T, s *Service, market string, rounds int) Session {
 	t.Helper()
-	session, err := s.CreateSession(t.Context(), market, rounds)
+	session, err := s.CreateSession(t.Context(), market, rounds, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +99,10 @@ func create(t *testing.T, s *Service, market string, rounds int) Session {
 func TestBlindSession(t *testing.T) {
 	s := testService(t)
 	ctx := t.Context()
-	if _, err := s.CreateSession(ctx, "xx", 60); err != ErrInvalid {
+	if _, err := s.CreateSession(ctx, "xx", 60, "test"); err != ErrInvalid {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateSession(ctx, "all", 30); err != ErrInvalid {
+	if _, err := s.CreateSession(ctx, "all", 30, "test"); err != ErrInvalid {
 		t.Fatal(err)
 	}
 	for _, m := range []string{"cn", "hk", "us", "all"} {
@@ -482,4 +482,62 @@ func TestAdminAndBackgroundSyncExcludeEachOther(t *testing.T) {
 			t.Fatal(view, err)
 		}
 	}
+}
+
+func TestCoverageCacheAndFilteredBoard(t *testing.T) {
+	s := testService(t)
+	ctx := t.Context()
+	if stats, err := s.Stats(ctx); err != nil || stats.Synced != 0 {
+		t.Fatal(stats, err)
+	}
+	s.upstream = &mockSource{}
+	if err := s.syncCorpus(ctx, corpus[:1], 0); err != nil {
+		t.Fatal(err)
+	}
+	if stats, err := s.Stats(ctx); err != nil || stats.Synced != 1 {
+		t.Fatal(stats, err)
+	}
+	if create(t, s, corpus[0].market, 60).Fallback {
+		t.Fatal("stale coverage after sync")
+	}
+	if entries, err := s.Leaderboard(ctx, "us", 1); err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+	for i, market := range []string{"us", "hk", "us", "cn"} {
+		if err := s.submit(ctx, "ip", fmt.Sprint(i), &Reveal{Market: market, EvalResult: EvalResult{Alpha: float64(i), EquityCurve: []float64{1, 2}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := s.Leaderboard(ctx, "us", 1)
+	if err != nil || len(entries) != 1 || entries[0].Nickname != "2" {
+		t.Fatal(entries, err)
+	}
+	entries[0].Nickname = "mutated"
+	entries, err = s.Leaderboard(ctx, "us", 10)
+	if err != nil || len(entries) != 2 || entries[0].Nickname != "2" || entries[1].Market != "us" {
+		t.Fatal(entries, err)
+	}
+	if _, err := s.ClearLeaderboard(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := s.Leaderboard(ctx, "us", 10); err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+}
+
+func TestCreateSessionIPBudget(t *testing.T) {
+	s := testService(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	for range 60 {
+		create(t, s, "all", 60)
+	}
+	if _, err := s.CreateSession(t.Context(), "all", 60, "test"); err != ErrLimited {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateSession(t.Context(), "all", 60, "another"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Minute)
+	create(t, s, "all", 60)
 }

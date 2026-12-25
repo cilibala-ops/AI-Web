@@ -129,14 +129,14 @@ export function KlineChart({
       });
     }
     const redraw = () => draw(ctx);
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(redraw);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
     redraw();
-    const observer = new ResizeObserver(redraw);
-    observer.observe(el);
     window.addEventListener('resize', redraw);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', redraw);
-    };
+    return () => window.removeEventListener('resize', redraw);
   }, [bars, account, enabled, theme, dates]);
 
   return (
@@ -167,7 +167,9 @@ export function KlineChart({
           onPointerCancel={() => hover(null)}
           onPointerMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            const i = Math.floor(((e.clientX - rect.left) * bars.length) / (rect.width - gutter));
+            const plotWidth = rect.width - gutter;
+            if (plotWidth <= 0 || bars.length === 0) return;
+            const i = Math.floor(((e.clientX - rect.left) * bars.length) / plotWidth);
             hover({ index: Math.max(0, Math.min(bars.length - 1, i)), y: e.clientY - rect.top });
           }}
         />

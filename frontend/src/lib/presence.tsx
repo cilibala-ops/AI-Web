@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api, type PingEvent } from './api';
 
@@ -29,9 +29,23 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     let stream: EventSource | undefined;
     let retry: number | undefined;
     let pause: number | undefined;
+    let deferTimer: number | undefined;
+    let idleHandle: number | undefined;
     let delay = 1000;
 
+    function cancelDeferredConnect() {
+      if (deferTimer !== undefined) {
+        clearTimeout(deferTimer);
+        deferTimer = undefined;
+      }
+      if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleHandle);
+        idleHandle = undefined;
+      }
+    }
+
     function close() {
+      cancelDeferredConnect();
       clearTimeout(retry);
       stream?.close();
       stream = undefined;
@@ -40,18 +54,34 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     }
 
     function connect() {
+      cancelDeferredConnect();
       if (stream || document.hidden) return;
       clearTimeout(retry);
       const source = new EventSource('/api/presence/stream');
       stream = source;
       source.addEventListener('presence', (event) => {
         if (source !== stream) return;
-        setSnapshot(JSON.parse(event.data));
-        setConnected(true);
-        delay = 1000;
+        try {
+          const parsed = JSON.parse(event.data) as Snapshot;
+          if (parsed && typeof parsed.onlineCount === 'number' && Array.isArray(parsed.locations)) {
+            setSnapshot(parsed);
+            setConnected(true);
+            delay = 1000;
+          }
+        } catch {
+          // Ignore malformed SSE payloads.
+        }
       });
       source.addEventListener('ping', (event) => {
-        if (source === stream && !document.hidden) setLastPing(JSON.parse(event.data));
+        if (source !== stream || document.hidden) return;
+        try {
+          const parsed = JSON.parse(event.data) as PingEvent;
+          if (parsed && typeof parsed.id === 'string') {
+            setLastPing(parsed);
+          }
+        } catch {
+          // Ignore malformed SSE payloads.
+        }
       });
       source.onerror = () => {
         if (source !== stream) return;
@@ -69,7 +99,24 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       else connect();
     }
 
-    visibility();
+    // Defer initial SSE connection until after first paint / critical route data load.
+    if (!document.hidden) {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleHandle = window.requestIdleCallback(
+          () => {
+            idleHandle = undefined;
+            connect();
+          },
+          { timeout: 900 }
+        );
+      } else {
+        deferTimer = window.setTimeout(() => {
+          deferTimer = undefined;
+          connect();
+        }, 600);
+      }
+    }
+
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', close);
     window.addEventListener('pageshow', visibility);
@@ -83,8 +130,18 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     };
   }, [admin]);
 
+  const contextValue = useMemo(
+    () => ({
+      ...snapshot,
+      connected,
+      lastPing,
+      sendPing: api.sendPresencePing,
+    }),
+    [snapshot, connected, lastPing]
+  );
+
   return (
-    <Presence.Provider value={{ ...snapshot, connected, lastPing, sendPing: api.sendPresencePing }}>
+    <Presence.Provider value={contextValue}>
       {children}
       {!admin && lastPing && (
         <div

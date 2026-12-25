@@ -1,5 +1,7 @@
 import { Search } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { stockXRayIntent } from '../../lib/routePrefetch';
 
 export function StockHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
@@ -30,3 +32,31 @@ export function StockSearchInput(props: ComponentProps<'input'>) {
 
 export const stockLink =
   'pill-accent-soft inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors hover:underline';
+
+export function StockXRayLink({
+  symbol,
+  className = stockLink,
+  title,
+  children,
+}: {
+  symbol: string;
+  className?: string;
+  title?: string;
+  children: ReactNode;
+}) {
+  const href = `/stocks?tab=xray&symbol=${encodeURIComponent(symbol)}`;
+  const intent = stockXRayIntent(symbol);
+  const inRouter = typeof useInRouterContext === 'function' && useInRouterContext();
+  if (inRouter) {
+    return (
+      <Link to={href} title={title} className={className} {...intent}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a title={title} className={className} href={href} {...intent}>
+      {children}
+    </a>
+  );
+}

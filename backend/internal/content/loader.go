@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -124,6 +125,9 @@ type Loader struct {
 	contentDir string
 	mu         sync.RWMutex
 	noteCache  *noteSnapshot
+	revision   uint64
+	checkAfter time.Time
+	diskSig    [2]string
 	projSig    string
 	projects   []ProjectDetail
 }
@@ -234,6 +238,35 @@ func (l *Loader) GetNote(slug string) (*NoteDetail, []NoteMeta, error) {
 	return found, related, nil
 }
 
+// Revision bounds filesystem work for hot serialized reads. Direct loader
+// calls still validate file signatures immediately, including in-place edits.
+func (l *Loader) Revision() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if !now.Before(l.checkAfter) {
+		for i, dir := range []string{"notes", "projects"} {
+			sig, _, err := scanMarkdownFiles(filepath.Join(l.contentDir, dir))
+			if err != nil && !os.IsNotExist(err) {
+				l.revision++
+				continue
+			}
+			if sig != l.diskSig[i] {
+				l.diskSig[i] = sig
+				l.revision++
+			}
+		}
+		l.checkAfter = now.Add(time.Second)
+	}
+	return l.revision
+}
+
+func (m ProjectMeta) clone() ProjectMeta {
+	m.Tags = slices.Clone(m.Tags)
+	m.Highlights = slices.Clone(m.Highlights)
+	return m
+}
+
 func (l *Loader) ListProjects() ([]ProjectMeta, error) {
 	all, err := l.loadAllProjects()
 	if err != nil {
@@ -241,7 +274,7 @@ func (l *Loader) ListProjects() ([]ProjectMeta, error) {
 	}
 	metas := make([]ProjectMeta, len(all))
 	for i, p := range all {
-		metas[i] = p.ProjectMeta
+		metas[i] = p.ProjectMeta.clone()
 	}
 	return metas, nil
 }
@@ -254,6 +287,8 @@ func (l *Loader) GetProject(slug string) (*ProjectDetail, error) {
 	for i := range all {
 		if all[i].Slug == slug {
 			cp := all[i]
+			cp.ProjectMeta = cp.ProjectMeta.clone()
+			cp.TOC = slices.Clone(cp.TOC)
 			return &cp, nil
 		}
 	}

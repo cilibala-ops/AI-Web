@@ -656,6 +656,9 @@ test('speech recognizes nested routes, themes, times, actions and wake-up withou
   for (const [pathname, pattern] of Object.entries({
     '/': /档案/,
     '/funds': /限购/,
+    '/radar': /雷达/,
+    '/stocks': /研报/,
+    '/lab': /实验室/,
     '/notes/abc': /笔记/,
     '/projects/p': /项目/,
     '/changelog': /日志/,

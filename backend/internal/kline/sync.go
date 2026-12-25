@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"sync"
 	"time"
@@ -24,6 +25,11 @@ type coverage struct {
 }
 
 func (s *Service) coverage(ctx context.Context) (map[string]coverage, error) {
+	s.coverageMu.Lock()
+	defer s.coverageMu.Unlock()
+	if s.cachedCoverage != nil {
+		return s.cachedCoverage, nil
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT symbol,count(*),max(updated_at),max(trade_date) FROM kline_bars GROUP BY symbol`)
 	if err != nil {
 		return nil, err
@@ -39,12 +45,21 @@ func (s *Service) coverage(ctx context.Context) (map[string]coverage, error) {
 		c.updated, _ = time.Parse(time.RFC3339, stamp)
 		out[sym] = c
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	s.cachedCoverage = out
+	s.stats = corpusStats(out)
+	return out, nil
 }
 
 func (s *Service) Stats(ctx context.Context) (Stats, error) {
-	all, err := s.coverage(ctx)
-	return corpusStats(all), err
+	if _, err := s.coverage(ctx); err != nil {
+		return Stats{}, err
+	}
+	s.coverageMu.Lock()
+	defer s.coverageMu.Unlock()
+	return s.stats, nil
 }
 
 func corpusStats(all map[string]coverage) Stats {
@@ -57,8 +72,11 @@ func corpusStats(all map[string]coverage) Stats {
 	return stats
 }
 
-func (s *Service) Start(ctx context.Context) {
+func (s *Service) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+
 		timer := time.NewTimer(6 * time.Second)
 		defer timer.Stop()
 		for {
@@ -73,6 +91,7 @@ func (s *Service) Start(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
 func (s *Service) AdminSync(ctx context.Context) error {
@@ -165,5 +184,22 @@ func (s *Service) replaceSeries(ctx context.Context, v stock, bars []radar.Daily
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// Publish a new map so concurrent samplers can finish using the old one.
+	s.coverageMu.Lock()
+	defer s.coverageMu.Unlock()
+	if s.cachedCoverage != nil {
+		next := maps.Clone(s.cachedCoverage)
+		c := coverage{count: len(bars)}
+		c.updated, _ = time.Parse(time.RFC3339, stamp)
+		for _, b := range bars {
+			c.latest = max(c.latest, b.Date)
+		}
+		next[v.symbol] = c
+		s.cachedCoverage = next
+		s.stats = corpusStats(next)
+	}
+	return nil
 }

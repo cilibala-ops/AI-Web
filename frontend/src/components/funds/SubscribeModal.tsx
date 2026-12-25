@@ -14,6 +14,7 @@ const field =
 
 export function SubscribeModal({ watchedCodes, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdropPress = useRef(false);
   const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const [enabled, setEnabled] = useState<boolean>();
@@ -113,8 +114,12 @@ export function SubscribeModal({ watchedCodes, onClose }: Props) {
       ref={dialog}
       aria-labelledby="subscription-title"
       onCancel={onClose}
+      onPointerDown={(e) => {
+        backdropPress.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropPress.current && e.target === e.currentTarget) onClose();
+        backdropPress.current = false;
       }}
       className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/55"
     >

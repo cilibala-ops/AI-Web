@@ -174,11 +174,15 @@ function readInitialTheme(): ThemeId {
   return DEFAULT_THEME_ID;
 }
 
+let themeSwitchingTimer: number | undefined;
+
 function applyThemeToDocument(def: ThemeDefinition, animate: boolean) {
   const root = document.documentElement;
   if (animate) {
+    if (themeSwitchingTimer !== undefined) window.clearTimeout(themeSwitchingTimer);
     root.classList.add('theme-switching');
-    window.setTimeout(() => {
+    themeSwitchingTimer = window.setTimeout(() => {
+      themeSwitchingTimer = undefined;
       root.classList.remove('theme-switching');
     }, 320);
   }
@@ -242,20 +246,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useLayoutEffect(() => {
-    if (!isWormholeTheme(themeId)) return;
+    if (!isWormholeTheme(themeId)) {
+      const root = document.documentElement;
+      delete root.dataset.wormholeMode;
+      root.style.removeProperty('--wormhole-atmosphere');
+      root.style.removeProperty('--wormhole-glass-transparency');
+      return;
+    }
     const root = document.documentElement;
     root.dataset.wormholeMode = prefs.mode;
     root.style.setProperty('--wormhole-atmosphere', String(prefs.brightness / 100));
     root.style.setProperty('--wormhole-glass-transparency', String(prefs.glassTransparency / 100));
-    try {
-      localStorage.setItem(WORMHOLE_PREFS_KEY, JSON.stringify(prefs));
-    } catch {
-      // Storage may be disabled. Keep the controls usable for this session.
-    }
+    const saveTimer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(WORMHOLE_PREFS_KEY, JSON.stringify(prefs));
+      } catch {
+        // Storage may be disabled. Keep the controls usable for this session.
+      }
+    }, 120);
     return () => {
-      delete root.dataset.wormholeMode;
-      root.style.removeProperty('--wormhole-atmosphere');
-      root.style.removeProperty('--wormhole-glass-transparency');
+      window.clearTimeout(saveTimer);
     };
   }, [themeId, prefs]);
 

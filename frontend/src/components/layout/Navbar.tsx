@@ -106,12 +106,17 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
     const header = headerRef.current;
     if (!wormhole || !open || !menu || !header) return;
 
+    let scrollRaf = 0;
     const position = () => {
+      scrollRaf = 0;
       const { left, bottom, width } = header.getBoundingClientRect();
       menu.style.left = `${left}px`;
       menu.style.top = `${bottom + 10}px`;
       menu.style.width = `${width}px`;
       menu.style.maxHeight = `calc(100dvh - ${bottom + 22}px)`;
+    };
+    const onScroll = () => {
+      if (!scrollRaf) scrollRaf = window.requestAnimationFrame(position);
     };
     const close = () => setOpen(false);
     const onOutside = (event: Event) => {
@@ -136,13 +141,14 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
 
     position();
     menu.querySelector('a')?.focus({ preventScroll: true });
-    window.addEventListener('scroll', position, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', close);
     document.addEventListener('pointerdown', onOutside);
     document.addEventListener('focusin', onOutside);
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      window.removeEventListener('scroll', position);
+      if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', close);
       document.removeEventListener('pointerdown', onOutside);
       document.removeEventListener('focusin', onOutside);
@@ -171,14 +177,14 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
       });
     };
 
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncPill);
+      ro.observe(nav);
+      return () => ro.disconnect();
+    }
     syncPill();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncPill) : null;
-    ro?.observe(nav);
     window.addEventListener('resize', syncPill);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener('resize', syncPill);
-    };
+    return () => window.removeEventListener('resize', syncPill);
   }, [themeId, pathname]);
 
   const mobileItems = open && (

@@ -41,16 +41,25 @@ function readInitialRadar(): RadarPublicDashboard | null {
 export function RadarPage() {
   const { themeId } = useTheme();
   const wormhole = isWormholeTheme(themeId);
-  const [data, setData] = useState<RadarPublicDashboard | null>(readInitialRadar);
-  const [loading, setLoading] = useState(() => !readInitialRadar());
+  const [initialRadar] = useState<RadarPublicDashboard | null>(readInitialRadar);
+  const [data, setData] = useState<RadarPublicDashboard | null>(initialRadar);
+  const [loading, setLoading] = useState(() => initialRadar === null);
   const [refreshing, setRefreshing] = useState(false);
-  const [cooldown, setCooldown] = useState(() => readInitialRadar()?.cooldownRemaining || 0);
+  const [cooldown, setCooldown] = useState(() => initialRadar?.cooldownRemaining || 0);
   const [bannerMsg, setBannerMsg] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [activeMod, setActiveMod] = useState<RadarModuleKey | ''>('');
   const [showBackTop, setShowBackTop] = useState(false);
   const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const scrollLockUntilRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadRadar = useCallback(async (silent = false) => {
     const seq = ++reqSeqRef.current;
@@ -93,10 +102,9 @@ export function RadarPage() {
     setBannerMsg('');
     try {
       const res = await api.refreshRadarLive();
-      if (seq === reqSeqRef.current) {
-        setData(res.dashboard);
-        setCooldown(res.dashboard.cooldownRemaining || 60);
-      }
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
+      setData(res.dashboard);
+      setCooldown(res.dashboard.cooldownRemaining || 60);
       if (res.warning) {
         setBannerMsg(res.warning);
       } else if (res.executed) {
@@ -105,9 +113,13 @@ export function RadarPage() {
         setBannerMsg('刷新过于频繁，已返回最近缓存快照');
       }
     } catch (e) {
-      setBannerMsg(e instanceof Error ? e.message : '实时刷新失败，请稍后重试');
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setBannerMsg(e instanceof Error ? e.message : '实时刷新失败，请稍后重试');
+      }
     } finally {
-      setRefreshing(false);
+      if (mountedRef.current) {
+        setRefreshing(false);
+      }
     }
   };
 

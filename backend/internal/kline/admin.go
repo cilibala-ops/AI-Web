@@ -45,6 +45,9 @@ func (s *Service) DeleteLeaderboardEntry(ctx context.Context, id int64) (bool, e
 	if id <= 0 {
 		return false, ErrInvalid
 	}
+	s.submitMu.Lock()
+	defer s.submitMu.Unlock()
+	defer clear(s.boards)
 	res, err := s.db.ExecContext(ctx, "DELETE FROM kline_leaderboard WHERE id=?", id)
 	if err != nil {
 		return false, err
@@ -54,6 +57,9 @@ func (s *Service) DeleteLeaderboardEntry(ctx context.Context, id int64) (bool, e
 }
 
 func (s *Service) ClearLeaderboard(ctx context.Context) (int64, error) {
+	s.submitMu.Lock()
+	defer s.submitMu.Unlock()
+	defer clear(s.boards)
 	res, err := s.db.ExecContext(ctx, "DELETE FROM kline_leaderboard")
 	if err != nil {
 		return 0, err

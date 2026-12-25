@@ -8,12 +8,32 @@ function saveData(): boolean {
   );
 }
 
+export function loadHomePage() {
+  return import('../pages/HomePage').then((m) => ({ default: m.HomePage }));
+}
+
 export function loadFundsPage() {
   return import('../pages/FundsPage').then((m) => ({ default: m.FundsPage }));
 }
 
 export function loadStocksPage() {
   return import('../pages/StocksPage').then((m) => ({ default: m.StocksPage }));
+}
+
+export function loadSuperinvestor13F() {
+  return import('../components/stocks/Superinvestor13F').then((m) => ({
+    default: m.Superinvestor13F,
+  }));
+}
+
+export function loadSupplyChainMap() {
+  return import('../components/stocks/SupplyChainMap').then((m) => ({
+    default: m.SupplyChainMap,
+  }));
+}
+
+export function loadStockXRay() {
+  return import('../components/stocks/StockXRay').then((m) => ({ default: m.StockXRay }));
 }
 
 export function loadRadarPage() {
@@ -36,8 +56,32 @@ export function loadProjectDetailPage() {
   return import('../pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage }));
 }
 
+export function loadMarkdownRenderer() {
+  return import('../components/notes/MarkdownRenderer').then((m) => ({
+    default: m.MarkdownRenderer,
+  }));
+}
+
 export function loadLabPage() {
   return import('../pages/LabPage');
+}
+
+export function loadVisitorGlobe() {
+  return import('../components/lab/VisitorGlobe').then((m) => ({ default: m.VisitorGlobe }));
+}
+
+export function loadNdxTimeMachine() {
+  return import('../components/lab/NdxTimeMachine').then((m) => ({ default: m.NdxTimeMachine }));
+}
+
+export function loadLiquidGlassStudio() {
+  return import('../components/lab/LiquidGlassStudio').then((m) => ({
+    default: m.LiquidGlassStudio,
+  }));
+}
+
+export function loadKlineTrainer() {
+  return import('../components/lab/KlineTrainer').then((m) => ({ default: m.KlineTrainer }));
 }
 
 export function loadMonochromeField() {
@@ -57,11 +101,43 @@ export function prefetchFundsRoute() {
   void api.prefetchFunds();
 }
 
-export function prefetchStocksRoute() {
+export function prefetchStocksTab(
+  tab?: string | null,
+  options?: { symbol?: string | null; peers?: string | null }
+) {
+  if (saveData()) return;
+  if (tab === 'chain') {
+    void loadSupplyChainMap().catch(() => {});
+    void api.prefetchStocksChains();
+    void api.prefetchStocksEarnings();
+    return;
+  }
+  if (tab === 'xray') {
+    void loadStockXRay().catch(() => {});
+    const peerList = (options?.peers || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    if (peerList.length >= 2) {
+      void api.prefetchStockComparison(peerList);
+    } else {
+      const sym = options?.symbol?.trim() || peerList[0] || 'sh600519';
+      void api.prefetchStockXRay(sym);
+    }
+    return;
+  }
+  void loadSuperinvestor13F().catch(() => {});
+  void api.prefetchStocks13F();
+}
+
+export function prefetchStocksRoute(
+  tab?: string | null,
+  options?: { symbol?: string | null; peers?: string | null }
+) {
   if (saveData()) return;
   void loadStocksPage().catch(() => {});
-  void api.prefetchStocks13F();
-  void api.prefetchStocksChains();
+  prefetchStocksTab(tab, options);
 }
 
 export function prefetchRadarRoute() {
@@ -79,6 +155,7 @@ export function prefetchNotesRoute() {
 export function prefetchNoteDetailRoute(slug: string) {
   if (!slug || saveData()) return;
   void loadNoteDetailPage().catch(() => {});
+  void loadMarkdownRenderer().catch(() => {});
   void api.prefetchNote(slug);
 }
 
@@ -91,19 +168,31 @@ export function prefetchProjectsRoute() {
 export function prefetchProjectDetailRoute(slug: string) {
   if (!slug || saveData()) return;
   void loadProjectDetailPage().catch(() => {});
+  void loadMarkdownRenderer().catch(() => {});
   void api.prefetchProject(slug);
+}
+
+export function prefetchLabTab(tab?: string | null) {
+  if (saveData()) return;
+  if (tab === 'ndx') {
+    void loadNdxTimeMachine().catch(() => {});
+    void api.prefetchNdxHistory();
+  } else if (tab === 'glass') {
+    void loadLiquidGlassStudio().catch(() => {});
+  } else if (tab === 'kline') {
+    void loadKlineTrainer().catch(() => {});
+    void api.prefetchKlineStats();
+    void api.prefetchKlineLeaderboard();
+  } else {
+    void loadVisitorGlobe().catch(() => {});
+    void api.prefetchVisitorGlobe();
+  }
 }
 
 export function prefetchLabRoute(tab?: string | null) {
   if (saveData()) return;
   void loadLabPage().catch(() => {});
-  if (tab === 'ndx') {
-    void api.prefetchNdxHistory();
-  } else if (tab === 'kline') {
-    void api.prefetchKlineStats();
-  } else if (!tab || tab === 'globe') {
-    void api.prefetchVisitorGlobe();
-  }
+  prefetchLabTab(tab);
 }
 
 function makeIntent(fn: () => void) {
@@ -113,13 +202,21 @@ function makeIntent(fn: () => void) {
   };
 }
 
+export const homeIntent = makeIntent(() => {
+  if (!saveData()) void loadHomePage().catch(() => {});
+});
 export const fundsIntent = makeIntent(prefetchFundsRoute);
-export const stocksIntent = makeIntent(prefetchStocksRoute);
+export const stocksIntent = makeIntent(() => prefetchStocksRoute('13f'));
 export const radarIntent = makeIntent(prefetchRadarRoute);
 export const notesIntent = makeIntent(prefetchNotesRoute);
 export const projectsIntent = makeIntent(prefetchProjectsRoute);
 export const labIntent = makeIntent(() => prefetchLabRoute());
 export const labGlobeIntent = makeIntent(() => prefetchLabRoute('globe'));
+
+export function stockXRayIntent(symbol: string) {
+  const trigger = () => prefetchStocksRoute('xray', { symbol });
+  return { onPointerEnter: trigger, onFocus: trigger };
+}
 
 export function noteDetailIntent(slug: string) {
   const trigger = () => prefetchNoteDetailRoute(slug);
@@ -133,6 +230,8 @@ export function projectDetailIntent(slug: string) {
 
 export function navRouteIntent(to: string) {
   switch (to) {
+    case '/':
+      return homeIntent;
     case '/funds':
       return fundsIntent;
     case '/stocks':

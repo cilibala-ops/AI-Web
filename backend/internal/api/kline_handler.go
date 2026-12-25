@@ -42,7 +42,7 @@ func (s *Server) createKline(w http.ResponseWriter, r *http.Request) {
 	if decodeJSONBody(w, r, &req, 1024) != nil {
 		return
 	}
-	res, err := s.klineSvc.CreateSession(r.Context(), req.MarketFilter, req.Rounds)
+	res, err := s.klineSvc.CreateSession(r.Context(), req.MarketFilter, req.Rounds, visitors.NormalizeIP(r.RemoteAddr))
 	writeKline(w, res, err)
 }
 
@@ -68,12 +68,20 @@ func (s *Server) klineBoard(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	limit, _ := strconv.Atoi(query.Get("limit"))
 	entries, err := s.klineSvc.Leaderboard(r.Context(), query.Get("marketFilter"), limit)
-	writeKline(w, map[string]any{"entries": entries}, err)
+	if err != nil {
+		writeKline(w, nil, err)
+		return
+	}
+	writeCachedJSON(w, r, http.StatusOK, map[string]any{"entries": entries})
 }
 
 func (s *Server) klineStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := s.klineSvc.Stats(r.Context())
-	writeKline(w, stats, err)
+	if err != nil {
+		writeKline(w, nil, err)
+		return
+	}
+	writeCachedJSON(w, r, http.StatusOK, stats)
 }
 
 func (s *Server) handleAdminKlineOverview(w http.ResponseWriter, r *http.Request) {

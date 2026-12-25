@@ -273,6 +273,10 @@ func ApplyRealtimeQuote(item *RegimeMarketItem, rt *RealtimeQuote, now time.Time
 			return
 		}
 		base := item.Close
+		// Repeated spot overlays must still measure against the previous close.
+		if item.Realtime && item.Prev > 0 {
+			base = item.Prev
+		}
 		if base <= 0 {
 			return
 		}
@@ -281,6 +285,7 @@ func ApplyRealtimeQuote(item *RegimeMarketItem, rt *RealtimeQuote, now time.Time
 			closeHHMM = "15:15"
 		}
 		chg := round2((rt.Price/base - 1) * 100)
+		item.Prev = base
 		item.Close = round2(rt.Price)
 		item.Chg1 = &chg
 		if rt.Date <= today && hhmm >= closeHHMM {
@@ -657,7 +662,7 @@ func ComputeDual(
 				d := stratRets[k] - mean
 				varSum += d * d
 			}
-			realVol := math.Sqrt((varSum/float64(vWin-1))*252)
+			realVol := math.Sqrt((varSum / float64(vWin-1)) * 252)
 			if realVol > 0 {
 				w = cfg.VolTarget / realVol
 			}

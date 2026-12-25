@@ -84,6 +84,8 @@ type Service struct {
 	mu               sync.RWMutex
 	cfg              Config
 	cfgRev           uint64
+	revision         uint64
+	publishMu        sync.Mutex
 	snapshots        map[string]storedSnapshot
 	lastLiveAt       time.Time
 	sf               singleflight.Group
@@ -159,8 +161,11 @@ func (s *Service) loadFromDB() error {
 }
 
 // Start launches the background periodic scheduler.
-func (s *Service) Start(ctx context.Context) {
+func (s *Service) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+
 		// Initial check shortly after startup: fill any missing or stale snapshots.
 		timer := time.NewTimer(startupSyncDelay)
 		defer timer.Stop()
@@ -197,6 +202,7 @@ func (s *Service) Start(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
 func (s *Service) syncStaleOnStartup(ctx context.Context) {
@@ -250,6 +256,7 @@ func (s *Service) SaveConfig(ctx context.Context, next Config) (Config, error) {
 	s.mu.Lock()
 	s.cfg = norm
 	s.cfgRev++
+	s.revision++
 	s.mu.Unlock()
 	return norm, nil
 }
@@ -277,7 +284,7 @@ func (s *Service) ResetConfig(ctx context.Context, section string) (Config, erro
 	case "sg":
 		cur.SG = def.SG
 	default:
-		return Config{}, fmt.Errorf("unknown reset section: %s", section)
+		return Config{}, fmt.Errorf("未知的重置分组：%s", section)
 	}
 	return s.SaveConfig(ctx, cur)
 }
@@ -316,7 +323,9 @@ func (s *Service) GetPublicDashboard() PublicDashboard {
 			h.DataDate = st.DataDate
 			h.FetchedAt = st.FetchedAt
 			h.Status = st.Status
-			h.ErrorMsg = st.ErrorMsg
+			if st.ErrorMsg != "" {
+				h.ErrorMsg = "数据源暂不可用，请稍后重试"
+			}
 			h.DurationMs = st.DurationMs
 			if st.FetchedAt > lastUpdated {
 				lastUpdated = st.FetchedAt
@@ -370,7 +379,9 @@ func (s *Service) GetAdminOverview(ctx context.Context) AdminOverview {
 			h.DataDate = st.DataDate
 			h.FetchedAt = st.FetchedAt
 			h.Status = st.Status
-			h.ErrorMsg = st.ErrorMsg
+			if st.ErrorMsg != "" {
+				h.ErrorMsg = "数据源暂不可用，请稍后重试"
+			}
 			h.DurationMs = st.DurationMs
 		}
 		health = append(health, h)
@@ -385,6 +396,9 @@ func (s *Service) GetAdminOverview(ctx context.Context) AdminOverview {
 		for rows.Next() {
 			var e SyncLogEntry
 			if rows.Scan(&e.ID, &e.Module, &e.Trigger, &e.Status, &e.Message, &e.DurationMs, &e.CreatedAt) == nil {
+				if e.Status == "error" {
+					e.Message = "数据同步失败，请稍后重试"
+				}
 				logs = append(logs, e)
 			}
 		}
@@ -405,14 +419,20 @@ func (s *Service) RefreshLive(ctx context.Context) (PublicDashboard, bool, error
 		return s.GetPublicDashboard(), false, nil
 	}
 	s.lastLiveAt = s.nowFn()
+	s.revision++
 	s.mu.Unlock()
 
 	err := s.SyncLive(ctx)
 	return s.GetPublicDashboard(), true, err
 }
 
-// SyncLive bounds the dashboard wait even when another module is already
-// running a slow scheduled sync under the same singleflight key.
+func (s *Service) DashboardRevision() (uint64, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.revision, s.lastLiveAt.IsZero() || s.nowFn().Sub(s.lastLiveAt) >= liveCooldown
+}
+
+// Bound the caller's wait separately from the shared live work.
 func (s *Service) SyncLive(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, liveBudget)
 	defer cancel()
@@ -438,27 +458,25 @@ func (s *Service) SyncLive(ctx context.Context) error {
 func (s *Service) SyncAll(ctx context.Context, trigger string) map[string]string {
 	results := make(map[string]string, len(AllModuleKeys))
 	var mu sync.Mutex
-	var wg sync.WaitGroup
+	var g errgroup.Group
+	g.SetLimit(3)
 	for _, key := range AllModuleKeys {
-		k := key
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			err := s.SyncModule(ctx, k, trigger)
-			mu.Lock()
-			if err != nil {
-				results[k] = err.Error()
-			} else {
-				results[k] = "ok"
+		g.Go(func() error {
+			status := "ok"
+			if err := s.SyncModule(ctx, key, trigger); err != nil {
+				status = "同步失败，请稍后重试"
 			}
+			mu.Lock()
+			results[key] = status
 			mu.Unlock()
-		}()
+			return nil
+		})
 	}
-	wg.Wait()
+	_ = g.Wait()
 	return results
 }
 
-func (s *Service) SyncModule(ctx context.Context, module, trigger string) error {
+func (s *Service) SyncModule(parent context.Context, module, trigger string) error {
 	if !IsValidModule(module) {
 		return fmt.Errorf("unknown radar module: %s", module)
 	}
@@ -469,10 +487,22 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 
 	sfKey := fmt.Sprintf("%s#%d", module, rev)
 	fastSentiment := module == ModuleSentiment && (trigger == "live" || trigger == "intraday")
-	if fastSentiment {
+	if trigger == "live" {
+		sfKey += "#live"
+	} else if fastSentiment {
 		sfKey += "#fast" // A live request must never wait for the 30-stock backfill.
 	}
 	_, err, _ := s.sf.Do(sfKey, func() (any, error) {
+		ctx := parent
+		var prior storedSnapshot
+		if trigger == "live" {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), liveBudget)
+			defer cancel()
+			s.mu.RLock()
+			prior = s.snapshots[module]
+			s.mu.RUnlock()
+		}
 		start := s.nowFn()
 		var (
 			payload  any
@@ -506,7 +536,13 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 			}
 			syncErr = err
 		case ModuleRegime:
-			snap, err := s.fetchAndComputeRegime(ctx, cfg.Regime)
+			var snap *RegimeSnapshot
+			var err error
+			if prior.Regime != nil && len(prior.Regime.Markets) > 0 {
+				snap, err = s.refreshRegime(ctx, prior.Regime)
+			} else {
+				snap, err = s.fetchAndComputeRegime(ctx, cfg.Regime)
+			}
 			if err == nil {
 				payload, dataDate = snap, snap.At
 			}
@@ -518,6 +554,11 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 			}
 			syncErr = err
 		case ModuleRatio:
+			// Only the downsampled chart is persisted. Leave the exact percentile
+			// and its timestamp intact until the next full sync.
+			if prior.Ratio != nil && prior.Ratio.N > 0 {
+				return nil, nil
+			}
 			snap, err := s.fetchAndComputeRatio(ctx, cfg.Ratio)
 			if err == nil {
 				payload, dataDate = snap, snap.At
@@ -559,6 +600,17 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 			s.recordFailure(module, trigger, err.Error(), fetchedAt, durMs)
 			return nil, err
 		}
+		s.publishMu.Lock()
+		defer s.publishMu.Unlock()
+		if trigger == "live" && (module == ModuleRegime || module == ModuleRatio) {
+			s.mu.RLock()
+			current := s.snapshots[module]
+			changed := current.Regime != prior.Regime || current.Ratio != prior.Ratio
+			s.mu.RUnlock()
+			if changed {
+				return nil, nil
+			} // A full sync published newer history.
+		}
 		s.recordSuccess(module, trigger, rev, raw, dataDate, fetchedAt, durMs)
 		return nil, nil
 	})
@@ -581,6 +633,7 @@ func (s *Service) recordSuccess(module, trigger string, rev uint64, payload []by
 		return
 	}
 	s.snapshots[module] = st
+	s.revision++
 	s.mu.Unlock()
 
 	_, _ = s.db.Exec(
@@ -591,8 +644,16 @@ func (s *Service) recordSuccess(module, trigger string, rev uint64, payload []by
 }
 
 func (s *Service) recordFailure(module, trigger, errMsg, fetchedAt string, durMs int64) {
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
 	s.mu.Lock()
 	prev, exists := s.snapshots[module]
+	if trigger == "live" && prev.hasPayload() {
+		s.mu.Unlock()
+		s.appendSyncLog(module, trigger, "error", errMsg, durMs, fetchedAt)
+		return
+	}
+	s.revision++
 	if exists {
 		prev.Status = "error"
 		prev.ErrorMsg = errMsg
@@ -635,6 +696,69 @@ func (s *Service) appendSyncLog(module, trigger, status, msg string, durMs int64
 }
 
 // ---------- Per-module fetch + compute pipelines ----------
+
+func (s *Service) refreshRegime(ctx context.Context, prior *RegimeSnapshot) (*RegimeSnapshot, error) {
+	snap := *prior
+	snap.Markets = append([]RegimeMarketItem(nil), prior.Markets...)
+	var symbols []string
+	quotes := make([]*RealtimeQuote, len(snap.Markets))
+	var group errgroup.Group
+	group.SetLimit(4)
+	for i, m := range snap.Markets {
+		if m.Src != "sina" {
+			symbols = append(symbols, m.Sym)
+			continue
+		}
+		group.Go(func() error {
+			q, err := s.upstream.FetchSinaFuturesMin(ctx, m.Sym)
+			if err == nil {
+				quotes[i] = q
+			}
+			return err
+		})
+	}
+	if len(symbols) > 0 {
+		group.Go(func() error {
+			qt, err := s.upstream.FetchTencentRealtime(ctx, symbols)
+			if err != nil {
+				return err
+			}
+			for i, m := range snap.Markets {
+				if q, ok := qt[m.Sym]; ok && m.Src != "sina" {
+					quotes[i] = &q
+				}
+			}
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	now := s.nowFn()
+	snap.Bull, snap.Range, snap.Bear, snap.At = 0, 0, 0, ""
+	snap.SnapAt = bjNow(now).Format("2006-01-02 15:04")
+	valid := false
+	for i, q := range quotes {
+		m := &snap.Markets[i]
+		if q != nil && q.Price > 0 && q.Date != "" {
+			valid = true
+			ApplyRealtimeQuote(m, q, now)
+		}
+		snap.At = max(snap.At, m.At)
+		switch m.Phase {
+		case "牛":
+			snap.Bull++
+		case "熊":
+			snap.Bear++
+		default:
+			snap.Range++
+		}
+	}
+	if !valid {
+		return nil, errors.New("暂无实时行情")
+	}
+	return &snap, nil
+}
 
 func (s *Service) fetchAndComputeRegime(ctx context.Context, cfg RegimeConfig) (*RegimeSnapshot, error) {
 	enabled := make([]RegimeMarketConfig, 0, len(cfg.Markets))

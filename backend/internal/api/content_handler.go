@@ -7,15 +7,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"observatory/internal/funds"
+	"observatory/internal/changelog"
 )
-
-type BootstrapMilestone struct {
-	ID    string `json:"id"`
-	Date  string `json:"date"`
-	Title string `json:"title"`
-	Level string `json:"level"`
-}
 
 func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	site := s.site.Get()
@@ -50,48 +43,19 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		projects = projects[:3]
 	}
 
-	var summary funds.SummaryStats
-	topPurchasable := make([]funds.FundItem, 0, 4)
-	if dash, err := s.fundService.GetDashboard(r.Context()); err == nil && dash != nil {
-		summary = dash.Summary
-		for _, f := range dash.Funds {
-			if funds.IsStandardDisplayFund(f) && (f.Status == funds.StatusLimited || f.Status == funds.StatusOpen) {
-				topPurchasable = append(topPurchasable, f)
-				if len(topPurchasable) >= 4 {
-					break
-				}
-			}
-		}
+	summary, topPurchasable, err := s.fundService.BootstrapPreview(r.Context(), 4)
+	if err != nil {
+		writeFailure(w, 500, "读取基金概览失败", err)
+		return
 	}
-
-	milestones := make([]BootstrapMilestone, 0, 2)
+	milestones := []changelog.Milestone{}
 	if s.changelog != nil {
-		if res, err := s.changelog.List(); err == nil {
-			for _, e := range res.Entries {
-				if e.Level == "milestone" {
-					milestones = append(milestones, BootstrapMilestone{
-						ID: e.ID, Date: e.Date, Title: e.Title, Level: e.Level,
-					})
-					if len(milestones) == 2 {
-						break
-					}
-				}
-			}
-			if len(milestones) < 2 {
-				for _, e := range res.Entries {
-					if e.Level == "major" {
-						milestones = append(milestones, BootstrapMilestone{
-							ID: e.ID, Date: e.Date, Title: e.Title, Level: e.Level,
-						})
-						if len(milestones) == 2 {
-							break
-						}
-					}
-				}
-			}
+		milestones, err = s.changelog.TopMilestones(2)
+		if err != nil {
+			writeFailure(w, 500, "读取改动日志失败", err)
+			return
 		}
 	}
-
 	w.Header().Set("Cache-Control", "public, max-age=15")
 	writeCachedJSON(w, r, http.StatusOK, map[string]any{
 		"site":           site,
@@ -106,7 +70,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 	notes, graph, err := s.content.ListNotes()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "读取文章列表失败", err)
 		return
 	}
 	metricsMap := s.loadMetricsMap("note")
@@ -130,7 +94,7 @@ func (s *Server) handleGetNote(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "文章不存在"})
 			return
 		}
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "读取文章失败", err)
 		return
 	}
 	metricsMap := s.loadMetricsMap("note")
@@ -153,7 +117,7 @@ func (s *Server) handleGetNote(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	projects, err := s.content.ListProjects()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "读取作品列表失败", err)
 		return
 	}
 	metricsMap := s.loadMetricsMap("project")
@@ -176,7 +140,7 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "作品不存在"})
 			return
 		}
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "读取作品失败", err)
 		return
 	}
 	metricsMap := s.loadMetricsMap("project")

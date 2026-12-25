@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -104,32 +105,59 @@ func DefaultSiteConfig() SiteConfig {
 }
 
 type SiteLoader struct {
-	contentDir string
-	mu         sync.RWMutex
-	cached     SiteConfig
-	modTime    time.Time
-	loaded     bool
+	contentDir           string
+	mu                   sync.RWMutex
+	cached               SiteConfig
+	revision             uint64
+	checkAfter, diskTime time.Time
+	modTime              time.Time
+	loaded               bool
 }
 
 func NewSiteLoader(contentDir string) *SiteLoader {
 	return &SiteLoader{contentDir: contentDir}
 }
 
+func (l *SiteLoader) Revision() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if !now.Before(l.checkAfter) {
+		var mod time.Time
+		if info, err := os.Stat(filepath.Join(l.contentDir, "site.json")); err == nil {
+			mod = info.ModTime()
+		}
+		if !mod.Equal(l.diskTime) {
+			l.revision++
+			l.diskTime = mod
+		}
+		l.checkAfter = now.Add(time.Second)
+	}
+	return l.revision
+}
+
+func (cfg SiteConfig) clone() SiteConfig {
+	cfg.Skills = slices.Clone(cfg.Skills)
+	cfg.Socials = slices.Clone(cfg.Socials)
+	cfg.Timeline = slices.Clone(cfg.Timeline)
+	for i := range cfg.Timeline {
+		cfg.Timeline[i].Tags = slices.Clone(cfg.Timeline[i].Tags)
+	}
+	return cfg
+}
+
 func (l *SiteLoader) Get() SiteConfig {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	path := filepath.Join(l.contentDir, "site.json")
 	info, err := os.Stat(path)
 	if err != nil {
 		return DefaultSiteConfig()
 	}
 
-	l.mu.RLock()
 	if l.loaded && info.ModTime().Equal(l.modTime) {
-		cfg := l.cached
-		l.mu.RUnlock()
-		return cfg
+		return l.cached.clone()
 	}
-	l.mu.RUnlock()
-
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return DefaultSiteConfig()
@@ -140,16 +168,16 @@ func (l *SiteLoader) Get() SiteConfig {
 		return DefaultSiteConfig()
 	}
 
-	l.mu.Lock()
-	l.cached = cfg
+	l.cached = cfg.clone()
 	l.modTime = info.ModTime()
 	l.loaded = true
-	l.mu.Unlock()
 
 	return cfg
 }
 
 func (l *SiteLoader) Save(cfg SiteConfig) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if err := os.MkdirAll(l.contentDir, 0o755); err != nil {
 		return err
 	}
@@ -166,12 +194,11 @@ func (l *SiteLoader) Save(cfg SiteConfig) error {
 		return err
 	}
 	info, err := os.Stat(target)
-	l.mu.Lock()
-	l.cached = cfg
+	l.revision++
+	l.cached = cfg.clone()
 	if err == nil {
 		l.modTime = info.ModTime()
 	}
 	l.loaded = true
-	l.mu.Unlock()
 	return nil
 }

@@ -1,8 +1,7 @@
 import { ArrowLeft, Heart } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Skeleton, setReadingProgress } from '../components/layout/MotionPrimitives';
-import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import {
   api,
   hasLiked,
@@ -11,7 +10,9 @@ import {
   recordLike,
   recordViewOnce,
 } from '../lib/api';
-import { noteDetailIntent, notesIntent } from '../lib/routePrefetch';
+import { loadMarkdownRenderer, noteDetailIntent, notesIntent } from '../lib/routePrefetch';
+
+const MarkdownRenderer = lazy(loadMarkdownRenderer);
 
 export function NoteDetailPage() {
   const { slug = '' } = useParams();
@@ -65,16 +66,22 @@ function NotePageContent({ slug }: { slug: string }) {
       setReadingProgress(null);
       return;
     }
-    const onScroll = () => {
+    let rafId = 0;
+    const measure = () => {
+      rafId = 0;
       const h = document.documentElement;
       const total = h.scrollHeight - h.clientHeight;
       const top = window.scrollY || h.scrollTop;
       setReadingProgress(total > 0 ? Math.min(100, Math.max(0, (top / total) * 100)) : 0);
     };
-    onScroll();
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(measure);
+    };
+    measure();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       setReadingProgress(null);
@@ -168,7 +175,18 @@ function NotePageContent({ slug }: { slug: string }) {
             </div>
 
             <div className="mt-10 border-t border-line pt-8">
-              <MarkdownRenderer content={note.content} />
+              <Suspense
+                fallback={
+                  <div className="space-y-3">
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-11/12" />
+                    <Skeleton className="h-4 w-4/5" />
+                    <Skeleton className="h-32 w-full" />
+                  </div>
+                }
+              >
+                <MarkdownRenderer content={note.content} />
+              </Suspense>
             </div>
 
             <div className="mt-12 flex items-center justify-between border-t border-line pt-6">

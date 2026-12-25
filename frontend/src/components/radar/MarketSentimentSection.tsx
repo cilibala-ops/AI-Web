@@ -7,6 +7,7 @@ import type {
   RadarSentimentSnapshot,
 } from '../../lib/api';
 import { pillButton } from '../layout/pillButton';
+import { StockXRayLink } from '../stocks/StockPrimitives';
 import { chgTone, fmtNum, fmtSigned, ModuleShell, StaleNotice } from './RadarChartPrimitives';
 import { localizeRadarText } from './radarLocale';
 import { computeTreemap } from './treemapLayout';
@@ -188,12 +189,12 @@ export function HeatDetail({ item, market }: { item: RadarHeatmapItem; market: M
         </p>
       )}
       {symbol && (
-        <a
+        <StockXRayLink
+          symbol={symbol}
           className="inline-flex items-center gap-1.5 self-start rounded-full border border-line bg-surface-2 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/50 hover:text-accent"
-          href={`/stocks?tab=xray&symbol=${encodeURIComponent(symbol)}`}
         >
           深度体检
-        </a>
+        </StockXRayLink>
       )}
       <p className="text-[11px] text-ink-dim">悬停查看详情，点击选中方块</p>
     </div>
@@ -342,11 +343,19 @@ function Breadth({ points, zone }: { points: RadarSentimentBreadthPt[]; zone: st
   const enabledCount = lines.filter((l) => enabled[l.key]).length;
   const inspect = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    setCursor(
-      Math.max(0, Math.min(last, Math.round(((e.clientX - rect.left) * last) / rect.width)))
-    );
+    const width = rect.width || 1;
+    setCursor(Math.max(0, Math.min(last, Math.round(((e.clientX - rect.left) * last) / width))));
   };
   const ticks = Array.from(new Set([0, Math.floor(last / 2), last]));
+  const polylinePoints = useMemo(() => {
+    const build = (key: (typeof lines)[number]['key']) =>
+      points.map((p, i) => `${last ? (100 * i) / last : 50},${100 - p[key]}`).join(' ');
+    return {
+      ma20: build('ma20'),
+      ma60: build('ma60'),
+      ma250: build('ma250'),
+    };
+  }, [points, last]);
 
   return (
     <div className={`${panel} mt-6`}>
@@ -433,7 +442,7 @@ function Breadth({ points, zone }: { points: RadarSentimentBreadthPt[]; zone: st
               enabled[key] && (
                 <polyline
                   key={key}
-                  points={points.map((p, i) => `${x(i)},${100 - p[key]}`).join(' ')}
+                  points={polylinePoints[key]}
                   fill="none"
                   stroke={color}
                   strokeWidth={1.8}

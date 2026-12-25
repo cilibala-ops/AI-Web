@@ -497,15 +497,31 @@ function bumpLoading(delta: number) {
   loadingListeners.forEach((fn) => fn(inflightCount));
 }
 
+const swrParseMemo = new Map<string, { raw: string; ts: number; data: unknown }>();
+
 function readSWRCacheWithAge<T>(
   key: string,
   maxAgeMs = 1000 * 60 * 30
 ): { data: T; ageMs: number } | null {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + key);
-    if (!raw) return null;
+    if (!raw) {
+      swrParseMemo.delete(key);
+      return null;
+    }
+    const memo = swrParseMemo.get(key);
+    if (memo && memo.raw === raw) {
+      const ageMs = Math.max(0, Date.now() - memo.ts);
+      if (ageMs > maxAgeMs) return null;
+      return { data: memo.data as T, ageMs };
+    }
     const parsed = JSON.parse(raw) as { ts: number; data: T };
     if (!parsed || typeof parsed.ts !== 'number') return null;
+    if (swrParseMemo.size >= 24 && !swrParseMemo.has(key)) {
+      const oldest = swrParseMemo.keys().next().value;
+      if (oldest !== undefined) swrParseMemo.delete(oldest);
+    }
+    swrParseMemo.set(key, { raw, ts: parsed.ts, data: parsed.data });
     const ageMs = Math.max(0, Date.now() - parsed.ts);
     if (ageMs > maxAgeMs) return null;
     return { data: parsed.data, ageMs };
@@ -520,7 +536,10 @@ export function readSWRCache<T>(key: string, maxAgeMs = 1000 * 60 * 30): T | nul
 
 export function writeSWRCache<T>(key: string, data: T): void {
   try {
-    localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data }));
+    const ts = Date.now();
+    const raw = JSON.stringify({ ts, data });
+    localStorage.setItem(CACHE_PREFIX + key, raw);
+    swrParseMemo.set(key, { raw, ts, data });
   } catch {
     // ignore storage quota errors
   }
@@ -529,9 +548,11 @@ export function writeSWRCache<T>(key: string, data: T): void {
 export function clearSWRCache(key?: string): void {
   try {
     if (key) {
+      swrParseMemo.delete(key);
       localStorage.removeItem(CACHE_PREFIX + key);
       return;
     }
+    swrParseMemo.clear();
     Object.keys(localStorage).forEach((k) => {
       if (k.startsWith(CACHE_PREFIX)) localStorage.removeItem(k);
     });
@@ -661,7 +682,11 @@ function validChangelog(data: ChangelogPayload | null): data is ChangelogPayload
   );
 }
 
-function createChangelogCache(path: string, storageKey?: string) {
+function createChangelogCache(
+  path: string,
+  storageKey?: string,
+  defaultCache: RequestCache = 'no-cache'
+) {
   let snapshot: ChangelogPayload | null = null;
   let fetchedAt = 0;
   let generation = 0;
@@ -680,7 +705,8 @@ function createChangelogCache(path: string, storageKey?: string) {
       if (snapshot && Date.now() - fetchedAt < CHANGELOG_FRESH_MS) return Promise.resolve(snapshot);
     }
     const current = ++generation;
-    inFlight = request<ChangelogPayload>(path, { cache: 'no-store', silent })
+    const cacheMode: RequestCache = force ? 'no-store' : defaultCache;
+    inFlight = request<ChangelogPayload>(path, { cache: cacheMode, silent })
       .then((data) => {
         if (generation === current && validChangelog(data)) {
           snapshot = data;
@@ -715,8 +741,8 @@ function createChangelogCache(path: string, storageKey?: string) {
   };
 }
 
-const publicChangelog = createChangelogCache('/api/changelog', 'changelog');
-const adminChangelog = createChangelogCache('/api/admin/changelog');
+const publicChangelog = createChangelogCache('/api/changelog', 'changelog', 'no-cache');
+const adminChangelog = createChangelogCache('/api/admin/changelog', undefined, 'no-store');
 
 type ReadCacheOptions = { silent?: boolean; force?: boolean };
 const READ_FRESH_MS = 15_000;
@@ -800,6 +826,24 @@ function createReadCache<T>(
     if (storageKey) writeSWRCache(storageKey, data);
   }
 
+  function mutate(updater: (current: T) => T) {
+    if (snapshot) {
+      const next = updater(snapshot);
+      if (valid(next)) {
+        snapshot = next;
+        if (storageKey) writeSWRCache(storageKey, next);
+      }
+      return;
+    }
+    if (storageKey) {
+      const stored = readSWRCacheWithAge<T>(storageKey);
+      if (stored && valid(stored.data)) {
+        const next = updater(stored.data);
+        if (valid(next)) writeSWRCache(storageKey, next);
+      }
+    }
+  }
+
   function invalidate() {
     ++generation;
     snapshot = null;
@@ -812,6 +856,7 @@ function createReadCache<T>(
   return {
     read,
     get,
+    mutate,
     writeIfGeneration,
     invalidate,
     generation: () => generation,
@@ -883,6 +928,15 @@ function createKeyedReadCache<T>(
     return req;
   }
 
+  function mutate(key: string, updater: (current: T) => T) {
+    const hit = entries.get(key);
+    if (!hit) return;
+    const next = updater(hit.snapshot);
+    if (valid(next)) {
+      entries.set(key, { snapshot: next, fetchedAt: hit.fetchedAt });
+    }
+  }
+
   function invalidate(key?: string) {
     ++generation;
     if (key !== undefined) {
@@ -899,6 +953,7 @@ function createKeyedReadCache<T>(
   return {
     read,
     get,
+    mutate,
     invalidate,
     prefetch: (key: string) => get(key, { silent: true }).catch(() => {}),
   };
@@ -1173,6 +1228,57 @@ const klineStatsCache = createReadCache<KlineStats>(
   (d): d is KlineStats => typeof d?.synced === 'number' && typeof d?.total === 'number'
 );
 
+const klineLeaderboardCache = createKeyedReadCache<{ entries: KlineEntry[] }>(
+  (key) => {
+    const [marketFilter = 'all', limit = '10'] = key.split(':');
+    return `/api/kline/leaderboard?marketFilter=${encodeURIComponent(marketFilter)}&limit=${encodeURIComponent(limit)}`;
+  },
+  (d): d is { entries: KlineEntry[] } => Boolean(d && Array.isArray(d.entries))
+);
+
+let authMeInFlight: Promise<AuthMe> | null = null;
+function fetchAuthMe(silent = false): Promise<AuthMe> {
+  if (authMeInFlight) return authMeInFlight;
+  const req = request<AuthMe>('/api/auth/me', { silent }).finally(() => {
+    if (authMeInFlight === req) authMeInFlight = null;
+  });
+  authMeInFlight = req;
+  return req;
+}
+
+function syncContentMetrics(
+  type: ContentType,
+  slug: string,
+  counts: { views: number; likes: number },
+  exactLikes = false
+) {
+  const merge = <M extends { views: number; likes: number }>(item: M): M => ({
+    ...item,
+    views: Math.max(item.views ?? 0, counts.views),
+    likes: exactLikes ? counts.likes : Math.max(item.likes ?? 0, counts.likes),
+  });
+  if (type === 'note') {
+    notesListCache.mutate((cur) => ({
+      ...cur,
+      notes: cur.notes.map((n) => (n.slug === slug ? merge(n) : n)),
+    }));
+    noteDetailCache.mutate(slug, (cur) => ({
+      ...cur,
+      note: merge(cur.note),
+      related: cur.related.map((r) => (r.slug === slug ? merge(r) : r)),
+    }));
+  } else {
+    projectsListCache.mutate((cur) => ({
+      ...cur,
+      projects: cur.projects.map((p) => (p.slug === slug ? merge(p) : p)),
+    }));
+    projectDetailCache.mutate(slug, (cur) => ({
+      ...cur,
+      project: merge(cur.project),
+    }));
+  }
+}
+
 export const api = {
   createKlineSession: (marketFilter: KlineMarket, rounds: KlineRounds) =>
     request<KlineSession>('/api/kline/sessions', {
@@ -1199,12 +1305,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
       silent: true,
+    }).then((res) => {
+      if (body.submitLeaderboard || res.submitted) klineLeaderboardCache.invalidate();
+      return res;
     }),
-  getKlineLeaderboard: (marketFilter: KlineMarket = 'all', limit = 10) =>
-    request<{ entries: KlineEntry[] }>(
-      `/api/kline/leaderboard?marketFilter=${marketFilter}&limit=${limit}`,
-      { silent: true }
-    ),
+  getKlineLeaderboard: (
+    marketFilter: KlineMarket = 'all',
+    limit = 10,
+    options?: ReadCacheOptions
+  ) => klineLeaderboardCache.get(`${marketFilter}:${limit}`, { silent: true, ...options }),
+  prefetchKlineLeaderboard: (marketFilter: KlineMarket = 'all', limit = 10) =>
+    klineLeaderboardCache.prefetch(`${marketFilter}:${limit}`),
+  readCachedKlineLeaderboard: (marketFilter: KlineMarket = 'all', limit = 10) =>
+    klineLeaderboardCache.read(`${marketFilter}:${limit}`),
   getKlineStats: (force = false) => klineStatsCache.get({ silent: true, force }),
   prefetchKlineStats: klineStatsCache.prefetch,
   getNdxHistory: (options?: { silent?: boolean; force?: boolean }) =>
@@ -1236,17 +1349,15 @@ export const api = {
       void fetchBootstrap(false, true).catch(() => {});
     }
   },
-  getBootstrap: () => bootstrapPromise ?? bootstrapInFlight ?? fetchBootstrap(false, false),
+  getBootstrap: (options?: { silent?: boolean }) =>
+    bootstrapPromise ?? bootstrapInFlight ?? fetchBootstrap(Boolean(options?.silent), false),
   revalidateBootstrap: async (minIntervalMs = 15_000) => {
     if (bootstrapInFlight || Date.now() - lastBootstrapFetchedAt < minIntervalMs) return;
     await fetchBootstrap(true, true).catch(() => {});
   },
   getSite: () => request<SiteConfig>('/api/site'),
-  getAuthMe: () =>
-    request<AuthMe>('/api/auth/me').then((me) => {
-      writeSWRCache('auth_me', me);
-      return me;
-    }),
+  getAuthMe: () => fetchAuthMe(false),
+  prefetchAuthMe: () => fetchAuthMe(true).catch(() => {}),
   getAuthStatus: () =>
     request<{ protected: boolean; googleEnabled: boolean; secretEnabled: boolean }>(
       '/api/auth/status'
@@ -1447,9 +1558,11 @@ export const api = {
       signal,
     }),
   getStockXRay: stockXRay.get,
+  prefetchStockXRay: stockXRay.prefetch,
   readCachedStockXRay: stockXRay.read,
   compareStocks: (symbols: string[], options?: ReadCacheOptions) =>
     stockComparisons.get(symbols.join(','), options),
+  prefetchStockComparison: (symbols: string[]) => stockComparisons.prefetch(symbols.join(',')),
   readCachedStockComparison: (symbols: string[]) => stockComparisons.read(symbols.join(',')),
   getStocks13F: stocks13F.get,
   prefetchStocks13F: stocks13F.prefetch,
@@ -1460,6 +1573,7 @@ export const api = {
   prefetchStocksChains: stocksChains.prefetch,
   readCachedStocksChains: stocksChains.read,
   getStocksEarnings: stocksEarnings.get,
+  prefetchStocksEarnings: stocksEarnings.prefetch,
   readCachedStocksEarnings: stocksEarnings.read,
   refreshStocksChainsLive: async () => {
     stocksChains.invalidate();
@@ -1513,12 +1627,18 @@ export const api = {
       klineStatsCache.invalidate()
     );
   },
-  adminDeleteKlineEntry: (id: number) =>
-    request<{ deleted: boolean }>(`/api/admin/kline/leaderboard/${encodeURIComponent(id)}`, {
+  adminDeleteKlineEntry: (id: number) => {
+    klineLeaderboardCache.invalidate();
+    return request<{ deleted: boolean }>(`/api/admin/kline/leaderboard/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-    }),
-  adminClearKlineBoard: () =>
-    request<{ deleted: number }>('/api/admin/kline/leaderboard', { method: 'DELETE' }),
+    }).finally(() => klineLeaderboardCache.invalidate());
+  },
+  adminClearKlineBoard: () => {
+    klineLeaderboardCache.invalidate();
+    return request<{ deleted: number }>('/api/admin/kline/leaderboard', {
+      method: 'DELETE',
+    }).finally(() => klineLeaderboardCache.invalidate());
+  },
   adminGetRadar: () => request<RadarAdminOverview>('/api/admin/radar', { cache: 'no-store' }),
   adminSaveRadarConfig: (config: RadarConfig, syncModules: string[] = []) => {
     radarCache.invalidate();
@@ -1575,13 +1695,7 @@ export const api = {
         silent: true,
       }
     ).then((res) => {
-      if (type === 'note') {
-        notesListCache.invalidate();
-        noteDetailCache.invalidate(slug);
-      } else {
-        projectsListCache.invalidate();
-        projectDetailCache.invalidate(slug);
-      }
+      syncContentMetrics(type, slug, res, false);
       return res;
     }),
   bumpLike: (type: ContentType, slug: string) =>
@@ -1591,13 +1705,7 @@ export const api = {
         method: 'POST',
       }
     ).then((res) => {
-      if (type === 'note') {
-        notesListCache.invalidate();
-        noteDetailCache.invalidate(slug);
-      } else {
-        projectsListCache.invalidate();
-        projectDetailCache.invalidate(slug);
-      }
+      syncContentMetrics(type, slug, res, true);
       return res;
     }),
 };

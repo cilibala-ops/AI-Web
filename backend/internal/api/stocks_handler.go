@@ -60,7 +60,7 @@ func (s *Server) handleStocksSync(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, stocks.ErrBusy):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case err != nil:
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		writeFailure(w, http.StatusBadGateway, "个股数据未完全同步，请稍后重试", err)
 	default:
 		writeJSON(w, http.StatusOK, map[string]string{"scope": req.Scope, "status": "ok"})
 	}
@@ -73,9 +73,9 @@ func stockIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
-func stockResponse(w http.ResponseWriter, data any, err error) {
+func stockResponse(w http.ResponseWriter, r *http.Request, data any, err error) {
 	if err == nil {
-		writeJSON(w, http.StatusOK, data)
+		writeCachedJSON(w, r, http.StatusOK, data)
 		return
 	}
 	status, msg := http.StatusBadGateway, "股票数据源暂时不可用，请稍后重试"
@@ -85,24 +85,24 @@ func stockResponse(w http.ResponseWriter, data any, err error) {
 	case errors.Is(err, stocks.ErrNoData):
 		status, msg = http.StatusNotFound, stocks.ErrNoData.Error()
 	case errors.Is(err, stocks.ErrQuery), errors.Is(err, stocks.ErrCompare), errors.Is(err, stocks.ErrSymbol):
-		status, msg = http.StatusBadRequest, err.Error()
+		status, msg = http.StatusBadRequest, "请检查股票代码或查询条件"
 	}
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
 func (s *Server) handleStocksSearch(w http.ResponseWriter, r *http.Request) {
 	data, err := s.stocksSvc.SearchStocks(r.Context(), r.URL.Query().Get("q"))
-	stockResponse(w, data, err)
+	stockResponse(w, r, data, err)
 }
 
 func (s *Server) handleStocksXRay(w http.ResponseWriter, r *http.Request) {
 	data, err := s.stocksSvc.GetXRay(r.Context(), r.URL.Query().Get("symbol"), stockIP(r))
-	stockResponse(w, data, err)
+	stockResponse(w, r, data, err)
 }
 
 func (s *Server) handleStocksCompare(w http.ResponseWriter, r *http.Request) {
 	data, err := s.stocksSvc.CompareStocks(r.Context(), strings.Split(r.URL.Query().Get("symbols"), ","), stockIP(r))
-	stockResponse(w, data, err)
+	stockResponse(w, r, data, err)
 }
 
 func (s *Server) handleAdminStocksOverview(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +111,11 @@ func (s *Server) handleAdminStocksOverview(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "读取个股管理数据失败"})
 		return
+	}
+	for i, m := range out.Managers {
+		if m.ErrorMsg != "" {
+			out.Managers[i].ErrorMsg = "持仓数据暂时无法更新"
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

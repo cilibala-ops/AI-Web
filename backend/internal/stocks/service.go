@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
+	"observatory/internal/cache"
 	"observatory/internal/radar"
 )
 
@@ -22,6 +23,13 @@ var ErrScope = errors.New("无效的同步范围")
 type Service struct {
 	xray                   XRayUpstream
 	xraySF                 singleflight.Group
+	searchSF               singleflight.Group
+	xrayCache              *cache.LRU[XRay]
+	noData                 *cache.LRU[bool]
+	searches               *cache.LRU[[]StockMatch]
+	cacheMu                sync.RWMutex
+	cacheGen               uint64
+	revision               uint64
 	xrayMu                 sync.Mutex
 	xrayVisits             map[string][]time.Time
 	xraySlots              chan struct{}
@@ -51,6 +59,7 @@ func NewService(db *sql.DB, market radar.Upstream, sec SECUpstream) *Service {
 		sec = NewHTTPSECUpstream()
 	}
 	s := &Service{
+		xrayCache: cache.New[XRay](64), noData: cache.New[bool](256), searches: cache.New[[]StockMatch](256),
 		db: db, market: market, sec: sec, now: time.Now,
 		xray: NewHTTPXRayUpstream(), xrayVisits: make(map[string][]time.Time), xraySlots: make(chan struct{}, 8),
 		barDelay: 150 * time.Millisecond, managerDelay: 350 * time.Millisecond,
@@ -72,6 +81,7 @@ func NewService(db *sql.DB, market radar.Upstream, sec SECUpstream) *Service {
 	var c Chains
 	if !s.load("chains", &c).IsZero() && len(c.Chains) == len(s.chains.Chains) {
 		s.chains = c
+		s.revision++
 	}
 	var history map[string][]radar.DailyBar
 	at := s.load("earnings", &history)
@@ -129,15 +139,32 @@ func (s *Service) Earnings() Calendar {
 	return c
 }
 
-func (s *Service) Start(ctx context.Context) {
+func (s *Service) Revision() uint64 { s.mu.RLock(); defer s.mu.RUnlock(); return s.revision }
+
+func (s *Service) marketFresh(ctx context.Context) bool {
+	var chains, earnings string
+	err := s.db.QueryRowContext(ctx, "SELECT (SELECT updated_at FROM stocks_cache WHERE key='chains'),(SELECT updated_at FROM stocks_cache WHERE key='earnings')").Scan(&chains, &earnings)
+	now := s.now()
+	return err == nil && now.Sub(parseStamp(chains)) < 4*time.Hour && now.Sub(parseStamp(earnings)) < 4*time.Hour
+}
+
+func (s *Service) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+
 		if pause(ctx, 10*time.Second) != nil {
 			return
 		}
+		scope := "all"
+		if s.marketFresh(ctx) {
+			scope = "13f"
+		}
 		for {
-			if err := s.sync(ctx, "all", false); err != nil && ctx.Err() == nil {
+			if err := s.sync(ctx, scope, false); err != nil && ctx.Err() == nil {
 				log.Printf("stocks: %v", err)
 			}
+			scope = "all"
 			// Wait from completion so the sixth run sees the entire
 			// previous batch past its 24h TTL, including the last filer.
 			if pause(ctx, 4*time.Hour) != nil {
@@ -145,9 +172,13 @@ func (s *Service) Start(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
-func (s *Service) AdminSync(ctx context.Context, scope string) error { return s.sync(ctx, scope, true) }
+func (s *Service) AdminSync(ctx context.Context, scope string) error {
+	defer s.clearLookups()
+	return s.sync(ctx, scope, true)
+}
 
 func (s *Service) sync(ctx context.Context, scope string, force bool) error {
 	if scope != "all" && scope != "13f" && scope != "chains" {
@@ -215,14 +246,17 @@ func (s *Service) syncManagers(ctx context.Context, force bool) error {
 		}
 		// syncMu serializes writers. Build the ranking before publishing
 		// so reads don't wait on the cross-manager sort.
+		s.mu.RLock()
 		next := make(map[string]Detail, len(s.details))
 		for cik, detail := range s.details {
 			next[cik] = detail
 		}
+		s.mu.RUnlock()
 		next[m.CIK] = d
 		ranking := overview(next)
 		s.mu.Lock()
 		s.details = next
+		s.revision++
 		s.overview = ranking
 		s.mu.Unlock()
 	}
@@ -283,6 +317,7 @@ func (s *Service) publish(c Chains) error {
 	err := s.save("chains", c, s.now())
 	s.mu.Lock()
 	s.chains = c
+	s.revision++
 	s.mu.Unlock()
 	return err
 }
@@ -305,6 +340,7 @@ func (s *Service) quotes(ctx context.Context, manual bool) (Chains, bool, error)
 		c.RefreshAfter = stamp(now.Add(time.Minute))
 		s.mu.Lock()
 		s.chains = c
+		s.revision++
 		s.mu.Unlock()
 	}
 	syms := symbols(c)

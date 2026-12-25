@@ -16,6 +16,8 @@ export function NotesPage() {
     () => cachedNotes?.graph ?? { nodes: [], edges: [] }
   );
   const [loading, setLoading] = useState(() => !cachedNotes);
+  const [error, setError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
   const [viewMode, setViewMode] = useState<'both' | 'graph' | 'list'>('both');
   const [category, setCategory] = useState('全部');
   const [selectedTag, setSelectedTag] = useState('');
@@ -48,14 +50,27 @@ export function NotesPage() {
   }, [themeId, viewMode]);
 
   useEffect(() => {
+    let alive = true;
+    setError('');
+    if (retryCount > 0 && !notes.length) setLoading(true);
     api
-      .getNotes({ silent: Boolean(cachedNotes) })
+      .getNotes({ silent: Boolean(cachedNotes) && retryCount === 0, force: retryCount > 0 })
       .then((res) => {
+        if (!alive) return;
         setNotes(res.notes);
         setGraph(res.graph);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((err) => {
+        if (!alive || notes.length > 0) return;
+        setError(err instanceof Error ? err.message : '笔记列表加载失败');
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [retryCount]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(['全部']);
@@ -221,6 +236,19 @@ export function NotesPage() {
               )}
             </div>
           </div>
+
+          {error && notes.length === 0 && !loading && (
+            <div className="px-6 py-12 text-center sm:px-10">
+              <p className="text-xs text-ink-muted">{error}</p>
+              <button
+                type="button"
+                onClick={() => setRetryCount((c) => c + 1)}
+                className="mt-3 border border-line px-3.5 py-1.5 font-mono text-xs text-ink-2 transition-colors hover:border-accent hover:text-ink"
+              >
+                重试
+              </button>
+            </div>
+          )}
 
           <div className="divide-y divide-line-subtle">
             {loading

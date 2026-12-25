@@ -49,20 +49,23 @@ function Metric({
 }
 
 function Leaderboard({ revision }: { revision: number }) {
-  const [entries, setEntries] = useState<KlineEntry[]>();
-  const [error, setError] = useState('');
   const [market, setMarket] = useState<KlineMarket>('all');
+  const [entries, setEntries] = useState<KlineEntry[] | undefined>(
+    () => api.readCachedKlineLeaderboard(market)?.entries
+  );
+  const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
     setError('');
-    setEntries(undefined);
+    const cached = revision === 0 ? api.readCachedKlineLeaderboard(market)?.entries : undefined;
+    setEntries(cached);
     api
-      .getKlineLeaderboard(market)
+      .getKlineLeaderboard(market, 10, { force: revision > 0 })
       .then((res) => {
         if (active) setEntries(res.entries);
       })
       .catch((err) => {
-        if (active) setError(message(err));
+        if (active && !cached) setError(message(err));
       });
     return () => {
       active = false;
@@ -286,6 +289,13 @@ export function KlineTrainer() {
   const [revision, refresh] = useState(0);
   const started = useRef(false);
   const locked = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const account = useMemo(
     () => game && replay(game.bars, game.warmupCount, actions),
     [game, actions]
@@ -304,24 +314,27 @@ export function KlineTrainer() {
     try {
       await task();
     } catch (err) {
-      setError(message(err));
+      if (mountedRef.current) setError(message(err));
     } finally {
       locked.current = false;
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   }
 
   function start() {
+    void api
+      .getKlineStats(false)
+      .then((s) => {
+        if (mountedRef.current) setStats(s);
+      })
+      .catch(() => {});
     void perform(async () => {
       const next = await api.createKlineSession(market, rounds);
+      if (!mountedRef.current) return;
       setGame(next);
       setActions([]);
       setRetry(undefined);
       setResult(undefined);
-      void api
-        .getKlineStats(!!game)
-        .then(setStats)
-        .catch(() => {});
     });
   }
 
@@ -338,11 +351,14 @@ export function KlineTrainer() {
       if (step.action) setActions([...actions, step.action]);
       try {
         const { bars } = await api.stepKlineSession(game.sessionId, step);
+        if (!mountedRef.current) return;
         setGame({ ...game, bars: [...game.bars, ...bars] });
         setRetry(undefined);
       } catch (err) {
-        setActions(actions);
-        setRetry(step);
+        if (mountedRef.current) {
+          setActions(actions);
+          setRetry(step);
+        }
         throw err;
       }
     });
@@ -357,31 +373,34 @@ export function KlineTrainer() {
     advance({ barIdx, action, days: command === 'skip' ? 5 : 1 });
   }
 
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>();
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (
+      !game ||
+      result ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.isComposing ||
+      e.defaultPrevented
+    )
+      return;
+    if (
+      e.target instanceof HTMLElement &&
+      (e.target.isContentEditable || e.target.closest('input, textarea, select'))
+    )
+      return;
+    const command = shortcuts[e.key.toLowerCase()];
+    if (!command) return;
+    e.preventDefault();
+    if (!e.repeat) trade(command);
+  };
+
   useEffect(() => {
-    function keydown(e: KeyboardEvent) {
-      if (
-        !game ||
-        result ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        e.isComposing ||
-        e.defaultPrevented
-      )
-        return;
-      if (
-        e.target instanceof HTMLElement &&
-        (e.target.isContentEditable || e.target.closest('input, textarea, select'))
-      )
-        return;
-      const command = shortcuts[e.key.toLowerCase()];
-      if (!command) return;
-      e.preventDefault();
-      if (!e.repeat) trade(command);
-    }
+    const keydown = (e: KeyboardEvent) => keyHandlerRef.current?.(e);
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  });
+  }, []);
 
   function reveal(nickname?: string) {
     if (!game) return;
@@ -392,6 +411,7 @@ export function KlineTrainer() {
         nickname,
         submitLeaderboard: !!nickname,
       });
+      if (!mountedRef.current) return;
       setResult(response);
       if (response.submitted) refresh((n) => n + 1);
     });

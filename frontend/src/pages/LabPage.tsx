@@ -1,11 +1,21 @@
 import { ChartCandlestick, ChartSpline, Globe2, Layers3 } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { KlineTrainer } from '../components/lab/KlineTrainer';
-import { LiquidGlassStudio } from '../components/lab/LiquidGlassStudio';
-import { NdxTimeMachine } from '../components/lab/NdxTimeMachine';
-import { VisitorGlobe } from '../components/lab/VisitorGlobe';
+import { Skeleton } from '../components/layout/MotionPrimitives';
 import { SegmentedNav } from '../components/layout/SegmentedNav';
+import {
+  loadKlineTrainer,
+  loadLiquidGlassStudio,
+  loadNdxTimeMachine,
+  loadVisitorGlobe,
+  prefetchLabTab,
+} from '../lib/routePrefetch';
 import '../components/lab/lab.css';
+
+const VisitorGlobe = lazy(loadVisitorGlobe);
+const NdxTimeMachine = lazy(loadNdxTimeMachine);
+const LiquidGlassStudio = lazy(loadLiquidGlassStudio);
+const KlineTrainer = lazy(loadKlineTrainer);
 
 const tabs = [
   { id: 'globe', title: '访客星球', icon: Globe2, panel: VisitorGlobe },
@@ -37,6 +47,8 @@ export default function LabPage() {
               key={id}
               type="button"
               aria-pressed={tab.id === id}
+              onPointerEnter={() => prefetchLabTab(id)}
+              onFocus={() => prefetchLabTab(id)}
               className={`relative z-[1] flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2 transition-colors sm:px-3.5 ${
                 tab.id === id
                   ? 'bg-accent font-semibold text-accent-ink'
@@ -44,8 +56,9 @@ export default function LabPage() {
               }`}
               onClick={() =>
                 setParams((prev) => {
-                  prev.set('tab', id);
-                  return prev;
+                  const next = new URLSearchParams(prev);
+                  next.set('tab', id);
+                  return next;
                 })
               }
             >
@@ -56,7 +69,9 @@ export default function LabPage() {
         </SegmentedNav>
       </header>
       <div className={tab.id === 'kline' ? 'px-3 py-6 min-[380px]:px-6 sm:p-10' : 'p-6 sm:p-10'}>
-        <Panel />
+        <Suspense fallback={<Skeleton className="h-[420px] w-full rounded-xl" />}>
+          <Panel />
+        </Suspense>
       </div>
     </div>
   );

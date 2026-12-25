@@ -14,7 +14,10 @@ import (
 
 func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	user, hasCookie := s.auth.SessionFromRequest(r)
-	authed := s.auth.IsAuthorized(r)
+	authed, limited := s.authorized(w, r)
+	if limited {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": authed,
 		"protected":     s.auth.IsProtected(),
@@ -66,7 +69,7 @@ func (s *Server) handleAdminSaveSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.site.Save(cfg); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeFailure(w, http.StatusInternalServerError, "保存站点设置失败", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"site": s.site.Get()})
@@ -99,14 +102,14 @@ func (s *Server) saveContent(w http.ResponseWriter, r *http.Request, kind, raw s
 	}
 	slug, err := content.SanitizeSlug(raw)
 	if err != nil {
-		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		writeFailure(w, 400, "网址格式不正确", err)
 		return
 	}
 	var metricID string
 	if old != "" {
 		old, err = content.SanitizeSlug(old)
 		if err != nil {
-			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			writeFailure(w, 400, "原网址格式不正确", err)
 			return
 		}
 		metricID, err = s.contentMetricID(kind, old)
@@ -121,7 +124,7 @@ func (s *Server) saveContent(w http.ResponseWriter, r *http.Request, kind, raw s
 	if old != slug {
 		_, err = s.contentMetricID(kind, slug)
 		if err == nil {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "该 slug 已被占用，请更换后再保存"})
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "该网址已被占用，请更换后再保存"})
 			return
 		}
 		if !errors.Is(err, os.ErrNotExist) {
@@ -132,11 +135,11 @@ func (s *Server) saveContent(w http.ResponseWriter, r *http.Request, kind, raw s
 
 	detail, err := save(slug, metricID, old != slug)
 	if errors.Is(err, os.ErrExist) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "该 slug 已被占用，请更换后再保存"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "该网址已被占用，请更换后再保存"})
 		return
 	}
 	if err != nil {
-		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		writeFailure(w, 400, "保存内容失败，请检查填写内容", err)
 		return
 	}
 	if old != slug {
@@ -154,7 +157,7 @@ func (s *Server) deleteContent(w http.ResponseWriter, r *http.Request, kind stri
 	defer s.contentMu.Unlock()
 	slug, err := content.SanitizeSlug(chi.URLParam(r, "slug"))
 	if err != nil {
-		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		writeFailure(w, 400, "网址格式不正确", err)
 		return
 	}
 	if err := s.moveMetrics(kind, slug, "", remove); err != nil {

@@ -4,9 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"hash/fnv"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -32,6 +31,8 @@ import (
 )
 
 type Server struct {
+	snapshots      sync.Map
+	attempts       authAttempts
 	hub            *presence.Hub
 	neoMu          sync.Mutex
 	neoUntil       time.Time
@@ -109,10 +110,25 @@ func (s *Server) Router() http.Handler {
 		})
 	})
 	r.Use(middleware.Recoverer)
+	r.Use(s.corsMiddleware)
 	r.Use(func(next http.Handler) http.Handler {
 		compressed := middleware.Compress(5)(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/api/presence/stream" || r.Method == http.MethodHead {
+			if r.Method == http.MethodHead {
+				w = headWriter{w}
+			}
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				if strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/auth/") {
+					w.Header().Set("Cache-Control", "no-store")
+				} else {
+					w.Header().Set("Cache-Control", "no-cache")
+				}
+				if version, ok := s.snapshotVersion(r); ok {
+					s.serveSnapshot(w, r, next, version)
+					return
+				}
+			}
+			if r.URL.Path == "/api/presence/stream" || r.Method == http.MethodHead || !acceptsGzip(r.Header) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -122,8 +138,12 @@ func (s *Server) Router() http.Handler {
 			compressed.ServeHTTP(w, r)
 		})
 	})
-	r.Use(s.corsMiddleware)
-
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, 404, map[string]string{"error": "请求的资源不存在"})
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, 405, map[string]string{"error": "不支持该请求方式"})
+	})
 	r.Route("/api", func(r chi.Router) {
 		read := func(path string, handler http.HandlerFunc) {
 			r.Get(path, handler)
@@ -237,7 +257,11 @@ func (s *Server) Router() http.Handler {
 
 func (s *Server) requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.auth.IsAuthorized(r) {
+		authed, limited := s.authorized(w, r)
+		if limited {
+			return
+		}
+		if !authed {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
 				"error":         "需要管理员登录（请使用授权的 Google 账号登录后台）",
 				"needAuth":      true,
@@ -277,7 +301,11 @@ func (s *Server) handleAuthVerify(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSONBody(w, r, &body, 64<<10); err != nil {
 		return
 	}
-	if !s.auth.VerifyAdminSecret(strings.TrimSpace(body.Secret)) {
+	valid, limited := s.checkSecret(w, r, body.Secret)
+	if limited {
+		return
+	}
+	if !valid {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "管理员口令不正确"})
 		return
 	}
@@ -311,7 +339,7 @@ func needsOriginCheck(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		path := r.URL.Path
-		return strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/stocks") || strings.HasPrefix(path, "/api/radar") || strings.HasPrefix(path, "/api/kline") || path == "/api/auth/logout"
+		return strings.HasPrefix(path, "/api/metrics/") || path == "/api/auth/verify" || strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/stocks") || strings.HasPrefix(path, "/api/radar") || strings.HasPrefix(path, "/api/kline") || path == "/api/auth/logout"
 	}
 	return false
 }
@@ -359,6 +387,15 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, maxBytes in
 		}
 	}
 	return err
+}
+
+type headWriter struct{ http.ResponseWriter }
+
+func (w headWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func writeFailure(w http.ResponseWriter, status int, msg string, err error) {
+	log.Printf("%s: %v", msg, err)
+	writeJSON(w, status, map[string]string{"error": msg})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
@@ -411,6 +448,10 @@ func matchesETag(values []string, tag string) bool {
 }
 
 func writeCachedJSON(w http.ResponseWriter, r *http.Request, status int, payload any) {
+	if sw, ok := w.(*snapshotWriter); ok && status == http.StatusOK {
+		sw.publish(r, payload)
+		return
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "响应序列化失败"})
@@ -419,9 +460,7 @@ func writeCachedJSON(w http.ResponseWriter, r *http.Request, status int, payload
 	body = append(body, '\n')
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if status == http.StatusOK && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-		hash := fnv.New64a()
-		_, _ = hash.Write(body)
-		tag := fmt.Sprintf(`W/"%x-%x"`, len(body), hash.Sum64())
+		tag := weakTag(body)
 		w.Header().Set("ETag", tag)
 		if matchesETag(r.Header.Values("If-None-Match"), tag) {
 			w.WriteHeader(http.StatusNotModified)

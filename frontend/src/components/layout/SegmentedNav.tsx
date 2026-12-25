@@ -39,12 +39,14 @@ export function SegmentedNav({
       }
     };
     sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(container);
-    observer.observe(active);
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(sync);
+      observer.observe(container);
+      observer.observe(active);
+      return () => observer.disconnect();
+    }
     window.addEventListener('resize', sync);
     return () => {
-      observer.disconnect();
       window.removeEventListener('resize', sync);
     };
   }, [themeId, activeId]);

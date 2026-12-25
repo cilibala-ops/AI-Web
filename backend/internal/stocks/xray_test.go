@@ -268,7 +268,7 @@ func TestXRayCacheCompareAndLimits(t *testing.T) {
 	if _, err = s.GetXRay(ctx, "NVDA", "ip"); err != nil || mock.calls.Load() != 4 {
 		t.Fatal("TTL", err)
 	}
-	// Fill to capacity, touch the oldest entry and insert one more.
+	// Fill to capacity, read the oldest entries and verify eviction by fetch time.
 	_, err = conn.Exec(`WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<497)
  INSERT INTO stocks_xray_cache SELECT 'fill'||n,'{}',? FROM ids`, stamp(now))
 	if err != nil {
@@ -280,8 +280,8 @@ func TestXRayCacheCompareAndLimits(t *testing.T) {
 		}
 	}
 	var count, kept, evicted int
-	err = conn.QueryRow(`SELECT count(*),sum(symbol='usNVDA'),sum(symbol='fill1') FROM stocks_xray_cache`).Scan(&count, &kept, &evicted)
-	if err != nil || count != 500 || kept != 1 || evicted != 0 {
+	err = conn.QueryRow(`SELECT count(*),sum(symbol='usNVDA'),sum(symbol IN ('usBABA','hk00700')) FROM stocks_xray_cache`).Scan(&count, &kept, &evicted)
+	if err != nil || count != 500 || kept != 1 || evicted != 1 {
 		t.Fatal(err, count, kept, evicted)
 	}
 	for i := 0; i < 30; i++ {
@@ -549,5 +549,139 @@ func TestXRayLegacyCacheAndQuarterlyFailure(t *testing.T) {
 	fresh.FetchedAt, fresh.Quarterly = degraded.FetchedAt, degraded.Quarterly
 	if !reflect.DeepEqual(fresh, degraded) {
 		t.Fatal("quarterly results affected the annual X-Ray")
+	}
+}
+
+type blockedQuote struct {
+	xrayMock
+	started, release chan struct{}
+}
+
+func (m *blockedQuote) FetchQuote(ctx context.Context, symbol string) (StockQuote, error) {
+	if symbol == "usNVDA" {
+		close(m.started)
+		select {
+		case <-m.release:
+		case <-ctx.Done():
+			return StockQuote{}, ctx.Err()
+		}
+	}
+	return m.xrayMock.FetchQuote(ctx, symbol)
+}
+
+func TestXRayPerIPFlightAndReadOnlyCache(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "lookup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	m := &blockedQuote{started: make(chan struct{}), release: make(chan struct{})}
+	s := NewService(conn, m, nil)
+	s.SetXRayUpstream(m)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	for range 30 {
+		if !s.allowLookup("blocked") {
+			t.Fatal("premature limit")
+		}
+	}
+	result := make(chan error, 1)
+	go func() { _, err := s.GetXRay(ctx, "NVDA", "allowed"); result <- err }()
+	select {
+	case <-m.started:
+	case <-ctx.Done():
+		t.Fatal("lookup not started")
+	}
+	_, limited := s.GetXRay(ctx, "NVDA", "blocked")
+	close(m.release)
+	if err := <-result; err != nil || !errors.Is(limited, ErrRateLimit) {
+		t.Fatal(err, limited)
+	}
+	if _, err := s.GetXRay(ctx, "BABA", "allowed"); err != nil {
+		t.Fatal(err)
+	}
+	changes := func() int {
+		var n int
+		if err := conn.QueryRow("SELECT total_changes()").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := changes()
+	s.clearLookups() // exercise SQLite read-through as well as the in-memory hit
+	for range 2 {
+		if _, err := s.GetXRay(ctx, "NVDA", "blocked"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if changes() != before || m.calls.Load() != 2 {
+		t.Fatal("cache hit wrote SQLite or fetched upstream")
+	}
+}
+
+type missingStock struct {
+	xrayMock
+	searches atomic.Int32
+}
+
+func (m *missingStock) Search(context.Context, string) ([]StockMatch, error) {
+	m.searches.Add(1)
+	return []StockMatch{{Symbol: "usTEST"}}, nil
+}
+func (m *missingStock) FetchQuote(context.Context, string) (StockQuote, error) {
+	m.calls.Add(1)
+	return StockQuote{}, ErrNoData
+}
+func TestLookupExpiryAndWarmStart(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "lookup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := t.Context()
+	m := &missingStock{}
+	s := NewService(conn, m, nil)
+	s.SetXRayUpstream(m)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	check := func(negative, search int32) {
+		t.Helper()
+		if _, err := s.GetXRay(ctx, "TEST", "ip"); !errors.Is(err, ErrNoData) {
+			t.Fatal(err)
+		}
+		hits, err := s.SearchStocks(ctx, "TEST")
+		if err != nil || len(hits) != 1 || hits[0].Symbol != "usTEST" || m.searches.Load() != search || m.calls.Load() != negative {
+			t.Fatal(hits, err, m.searches.Load(), m.calls.Load())
+		}
+		hits[0].Symbol = ""
+	}
+	check(1, 1)
+	check(1, 1)
+	now = now.Add(2 * time.Minute)
+	check(2, 1)
+	now = now.Add(3 * time.Minute)
+	check(3, 2)
+	if _, err := s.DeleteXRayCache(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(4, 3)
+	if s.marketFresh(ctx) {
+		t.Fatal("empty database considered fresh")
+	}
+	if err := s.save("chains", s.Chains(), now); err != nil {
+		t.Fatal(err)
+	}
+	if s.marketFresh(ctx) {
+		t.Fatal("missing earnings considered fresh")
+	}
+	if err := s.save("earnings", map[string][]radar.DailyBar{}, now); err != nil {
+		t.Fatal(err)
+	}
+	if !s.marketFresh(ctx) {
+		t.Fatal("fresh market not detected")
+	}
+	now = now.Add(4 * time.Hour)
+	if s.marketFresh(ctx) {
+		t.Fatal("stale market considered fresh")
 	}
 }

@@ -69,7 +69,7 @@ func (s *Service) AdminOverview(ctx context.Context) (AdminStocksOverview, error
 		return out, err
 	}
 
-	// Use the stored key for deletion. Cache hits move rowid without changing fetched_at.
+	// Use the stored key for deletion.
 	items, err := s.db.QueryContext(ctx, `SELECT symbol, fetched_at,
 		CASE WHEN json_valid(payload_json) THEN coalesce(json_extract(payload_json,'$.name'),'') ELSE '' END,
 		CASE WHEN json_valid(payload_json) THEN coalesce(json_extract(payload_json,'$.market'),'') ELSE '' END,
@@ -100,9 +100,12 @@ func (s *Service) DeleteXRayCache(ctx context.Context, symbol string) (int64, er
 		query += " WHERE symbol=?"
 		args = append(args, market+code)
 	}
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
 	res, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
+	s.clearLookupsLocked()
 	return res.RowsAffected()
 }

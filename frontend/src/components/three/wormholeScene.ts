@@ -115,9 +115,17 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
     y: number,
     size: number,
     color: string,
-    alpha: number
+    alpha: number,
+    sprite?: HTMLCanvasElement | null
   ) {
     const r = size * 7;
+    if (sprite) {
+      const prevAlpha = ctx.globalAlpha;
+      ctx.globalAlpha = Math.min(1, alpha * 1.08);
+      ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
+      ctx.globalAlpha = prevAlpha;
+      return;
+    }
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, `rgba(${color},${alpha})`);
     g.addColorStop(0.2, `rgba(${color},${alpha * 0.45})`);
@@ -150,7 +158,15 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
       if (s.size > 1.15) {
         fx.globalAlpha = 1;
         lastStarGold = null;
-        glowDot(fx, x, y, s.size * 0.86, s.gold ? '255,201,118' : '156,219,255', alpha * 0.8);
+        glowDot(
+          fx,
+          x,
+          y,
+          s.size * 0.86,
+          s.gold ? '255,201,118' : '156,219,255',
+          alpha * 0.8,
+          s.gold ? warmSprite : coldSprite
+        );
         if (s.power > 0.77) {
           fx.strokeStyle = `rgba(193,232,255,${alpha * 0.55})`;
           fx.lineWidth = 0.55;
@@ -260,7 +276,7 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
       let power = 0.35 + 0.25 * Math.sin(time * 0.8 + s.phase);
       if (!mobile) power *= clamp((p0 - cx) / unit + 1.25, 0.12, 1);
       const rgb = s.warm ? '255,200,117' : '107,224,255';
-      glowDot(fx, p0, p1, s.size, rgb, power);
+      glowDot(fx, p0, p1, s.size, rgb, power, s.warm ? warmSprite : coldSprite);
       fx.beginPath();
       fx.moveTo(p0, p1);
       for (let j = 1; j <= 12; j++) {

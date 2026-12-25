@@ -18,6 +18,7 @@ EnvironmentFile=-/opt/observatory/.env
 EnvironmentFile=-/etc/observatory/admin.env
 
 # Strict memory ceiling for 2vCPU/2GB server safety
+Environment=GOMEMLIMIT=105MiB
 MemoryMax=128M
 
 [Install]

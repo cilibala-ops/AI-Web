@@ -4,6 +4,7 @@ import { SegmentedNav } from '../components/layout/SegmentedNav';
 import { StockXRay } from '../components/stocks/StockXRay';
 import { Superinvestor13F } from '../components/stocks/Superinvestor13F';
 import { SupplyChainMap } from '../components/stocks/SupplyChainMap';
+import { prefetchStocksTab } from '../lib/routePrefetch';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 import '../components/stocks/stocks.css';
 
@@ -50,14 +51,17 @@ export function StocksPage() {
                 key={id}
                 type="button"
                 aria-pressed={tab.id === id}
+                onPointerEnter={() => prefetchStocksTab(id)}
+                onFocus={() => prefetchStocksTab(id)}
                 onClick={() =>
                   setParams((prev) => {
-                    prev.set('tab', id);
+                    const next = new URLSearchParams(prev);
+                    next.set('tab', id);
                     if (id !== 'xray') {
-                      prev.delete('symbol');
-                      prev.delete('peers');
+                      next.delete('symbol');
+                      next.delete('peers');
                     }
-                    return prev;
+                    return next;
                   })
                 }
                 className={`relative z-[1] flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs transition-colors sm:px-4 ${

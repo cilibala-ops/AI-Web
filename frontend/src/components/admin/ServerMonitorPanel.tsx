@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Server,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type ServerMetricsHistoryPoint, type ServerMetricsReport } from '../../lib/api';
 
 const GiB = 1024 * 1024 * 1024;
@@ -216,18 +216,34 @@ export function ServerMonitorPanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [error, setError] = useState('');
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchMetrics = useCallback(async (silent: boolean) => {
+    const seq = ++reqSeqRef.current;
     if (!silent) setRefreshing(true);
     try {
       const data = await api.adminGetServerMetrics(silent);
-      setReport(data);
-      setError('');
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setReport(data);
+        setError('');
+      }
     } catch (err) {
-      setError((err as Error).message || '获取服务器监控数据失败');
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setError((err as Error).message || '获取服务器监控数据失败');
+      }
     } finally {
-      setLoading(false);
-      if (!silent) setRefreshing(false);
+      if (mountedRef.current) {
+        if (seq === reqSeqRef.current) setLoading(false);
+        if (!silent) setRefreshing(false);
+      }
     }
   }, []);
 

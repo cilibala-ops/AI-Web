@@ -2,6 +2,7 @@ package kline
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -33,7 +34,7 @@ func (s *Service) submit(ctx context.Context, ip, name string, r *Reveal) error 
 			s.submissions[key] = times
 		}
 	}
-	if len(s.submissions[ip]) >= 10 {
+	if len(s.submissions[ip]) >= 10 || (len(s.submissions[ip]) == 0 && len(s.submissions) >= 4096) {
 		return ErrLimited
 	}
 	// Store the revealed market and completed days, including random-market
@@ -42,6 +43,7 @@ func (s *Service) submit(ctx context.Context, ip, name string, r *Reveal) error 
  (nickname,market_filter,rounds,total_return,benchmark_return,alpha,max_drawdown,trades_count,revealed_symbol,revealed_name,period_label,rank_title,created_at)
  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, name, r.Market, len(r.EquityCurve)-1, r.TotalReturn, r.BenchmarkReturn, r.Alpha, r.MaxDrawdown, r.TradesCount, r.Symbol, r.Name, r.PeriodLabel, r.RankTitle, now.Format("2006-01-02T15:04:05.000000000Z"))
 	if err == nil {
+		clear(s.boards)
 		s.submissions[ip] = append(s.submissions[ip], now)
 	}
 	return err
@@ -60,15 +62,27 @@ type Entry struct {
 }
 
 func (s *Service) Leaderboard(ctx context.Context, market string, limit int) ([]Entry, error) {
-	rows, err := s.leaderboardRows(ctx, market, limit)
-	if err != nil {
-		return nil, err
+	if market == "" {
+		market = "all"
 	}
-	out := make([]Entry, len(rows))
-	for i, row := range rows {
-		out[i] = row.Entry
+	if limit <= 0 {
+		limit = 10
 	}
-	return out, nil
+	s.submitMu.Lock()
+	defer s.submitMu.Unlock()
+	entries, ok := s.boards[market]
+	if !ok {
+		rows, err := s.leaderboardRows(ctx, market, 100)
+		if err != nil {
+			return nil, err
+		}
+		entries = make([]Entry, len(rows))
+		for i, row := range rows {
+			entries[i] = row.Entry
+		}
+		s.boards[market] = entries
+	}
+	return slices.Clone(entries[:min(limit, len(entries))]), nil
 }
 
 type AdminEntry struct {
@@ -90,8 +104,15 @@ func (s *Service) leaderboardRows(ctx context.Context, market string, limit int)
 	if limit <= 0 {
 		limit = 10
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT nickname,market_filter,rounds,alpha,total_return,revealed_name,period_label,rank_title, id,max_drawdown,trades_count,revealed_symbol,created_at
- FROM kline_leaderboard WHERE ?='all' OR market_filter=? ORDER BY alpha DESC,total_return DESC,created_at DESC,id DESC LIMIT ?`, market, market, min(limit, 100))
+	query := `SELECT nickname,market_filter,rounds,alpha,total_return,revealed_name,period_label,rank_title, id,max_drawdown,trades_count,revealed_symbol,created_at
+ FROM kline_leaderboard`
+	var args []any
+	if market != "all" {
+		query += " WHERE market_filter=?"
+		args = append(args, market)
+	}
+	query += " ORDER BY alpha DESC,total_return DESC,created_at DESC,id DESC LIMIT ?"
+	rows, err := s.db.QueryContext(ctx, query, append(args, min(limit, 100))...)
 	if err != nil {
 		return nil, err
 	}

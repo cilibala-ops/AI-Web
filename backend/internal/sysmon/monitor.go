@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"runtime/metrics"
 	"sync"
 	"time"
 )
@@ -159,9 +160,12 @@ func NewMonitor(cfg Config) *Monitor {
 	}
 }
 
-func (m *Monitor) Start(ctx context.Context) {
+func (m *Monitor) Start(ctx context.Context) <-chan struct{} {
 	m.sampleOnce()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+
 		ticker := time.NewTicker(m.interval)
 		defer ticker.Stop()
 		for {
@@ -173,6 +177,7 @@ func (m *Monitor) Start(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
 func (m *Monitor) Report() Report {
@@ -183,14 +188,14 @@ func (m *Monitor) Report() Report {
 		m.sampleOnce()
 	}
 
+	process := m.collectProcess(time.Now())
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-
 	hist := make([]HistoryPoint, len(m.history))
 	copy(hist, m.history)
 
 	cur := m.current
-	cur.Process = m.collectProcess(time.Now())
+	cur.Process = process
 	if cur.Network.Interfaces != nil {
 		ifaces := make([]string, len(cur.Network.Interfaces))
 		copy(ifaces, cur.Network.Interfaces)
@@ -209,6 +214,7 @@ func (m *Monitor) Report() Report {
 func (m *Monitor) sampleOnce() {
 	now := time.Now()
 	raw := collectHostRaw(now)
+	process := m.collectProcess(now)
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -272,7 +278,7 @@ func (m *Monitor) sampleOnce() {
 		Memory:        raw.memory,
 		Disk:          raw.disk,
 		Network:       netMetrics,
-		Process:       m.collectProcess(now),
+		Process:       process,
 	}
 
 	m.current = snap
@@ -303,21 +309,28 @@ func (m *Monitor) sampleOnce() {
 	m.current.Network.PeakMbps = round2(windowPeak)
 }
 
+func RuntimeMemory() (heap, total uint64) {
+	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/memory/classes/total:bytes"}}
+	metrics.Read(samples)
+	return samples[0].Value.Uint64(), samples[1].Value.Uint64()
+}
+
 func (m *Monitor) collectProcess(now time.Time) ProcessMetrics {
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
+	heap, total := RuntimeMemory()
 	var dbSize int64
 	if m.dbPath != "" {
-		if st, err := os.Stat(m.dbPath); err == nil {
-			dbSize = st.Size()
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			if st, err := os.Stat(m.dbPath + suffix); err == nil {
+				dbSize += st.Size()
+			}
 		}
 	}
 	return ProcessMetrics{
 		PID:           os.Getpid(),
 		UptimeSeconds: int64(now.Sub(m.startedAt).Seconds()),
 		Goroutines:    runtime.NumGoroutine(),
-		MemAllocBytes: ms.Alloc,
-		MemSysBytes:   ms.Sys,
+		MemAllocBytes: heap,
+		MemSysBytes:   total,
 		DBSizeBytes:   dbSize,
 	}
 }

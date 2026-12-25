@@ -150,7 +150,7 @@ func TestAdminKlineRoutes(t *testing.T) {
 	request(t, h, "POST", root+"/sync", "", 200)
 	request(t, h, "GET", root+"?market=bad", "", 400)
 	for _, market := range []string{"hk", "us"} {
-		game, err := s.klineSvc.CreateSession(t.Context(), market, 60)
+		game, err := s.klineSvc.CreateSession(t.Context(), market, 60, "test")
 		if err != nil {
 			t.Fatal(err)
 		}

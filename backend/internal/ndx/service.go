@@ -44,9 +44,10 @@ type Service struct {
 	db     *sql.DB
 	client *http.Client
 
-	mu      sync.Mutex
-	cached  Response
-	expires time.Time
+	mu       sync.Mutex
+	revision uint64
+	cached   Response
+	expires  time.Time
 }
 
 func NewService(db *sql.DB) *Service {
@@ -54,8 +55,11 @@ func NewService(db *sql.DB) *Service {
 }
 
 // Start preserves the six-hour refresh schedule across server restarts.
-func (s *Service) Start(ctx context.Context) {
+func (s *Service) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+
 		timer := time.NewTimer(s.firstDelay(ctx))
 		defer timer.Stop()
 		for {
@@ -70,6 +74,7 @@ func (s *Service) Start(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
 func (s *Service) firstDelay(ctx context.Context) time.Duration {
@@ -252,9 +257,16 @@ func (s *Service) sync(ctx context.Context) error {
 		return err
 	}
 	s.mu.Lock()
+	s.revision++
 	s.expires = time.Time{}
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *Service) Revision() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.revision
 }
 
 // History reads only local data. The most recent close supplies the response metadata.

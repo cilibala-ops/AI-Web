@@ -1,8 +1,7 @@
 import { ArrowLeft, ArrowUpRight, Heart } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Skeleton } from '../components/layout/MotionPrimitives';
-import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import {
   api,
   formatProjectStatus,
@@ -13,7 +12,9 @@ import {
   recordViewOnce,
   sanitizeExternalUrl,
 } from '../lib/api';
-import { projectsIntent } from '../lib/routePrefetch';
+import { loadMarkdownRenderer, projectsIntent } from '../lib/routePrefetch';
+
+const MarkdownRenderer = lazy(loadMarkdownRenderer);
 
 export function ProjectDetailPage() {
   const { slug = '' } = useParams();
@@ -197,7 +198,18 @@ function ProjectPageContent({ slug }: { slug: string }) {
           )}
 
           <div className="mt-10 border-t border-line pt-8">
-            <MarkdownRenderer content={project.content} />
+            <Suspense
+              fallback={
+                <div className="space-y-3">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-11/12" />
+                  <Skeleton className="h-4 w-4/5" />
+                  <Skeleton className="h-28 w-full" />
+                </div>
+              }
+            >
+              <MarkdownRenderer content={project.content} />
+            </Suspense>
           </div>
         </div>
       </article>

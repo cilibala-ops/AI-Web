@@ -71,7 +71,7 @@ func (s *Server) handleAdminDeleteVisitors(w http.ResponseWriter, r *http.Reques
 	if rawDays := strings.TrimSpace(q.Get("olderThanDays")); rawDays != "" {
 		days, err := strconv.Atoi(rawDays)
 		if err != nil || days < 1 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "olderThanDays 必须为正整数"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "保留天数必须为正整数"})
 			return
 		}
 		deleted, err := s.visitors.PruneOlderThan(r.Context(), days)
@@ -82,5 +82,5 @@ func (s *Server) handleAdminDeleteVisitors(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
 		return
 	}
-	writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请指定 ip 或 olderThanDays 参数"})
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请指定 IP 地址或保留天数"})
 }

@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS kline_bars (
 	updated_at TEXT NOT NULL,
 	PRIMARY KEY(symbol, trade_date)
 );
-CREATE INDEX IF NOT EXISTS idx_kline_bars_market_symbol ON kline_bars(market, symbol, trade_date);
+DROP INDEX IF EXISTS idx_kline_bars_market_symbol;
 
 CREATE TABLE IF NOT EXISTS kline_leaderboard (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS kline_leaderboard (
 	rank_title TEXT NOT NULL,
 	created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_kline_leaderboard_market_rank ON kline_leaderboard(market_filter, alpha DESC, total_return DESC, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_kline_leaderboard_rank ON kline_leaderboard(alpha DESC, total_return DESC, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS ndx_monthly_points (
@@ -154,8 +155,8 @@ CREATE TABLE IF NOT EXISTS fund_limit_events (
 	detected_at TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_fund_limit_events_detected ON fund_limit_events(detected_at DESC);
-CREATE INDEX IF NOT EXISTS idx_fund_limit_events_code ON fund_limit_events(code);
+DROP INDEX IF EXISTS idx_fund_limit_events_detected;
+DROP INDEX IF EXISTS idx_fund_limit_events_code;
 CREATE INDEX IF NOT EXISTS idx_fund_limit_events_code_id ON fund_limit_events(code, id DESC);
 
 CREATE TABLE IF NOT EXISTS email_verification_codes (
@@ -200,8 +201,7 @@ CREATE TABLE IF NOT EXISTS site_changelogs (
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_site_changelogs_order
-	ON site_changelogs(entry_date ASC, sort_order ASC, created_at ASC);
+DROP INDEX IF EXISTS idx_site_changelogs_order;
 CREATE INDEX IF NOT EXISTS idx_site_changelogs_active_order
 	ON site_changelogs(entry_date DESC, sort_order DESC, created_at DESC, id DESC) WHERE deleted_at = '';
 

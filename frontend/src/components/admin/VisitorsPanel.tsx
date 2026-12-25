@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type AdminVisitorsPayload, type AdminVisitorsQuery, api } from '../../lib/api';
 
 type Props = { showToast: (message: string, type?: 'ok' | 'error') => void };
@@ -91,8 +91,18 @@ export function VisitorsPanel({ showToast }: Props) {
   const [busy, setBusy] = useState(false);
   const [deletingIP, setDeletingIP] = useState<string | null>(null);
   const [confirmPrune, setConfirmPrune] = useState(false);
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError('');
     setDeletingIP(null);
@@ -106,11 +116,17 @@ export function VisitorsPanel({ showToast }: Props) {
         page,
         pageSize,
       });
-      setData(payload);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setData(payload);
+      }
     } catch (err) {
-      setError((err as Error).message || '读取访客记录失败');
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setError((err as Error).message || '读取访客记录失败');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [view, ipFilter, query, range, sort, page]);
 

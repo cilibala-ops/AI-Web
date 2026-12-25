@@ -209,9 +209,10 @@ func TestGlobeCacheCoordinatesAndFallback(t *testing.T) {
 		if err != nil || len(g.Points) != 1 || g.Points[0].Lat != 35.7 || g.Points[0].Lon != 139.3 {
 			t.Fatal(g, err)
 		}
-		if i < 2 && g.TotalVisits != 1 || i == 2 && g.TotalVisits != 2 {
+		if i == 0 && g.TotalVisits != 1 || i > 0 && g.TotalVisits != 2 {
 			t.Fatal(g)
 		}
+		g.Points[0].Lat = 0
 		if i == 0 {
 			if _, err := s.RecordVisit(ctx, ip, "/lab", "", ""); err != nil {
 				t.Fatal(err)
@@ -228,5 +229,74 @@ func TestGlobeCacheCoordinatesAndFallback(t *testing.T) {
 		if cityLabel(bad, "", bad) != "" {
 			t.Fatal("unsafe label", bad)
 		}
+	}
+}
+
+func TestNegativeGeoCooldownAndLiteralSearch(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "geo.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := t.Context()
+	s := NewService(conn, &stubGeoResolver{})
+	now := time.Now()
+	s.nowFn = func() time.Time { return now }
+	for _, ip := range []string{"100.64.1.1", "10.1.1.1", "::1", "invalid"} {
+		s.enqueueGeo(ip)
+	}
+	const ip = "8.8.8.8"
+	s.resolveAndSaveGeo(ctx, ip)
+	s.enqueueGeo(ip)
+	if len(s.geoQueue) != 0 {
+		t.Fatal("invalid or unresolved address queued")
+	}
+	now = now.Add(6 * time.Hour)
+	s.enqueueGeo(ip)
+	if len(s.geoQueue) != 1 {
+		t.Fatal("failed lookup did not expire")
+	}
+	for addr, path := range map[string]string{ip: "/with_%", "1.1.1.1": "/without"} {
+		if recorded, err := s.RecordVisit(ctx, addr, path, "", ""); err != nil || !recorded {
+			t.Fatal(err)
+		}
+	}
+	for _, view := range []string{"ips", "logs"} {
+		for _, q := range []string{"%", "_"} {
+			res, err := s.Query(ctx, QueryParams{View: view, Query: q})
+			if err != nil || res.Total != 1 {
+				t.Fatal(view, q, res.Total, err)
+			}
+		}
+	}
+}
+
+func TestCityMissAndMutationInvalidation(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "city.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := t.Context()
+	const ip = "8.8.4.4"
+	s := NewService(conn, &stubGeoResolver{data: map[string]GeoInfo{ip: {City: "杭州", Location: "浙江 · 杭州"}}})
+	if city := s.LookupCityByIP(ctx, ip); city != "" {
+		t.Fatal(city)
+	}
+	if _, ok := s.cities.Get(ip, s.nowFn()); !ok {
+		t.Fatal("negative lookup missing")
+	}
+	if _, err := s.RecordVisit(ctx, ip, "/", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	s.resolveAndSaveGeo(ctx, ip)
+	if city := s.LookupCityByIP(ctx, ip); city != "杭州" {
+		t.Fatal(city)
+	}
+	if _, err := s.DeleteByIP(ctx, ip); err != nil {
+		t.Fatal(err)
+	}
+	if city := s.LookupCityByIP(ctx, ip); city != "" {
+		t.Fatal(city)
 	}
 }

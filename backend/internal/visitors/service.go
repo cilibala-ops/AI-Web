@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"observatory/internal/cache"
 )
 
 const (
@@ -73,7 +75,11 @@ type QueryResult struct {
 }
 
 type Service struct {
-	globeMu     sync.Mutex
+	globeMu     sync.RWMutex
+	globeGen    uint64
+	cityMu      sync.Mutex
+	cities      *cache.LRU[string]
+	unresolved  *cache.LRU[bool]
 	globe       GlobeResponse
 	globeUntil  time.Time
 	db          *sql.DB
@@ -95,7 +101,7 @@ func NewService(conn *sql.DB, resolver GeoResolver) *Service {
 		resolver = NewDefaultGeoResolver()
 	}
 	return &Service{
-		db:          conn,
+		db: conn, cities: cache.New[string](1024), unresolved: cache.New[bool](2048),
 		resolver:    resolver,
 		cooldownTTL: defaultVisitCooldown,
 		nowFn:       time.Now,
@@ -107,10 +113,18 @@ func NewService(conn *sql.DB, resolver GeoResolver) *Service {
 }
 
 // Start runs the background GeoIP lookup worker and daily log retention pruner.
-func (s *Service) Start(ctx context.Context) {
-	go s.geoWorker(ctx)
-	go s.pruneWorker(ctx)
+func (s *Service) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() { defer wg.Done(); s.pruneWorker(ctx) }()
+		s.geoWorker(ctx)
+		wg.Wait()
+	}()
 	s.enqueueUnresolvedIPs(ctx)
+	return done
 }
 
 func (s *Service) enqueueUnresolvedIPs(ctx context.Context) {
@@ -133,11 +147,11 @@ func (s *Service) enqueueUnresolvedIPs(ctx context.Context) {
 }
 
 func (s *Service) enqueueGeo(ip string) {
-	if ip == "" || IsLocalIP(ip) {
+	if !publicIP(ip) {
 		return
 	}
 	s.geoMu.Lock()
-	if s.geoPending[ip] {
+	if _, blocked := s.unresolved.Get(ip, s.nowFn()); blocked || s.geoPending[ip] {
 		s.geoMu.Unlock()
 		return
 	}
@@ -185,13 +199,21 @@ func (s *Service) resolveAndSaveGeo(ctx context.Context, ip string) {
 	defer cancel()
 	info, err := s.resolver.Lookup(lookupCtx, ip)
 	if err != nil || strings.TrimSpace(info.Location) == "" {
+		if ctx.Err() == nil {
+			s.unresolved.Put(ip, true, s.nowFn().Add(6*time.Hour))
+		}
 		return
 	}
-	_, _ = s.db.ExecContext(ctx, `
+	res, err := s.db.ExecContext(ctx, `
 		UPDATE visitor_ips
 		SET country = ?, region = ?, city = ?, location = ?, lat = ?, lon = ?
 		WHERE ip = ?
 	`, info.Country, info.Region, info.City, info.Location, info.Lat, info.Lon, ip)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			s.invalidateLocations(ip)
+		}
+	}
 }
 
 func (s *Service) pruneWorker(ctx context.Context) {
@@ -296,7 +318,8 @@ func (s *Service) RecordVisit(ctx context.Context, rawIP, rawPath, referrer, use
 		return false, err
 	}
 
-	if _, err := tx.ExecContext(ctx, `
+	var storedLoc string
+	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO visitor_ips (
 			ip, visit_count, country, region, city, location,
 			first_seen_at, last_seen_at, last_path, last_referrer, last_user_agent
@@ -308,17 +331,16 @@ func (s *Service) RecordVisit(ctx context.Context, rawIP, rawPath, referrer, use
 			last_path = excluded.last_path,
 			last_referrer = CASE WHEN excluded.last_referrer <> '' THEN excluded.last_referrer ELSE visitor_ips.last_referrer END,
 			last_user_agent = CASE WHEN excluded.last_user_agent <> '' THEN excluded.last_user_agent ELSE visitor_ips.last_user_agent END
-	`, ip, initLocation, nowStr, nowStr, path, ref, ua); err != nil {
+ RETURNING location
+ `, ip, initLocation, nowStr, nowStr, path, ref, ua).Scan(&storedLoc); err != nil {
 		return false, err
 	}
-
-	var storedLoc string
-	_ = tx.QueryRowContext(ctx, `SELECT location FROM visitor_ips WHERE ip = ?`, ip).Scan(&storedLoc)
 
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
 
+	s.invalidateGlobe()
 	if storedLoc == "" {
 		s.enqueueGeo(ip)
 	}
@@ -375,7 +397,7 @@ func (s *Service) Query(ctx context.Context, params QueryParams) (QueryResult, e
 	}
 
 	cutoff := s.rangeCutoff(params.Range)
-	q := strings.TrimSpace(params.Query)
+	q := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.TrimSpace(params.Query))
 	ipFilter := NormalizeIP(params.IP)
 
 	res := QueryResult{
@@ -400,7 +422,7 @@ func (s *Service) Query(ctx context.Context, params QueryParams) (QueryResult, e
 		}
 		if q != "" {
 			like := "%" + q + "%"
-			where = append(where, "(ip LIKE ? OR location LIKE ? OR last_path LIKE ?)")
+			where = append(where, "(ip LIKE ? ESCAPE '\\' OR location LIKE ? ESCAPE '\\' OR last_path LIKE ? ESCAPE '\\')")
 			args = append(args, like, like, like)
 		}
 		whereSQL := ""
@@ -452,7 +474,7 @@ func (s *Service) Query(ctx context.Context, params QueryParams) (QueryResult, e
 	}
 	if q != "" {
 		like := "%" + q + "%"
-		where = append(where, "(l.ip LIKE ? OR COALESCE(v.location, '') LIKE ? OR l.path LIKE ?)")
+		where = append(where, "(l.ip LIKE ? ESCAPE '\\' OR COALESCE(v.location, '') LIKE ? ESCAPE '\\' OR l.path LIKE ? ESCAPE '\\')")
 		args = append(args, like, like, like)
 	}
 	whereSQL := ""
@@ -551,9 +573,7 @@ func (s *Service) DeleteByIP(ctx context.Context, rawIP string) (int64, error) {
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	s.globeMu.Lock()
-	s.globeUntil = time.Time{}
-	s.globeMu.Unlock()
+	s.invalidateLocations(ip)
 	return affected, nil
 }
 
@@ -582,5 +602,6 @@ func (s *Service) PruneOlderThan(ctx context.Context, days int) (int64, error) {
 			deleted += n2
 		}
 	}
+	s.invalidateLocations("")
 	return deleted, nil
 }

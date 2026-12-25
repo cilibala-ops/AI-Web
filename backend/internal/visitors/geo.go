@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -110,7 +111,7 @@ func (r *HTTPGeoResolver) lookupIPAPI(ctx context.Context, ip string) (GeoInfo, 
 		RegionName string  `json:"regionName"`
 		City       string  `json:"city"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&payload); err != nil {
 		return GeoInfo{}, err
 	}
 	if payload.Status != "success" {
@@ -153,7 +154,7 @@ func (r *HTTPGeoResolver) lookupIPWhoIs(ctx context.Context, ip string) (GeoInfo
 		Region    string  `json:"region"`
 		City      string  `json:"city"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&payload); err != nil {
 		return GeoInfo{}, err
 	}
 	if !payload.Success {

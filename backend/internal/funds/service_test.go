@@ -569,3 +569,30 @@ func TestFundHistoryWindowQueryPlan(t *testing.T) {
 		t.Fatalf("unexpected fund history window plan:\n%s", details)
 	}
 }
+
+func TestWarmBootAndBootstrapPreview(t *testing.T) {
+	s := testService(t)
+	ctx := t.Context()
+	if delay, _ := s.initialPollDelay(ctx, time.Hour); delay != 2*time.Second {
+		t.Fatal(delay)
+	}
+	if _, err := s.db.Exec("UPDATE watchlist_funds SET note='private'"); err != nil {
+		t.Fatal(err)
+	}
+	snap := &Snapshot{Code: "096001", Name: "示例", Status: StatusLimited, EffectiveDailyLimit: floatPtr(50), FetchedAt: time.Now().Add(-10 * time.Minute).Format(time.RFC3339)}
+	if err := s.saveSnapshotAndDetectEvent(snap); err != nil {
+		t.Fatal(err)
+	}
+	if delay, missing := s.initialPollDelay(ctx, time.Hour); !missing || delay < 49*time.Minute || delay > 50*time.Minute {
+		t.Fatal(delay, missing)
+	}
+	_, preview, err := s.BootstrapPreview(ctx, 1)
+	if err != nil || len(preview) != 1 || preview[0].Note != "" || preview[0].Stale {
+		t.Fatal(preview, err)
+	}
+	*preview[0].EffectiveDailyLimit = 1
+	admin, err := s.AdminDashboard(ctx)
+	if err != nil || *admin.Funds[0].EffectiveDailyLimit != 50 || admin.Funds[0].Note != "private" {
+		t.Fatal("preview shared private data or mutable fields", err)
+	}
+}

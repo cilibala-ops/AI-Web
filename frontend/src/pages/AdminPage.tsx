@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AdminSidebar,
@@ -19,14 +19,7 @@ import {
   getAdminTabMeta,
   isAdminTab,
 } from '../components/admin/AdminSidebar';
-import { ChangelogPanel } from '../components/admin/ChangelogPanel';
-import { RadarAdminPanel } from '../components/admin/RadarAdminPanel';
-import { ServerMonitorPanel } from '../components/admin/ServerMonitorPanel';
-import { StocksAdminPanel } from '../components/admin/StocksAdminPanel';
-import { SubscribersPanel } from '../components/admin/SubscribersPanel';
-import { VisitorsPanel } from '../components/admin/VisitorsPanel';
 import { ThemeSwitcher } from '../components/layout/ThemeSwitcher';
-import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import {
   type AuthMe,
   api,
@@ -41,6 +34,27 @@ import {
   type SiteConfig,
   setStoredAdminSecret,
 } from '../lib/api';
+import { loadMarkdownRenderer } from '../lib/routePrefetch';
+
+const MarkdownRenderer = lazy(loadMarkdownRenderer);
+const ChangelogPanel = lazy(() =>
+  import('../components/admin/ChangelogPanel').then((m) => ({ default: m.ChangelogPanel }))
+);
+const RadarAdminPanel = lazy(() =>
+  import('../components/admin/RadarAdminPanel').then((m) => ({ default: m.RadarAdminPanel }))
+);
+const ServerMonitorPanel = lazy(() =>
+  import('../components/admin/ServerMonitorPanel').then((m) => ({ default: m.ServerMonitorPanel }))
+);
+const StocksAdminPanel = lazy(() =>
+  import('../components/admin/StocksAdminPanel').then((m) => ({ default: m.StocksAdminPanel }))
+);
+const SubscribersPanel = lazy(() =>
+  import('../components/admin/SubscribersPanel').then((m) => ({ default: m.SubscribersPanel }))
+);
+const VisitorsPanel = lazy(() =>
+  import('../components/admin/VisitorsPanel').then((m) => ({ default: m.VisitorsPanel }))
+);
 
 const SIDEBAR_COLLAPSED_KEY = 'admin_sidebar_collapsed';
 
@@ -217,48 +231,79 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
     checkAuth();
   }, [checkAuth]);
 
-  // Only initialize the profile on login. Other tabs must not reset its draft.
+  const loadedTabsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!auth?.authenticated) {
+      loadedTabsRef.current.clear();
+    }
+  }, [auth?.authenticated]);
+
+  // Load CMS/fund datasets on demand per active tab rather than firing 4 forced requests at once.
   useEffect(() => {
     if (!auth?.authenticated) return;
+    if (loadedTabsRef.current.has(tab)) return;
     let active = true;
     const failed = () => {
       if (active) showToast('部分后台数据加载失败，请刷新重试', 'error');
     };
-    api
-      .getNotes({ force: true })
-      .then((res) => {
-        if (active) setNotes(res.notes);
-      })
-      .catch(failed);
-    api
-      .getProjects({ force: true })
-      .then((res) => {
-        if (active) setProjects(res.projects);
-      })
-      .catch(failed);
-    api
-      .adminGetFunds()
-      .then((res) => {
-        if (active) setFunds(res.funds);
-      })
-      .catch(failed);
-    api
-      .getSite()
-      .then((res) => {
-        if (!active) return;
-        setSiteForm({
-          ...res,
-          socials: res.socials ?? [],
-          timeline: res.timeline ?? [],
-          homeSections: { ...DEFAULT_HOME_SECTIONS, ...res.homeSections },
+    if (tab === 'notes') {
+      loadedTabsRef.current.add('notes');
+      api
+        .getNotes({ force: true })
+        .then((res) => {
+          if (active) setNotes(res.notes);
+        })
+        .catch((err) => {
+          loadedTabsRef.current.delete('notes');
+          failed();
+          console.error(err);
         });
-        setSkillsText((res.skills ?? []).join(', '));
-      })
-      .catch(failed);
+    } else if (tab === 'projects') {
+      loadedTabsRef.current.add('projects');
+      api
+        .getProjects({ force: true })
+        .then((res) => {
+          if (active) setProjects(res.projects);
+        })
+        .catch(() => {
+          loadedTabsRef.current.delete('projects');
+          failed();
+        });
+    } else if (tab === 'funds') {
+      loadedTabsRef.current.add('funds');
+      api
+        .adminGetFunds()
+        .then((res) => {
+          if (active) setFunds(res.funds);
+        })
+        .catch(() => {
+          loadedTabsRef.current.delete('funds');
+          failed();
+        });
+    } else if (tab === 'site') {
+      loadedTabsRef.current.add('site');
+      api
+        .getSite()
+        .then((res) => {
+          if (!active) return;
+          setSiteForm({
+            ...res,
+            socials: res.socials ?? [],
+            timeline: res.timeline ?? [],
+            homeSections: { ...DEFAULT_HOME_SECTIONS, ...res.homeSections },
+          });
+          setSkillsText((res.skills ?? []).join(', '));
+        })
+        .catch(() => {
+          loadedTabsRef.current.delete('site');
+          failed();
+        });
+    }
     return () => {
       active = false;
     };
-  }, [auth?.authenticated, showToast]);
+  }, [auth?.authenticated, tab, showToast]);
 
   const newNote = () => {
     noteReqIdRef.current++;
@@ -979,7 +1024,15 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                   )}
                   {notePreview !== 'edit' && (
                     <div className="admin-card max-h-[460px] overflow-y-auto border border-line bg-surface p-5">
-                      <MarkdownRenderer content={noteForm.content} />
+                      <Suspense
+                        fallback={
+                          <div className="py-8 text-center font-mono text-xs text-ink-dim">
+                            正在加载预览组件…
+                          </div>
+                        }
+                      >
+                        <MarkdownRenderer content={noteForm.content} />
+                      </Suspense>
                     </div>
                   )}
                 </div>
@@ -1508,8 +1561,10 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                       </span>
                       <button
                         type="button"
+                        disabled={saving}
                         onClick={async () => {
-                          if (!window.confirm(`移除 ${f.name} (${f.code})？`)) return;
+                          if (saving || !window.confirm(`移除 ${f.name} (${f.code})？`)) return;
+                          setSaving(true);
                           try {
                             await api.deleteFund(f.code);
                             api.invalidateBootstrap();
@@ -1517,10 +1572,12 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                             showToast(`已移除 ${f.code}`, 'ok');
                           } catch (err) {
                             showToast(`移除失败：${(err as Error).message}`, 'error');
+                          } finally {
+                            setSaving(false);
                           }
                         }}
                         aria-label={`移除基金 ${f.name}（${f.code}）`}
-                        className="text-ink-faint hover:text-danger"
+                        className="text-ink-faint hover:text-danger disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1531,12 +1588,20 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
             </div>
           )}
 
-          {tab === 'radar' && <RadarAdminPanel showToast={showToast} />}
-          {tab === 'stocks' && <StocksAdminPanel showToast={showToast} />}
-          {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
-          {tab === 'visitors' && <VisitorsPanel showToast={showToast} />}
-          {tab === 'monitor' && <ServerMonitorPanel />}
-          {tab === 'changelog' && <ChangelogPanel showToast={showToast} />}
+          <Suspense
+            fallback={
+              <div className="p-8 text-center font-mono text-xs text-ink-dim">
+                正在加载管理模块…
+              </div>
+            }
+          >
+            {tab === 'radar' && <RadarAdminPanel showToast={showToast} />}
+            {tab === 'stocks' && <StocksAdminPanel showToast={showToast} />}
+            {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
+            {tab === 'visitors' && <VisitorsPanel showToast={showToast} />}
+            {tab === 'monitor' && <ServerMonitorPanel />}
+            {tab === 'changelog' && <ChangelogPanel showToast={showToast} />}
+          </Suspense>
         </div>
       </div>
 

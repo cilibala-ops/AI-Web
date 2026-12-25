@@ -1,11 +1,14 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -926,5 +929,142 @@ func TestStocksRoutes(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != 403 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestSnapshotWireFormatAndInvalidation(t *testing.T) {
+	s := testServer(t)
+	s.fundService = funds.NewService(s.db, nil)
+	h := s.Router()
+	call := func(method, path, encoding, tag string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("Accept-Encoding", encoding)
+		r.Header.Set("If-None-Match", tag)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for _, path := range []string{"/api/site", "/api/bootstrap", "/api/funds", "/api/stocks/chains"} {
+		raw := call("GET", path, "", "")
+		tag := raw.Header().Get("ETag")
+		if raw.Code != 200 || raw.Body.Len() < 512 || tag != weakTag(raw.Body.Bytes()) || !strings.HasSuffix(raw.Body.String(), "\n") {
+			t.Fatal(path, raw.Code, raw.Body.Len(), tag)
+		}
+		gz := call("GET", path, "br, GZip;q=0.5", "")
+		if gz.Header().Get("Content-Encoding") != "gzip" || gz.Header().Get("ETag") != tag || gz.Header().Get("Vary") != "Accept-Encoding" {
+			t.Fatal(path, gz.Header())
+		}
+		reader, err := gzip.NewReader(gz.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := io.ReadAll(reader)
+		if err != nil || reader.Close() != nil || !bytes.Equal(decoded, raw.Body.Bytes()) {
+			t.Fatal(path, "gzip payload differs", err)
+		}
+		identity := call("GET", path, "*;q=1, gzip;q=0.00", "")
+		if !bytes.Equal(identity.Body.Bytes(), raw.Body.Bytes()) || identity.Header().Get("Content-Encoding") != "" {
+			t.Fatal("gzip explicitly disabled")
+		}
+		for _, method := range []string{"GET", "HEAD"} {
+			w := call(method, path, "gzip", tag)
+			if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {
+				t.Fatal(path, method, w.Code, w.Header())
+			}
+		}
+		head := call("HEAD", path, "gzip", "")
+		if head.Code != 200 || head.Body.Len() != 0 || head.Header().Get("ETag") != tag {
+			t.Fatal(path, head.Code)
+		}
+	}
+	path := "/api/bootstrap"
+	tag := call("GET", path, "", "").Header().Get("ETag")
+	request(t, h, "PUT", "/api/admin/site", `{"brand":"新站名"}`, 200)
+	after := call("GET", path, "", tag)
+	if after.Code != 200 || !strings.Contains(after.Body.String(), "新站名") || after.Header().Get("ETag") == tag {
+		t.Fatal("stale bootstrap", after.Code)
+	}
+}
+
+func TestOriginAndFailedSecretLimits(t *testing.T) {
+	h := testServer(t).Router()
+	for _, path := range []string{"/api/metrics/visit", "/api/metrics/note/test/view", "/api/metrics/project/test/like", "/api/auth/verify"} {
+		r := httptest.NewRequest("POST", path, strings.NewReader("{}"))
+		r.Header.Set("Origin", "https://untrusted.example")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatal(path, w.Code)
+		}
+	}
+	for _, header := range []bool{false, true} {
+		for i := range 12 {
+			r := httptest.NewRequest("POST", "/api/auth/verify", strings.NewReader(`{"secret":"bad"}`))
+			if header {
+				r = httptest.NewRequest("GET", "/api/admin/stocks", nil)
+				r.RemoteAddr = "198.51.100.1:3000"
+				r.Header.Set("X-Admin-Secret", "bad")
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			want := 401
+			if i >= 10 {
+				want = 429
+			}
+			if w.Code != want || !json.Valid(w.Body.Bytes()) {
+				t.Fatalf("header=%v attempt=%d got %d", header, i, w.Code)
+			}
+		}
+	}
+	r := httptest.NewRequest("POST", "/api/auth/verify", strings.NewReader(`{"secret":"test"}`))
+	r.RemoteAddr = "198.51.100.2:1234"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatal("unrelated client blocked", w.Code)
+	}
+}
+
+func TestDynamicReadConditionalHead(t *testing.T) {
+	s := testServer(t)
+	source := stockSource{}
+	s.stocksSvc = stocks.NewService(s.db, source, nil)
+	s.stocksSvc.SetXRayUpstream(source)
+	h := s.Router()
+	for _, path := range []string{"/api/stocks/xray?symbol=NVDA", "/api/stocks/compare?symbols=NVDA,00700", "/api/kline/stats", "/api/kline/leaderboard"} {
+		get := conditionalRequest(h, "GET", path)
+		tag := get.Header().Get("ETag")
+		head := conditionalRequest(h, "HEAD", path)
+		match := conditionalRequest(h, "GET", path, tag)
+		if get.Code != 200 || tag == "" || get.Header().Get("Cache-Control") != "no-cache" || head.Code != 200 || head.Body.Len() != 0 || head.Header().Get("ETag") != tag || match.Code != 304 || match.Body.Len() != 0 {
+			t.Fatal(path, get.Code, get.Header(), head.Code, match.Code)
+		}
+	}
+}
+
+type snapshotProbe struct {
+	header http.Header
+	status int
+}
+
+func (p *snapshotProbe) Header() http.Header     { return p.header }
+func (p *snapshotProbe) WriteHeader(status int)  { p.status = status }
+func (*snapshotProbe) Write([]byte) (int, error) { panic("unexpected body on 304") }
+
+func TestSnapshotRevalidationAllocations(t *testing.T) {
+	snap, err := encodeSnapshot(strings.Repeat("测试", 150))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/api/site", nil)
+	r.Header.Set("Accept-Encoding", "gzip")
+	r.Header.Set("If-None-Match", snap.tag)
+	w := &snapshotProbe{header: make(http.Header)}
+	allocs := testing.AllocsPerRun(100, func() {
+		clear(w.header)
+		snap.serve(w, r)
+	})
+	if w.status != 304 || allocs != 0 {
+		t.Fatalf("304 status=%d allocations=%.2f", w.status, allocs)
 	}
 }
