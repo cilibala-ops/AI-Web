@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useWormholeMotion } from '../../lib/theme';
 import { createLights, type Scene } from './wormholeScene';
+import { createNebulaReveal, REVEAL_DURATION_MS } from './wormholeReveal';
 
 const NEBULA_CACHE_NAME = 'yellven-wormhole-nebula-v1';
 const MAX_CACHED_NEBULAS = 3;
@@ -120,7 +121,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     const shade = shadeRef.current!;
     const nebula = showNebula ? nebulaRef.current : null;
     const lights = lightsRef.current!;
-    const backdrop = nebula?.getContext('2d', { alpha: false }) ?? null;
+    const backdrop = nebula?.getContext('2d') ?? null;
     const fx = lights.getContext('2d');
     if (!fx || (showNebula && !backdrop)) return;
 
@@ -128,10 +129,12 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let worker: Worker | undefined;
     let resizeTimer: number | undefined;
     let cacheSaveTimer: number | undefined;
-    let revealDoneTimer: number | undefined;
     let frameId = 0;
-    let revealFrame1 = 0;
-    let revealFrame2 = 0;
+    let revealRaf = 0;
+    let revealActive = false;
+    let hasRevealed = false;
+    let latestFinalBitmap: ImageBitmap | null = null;
+    let pendingCacheKey: string | undefined;
     let renderToken = 0;
     let disposed = false;
     let enabled = playingRef.current;
@@ -141,34 +144,123 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let flight = 0, lastScroll = window.scrollY;
     let lastSceneKey = '';
 
-    const finishReveal = () => {
-      if (!nebula || disposed) return;
-      window.clearTimeout(revealDoneTimer);
-      nebula.dataset.ready = 'done';
+    const releaseFinalBitmap = () => {
+      latestFinalBitmap?.close();
+      latestFinalBitmap = null;
     };
 
-    const revealNebula = () => {
-      if (!nebula || nebula.dataset.ready === 'revealing' || nebula.dataset.ready === 'done') return;
-      cancelAnimationFrame(revealFrame1);
-      cancelAnimationFrame(revealFrame2);
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        nebula.dataset.ready = 'done';
+    const cancelReveal = () => {
+      cancelAnimationFrame(revealRaf);
+      revealRaf = 0;
+      revealActive = false;
+    };
+
+    const schedulePersistCache = (key: string, token: number) => {
+      if (!nebula) return;
+      window.clearTimeout(cacheSaveTimer);
+      cacheSaveTimer = window.setTimeout(() => {
+        if (disposed || token !== renderToken || revealActive) return;
+        nebula.toBlob((blob) => { void writeCachedNebula(key, blob); }, 'image/webp', 0.92);
+      }, 280);
+    };
+
+    const startGenerativeReveal = (
+      bitmap: ImageBitmap,
+      scene: Scene,
+      fullW: number,
+      fullH: number,
+      token: number
+    ) => {
+      if (!nebula || !backdrop || disposed || token !== renderToken) return;
+      const animScale = Math.min(1, Math.sqrt(180_000 / Math.max(1, fullW * fullH)));
+      const animW = Math.max(1, Math.round(fullW * animScale));
+      const animH = Math.max(1, Math.round(fullH * animScale));
+      const animCanvas = document.createElement('canvas');
+      animCanvas.width = animW;
+      animCanvas.height = animH;
+      const animCtx = animCanvas.getContext('2d', { willReadFrequently: true });
+      if (!animCtx) {
+        if (nebula.width !== fullW) nebula.width = fullW;
+        if (nebula.height !== fullH) nebula.height = fullH;
+        backdrop.drawImage(bitmap, 0, 0, fullW, fullH);
+        hasRevealed = true;
+        releaseFinalBitmap();
+        if (pendingCacheKey) {
+          const key = pendingCacheKey;
+          pendingCacheKey = undefined;
+          schedulePersistCache(key, token);
+        }
         return;
       }
-      // Wait two frames so the GPU texture upload commits at reveal=0 before expanding from the throat.
-      revealFrame1 = requestAnimationFrame(() => {
-        revealFrame2 = requestAnimationFrame(() => {
-          if (disposed || !nebula.isConnected || nebula.dataset.ready === 'done') return;
-          nebula.dataset.ready = 'revealing';
-          nebula.addEventListener('animationend', finishReveal, { once: true });
-          window.clearTimeout(revealDoneTimer);
-          revealDoneTimer = window.setTimeout(finishReveal, 2800);
-        });
-      });
+
+      animCtx.drawImage(bitmap, 0, 0, animW, animH);
+      const src = animCtx.getImageData(0, 0, animW, animH).data;
+      const animCx = (scene.cx / Math.max(1, scene.width)) * animW;
+      const animCy = (scene.cy / Math.max(1, scene.height)) * animH;
+      const controller = createNebulaReveal(src, animW, animH, animCx, animCy);
+      const frameImage = new ImageData(
+        new Uint8ClampedArray(controller.output.buffer) as Uint8ClampedArray<ArrayBuffer>,
+        animW,
+        animH
+      );
+
+      if (nebula.width !== fullW) nebula.width = fullW;
+      if (nebula.height !== fullH) nebula.height = fullH;
+
+      cancelReveal();
+      revealActive = true;
+      let startAt = 0;
+
+      const step = (now: number) => {
+        if (disposed || token !== renderToken) {
+          cancelReveal();
+          return;
+        }
+        if (!startAt) startAt = now;
+        const norm = Math.min(1, (now - startAt) / REVEAL_DURATION_MS);
+        controller.renderFrame(norm);
+        frameImage.data.set(controller.output);
+        animCtx.putImageData(frameImage, 0, 0);
+
+        backdrop.globalAlpha = 1;
+        backdrop.clearRect(0, 0, fullW, fullH);
+        backdrop.imageSmoothingEnabled = true;
+        backdrop.imageSmoothingQuality = 'high';
+        backdrop.drawImage(animCanvas, 0, 0, fullW, fullH);
+
+        if (norm > 0.86 && latestFinalBitmap) {
+          const blend = (norm - 0.86) / 0.14;
+          backdrop.globalAlpha = blend * blend * (3 - 2 * blend);
+          backdrop.drawImage(latestFinalBitmap, 0, 0, fullW, fullH);
+          backdrop.globalAlpha = 1;
+        }
+
+        if (norm < 1) {
+          revealRaf = requestAnimationFrame(step);
+          return;
+        }
+
+        if (latestFinalBitmap) {
+          backdrop.globalAlpha = 1;
+          backdrop.drawImage(latestFinalBitmap, 0, 0, fullW, fullH);
+        }
+        revealActive = false;
+        revealRaf = 0;
+        hasRevealed = true;
+        releaseFinalBitmap();
+        if (pendingCacheKey) {
+          const key = pendingCacheKey;
+          pendingCacheKey = undefined;
+          schedulePersistCache(key, token);
+        }
+      };
+
+      revealRaf = requestAnimationFrame(step);
     };
 
     const paintNebula = async (
       source: ImageData | Blob,
+      scene: Scene,
       fullW: number,
       fullH: number,
       token: number,
@@ -187,18 +279,31 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
             bitmap.close();
             return false;
           }
+          if (persistKey) pendingCacheKey = persistKey;
+
+          const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (!hasRevealed && !reducedMotion) {
+            releaseFinalBitmap();
+            latestFinalBitmap = bitmap;
+            if (!revealActive) {
+              startGenerativeReveal(bitmap, scene, fullW, fullH, token);
+            }
+            return true;
+          }
+
+          cancelReveal();
+          releaseFinalBitmap();
           syncSize(fullW, fullH);
+          backdrop.globalAlpha = 1;
           backdrop.imageSmoothingEnabled = true;
           backdrop.imageSmoothingQuality = 'high';
           backdrop.drawImage(bitmap, 0, 0, fullW, fullH);
           bitmap.close();
-          revealNebula();
-          if (persistKey) {
-            window.clearTimeout(cacheSaveTimer);
-            cacheSaveTimer = window.setTimeout(() => {
-              if (disposed || token !== renderToken) return;
-              nebula.toBlob((blob) => { void writeCachedNebula(persistKey, blob); }, 'image/webp', 0.92);
-            }, 350);
+          hasRevealed = true;
+          if (pendingCacheKey) {
+            const key = pendingCacheKey;
+            pendingCacheKey = undefined;
+            schedulePersistCache(key, token);
           }
           return true;
         } catch {
@@ -209,7 +314,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       if (source instanceof ImageData && !disposed && token === renderToken) {
         syncSize(source.width, source.height);
         backdrop.putImageData(source, 0, 0);
-        revealNebula();
+        hasRevealed = true;
         return true;
       }
       return false;
@@ -229,24 +334,21 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       drawLights(time, parallaxX, parallaxY, flight);
 
       if (showNebula && nebula && backdrop) {
-        const maxR = Math.ceil(Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy)));
-        nebula.style.setProperty('--nebula-cx', `${cx.toFixed(1)}px`);
-        nebula.style.setProperty('--nebula-cy', `${cy.toFixed(1)}px`);
-        nebula.style.setProperty('--nebula-max-r', `${maxR}px`);
-        nebula.style.setProperty('--nebula-feather', `${Math.max(180, Math.round(maxR * 0.42))}px`);
-
         const fullScale = Math.min(ratio, Math.sqrt(1_940_000 / Math.max(1, width * height)));
         const fullW = Math.max(1, Math.round(width * fullScale));
         const fullH = Math.max(1, Math.round(height * fullScale));
 
         worker?.terminate();
         worker = undefined;
+        cancelReveal();
+        releaseFinalBitmap();
+        pendingCacheKey = undefined;
         window.clearTimeout(cacheSaveTimer);
 
         void (async () => {
           const cached = await readCachedNebula(sceneKey);
           if (disposed || token !== renderToken) return;
-          if (cached && await paintNebula(cached, fullW, fullH, token)) {
+          if (cached && await paintNebula(cached, scene, fullW, fullH, token)) {
             return;
           }
           if (disposed || token !== renderToken) return;
@@ -254,7 +356,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
           worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
             if (disposed || token !== renderToken) return;
             const isFull = data.width >= fullW - 1 && data.height >= fullH - 1;
-            void paintNebula(data, fullW, fullH, token, isFull ? sceneKey : undefined);
+            void paintNebula(data, scene, fullW, fullH, token, isFull ? sceneKey : undefined);
           };
           worker.postMessage(scene);
         })();
@@ -323,12 +425,10 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       renderToken++;
       playback.current = null;
       cancelAnimationFrame(frameId);
-      cancelAnimationFrame(revealFrame1);
-      cancelAnimationFrame(revealFrame2);
+      cancelReveal();
+      releaseFinalBitmap();
       window.clearTimeout(resizeTimer);
       window.clearTimeout(cacheSaveTimer);
-      window.clearTimeout(revealDoneTimer);
-      nebula?.removeEventListener('animationend', finishReveal);
       worker?.terminate();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll);
