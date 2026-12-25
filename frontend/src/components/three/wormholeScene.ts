@@ -72,6 +72,21 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
     phase: random() * TAU,
   }));
 
+  // Dedicated deterministic seeds for the wormhole genesis intro (never alters existing RNG).
+  const gRand = pseudo(9413);
+  const genesisSeeds = Array.from({ length: 140 }, (_, i) => {
+    const gate = gates[i % gates.length];
+    return {
+      rEnd: gate * (0.82 + gRand() * 0.42) + (i % 5 === 0 ? 0.42 * gRand() : 0),
+      a0: gRand() * TAU,
+      delay: gRand() * 0.28,
+      dur: 0.36 + gRand() * 0.30,
+      warm: isWarm(i % gates.length),
+      size: 0.55 + gRand() ** 1.8 * 1.35,
+      arcLen: 0.16 + gRand() * 0.26,
+    };
+  });
+
   function glowDot(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -93,10 +108,18 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
     ctx.fill();
   }
 
-  return function drawLights(time: number, parallaxX: number, parallaxY: number, flight: number) {
+  return function drawLights(
+    time: number,
+    parallaxX: number,
+    parallaxY: number,
+    flight: number,
+    genesis = 1
+  ) {
     fx.setTransform(ratio, 0, 0, ratio, 0, 0);
     fx.clearRect(0, 0, width, height);
     fx.globalCompositeOperation = 'lighter';
+    const gNorm = clamp(genesis, 0, 1);
+    const ambientGain = gNorm >= 1 ? 1 : 0.32 + 0.68 * (gNorm * gNorm * (3 - 2 * gNorm));
     let lastStarGold: boolean | null = null;
     for (const s of stars) {
       const alpha = s.power * (0.66 + 0.34 * Math.sin(time * s.speed + s.phase));
@@ -149,7 +172,7 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
       const q1 = projY;
       let fade = clamp((r - 0.27) * 3.2, 0, 1) * clamp((2.6 - r) * 1.35, 0, 1);
       if (!mobile) fade *= 0.14 + 0.86 * clamp((p0 - cx) / unit + 1.52, 0, 1);
-      const alpha = s.power * fade * (0.82 + 0.18 * Math.sin(s.a * 9 + time * 0.7));
+      const alpha = s.power * fade * ambientGain * (0.82 + 0.18 * Math.sin(s.a * 9 + time * 0.7));
       if (alpha < 0.025) continue;
 
       const depthScale = 0.52 + 0.48 * clamp((r - 0.25) / 1.4, 0, 1);
@@ -237,13 +260,61 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
         if (i === 0) fx.moveTo(projX, projY);
         else fx.lineTo(projX, projY);
       }
-      fx.strokeStyle = `rgba(114,224,255,${0.078 + 0.038 * Math.sin(time * 0.42 + m)})`;
+      fx.strokeStyle = `rgba(114,224,255,${(0.078 + 0.038 * Math.sin(time * 0.42 + m)) * ambientGain})`;
       fx.lineWidth = 1.3;
       fx.stroke();
       fx.lineWidth = 6;
-      fx.globalAlpha = 0.24;
+      fx.globalAlpha = 0.24 * ambientGain;
       fx.stroke();
       fx.globalAlpha = 1;
+    }
+
+    // Cosmic genesis overlay (only while genesis < 1): singularity spark -> spiraling stardust trails.
+    if (gNorm < 0.999) {
+      // 1) Soft luminous singularity blooming at the wormhole throat center.
+      if (gNorm < 0.64) {
+        const corePhase = gNorm / 0.64;
+        const coreBell = Math.sin(corePhase * Math.PI);
+        const coreR = Math.max(8, unit * (0.06 + 0.42 * (1 - (1 - corePhase) ** 2)));
+        const coreGrad = fx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+        coreGrad.addColorStop(0, `rgba(245,253,255,${(0.62 * coreBell).toFixed(3)})`);
+        coreGrad.addColorStop(0.18, `rgba(145,232,255,${(0.42 * coreBell).toFixed(3)})`);
+        coreGrad.addColorStop(0.45, `rgba(255,198,112,${(0.18 * coreBell).toFixed(3)})`);
+        coreGrad.addColorStop(1, 'rgba(60,120,255,0)');
+        fx.fillStyle = coreGrad;
+        fx.fillRect(cx - coreR, cy - coreR, coreR * 2, coreR * 2);
+      }
+
+      // 2) 140 stardust seeds spiraling outward from the throat along the wormhole's true projection.
+      fx.lineCap = 'round';
+      for (const seed of genesisSeeds) {
+        const u = clamp((gNorm - seed.delay) / seed.dur, 0, 1);
+        if (u <= 0 || u >= 1) continue;
+        const ease = 1 - (1 - u) ** 3;
+        const env = Math.sin(u * Math.PI) * (1 - 0.25 * u);
+        const r = 0.14 + (seed.rEnd - 0.14) * ease;
+        const a = seed.a0 + 1.55 * Math.log(r + 0.12) - (1 - ease) * 1.45;
+        projectTo(r, a);
+        const hx = projX;
+        const hy = projY;
+        const rgb = seed.warm ? '255,204,122' : '120,232,255';
+
+        // Silky curved luminous trail following behind the seed.
+        fx.beginPath();
+        fx.moveTo(hx, hy);
+        for (let step = 1; step <= 6; step++) {
+          const frac = step / 6;
+          const rPrev = Math.max(0.12, r - seed.arcLen * frac * (0.4 + 0.6 * ease));
+          const aPrev = a - frac * 0.34;
+          projectTo(rPrev, aPrev);
+          fx.lineTo(projX, projY);
+        }
+        fx.strokeStyle = `rgba(${rgb},${(env * 0.42).toFixed(3)})`;
+        fx.lineWidth = seed.size * 1.15;
+        fx.stroke();
+
+        glowDot(fx, hx, hy, seed.size * (0.75 + 0.35 * env), rgb, env * 0.78);
+      }
     }
     fx.globalCompositeOperation = 'source-over';
   };

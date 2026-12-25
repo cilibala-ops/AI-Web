@@ -240,35 +240,23 @@ test('computeWormholeFieldPixels matches original worker RGBA buffer byte-for-by
   }
 });
 
-test('createNebulaReveal materializes from transparent to center points/filaments to exact final image', async () => {
-  const { createNebulaReveal } = await loadTsModule('components/three/wormholeReveal.ts');
-  const w = 160, h = 90;
-  const src = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const p = (y * w + x) * 4;
-      const dist = Math.hypot(x - 120, y - 40);
-      const bright = dist < 12 ? 240 : Math.max(12, Math.round(140 - dist));
-      src[p] = bright;
-      src[p + 1] = Math.min(255, bright + 25);
-      src[p + 2] = Math.min(255, bright + 60);
-      src[p + 3] = 255;
-    }
-  }
-  const reveal = createNebulaReveal(src, w, h, 120, 40);
+test('computeGenesisState leads with soft cosmic mist before focusing sharp nebula to exact rest', async () => {
+  const { computeGenesisState } = await loadTsModule('components/three/wormholeReveal.ts');
+  const start = computeGenesisState(0);
+  assert.equal(start.mistEase, 0);
+  assert.equal(start.sharpEase, 0);
+  assert.equal(start.mistAlpha, 0);
+  assert.equal(start.sharpAlpha, 0);
 
-  reveal.renderFrame(0);
-  let visibleAt0 = 0;
-  for (let i = 3; i < reveal.output.length; i += 4) if (reveal.output[i] > 0) visibleAt0++;
-  assert.equal(visibleAt0, 0, 'frame 0 must start completely transparent');
+  const mid = computeGenesisState(0.35);
+  assert.ok(mid.mistEase > mid.sharpEase, `expected leading mist (${mid.mistEase}) ahead of sharp focus (${mid.sharpEase})`);
+  assert.ok(mid.mistScale < 1 && mid.sharpScale < 1);
 
-  reveal.renderFrame(0.32);
-  const centerAlpha = reveal.output[(40 * w + 120) * 4 + 3];
-  const cornerAlpha = reveal.output[(85 * w + 5) * 4 + 3];
-  assert.ok(centerAlpha > cornerAlpha, `expected center (${centerAlpha}) to emerge before outer corner (${cornerAlpha})`);
-
-  reveal.renderFrame(1);
-  assert.equal(Buffer.compare(Buffer.from(reveal.output.buffer), Buffer.from(src.buffer)), 0, 'final frame must match source pixels byte-for-byte');
+  const end = computeGenesisState(1);
+  assert.equal(end.sharpEase, 1);
+  assert.equal(end.sharpAlpha, 1);
+  assert.equal(end.sharpScale, 1);
+  assert.equal(end.sharpRotation, 0);
 });
 
 test('bootstrap preload request stays header-clean and public caches deduplicate + invalidate on write', async (t) => {

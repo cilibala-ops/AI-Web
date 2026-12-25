@@ -1,134 +1,182 @@
-// Generative point -> filament -> surface emergence for the wormhole nebula.
-// Precomputes a per-pixel birth timeline driven by radial distance from the
-// wormhole throat, pixel luminance (bright stars & plasma veins ignite first),
-// spiral phase, and two-octave organic noise so the nebula materializes
-// organically from scattered starlight points into glowing rings and full cloud.
+// Fluid 3-stage optical cosmic genesis for the wormhole nebula:
+//   1) Singularity spark & spiraling stardust trails (drawn frame-locked on lights canvas)
+//   2) Soft-focus cosmic mist billowing & uncoiling outward from the wormhole throat
+//   3) Full-resolution nebula smoothly focusing in inside the mist with multi-stop
+//      Gaussian radial feathering — zero hard edges, zero pixel-threshold blotches.
 
-export const REVEAL_DURATION_MS = 3000;
-const PIXEL_WINDOW = 0.24;
-const INV_PIXEL_WINDOW = 1 / PIXEL_WINDOW;
-const NOISE_SIZE = 64;
-const NOISE_MASK = NOISE_SIZE - 1;
+export const REVEAL_DURATION_MS = 3200;
 
-const NOISE_GRID = (() => {
-  let seed = 409;
-  const grid = new Float32Array(NOISE_SIZE * NOISE_SIZE);
-  for (let i = 0; i < grid.length; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    grid[i] = seed / 4294967296;
+export interface GenesisState {
+  /** 0..1 normalized master progress */
+  norm: number;
+  /** Leading soft-focus mist expansion (0..1) */
+  mistEase: number;
+  mistAlpha: number;
+  mistScale: number;
+  mistRotation: number;
+  /** Trailing razor-sharp nebula focus (0..1) */
+  sharpEase: number;
+  sharpAlpha: number;
+  sharpScale: number;
+  sharpRotation: number;
+}
+
+const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
+export function computeGenesisState(normalizedTime: number): GenesisState {
+  const norm = clamp(normalizedTime, 0, 1);
+
+  // Soft-focus mist leads ahead so luminous cosmic gas drifts outward first.
+  const mRaw = clamp((norm - 0.05) / 0.77, 0, 1);
+  const mistEase = 1 - Math.pow(1 - mRaw, 3);
+  const mistAlpha = smoothstep(clamp(mRaw / 0.35, 0, 1)) * (1 - 0.35 * smoothstep(clamp((norm - 0.45) / 0.55, 0, 1)));
+  const mistScale = 0.56 + 0.44 * mistEase;
+  const mistRotation = -0.21 * (1 - mistEase) + 0;
+
+  // Sharp nebula follows gracefully inside the mist, locking cleanly into 1.0 / 0deg.
+  const sRaw = clamp((norm - 0.16) / 0.84, 0, 1);
+  const sharpEase = smoothstep(sRaw);
+  const sharpAlpha = smoothstep(clamp(sRaw / 0.32, 0, 1));
+  const sharpScale = 0.84 + 0.16 * sharpEase;
+  const sharpRotation = -0.095 * (1 - sharpEase) + 0;
+
+  return {
+    norm,
+    mistEase,
+    mistAlpha,
+    mistScale,
+    mistRotation,
+    sharpEase,
+    sharpAlpha,
+    sharpScale,
+    sharpRotation,
+  };
+}
+
+/**
+ * Produces a soft, dreamy, zero-banding optical mist texture via two-step
+ * GPU downscaling (works identically across Chrome, Safari, Firefox, and iOS
+ * without relying on expensive CanvasRenderingContext2D.filter).
+ */
+export function buildMistCanvas(source: CanvasImageSource, fullW: number, fullH: number): HTMLCanvasElement {
+  const aspect = fullW / Math.max(1, fullH);
+  const midW = Math.max(48, Math.round(220));
+  const midH = Math.max(32, Math.round(midW / aspect));
+  const mid = document.createElement('canvas');
+  mid.width = midW;
+  mid.height = midH;
+  const midCtx = mid.getContext('2d');
+  if (midCtx) {
+    midCtx.imageSmoothingEnabled = true;
+    midCtx.imageSmoothingQuality = 'high';
+    midCtx.drawImage(source, 0, 0, midW, midH);
   }
-  return grid;
-})();
 
-function sampleNoise(x: number, y: number): number {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const fx = x - xi;
-  const fy = y - yi;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const x0 = xi & NOISE_MASK;
-  const x1 = (xi + 1) & NOISE_MASK;
-  const y0 = (yi & NOISE_MASK) * NOISE_SIZE;
-  const y1 = ((yi + 1) & NOISE_MASK) * NOISE_SIZE;
-  const top = NOISE_GRID[y0 + x0] + (NOISE_GRID[y0 + x1] - NOISE_GRID[y0 + x0]) * sx;
-  const bot = NOISE_GRID[y1 + x0] + (NOISE_GRID[y1 + x1] - NOISE_GRID[y1 + x0]) * sx;
-  return top + (bot - top) * sy;
+  const mistW = Math.max(24, Math.round(76));
+  const mistH = Math.max(16, Math.round(mistW / aspect));
+  const mist = document.createElement('canvas');
+  mist.width = mistW;
+  mist.height = mistH;
+  const mistCtx = mist.getContext('2d');
+  if (mistCtx) {
+    mistCtx.imageSmoothingEnabled = true;
+    mistCtx.imageSmoothingQuality = 'high';
+    mistCtx.drawImage(mid, 0, 0, mistW, mistH);
+  }
+  return mist;
 }
 
-export interface NebulaRevealController {
-  readonly width: number;
-  readonly height: number;
-  readonly output: Uint8ClampedArray;
-  renderFrame: (normalizedTime: number) => void;
-}
-
-export function createNebulaReveal(
-  src: Uint8ClampedArray,
-  width: number,
-  height: number,
+function applyGaussianRadialMask(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
   cx: number,
-  cy: number
-): NebulaRevealController {
-  const count = width * height;
-  const birth = new Float32Array(count);
-  const glow = new Float32Array(count);
-  const output = new Uint8ClampedArray(count * 4);
-  const maxR = Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy)) || 1;
-  const invMaxR = 1 / maxR;
+  cy: number,
+  radius: number
+) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.globalAlpha = 1;
+  if (radius <= 1) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.restore();
+    return;
+  }
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  // Wide 5-stop Gaussian-like falloff so there is never a visible circular edge.
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.36, 'rgba(0,0,0,0.92)');
+  grad.addColorStop(0.58, 'rgba(0,0,0,0.58)');
+  grad.addColorStop(0.80, 'rgba(0,0,0,0.18)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
 
-  let k = 0;
-  for (let y = 0; y < height; y++) {
-    const dy = y - cy;
-    const nyCoarse = y * 0.032;
-    const nyFine = y * 0.115;
-    for (let x = 0; x < width; x++, k++) {
-      const p = k << 2;
-      const r = src[p];
-      const g = src[p + 1];
-      const b = src[p + 2];
+export function renderGenesisFrame(
+  backdrop: CanvasRenderingContext2D,
+  stageCanvas: HTMLCanvasElement,
+  stageCtx: CanvasRenderingContext2D,
+  mistCanvas: HTMLCanvasElement,
+  sharpSource: CanvasImageSource,
+  fullW: number,
+  fullH: number,
+  cx: number,
+  cy: number,
+  normalizedTime: number
+) {
+  const state = computeGenesisState(normalizedTime);
+  const maxR = Math.hypot(Math.max(cx, fullW - cx), Math.max(cy, fullH - cy)) || 1;
 
-      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-      const peak = (r > g ? (r > b ? r : b) : (g > b ? g : b)) / 255;
+  backdrop.save();
+  backdrop.setTransform(1, 0, 0, 1, 0, 0);
+  backdrop.globalCompositeOperation = 'source-over';
+  backdrop.clearRect(0, 0, fullW, fullH);
 
-      const dx = x - cx;
-      const dist = Math.hypot(dx, dy) * invMaxR;
-      const angle = Math.atan2(dy, dx);
-      const spiral = 0.5 + 0.5 * Math.sin(3 * angle - 4.2 * Math.log(dist + 0.045));
-
-      const nCoarse = sampleNoise(x * 0.032, nyCoarse);
-      const nFine = sampleNoise(x * 0.115, nyFine);
-      const organic = nCoarse * 0.65 + nFine * 0.35;
-
-      // 1) Core & brightest starlight points ignite first
-      // 2) Glowing cyan/gold filaments & spiral arcs connect next
-      // 3) Swirling nebula clouds & outer dark dust fill in last
-      const radial = Math.pow(dist, 0.78) * 0.36;
-      const lumOrder = Math.pow(1 - Math.min(1, lum * 1.18), 1.48) * 0.31;
-      const cloudOrder = organic * 0.15 + spiral * 0.06;
-      const starBoost = peak > 0.62 ? (peak - 0.62) * 0.46 : 0;
-      const seedBoost = nFine > 0.74 && peak > 0.18 ? (nFine - 0.74) * 0.48 : 0;
-
-      let t0 = radial + lumOrder + cloudOrder - starBoost - seedBoost;
-      if (t0 < 0) t0 = 0;
-      else if (t0 > 1 - PIXEL_WINDOW) t0 = 1 - PIXEL_WINDOW;
-      birth[k] = t0;
-      // Gentle crystallization gleam as points and veins materialize.
-      glow[k] = 0.3 + peak * 1.25;
-    }
+  // Pass 1: Leading soft-focus cosmic mist billowing & uncoiling outward from (cx, cy).
+  if (state.mistAlpha > 0.002 && state.mistEase > 0.002) {
+    backdrop.save();
+    backdrop.translate(cx, cy);
+    backdrop.rotate(state.mistRotation);
+    backdrop.scale(state.mistScale, state.mistScale);
+    backdrop.translate(-cx, -cy);
+    backdrop.globalAlpha = state.mistAlpha;
+    backdrop.imageSmoothingEnabled = true;
+    backdrop.imageSmoothingQuality = 'high';
+    backdrop.drawImage(mistCanvas, 0, 0, fullW, fullH);
+    backdrop.restore();
+    applyGaussianRadialMask(backdrop, fullW, fullH, cx, cy, maxR * (0.04 + 1.85 * state.mistEase));
   }
 
-  function renderFrame(normalizedTime: number) {
-    const clamped = normalizedTime <= 0 ? 0 : normalizedTime >= 1 ? 1 : normalizedTime;
-    // Smoothstep pacing: unhurried opening so points appear first, then smooth sweep to full surface.
-    const t = clamped * clamped * (3 - 2 * clamped);
+  // Pass 2: Full-resolution nebula smoothly focusing in inside the mist.
+  if (state.sharpAlpha > 0.002 && state.sharpEase > 0.002) {
+    stageCtx.setTransform(1, 0, 0, 1, 0, 0);
+    stageCtx.globalCompositeOperation = 'source-over';
+    stageCtx.globalAlpha = 1;
+    stageCtx.clearRect(0, 0, fullW, fullH);
 
-    for (let i = 0; i < count; i++) {
-      const p = i << 2;
-      const d = t - birth[i];
-      if (d <= 0) {
-        output[p + 3] = 0;
-        continue;
-      }
-      if (d >= PIXEL_WINDOW) {
-        output[p] = src[p];
-        output[p + 1] = src[p + 1];
-        output[p + 2] = src[p + 2];
-        output[p + 3] = 255;
-        continue;
-      }
-      const u = d * INV_PIXEL_WINDOW;
-      const s = u * u * (3 - 2 * u);
-      const shimmer = 1 + u * (1 - u) * glow[i];
-      const r = src[p] * shimmer;
-      const g = src[p + 1] * shimmer;
-      const b = src[p + 2] * shimmer;
-      output[p] = r > 255 ? 255 : r;
-      output[p + 1] = g > 255 ? 255 : g;
-      output[p + 2] = b > 255 ? 255 : b;
-      output[p + 3] = (s * 255 + 0.5) | 0;
+    stageCtx.save();
+    stageCtx.translate(cx, cy);
+    stageCtx.rotate(state.sharpRotation);
+    stageCtx.scale(state.sharpScale, state.sharpScale);
+    stageCtx.translate(-cx, -cy);
+    stageCtx.globalAlpha = state.sharpAlpha;
+    stageCtx.imageSmoothingEnabled = true;
+    stageCtx.imageSmoothingQuality = 'high';
+    stageCtx.drawImage(sharpSource, 0, 0, fullW, fullH);
+    stageCtx.restore();
+
+    if (state.sharpEase < 0.999) {
+      applyGaussianRadialMask(stageCtx, fullW, fullH, cx, cy, maxR * (0.03 + 2.15 * state.sharpEase));
     }
+
+    backdrop.globalCompositeOperation = 'source-over';
+    backdrop.globalAlpha = 1;
+    backdrop.drawImage(stageCanvas, 0, 0);
   }
 
-  return { width, height, output, renderFrame };
+  backdrop.restore();
 }
