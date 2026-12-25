@@ -1218,12 +1218,20 @@ html.theme-switching * {
     background: radial-gradient(ellipse at 73% 35%, #19336d, #101d45 24%, #080e27 48%, var(--bg) 78%);
     opacity: var(--wormhole-atmosphere, 1);
     transition: opacity 0.45s ease;
+    animation: wormhole-fade-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .wormhole-cosmos canvas {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+  .wormhole-nebula {
+    opacity: 0;
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .wormhole-nebula[data-ready="true"] {
+    opacity: 1;
   }
   .wormhole-shade {
     position: absolute;
@@ -2135,6 +2143,7 @@ html.theme-switching * {
   .wormhole-copy p { color: #d0e1ef; }
   .wormhole-emphasis { filter: none; }
 }
+@keyframes wormhole-fade-in { from { opacity: 0; } }
 @keyframes wormhole-flow { to { stroke-dashoffset: -100; } }
 @keyframes wormhole-radar-sweep { to { transform: rotate(360deg); } }
 @keyframes wormhole-transmit {
@@ -2156,8 +2165,9 @@ html.theme-switching * {
     transform: none !important;
   }
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-cosmos,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-nebula,
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-nav-pill,
-  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-segmented-pill { transition: none; }
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-segmented-pill { transition: none; animation: none; }
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .orbit-track.flow,
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .beacon::after,
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-radar-spin,

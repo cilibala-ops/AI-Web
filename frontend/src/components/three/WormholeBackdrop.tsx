@@ -111,6 +111,11 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
           nebula.width = data.width;
           nebula.height = data.height;
           backdrop.putImageData(data, 0, 0);
+          if (nebula.dataset.ready !== 'true') {
+            requestAnimationFrame(() => {
+              if (nebula.isConnected) nebula.dataset.ready = 'true';
+            });
+          }
         };
         worker.postMessage(scene);
       }
@@ -192,7 +197,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <div ref={cosmosRef} className="wormhole-cosmos">
         <div ref={universeRef} className="absolute inset-0">
-          {showNebula && <canvas ref={nebulaRef} />}
+          {showNebula && <canvas ref={nebulaRef} className="wormhole-nebula" />}
           <canvas ref={lightsRef} className="mix-blend-screen" />
         </div>
       </div>
