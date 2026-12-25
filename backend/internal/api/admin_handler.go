@@ -174,6 +174,8 @@ func contentError(w http.ResponseWriter, err error) {
 
 // Empty old means creation, empty next means deletion.
 func (s *Server) moveMetrics(kind, old, next string, remove func(string) error) error {
+	s.invalidateMetricsCache()
+	defer s.invalidateMetricsCache()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

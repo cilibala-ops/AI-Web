@@ -8,7 +8,7 @@ import (
 
 func (s *Server) handleNdxHistory(w http.ResponseWriter, r *http.Request) {
 	if s.ndxSvc == nil {
-		writeJSON(w, http.StatusOK, ndx.Response{Points: []ndx.Point{}})
+		writeCachedJSON(w, r, http.StatusOK, ndx.Response{Points: []ndx.Point{}})
 		return
 	}
 	history, err := s.ndxSvc.History(r.Context())
@@ -16,5 +16,5 @@ func (s *Server) handleNdxHistory(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "读取纳指历史数据失败"})
 		return
 	}
-	writeJSON(w, http.StatusOK, history)
+	writeCachedJSON(w, r, http.StatusOK, history)
 }

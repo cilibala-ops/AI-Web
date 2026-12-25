@@ -11,9 +11,13 @@ import (
 )
 
 func (s *Server) handlePublicChangelog(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", "no-cache")
 	result, err := s.changelog.List()
-	changelogResult(w, result, err)
+	if err != nil {
+		changelogResult(w, result, err)
+		return
+	}
+	writeCachedJSON(w, r, http.StatusOK, result)
 }
 
 func (s *Server) changelogRoutes(r chi.Router) {

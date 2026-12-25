@@ -99,7 +99,7 @@ func (s *Server) handleGlobe(w http.ResponseWriter, r *http.Request) {
 	if s.site != nil {
 		globe.Home = visitors.ResolveHomePoint(s.site.Get().Location)
 	}
-	writeJSON(w, 200, globe)
+	writeCachedJSON(w, r, http.StatusOK, globe)
 }
 
 func (s *Server) handleNeofetch(w http.ResponseWriter, r *http.Request) {

@@ -59,3 +59,32 @@ func TestSaveProjectAccent(t *testing.T) {
 		}
 	}
 }
+
+func TestNoteGraphIsLazyAndIsolated(t *testing.T) {
+	l := NewLoader(t.TempDir())
+	in := SaveNoteInput{Slug: "one", Title: "One", Tags: []string{"go"}, Related: []string{"two"}}
+	if _, err := l.SaveNote(in); err != nil {
+		t.Fatal(err)
+	}
+	metas, err := l.ListNoteMetas()
+	if err != nil || len(metas) != 1 || l.noteCache.graph.Nodes != nil {
+		t.Fatal("unexpected metadata or eager graph build", err)
+	}
+	metas[0].Tags[0], metas[0].Related[0] = "changed", "changed"
+	for range 2 {
+		notes, graph, err := l.ListNotes()
+		if err != nil || notes[0].Tags[0] != "go" || notes[0].Related[0] != "two" ||
+			graph.Nodes[0].Label != "One" || graph.Edges[0].Target != "tag:go" {
+			t.Fatalf("unexpected notes or graph: %+v %+v %v", notes, graph, err)
+		}
+		notes[0].Tags[0], notes[0].Related[0] = "changed", "changed"
+		graph.Nodes[0].Label, graph.Edges[0].Target = "changed", "changed"
+	}
+	if err := l.DeleteNote(in.Slug); err != nil {
+		t.Fatal(err)
+	}
+	notes, graph, err := l.ListNotes()
+	if err != nil || len(notes)+len(graph.Nodes)+len(graph.Edges) != 0 {
+		t.Fatal("graph survived deletion", err)
+	}
+}

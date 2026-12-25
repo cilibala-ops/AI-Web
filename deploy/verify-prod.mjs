@@ -42,19 +42,31 @@ async function main() {
   const health = await healthRes.json();
   assert.equal(health.status, 'ok', `/api/health status is ${health.status}`);
 
-  // 3. Bootstrap payload
+  // 3. Bootstrap payload + weak ETag 304 conditional revalidation
   const bootRes = await fetchWithTimeout(`${siteUrl}/api/bootstrap`);
   assert.equal(bootRes.status, 200, `/api/bootstrap returned HTTP ${bootRes.status}`);
+  const bootEtag = bootRes.headers.get('etag') || '';
+  assert.ok(bootEtag.startsWith('W/"'), `/api/bootstrap missing weak ETag: ${bootEtag}`);
   const boot = await bootRes.json();
   assert.ok(boot?.site?.brand && boot.site.brand.trim().length > 0, '/api/bootstrap missing site.brand');
   assert.ok(Array.isArray(boot.notes) && boot.notes.length > 0, '/api/bootstrap notes list is empty');
   assert.ok(Array.isArray(boot.projects) && boot.projects.length > 0, '/api/bootstrap projects list is empty');
 
+  const boot304 = await fetch(`${siteUrl}/api/bootstrap`, {
+    headers: { 'User-Agent': 'observatory-verify/1.0', 'If-None-Match': bootEtag },
+  });
+  assert.equal(boot304.status, 304, `/api/bootstrap If-None-Match expected 304, got ${boot304.status}`);
+
   // 4. Funds payload & invariants
   const fundsRes = await fetchWithTimeout(`${siteUrl}/api/funds`);
   assert.equal(fundsRes.status, 200, `/api/funds returned HTTP ${fundsRes.status}`);
-  const cacheControl = fundsRes.headers.get('cache-control') || '';
-  assert.ok(cacheControl.toLowerCase().includes('no-store'), `/api/funds missing no-store Cache-Control: ${cacheControl}`);
+  const cacheControl = (fundsRes.headers.get('cache-control') || '').toLowerCase();
+  assert.ok(
+    cacheControl.includes('no-cache') || cacheControl.includes('no-store'),
+    `/api/funds missing no-cache/no-store Cache-Control: ${cacheControl}`
+  );
+  const fundsEtag = fundsRes.headers.get('etag') || '';
+  assert.ok(fundsEtag.startsWith('W/"'), `/api/funds missing weak ETag: ${fundsEtag}`);
 
   const fundsPayload = await fundsRes.json();
   const summary = fundsPayload?.summary;

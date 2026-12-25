@@ -8,7 +8,6 @@ const home = { city: '上海', country: '中国', lat: 31.2304, lon: 121.4737, v
 const normalize = (city: string) => city.replace(/市$/, '').toLowerCase();
 const formatCoord = (value: number, pos: string, neg: string) =>
   `${value >= 0 ? pos : neg} ${Math.abs(value).toFixed(2)}°`;
-let cachedGlobeData: VisitorGlobeData | null = null;
 
 const tau = Math.PI * 2;
 const haloScale = 1.32;
@@ -299,6 +298,8 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     let width = 0, height = 0, radius = 0, vx = 0, vy = 0;
     let { yaw, pitch } = view.current;
     let x = -100, y = -100, drag = false, hover = false, frame = 0, previous = 0;
+    let inViewport = true;
+    let disposed = false;
     reset.current = () => {
       ({ yaw, pitch } = initialView);
       vx = vy = 0;
@@ -493,15 +494,36 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     }
 
     function requestDraw() {
-      if (!frame) frame = requestAnimationFrame(draw);
+      if (!disposed && !frame && inViewport && !document.hidden) frame = requestAnimationFrame(draw);
     }
     function draw(now: number) {
       frame = 0;
+      if (disposed) return;
       render(now, true);
-      if (!reduced.matches) requestDraw();
+      if (!reduced.matches && inViewport && !document.hidden) requestDraw();
+    }
+    function syncVisibility() {
+      if (disposed) return;
+      if (inViewport && !document.hidden) {
+        previous = 0;
+        requestDraw();
+      } else if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
     }
     repaint.current = requestDraw;
     reduced.addEventListener('change', requestDraw);
+    document.addEventListener('visibilitychange', syncVisibility);
+    const viewportObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            const last = entries[entries.length - 1];
+            inViewport = last ? last.isIntersecting : true;
+            syncVisibility();
+          })
+        : null;
+    viewportObserver?.observe(el);
 
     function resize() {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -575,9 +597,12 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
 
     requestDraw();
     return () => {
+      disposed = true;
       view.current = { yaw, pitch };
       repaint.current = () => {};
       reduced.removeEventListener('change', requestDraw);
+      document.removeEventListener('visibilitychange', syncVisibility);
+      viewportObserver?.disconnect();
       cancelAnimationFrame(frame);
       observer.disconnect();
       el.onpointerdown = el.onpointermove = el.onlostpointercapture = el.onpointerleave = null;
@@ -608,16 +633,15 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
 
 export function VisitorGlobe() {
   const { onlineCount, locations, connected, lastPing, sendPing } = usePresence();
-  const [data, setData] = useState<VisitorGlobeData | null>(() => cachedGlobeData);
+  const [data, setData] = useState<VisitorGlobeData | null>(() => api.readCachedVisitorGlobe?.() ?? null);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState('');
   useEffect(() => {
     let active = true;
     const load = (silent: boolean) => api.getVisitorGlobe({ silent }).then(result => {
-      cachedGlobeData = result;
       if (active) { setData(result); setFailed(false); }
     }).catch(() => { if (active) setFailed(true); });
-    void load(Boolean(cachedGlobeData));
+    void load(Boolean(api.readCachedVisitorGlobe?.()));
     const timer = setInterval(() => { if (!document.hidden) void load(true); }, 61000);
     return () => { active = false; clearInterval(timer); };
   }, []);

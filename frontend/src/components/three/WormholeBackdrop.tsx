@@ -40,20 +40,30 @@ export default function WormholeBackdrop() {
   const shadeRef = useRef<HTMLDivElement>(null);
   const nebulaRef = useRef<HTMLCanvasElement>(null);
   const lightsRef = useRef<HTMLCanvasElement>(null);
-  const hudRef = useRef<{ telemetry: HTMLElement | null; scale: HTMLElement | null }>({
-    telemetry: null,
+  const hudRef = useRef<{ telemetryText: Text | null; scale: HTMLElement | null }>({
+    telemetryText: null,
     scale: null,
   });
   const playback = useRef<((enabled: boolean) => void) | null>(null);
 
   useEffect(() => {
     if (!home) {
-      hudRef.current = { telemetry: null, scale: null };
+      hudRef.current = { telemetryText: null, scale: null };
       return;
     }
     const hero = document.querySelector<HTMLElement>('.wormhole-hero');
+    const telemetry = hero?.querySelector<HTMLElement>('[data-wormhole-z]') ?? null;
+    let telemetryText: Text | null = null;
+    if (telemetry) {
+      if (telemetry.firstChild instanceof Text && telemetry.childNodes.length === 1) {
+        telemetryText = telemetry.firstChild;
+      } else {
+        telemetryText = document.createTextNode(telemetry.textContent || '');
+        telemetry.replaceChildren(telemetryText);
+      }
+    }
     hudRef.current = {
-      telemetry: hero?.querySelector<HTMLElement>('[data-wormhole-z]') ?? null,
+      telemetryText,
       scale: hero?.querySelector<HTMLElement>('.wormhole-scale') ?? null,
     };
   }, [home]);
@@ -77,10 +87,14 @@ export default function WormholeBackdrop() {
     let time = 0;
     let mouseX = 0, mouseY = 0, parallaxX = 0, parallaxY = 0;
     let flight = 0, lastScroll = window.scrollY;
+    let lastSceneKey = '';
 
     const resize = () => {
       const scene = measureScene(cosmos.getBoundingClientRect());
-      const { width, height, cx, cy, ratio } = scene;
+      const { width, height, cx, cy, unit, ratio, mobile } = scene;
+      const sceneKey = `${width}x${height}:${cx.toFixed(2)},${cy.toFixed(2)}:${unit.toFixed(2)}:${ratio.toFixed(4)}:${mobile ? 1 : 0}`;
+      if (sceneKey === lastSceneKey) return;
+      lastSceneKey = sceneKey;
       universe.style.transformOrigin = `${cx}px ${cy}px`;
       lights.width = Math.round(width * ratio);
       lights.height = Math.round(height * ratio);
@@ -111,10 +125,10 @@ export default function WormholeBackdrop() {
       const zoom = 1.006 + Math.sin(time * 0.115) * 0.004 + flight * 0.027;
       universe.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`;
       drawLights(time, parallaxX, parallaxY, flight);
-      const { telemetry, scale } = hudRef.current;
-      if (telemetry) {
+      const { telemetryText, scale } = hudRef.current;
+      if (telemetryText) {
         const value = 'Z ' + (time * 0.018 % 100).toFixed(2).padStart(5, '0');
-        if (telemetry.textContent !== value) telemetry.textContent = value;
+        if (telemetryText.nodeValue !== value) telemetryText.nodeValue = value;
         scale?.style.setProperty('--progress', (11 + (time * 0.009 % 1) * 78) + '%');
       }
     };

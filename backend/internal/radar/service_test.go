@@ -97,10 +97,16 @@ func TestService_SyncPersistenceAndDegradation(t *testing.T) {
 		}
 	}
 
-	dash := svc.GetPublicDashboard()
-	if dash.Regime == nil || dash.Dual == nil || dash.Ratio == nil || dash.DivChannel == nil || dash.SG == nil || dash.Fed == nil {
-		t.Fatalf("expected all 6 module snapshots to be populated")
+	checkReuse := func(s *Service) PublicDashboard {
+		t.Helper()
+		a, b := s.GetPublicDashboard(), s.GetPublicDashboard()
+		if a.Regime == nil || a.Dual == nil || a.Ratio == nil || a.DivChannel == nil || a.SG == nil || a.Fed == nil ||
+			a.Regime != b.Regime || a.Dual != b.Dual || a.Ratio != b.Ratio || a.DivChannel != b.DivChannel || a.SG != b.SG || a.Fed != b.Fed {
+			t.Fatal("expected all six decoded module snapshots to be reused")
+		}
+		return a
 	}
+	dash := checkReuse(svc)
 
 	// Simulate FRED outage -> old Fed snapshot must remain intact while status marks error
 	up.failFed = true
@@ -108,15 +114,13 @@ func TestService_SyncPersistenceAndDegradation(t *testing.T) {
 		t.Fatalf("expected fed failure")
 	}
 	dash2 := svc.GetPublicDashboard()
-	if dash2.Fed == nil || dash2.Health[ModuleFed].Status != "error" {
+	if dash2.Fed != dash.Fed || dash2.Health[ModuleFed].Status != "error" {
 		t.Fatalf("expected graceful fallback to prior snapshot with error status: %+v", dash2.Health[ModuleFed])
 	}
 
 	// Reload from DB to verify SQLite persistence
 	svcReloaded := NewService(conn, up)
-	if svcReloaded.GetPublicDashboard().Dual == nil {
-		t.Fatalf("expected reloaded service to hydrate snapshots from SQLite")
-	}
+	checkReuse(svcReloaded)
 
 	// Cooldown behavior for public live refresh
 	_, exec1, _ := svc.RefreshLive(context.Background())

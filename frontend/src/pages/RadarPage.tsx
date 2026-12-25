@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass, RefreshCw } from 'lucide-react';
 import {
   api,
   readSWRCache,
-  writeSWRCache,
   type RadarModuleConfig,
   type RadarPublicDashboard,
 } from '../lib/api';
@@ -30,30 +29,41 @@ function formatSyncTime(iso?: string): string {
   return d.toLocaleString('zh-CN', { hour12: false });
 }
 
+function readInitialRadar(): RadarPublicDashboard | null {
+  return api.readCachedRadar?.() ?? readSWRCache<RadarPublicDashboard>(RADAR_CACHE_KEY);
+}
+
 export function RadarPage() {
   const { themeId } = useTheme();
   const wormhole = themeId === 'wormhole';
-  const [data, setData] = useState<RadarPublicDashboard | null>(() =>
-    readSWRCache<RadarPublicDashboard>(RADAR_CACHE_KEY)
-  );
-  const [loading, setLoading] = useState(() => !readSWRCache<RadarPublicDashboard>(RADAR_CACHE_KEY));
+  const [data, setData] = useState<RadarPublicDashboard | null>(readInitialRadar);
+  const [loading, setLoading] = useState(() => !readInitialRadar());
   const [refreshing, setRefreshing] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(() => readInitialRadar()?.cooldownRemaining || 0);
   const [bannerMsg, setBannerMsg] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [activeMod, setActiveMod] = useState<string>('');
+  const reqSeqRef = useRef(0);
 
   const loadRadar = useCallback(async (silent = false) => {
+    const seq = ++reqSeqRef.current;
     try {
-      const res = await api.getRadar({ silent });
+      const promise = api.getRadar({ silent });
+      const expectedGen = api.radarGeneration?.();
+      const res = await promise;
+      if (seq !== reqSeqRef.current) return;
+      if (expectedGen !== undefined && api.radarGeneration?.() !== expectedGen) return;
       setData(res);
       setCooldown(res.cooldownRemaining || 0);
       setError('');
-      writeSWRCache(RADAR_CACHE_KEY, res);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '市场雷达数据加载失败');
+      if (seq === reqSeqRef.current) {
+        setError(e instanceof Error ? e.message : '市场雷达数据加载失败');
+      }
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -71,13 +81,15 @@ export function RadarPage() {
 
   const handleLiveRefresh = async () => {
     if (refreshing || cooldown > 0) return;
+    const seq = ++reqSeqRef.current;
     setRefreshing(true);
     setBannerMsg('');
     try {
       const res = await api.refreshRadarLive();
-      setData(res.dashboard);
-      setCooldown(res.dashboard.cooldownRemaining || 60);
-      writeSWRCache(RADAR_CACHE_KEY, res.dashboard);
+      if (seq === reqSeqRef.current) {
+        setData(res.dashboard);
+        setCooldown(res.dashboard.cooldownRemaining || 60);
+      }
       if (res.warning) {
         setBannerMsg(res.warning);
       } else if (res.executed) {

@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, readSWRCache, writeSWRCache, type ProjectMeta } from '../lib/api';
+import { api, type ProjectMeta } from '../lib/api';
+import { projectDetailIntent } from '../lib/routePrefetch';
 import { TiltProjectCard } from '../components/projects/TiltProjectCard';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function ProjectsPage() {
-  const cached = readSWRCache<ProjectMeta[]>('projects');
+  const cached = api.readCachedProjects();
   const [projects, setProjects] = useState<ProjectMeta[]>(() => cached ?? []);
   const [loading, setLoading] = useState(() => !cached);
   const [tag, setTag] = useState('全部');
 
   useEffect(() => {
     api
-      .getProjects()
+      .getProjects({ silent: Boolean(cached) })
       .then((res) => {
         setProjects(res.projects);
-        writeSWRCache('projects', res.projects);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -78,6 +78,7 @@ export function ProjectsPage() {
           : filtered.map((p, idx) => (
               <div
                 key={p.slug}
+                {...projectDetailIntent(p.slug)}
                 style={{ animationDelay: `${idx * 55}ms` }}
                 className="animate-fade-up h-full"
               >

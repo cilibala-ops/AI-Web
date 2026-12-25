@@ -17,8 +17,8 @@ func (s *Server) handleGetFunds(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, payload)
+	w.Header().Set("Cache-Control", "no-cache")
+	writeCachedJSON(w, r, http.StatusOK, payload)
 }
 
 func (s *Server) handleAdminFunds(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +62,7 @@ func (s *Server) handleGetFundEvents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+	writeCachedJSON(w, r, http.StatusOK, map[string]any{"events": events})
 }
 
 func (s *Server) handleAddFund(w http.ResponseWriter, r *http.Request) {

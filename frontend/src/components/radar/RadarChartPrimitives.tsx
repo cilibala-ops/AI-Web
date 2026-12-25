@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Info, AlertTriangle } from 'lucide-react';
 import type {
   RadarDateValuePt,
@@ -187,13 +187,6 @@ export function InteractiveAreaChart({
 }) {
   const gradId = useId();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  if (!points || points.length < 2) {
-    return (
-      <div className="flex h-36 items-center justify-center rounded-xl border border-line-subtle bg-surface-2/40 font-mono text-xs text-ink-dim">
-        暂无走势序列
-      </div>
-    );
-  }
 
   const W = 640;
   const H = height;
@@ -204,39 +197,58 @@ export function InteractiveAreaChart({
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
 
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const p of points) {
-    if (p.v < lo) lo = p.v;
-    if (p.v > hi) hi = p.v;
-  }
-  for (const r of referenceLines) {
-    if (r.value < lo) lo = r.value;
-    if (r.value > hi) hi = r.value;
-  }
-  const span = hi - lo || 1;
-  lo -= span * 0.08;
-  hi += span * 0.08;
+  const refSignature = referenceLines.map((r) => `${r.label}:${r.value}`).join('|');
 
-  const n = points.length;
+  const geometry = useMemo(() => {
+    if (!points || points.length < 2) return null;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of points) {
+      if (p.v < lo) lo = p.v;
+      if (p.v > hi) hi = p.v;
+    }
+    for (const r of referenceLines) {
+      if (r.value < lo) lo = r.value;
+      if (r.value > hi) hi = r.value;
+    }
+    const span = hi - lo || 1;
+    lo -= span * 0.08;
+    hi += span * 0.08;
+
+    const n = points.length;
+    const xAt = (i: number) => padL + (innerW * i) / (n - 1);
+    const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
+
+    const lineD = points
+      .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.v).toFixed(1)}`)
+      .join(' ');
+    const areaD = `${lineD} L${xAt(n - 1).toFixed(1)},${(padT + innerH).toFixed(1)} L${xAt(0).toFixed(1)},${(padT + innerH).toFixed(1)} Z`;
+    const yTicks = [0, 0.5, 1].map((f) => lo + (hi - lo) * f);
+    return { lo, hi, n, lineD, areaD, yTicks };
+  }, [points, innerW, innerH, refSignature]);
+
+  if (!geometry) {
+    return (
+      <div className="flex h-36 items-center justify-center rounded-xl border border-line-subtle bg-surface-2/40 font-mono text-xs text-ink-dim">
+        暂无走势序列
+      </div>
+    );
+  }
+
+  const { lo, hi, n, lineD, areaD, yTicks } = geometry;
   const xAt = (i: number) => padL + (innerW * i) / (n - 1);
   const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
 
-  const lineD = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.v).toFixed(1)}`)
-    .join(' ');
-  const areaD = `${lineD} L${xAt(n - 1).toFixed(1)},${(padT + innerH).toFixed(1)} L${xAt(0).toFixed(1)},${(padT + innerH).toFixed(1)} Z`;
-
-  const activeIdx = hoverIdx !== null ? hoverIdx : n - 1;
+  const activeIdx = hoverIdx !== null && hoverIdx < n ? hoverIdx : n - 1;
   const activePt = points[activeIdx];
-  const yTicks = [0, 0.5, 1].map((f) => lo + (hi - lo) * f);
 
-  const handleMove = (clientX: number, rect: DOMRect) => {
-    const rel = (clientX - rect.left) / rect.width;
+  const handleMove = (clientX: number, el: SVGSVGElement) => {
+    const rect = el.getBoundingClientRect();
+    const rel = (clientX - rect.left) / (rect.width || 1);
     const svgX = rel * W;
     const ratio = (svgX - padL) / innerW;
     const idx = Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
-    setHoverIdx(idx);
+    setHoverIdx((prev) => (prev === idx ? prev : idx));
   };
 
   return (
@@ -253,10 +265,10 @@ export function InteractiveAreaChart({
         className="w-full select-none overflow-visible"
         role="img"
         aria-label={ariaLabel}
-        onMouseMove={(e) => handleMove(e.clientX, e.currentTarget.getBoundingClientRect())}
+        onMouseMove={(e) => handleMove(e.clientX, e.currentTarget)}
         onMouseLeave={() => setHoverIdx(null)}
         onTouchMove={(e) => {
-          if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+          if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget);
         }}
         onTouchEnd={() => setHoverIdx(null)}
       >
@@ -378,7 +390,6 @@ export function InteractiveDualSpreadChart({
   bondName: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  if (!series || series.length < 2) return null;
 
   const W = 720;
   const H = 228;
@@ -389,55 +400,66 @@ export function InteractiveDualSpreadChart({
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
 
-  let lo = 100;
-  let hi = 100;
-  for (const pt of series) {
-    if (pt.s < lo) lo = pt.s;
-    if (pt.s > hi) hi = pt.s;
-    if (pt.b < lo) lo = pt.b;
-    if (pt.b > hi) hi = pt.b;
-  }
-  const pad = (hi - lo) * 0.08 || 5;
-  lo -= pad;
-  hi += pad;
+  const geometry = useMemo(() => {
+    if (!series || series.length < 2) return null;
+    let lo = 100;
+    let hi = 100;
+    for (const pt of series) {
+      if (pt.s < lo) lo = pt.s;
+      if (pt.s > hi) hi = pt.s;
+      if (pt.b < lo) lo = pt.b;
+      if (pt.b > hi) hi = pt.b;
+    }
+    const pad = (hi - lo) * 0.08 || 5;
+    lo -= pad;
+    hi += pad;
 
-  const n = series.length;
+    const n = series.length;
+    const xAt = (i: number) => padL + (innerW * i) / (n - 1);
+    const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
+
+    const stockPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.s).toFixed(1)}`).join(' ');
+    const bondPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.b).toFixed(1)}`).join(' ');
+
+    let posFill = '';
+    let negFill = '';
+    for (let i = 0; i < n - 1; i++) {
+      const seg = `M${xAt(i).toFixed(1)},${yAt(series[i].s).toFixed(1)} L${xAt(i + 1).toFixed(1)},${yAt(series[i + 1].s).toFixed(1)} L${xAt(i + 1).toFixed(1)},${yAt(series[i + 1].b).toFixed(1)} L${xAt(i).toFixed(1)},${yAt(series[i].b).toFixed(1)} Z `;
+      if (series[i].s - series[i].b + (series[i + 1].s - series[i + 1].b) >= 0) {
+        posFill += seg;
+      } else {
+        negFill += seg;
+      }
+    }
+
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + (hi - lo) * f);
+    const yearMarks: { y: string; i: number }[] = [];
+    const seen = new Set<string>();
+    series.forEach((p, i) => {
+      const yr = p.d.slice(0, 4);
+      if (!seen.has(yr)) {
+        seen.add(yr);
+        yearMarks.push({ y: yr, i });
+      }
+    });
+    return { lo, hi, n, stockPath, bondPath, posFill, negFill, yTicks, yearMarks };
+  }, [series]);
+
+  if (!geometry) return null;
+  const { lo, hi, n, stockPath, bondPath, posFill, negFill, yTicks, yearMarks } = geometry;
   const xAt = (i: number) => padL + (innerW * i) / (n - 1);
   const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
 
-  const stockPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.s).toFixed(1)}`).join(' ');
-  const bondPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.b).toFixed(1)}`).join(' ');
-
-  let posFill = '';
-  let negFill = '';
-  for (let i = 0; i < n - 1; i++) {
-    const seg = `M${xAt(i).toFixed(1)},${yAt(series[i].s).toFixed(1)} L${xAt(i + 1).toFixed(1)},${yAt(series[i + 1].s).toFixed(1)} L${xAt(i + 1).toFixed(1)},${yAt(series[i + 1].b).toFixed(1)} L${xAt(i).toFixed(1)},${yAt(series[i].b).toFixed(1)} Z `;
-    if (series[i].s - series[i].b + (series[i + 1].s - series[i + 1].b) >= 0) {
-      posFill += seg;
-    } else {
-      negFill += seg;
-    }
-  }
-
-  const activeIdx = hoverIdx !== null ? hoverIdx : n - 1;
+  const activeIdx = hoverIdx !== null && hoverIdx < n ? hoverIdx : n - 1;
   const active = series[activeIdx];
   const spread = active.s - active.b;
 
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + (hi - lo) * f);
-  const yearMarks: { y: string; i: number }[] = [];
-  const seen = new Set<string>();
-  series.forEach((p, i) => {
-    const yr = p.d.slice(0, 4);
-    if (!seen.has(yr)) {
-      seen.add(yr);
-      yearMarks.push({ y: yr, i });
-    }
-  });
-
-  const handleMove = (clientX: number, rect: DOMRect) => {
-    const rel = (clientX - rect.left) / rect.width;
+  const handleMove = (clientX: number, el: SVGSVGElement) => {
+    const rect = el.getBoundingClientRect();
+    const rel = (clientX - rect.left) / (rect.width || 1);
     const ratio = (rel * W - padL) / innerW;
-    setHoverIdx(Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1)))));
+    const idx = Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+    setHoverIdx((prev) => (prev === idx ? prev : idx));
   };
 
   return (
@@ -464,10 +486,10 @@ export function InteractiveDualSpreadChart({
         className="w-full select-none overflow-visible"
         role="img"
         aria-label="股债归一化叠加走势"
-        onMouseMove={(e) => handleMove(e.clientX, e.currentTarget.getBoundingClientRect())}
+        onMouseMove={(e) => handleMove(e.clientX, e.currentTarget)}
         onMouseLeave={() => setHoverIdx(null)}
         onTouchMove={(e) => {
-          if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+          if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget);
         }}
         onTouchEnd={() => setHoverIdx(null)}
       >
@@ -539,7 +561,6 @@ export function InteractiveChannelChart({
   highAt: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  if (!rows || rows.length < 2) return null;
 
   const W = 880;
   const H = 300;
@@ -550,53 +571,68 @@ export function InteractiveChannelChart({
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
 
-  let lo = Infinity;
-  let hi = -Infinity;
-  let hiIdx = 0;
-  rows.forEach((r, idx) => {
-    for (const v of [r.c, r.m, r.u, r.l]) {
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
-    }
-    if (r.d === highAt || r.c > rows[hiIdx].c) hiIdx = idx;
-  });
-  const room = (hi - lo) * 0.06 || 10;
-  lo -= room;
-  hi += room;
+  const geometry = useMemo(() => {
+    if (!rows || rows.length < 2) return null;
+    let lo = Infinity;
+    let hi = -Infinity;
+    let hiIdx = 0;
+    rows.forEach((r, idx) => {
+      for (const v of [r.c, r.m, r.u, r.l]) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      if (r.d === highAt || r.c > rows[hiIdx].c) hiIdx = idx;
+    });
+    const room = (hi - lo) * 0.06 || 10;
+    lo -= room;
+    hi += room;
 
-  const n = rows.length;
+    const n = rows.length;
+    const xAt = (i: number) => padL + (innerW * i) / (n - 1);
+    const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
+
+    const pathOf = (pick: (r: RadarDivChannelRow) => number) =>
+      rows.map((r, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(pick(r)).toFixed(1)}`).join(' ');
+
+    const upperPath = pathOf((r) => r.u);
+    const lowerPath = pathOf((r) => r.l);
+    const midPath = pathOf((r) => r.m);
+    const closePath = pathOf((r) => r.c);
+    const bandPath =
+      upperPath +
+      ' ' +
+      rows
+        .slice()
+        .reverse()
+        .map((r, k) => `L${xAt(n - 1 - k).toFixed(1)},${yAt(r.l).toFixed(1)}`)
+        .join(' ') +
+      ' Z';
+
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + (hi - lo) * f);
+    const y0 = Number(rows[0].d.slice(0, 4));
+    const y1 = Number(rows[n - 1].d.slice(0, 4));
+    const yearTicks: { yr: number; idx: number }[] = [];
+    for (let yr = y0; yr <= y1; yr += 2) {
+      const idx = rows.findIndex((r) => r.d >= `${yr}-01-01`);
+      if (idx >= 0) yearTicks.push({ yr, idx });
+    }
+    return { lo, hi, hiIdx, n, upperPath, lowerPath, midPath, closePath, bandPath, yTicks, yearTicks };
+  }, [rows, highAt]);
+
+  if (!geometry) return null;
+  const { lo, hi, hiIdx, n, upperPath, lowerPath, midPath, closePath, bandPath, yTicks, yearTicks } = geometry;
   const xAt = (i: number) => padL + (innerW * i) / (n - 1);
   const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
 
-  const pathOf = (pick: (r: RadarDivChannelRow) => number) =>
-    rows.map((r, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(pick(r)).toFixed(1)}`).join(' ');
-
-  const bandPath =
-    pathOf((r) => r.u) +
-    ' ' +
-    rows
-      .slice()
-      .reverse()
-      .map((r, k) => `L${xAt(n - 1 - k).toFixed(1)},${yAt(r.l).toFixed(1)}`)
-      .join(' ') +
-    ' Z';
-
-  const activeIdx = hoverIdx !== null ? hoverIdx : n - 1;
+  const activeIdx = hoverIdx !== null && hoverIdx < n ? hoverIdx : n - 1;
   const active = rows[activeIdx];
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + (hi - lo) * f);
 
-  const y0 = Number(rows[0].d.slice(0, 4));
-  const y1 = Number(rows[n - 1].d.slice(0, 4));
-  const yearTicks: { yr: number; idx: number }[] = [];
-  for (let yr = y0; yr <= y1; yr += 2) {
-    const idx = rows.findIndex((r) => r.d >= `${yr}-01-01`);
-    if (idx >= 0) yearTicks.push({ yr, idx });
-  }
-
-  const handleMove = (clientX: number, rect: DOMRect) => {
-    const rel = (clientX - rect.left) / rect.width;
+  const handleMove = (clientX: number, el: SVGSVGElement) => {
+    const rect = el.getBoundingClientRect();
+    const rel = (clientX - rect.left) / (rect.width || 1);
     const ratio = (rel * W - padL) / innerW;
-    setHoverIdx(Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1)))));
+    const idx = Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+    setHoverIdx((prev) => (prev === idx ? prev : idx));
   };
 
   return (
@@ -616,10 +652,10 @@ export function InteractiveChannelChart({
         className="w-full select-none overflow-visible"
         role="img"
         aria-label="中证红利全收益指数长期回归通道图"
-        onMouseMove={(e) => handleMove(e.clientX, e.currentTarget.getBoundingClientRect())}
+        onMouseMove={(e) => handleMove(e.clientX, e.currentTarget)}
         onMouseLeave={() => setHoverIdx(null)}
         onTouchMove={(e) => {
-          if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+          if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget);
         }}
         onTouchEnd={() => setHoverIdx(null)}
       >
@@ -643,10 +679,10 @@ export function InteractiveChannelChart({
         })}
 
         <path d={bandPath} fill="var(--status-limited)" fillOpacity="0.1" />
-        <path d={pathOf((r) => r.u)} fill="none" stroke="var(--status-limited)" strokeWidth="1.2" strokeDasharray="6 4" opacity="0.85" />
-        <path d={pathOf((r) => r.l)} fill="none" stroke="var(--status-limited)" strokeWidth="1.2" strokeDasharray="6 4" opacity="0.85" />
-        <path d={pathOf((r) => r.m)} fill="none" stroke="var(--status-limited)" strokeWidth="1.6" />
-        <path d={pathOf((r) => r.c)} fill="none" stroke="var(--ink)" strokeWidth="1.7" strokeLinejoin="round" />
+        <path d={upperPath} fill="none" stroke="var(--status-limited)" strokeWidth="1.2" strokeDasharray="6 4" opacity="0.85" />
+        <path d={lowerPath} fill="none" stroke="var(--status-limited)" strokeWidth="1.2" strokeDasharray="6 4" opacity="0.85" />
+        <path d={midPath} fill="none" stroke="var(--status-limited)" strokeWidth="1.6" />
+        <path d={closePath} fill="none" stroke="var(--ink)" strokeWidth="1.7" strokeLinejoin="round" />
 
         {/* Historical peak marker */}
         <circle cx={xAt(hiIdx)} cy={yAt(rows[hiIdx].c)} r="3.5" fill="var(--gain)" />

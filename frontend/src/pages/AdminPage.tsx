@@ -215,8 +215,8 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
     if (!auth?.authenticated) return;
     let active = true;
     const failed = () => { if (active) showToast('部分后台数据加载失败，请刷新重试', 'error'); };
-    api.getNotes().then(res => { if (active) setNotes(res.notes); }).catch(failed);
-    api.getProjects().then(res => { if (active) setProjects(res.projects); }).catch(failed);
+    api.getNotes({ force: true }).then(res => { if (active) setNotes(res.notes); }).catch(failed);
+    api.getProjects({ force: true }).then(res => { if (active) setProjects(res.projects); }).catch(failed);
     api.adminGetFunds().then(res => { if (active) setFunds(res.funds); }).catch(failed);
     api.getSite().then(res => {
       if (!active) return;
@@ -246,7 +246,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
     setLoadingNote(true);
     setSaveFeedback((cur) => (cur?.tab === 'notes' ? null : cur));
     try {
-      const { note: n } = await api.getNote(slug);
+      const { note: n } = await api.getNote(slug, { force: true });
       if (requestId !== noteReqIdRef.current) return;
       setEditingNoteSlug(n.slug);
       setNoteForm({
@@ -284,7 +284,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
     setLoadingProj(true);
     setSaveFeedback((cur) => (cur?.tab === 'projects' ? null : cur));
     try {
-      const { project: p } = await api.getProject(slug);
+      const { project: p } = await api.getProject(slug, { force: true });
       if (requestId !== projReqIdRef.current) return;
       setEditingProjSlug(p.slug);
       setProjForm({
@@ -325,7 +325,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       setEditingNoteSlug(note.slug);
       setNoteForm((form) => ({ ...form, slug: note.slug }));
       api.invalidateBootstrap();
-      setNotes((await api.getNotes()).notes);
+      setNotes((await api.getNotes({ force: true })).notes);
       const timeStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
       markSaved('notes', 'ok', `已保存 (${timeStr})`);
       showToast(`笔记「${payload.title}」已保存并立即生效`, 'ok');
@@ -345,7 +345,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       await api.adminDeleteNote(slug);
       api.invalidateBootstrap();
       newNote();
-      setNotes((await api.getNotes()).notes);
+      setNotes((await api.getNotes({ force: true })).notes);
       showToast(`已删除笔记 ${slug}`, 'ok');
     } catch (err) {
       showToast(`删除失败：${(err as Error).message}`, 'error');
@@ -370,7 +370,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       setEditingProjSlug(project.slug);
       setProjForm((form) => ({ ...form, slug: project.slug }));
       api.invalidateBootstrap();
-      setProjects((await api.getProjects()).projects);
+      setProjects((await api.getProjects({ force: true })).projects);
       const timeStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
       markSaved('projects', 'ok', `已保存 (${timeStr})`);
       showToast(`作品「${payload.title}」已保存`, 'ok');
@@ -390,7 +390,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       await api.adminDeleteProject(slug);
       api.invalidateBootstrap();
       newProject();
-      setProjects((await api.getProjects()).projects);
+      setProjects((await api.getProjects({ force: true })).projects);
       showToast(`已删除作品 ${slug}`, 'ok');
     } catch (err) {
       showToast(`删除失败：${(err as Error).message}`, 'error');

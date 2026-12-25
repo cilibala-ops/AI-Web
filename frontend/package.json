@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "node --test tests/*.test.mjs",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && find dist/assets -type f \\( -name '*.js' -o -name '*.css' -o -name '*.svg' \\) -exec gzip -9 -f -k {} +",
     "preview": "vite preview"
   },
   "dependencies": {

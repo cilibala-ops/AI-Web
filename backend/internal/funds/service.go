@@ -8,6 +8,7 @@ import (
 	"log"
 	mathrand "math/rand/v2"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -101,6 +102,53 @@ type DashboardPayload struct {
 	Events  []LimitEvent `json:"events"`
 }
 
+func cloneFloat(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	value := *v
+	return &value
+}
+
+func cloneEvents(events []LimitEvent) []LimitEvent {
+	out := slices.Clone(events)
+	for i := range out {
+		out[i].PrevLimit = cloneFloat(out[i].PrevLimit)
+		out[i].NewLimit = cloneFloat(out[i].NewLimit)
+	}
+	return out
+}
+
+// Published dashboards are immutable. Freshness belongs to the time of the read.
+func (d DashboardPayload) clone() *DashboardPayload {
+	d.Events = cloneEvents(d.Events)
+	d.Funds = slices.Clone(d.Funds)
+	cutoff := time.Now().Add(-4 * time.Hour)
+	for i := range d.Funds {
+		f := &d.Funds[i]
+		f.EffectiveDailyLimit = cloneFloat(f.EffectiveDailyLimit)
+		f.DirectDailyLimit = cloneFloat(f.DirectDailyLimit)
+		f.MinSubscribe = cloneFloat(f.MinSubscribe)
+		f.Nav = cloneFloat(f.Nav)
+		f.DailyChange = cloneFloat(f.DailyChange)
+		f.Return1M = cloneFloat(f.Return1M)
+		f.Return6M = cloneFloat(f.Return6M)
+		f.Return1Y = cloneFloat(f.Return1Y)
+		f.Return3Y = cloneFloat(f.Return3Y)
+		f.ReturnYTD = cloneFloat(f.ReturnYTD)
+		f.ReturnSince = cloneFloat(f.ReturnSince)
+		f.FundSize = cloneFloat(f.FundSize)
+		f.TrackingError = cloneFloat(f.TrackingError)
+		f.History = cloneEvents(f.History)
+		f.Stale = f.Status == StatusPending
+		if !f.Stale && f.FetchedAt != "" {
+			fetched, err := time.Parse(time.RFC3339, f.FetchedAt)
+			f.Stale = err == nil && fetched.Before(cutoff)
+		}
+	}
+	return &d
+}
+
 type Service struct {
 	db             *sql.DB
 	client         *EastMoneyClient
@@ -116,6 +164,17 @@ type Service struct {
 	sf              singleflight.Group
 	notifier        func(context.Context, []DetectedLimitEvent)
 	baseCtx         context.Context
+
+	snapMu      sync.RWMutex
+	snapGen     uint64
+	rawSnapshot *DashboardPayload
+}
+
+func (s *Service) invalidateSnapshot() {
+	s.snapMu.Lock()
+	s.snapGen++
+	s.rawSnapshot = nil
+	s.snapMu.Unlock()
 }
 
 func NewService(conn *sql.DB, client *EastMoneyClient) *Service {
@@ -230,6 +289,8 @@ func (s *Service) SyncCatalog(ctx context.Context) (int, error) {
 			return 0, nil
 		}
 
+		s.invalidateSnapshot()
+		defer s.invalidateSnapshot()
 		tx, err := s.db.Begin()
 		if err != nil {
 			return 0, err
@@ -287,6 +348,7 @@ func (s *Service) StartPoller(ctx context.Context, tradingInterval time.Duration
 	s.cacheTTL = tradingInterval
 	s.baseCtx = ctx
 	s.mu.Unlock()
+	s.invalidateSnapshot()
 
 	// Initial full-market discovery + gentle warm-up shortly after server boot.
 	go func() {
@@ -342,8 +404,7 @@ func (s *Service) StartPoller(ctx context.Context, tradingInterval time.Duration
 	}()
 }
 
-// GetDashboard always serves cached snapshots directly from SQLite and never triggers
-// upstream scraping on public visitor requests.
+// GetDashboard strips private notes from the caller's copy and never scrapes upstream.
 func (s *Service) GetDashboard(ctx context.Context) (*DashboardPayload, error) {
 	payload, err := s.buildDashboardFromDB()
 	if err != nil {
@@ -443,6 +504,8 @@ func (s *Service) RefreshAll(ctx context.Context, syncCatalogIfStale bool) (int,
 		var detected []DetectedLimitEvent
 		// A later failure must not discard events already committed by this refresh.
 		defer func() { s.notifyBatch(detected) }()
+		s.invalidateSnapshot()
+		defer s.invalidateSnapshot()
 		updated := 0
 		for _, snap := range snaps {
 			if dLim, ok := directLimits[snap.Code]; ok {
@@ -524,11 +587,13 @@ func (s *Service) BackfillStaticMeta(ctx context.Context) (int, error) {
 		metas, errs := s.client.FetchStaticMetaBatch(metaCtx, codes)
 		updated := 0
 		for _, m := range metas {
+			s.invalidateSnapshot()
 			_, err := s.db.Exec(`
 				UPDATE fund_snapshots
 				SET management_fee = ?, custody_fee = ?, sales_service_fee = ?, tracking_error = ?, meta_fetched_at = ?
 				WHERE code = ?
 			`, m.ManagementFee, m.CustodyFee, m.SalesServiceFee, nullFloat(m.TrackingError), m.FetchedAt, m.Code)
+			s.invalidateSnapshot()
 			if err != nil {
 				log.Printf("[funds-meta] update %s error: %v", m.Code, err)
 				continue
@@ -588,6 +653,8 @@ func (s *Service) AddFund(ctx context.Context, in AddFundInput) (*FundItem, erro
 		starredInt = 1
 	}
 
+	s.invalidateSnapshot()
+	defer s.invalidateSnapshot()
 	_, err = s.db.Exec(`
 		INSERT INTO watchlist_funds (code, index_type, share_class, note, starred, created_at, updated_at, hidden)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 0)
@@ -689,6 +756,8 @@ func (s *Service) UpdateFund(code string, in UpdateFundInput) error {
 		newStarred = 1
 	}
 
+	s.invalidateSnapshot()
+	defer s.invalidateSnapshot()
 	res, err := s.db.Exec(`
 		UPDATE watchlist_funds
 		SET index_type = ?, share_class = ?, note = ?, starred = ?, updated_at = ?
@@ -701,6 +770,8 @@ func (s *Service) DeleteFund(code string) error {
 	if !fundCodeRegex.MatchString(code) {
 		return sql.ErrNoRows
 	}
+	s.invalidateSnapshot()
+	defer s.invalidateSnapshot()
 	return checkFundUpdate(s.db.Exec(`
 		UPDATE watchlist_funds SET hidden = 1, updated_at = ? WHERE code = ? AND hidden = 0
 	`, time.Now().Format(time.RFC3339), code))
@@ -720,11 +791,23 @@ func checkFundUpdate(res sql.Result, err error) error {
 	return nil
 }
 
+type sqlQueryer interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
 func (s *Service) ListEvents(limit int) ([]LimitEvent, error) {
+	return listEventsWith(s.db, limit)
+}
+
+func (s *Service) loadHistoryByCode(perFund int) map[string][]LimitEvent {
+	return loadHistoryByCodeWith(s.db, perFund)
+}
+
+func listEventsWith(q sqlQueryer, limit int) ([]LimitEvent, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	rows, err := s.db.Query(`
+	rows, err := q.Query(`
 		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at, limit_channel
 		FROM fund_limit_events
 		WHERE code IN (SELECT code FROM watchlist_funds WHERE hidden = 0)
@@ -789,6 +872,8 @@ func (s *Service) saveSnapshotAndDetectEvent(snap *Snapshot) error {
 }
 
 func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAdded bool) (*LimitEvent, error) {
+	s.invalidateSnapshot()
+	defer s.invalidateSnapshot()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -899,19 +984,20 @@ func (s *Service) saveSnapshotAndDetectEventWithOptions(snap *Snapshot, recordAd
 	return event, nil
 }
 
-func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
+const rankedEventsSQL = `
+	SELECT *, ROW_NUMBER() OVER (PARTITION BY code ORDER BY id DESC) AS rn
+	FROM fund_limit_events`
+
+func loadHistoryByCodeWith(q sqlQueryer, perFundLimit int) map[string][]LimitEvent {
 	out := make(map[string][]LimitEvent)
-	rows, err := s.db.Query(`
+	rows, err := q.Query(`
 		SELECT id, code, fund_name, prev_status, new_status, prev_limit, new_limit, change_type, detected_at, limit_channel
-		FROM (
-			SELECT *, ROW_NUMBER() OVER (PARTITION BY code ORDER BY id DESC) AS rn
-			FROM fund_limit_events
-		)
+		FROM (`+rankedEventsSQL+`)
 		WHERE rn <= ?
 		ORDER BY id DESC
 	`, perFundLimit)
 	if err != nil {
-		return out
+		return nil
 	}
 	defer rows.Close()
 
@@ -922,7 +1008,7 @@ func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 			&ev.ID, &ev.Code, &ev.FundName, &ev.PrevStatus, &ev.NewStatus,
 			&prevLimit, &newLimit, &ev.ChangeType, &ev.DetectedAt, &ev.LimitChannel,
 		); err != nil {
-			continue
+			return nil
 		}
 		if prevLimit.Valid {
 			v := prevLimit.Float64
@@ -934,14 +1020,31 @@ func (s *Service) loadHistoryByCode(perFundLimit int) map[string][]LimitEvent {
 		}
 		out[ev.Code] = append(out[ev.Code], ev)
 	}
+	if rows.Err() != nil {
+		return nil
+	}
 	return out
 }
 
 func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
-	// Query history BEFORE opening the main rows cursor because sqlite uses SetMaxOpenConns(1).
-	historyMap := s.loadHistoryByCode(10)
+	s.snapMu.RLock()
+	snapshot, gen := s.rawSnapshot, s.snapGen
+	s.snapMu.RUnlock()
+	if snapshot != nil {
+		return snapshot.clone(), nil
+	}
 
-	rows, err := s.db.Query(`
+	// Read history, funds, and global events inside a single read transaction so
+	// concurrent refreshes/mutations never produce a mixed-generation response.
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	historyMap := loadHistoryByCodeWith(tx, 10)
+
+	rows, err := tx.Query(`
 		SELECT
 			w.code, w.index_type, w.share_class, w.note, w.starred, w.created_at, w.updated_at,
 			s.name, s.company, s.manager, s.status, s.raw_status, s.status_remark,
@@ -961,7 +1064,6 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 
 	items := make([]FundItem, 0)
 	latestFetched := ""
-	staleCutoff := time.Now().Add(-4 * time.Hour)
 
 	for rows.Next() {
 		var item FundItem
@@ -991,7 +1093,6 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		item.Status = status.String
 		if item.Status == "" {
 			item.Status = StatusPending
-			item.Stale = true
 		}
 		item.RawStatus = rawStatus.String
 		item.StatusRemark = remark.String
@@ -1022,13 +1123,8 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		}
 		item.FetchedAt = fetchedAt.String
 
-		if fetchedAt.String != "" {
-			if fetchedAt.String > latestFetched {
-				latestFetched = fetchedAt.String
-			}
-			if t, err := time.Parse(time.RFC3339, fetchedAt.String); err == nil && t.Before(staleCutoff) {
-				item.Stale = true
-			}
+		if item.FetchedAt > latestFetched {
+			latestFetched = item.FetchedAt
 		}
 
 		items = append(items, item)
@@ -1058,17 +1154,27 @@ func (s *Service) buildDashboardFromDB() (*DashboardPayload, error) {
 		return items[i].Code < items[j].Code
 	})
 
-	summary := ComputeSummary(items, latestFetched, int(s.cacheTTL.Seconds()))
-	events, err := s.ListEvents(20)
+	s.mu.RLock()
+	ttl := s.cacheTTL
+	s.mu.RUnlock()
+	summary := ComputeSummary(items, latestFetched, int(ttl.Seconds()))
+	events, err := listEventsWith(tx, 20)
 	if err != nil {
 		return nil, err
 	}
 
-	return &DashboardPayload{
+	snapshot = &DashboardPayload{
 		Funds:   items,
 		Summary: summary,
 		Events:  events,
-	}, nil
+	}
+	s.snapMu.Lock()
+	// Keep the existing fallback for unavailable history, but retry it next read.
+	if s.snapGen == gen && historyMap != nil {
+		s.rawSnapshot = snapshot
+	}
+	s.snapMu.Unlock()
+	return snapshot.clone(), nil
 }
 
 // IsStandardDisplayFund matches the standard domestic CNY QDII monitor scope:

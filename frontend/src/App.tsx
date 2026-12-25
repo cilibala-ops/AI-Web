@@ -11,7 +11,16 @@ import {
 } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { api, readSWRCache, subscribeBootstrap, type BootstrapPayload } from './lib/api';
-import { loadChangelogPage } from './lib/changelogRoute';
+import {
+  loadChangelogPage,
+  loadFundsPage,
+  loadLabPage,
+  loadNoteDetailPage,
+  loadNotesPage,
+  loadProjectDetailPage,
+  loadProjectsPage,
+  loadRadarPage,
+} from './lib/routePrefetch';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { PresenceProvider } from './lib/presence';
 import { Navbar } from './components/layout/Navbar';
@@ -122,28 +131,45 @@ class RouteErrorBoundary extends Component<
   }
 }
 
-const LabPage = lazyWithRetry(() => import('./pages/LabPage'));
+const LabPage = lazyWithRetry(() => {
+  const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+  if (tab === 'ndx') void api.prefetchNdxHistory();
+  else if (!tab || tab === 'globe') void api.prefetchVisitorGlobe();
+  return loadLabPage();
+});
 const GeekTerminal = lazyWithRetry(() => import('./components/terminal/GeekTerminal'));
 const SitePet = lazyWithRetry(() => import('./components/pet/SitePet'));
 const WormholeBackdrop = lazyWithRetry(() => import('./components/three/WormholeBackdrop'));
-const FundsPage = lazyWithRetry(() =>
-  import('./pages/FundsPage').then((m) => ({ default: m.FundsPage }))
-);
-const RadarPage = lazyWithRetry(() =>
-  import('./pages/RadarPage').then((m) => ({ default: m.RadarPage }))
-);
-const NotesPage = lazyWithRetry(() =>
-  import('./pages/NotesPage').then((m) => ({ default: m.NotesPage }))
-);
-const NoteDetailPage = lazyWithRetry(() =>
-  import('./pages/NoteDetailPage').then((m) => ({ default: m.NoteDetailPage }))
-);
-const ProjectsPage = lazyWithRetry(() =>
-  import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
-);
-const ProjectDetailPage = lazyWithRetry(() =>
-  import('./pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage }))
-);
+const FundsPage = lazyWithRetry(() => {
+  void api.prefetchFunds();
+  return loadFundsPage();
+});
+const RadarPage = lazyWithRetry(() => {
+  void api.prefetchRadar();
+  return loadRadarPage();
+});
+const NotesPage = lazyWithRetry(() => {
+  void api.prefetchNotes();
+  return loadNotesPage();
+});
+const NoteDetailPage = lazyWithRetry(() => {
+  const match = typeof window !== 'undefined' ? window.location.pathname.match(/^\/notes\/([^/?#]+)/) : null;
+  if (match?.[1]) {
+    try { void api.prefetchNote(decodeURIComponent(match[1])); } catch { /* ignore malformed URI */ }
+  }
+  return loadNoteDetailPage();
+});
+const ProjectsPage = lazyWithRetry(() => {
+  void api.prefetchProjects();
+  return loadProjectsPage();
+});
+const ProjectDetailPage = lazyWithRetry(() => {
+  const match = typeof window !== 'undefined' ? window.location.pathname.match(/^\/projects\/([^/?#]+)/) : null;
+  if (match?.[1]) {
+    try { void api.prefetchProject(decodeURIComponent(match[1])); } catch { /* ignore malformed URI */ }
+  }
+  return loadProjectDetailPage();
+});
 const ChangelogPage = lazyWithRetry(() => {
   void api.prefetchChangelog();
   return loadChangelogPage();

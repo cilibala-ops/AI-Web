@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
@@ -12,9 +12,19 @@ function Curve({ result }: { result: Result }) {
   const end = points.length - 1;
   const current = focus ?? end;
   const active = points[current];
-  const { x, y, max } = chart(result, 700, 230);
-  const path = (key: 'value' | 'principal') => points.map((p, i) => x(i) + ',' + y(p[key])).join(' ');
-  const events = milestones.map(([date, label]) => ({ date, label, i: points.findIndex(p => p.month === date) })).filter(m => m.i >= 0);
+  const { x, y, max, valuePoints, principalPoints, events } = useMemo(() => {
+    const c = chart(result, 700, 230);
+    const toPath = (key: 'value' | 'principal') => points.map((p, i) => c.x(i) + ',' + c.y(p[key])).join(' ');
+    const ev = milestones
+      .map(([date, label]) => ({ date, label, i: points.findIndex((p) => p.month === date) }))
+      .filter((m) => m.i >= 0);
+    return {
+      ...c,
+      valuePoints: toPath('value'),
+      principalPoints: toPath('principal'),
+      events: ev,
+    };
+  }, [result, points]);
   return (
     <div className="@container">
       <div className="my-5 grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] gap-1 break-words font-mono text-[11px] @[240px]:text-xs @lg:grid-cols-3">
@@ -24,9 +34,11 @@ function Curve({ result }: { result: Result }) {
       </div>
       <svg viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label="人民币市值与累计本金比较"
         className="h-[clamp(180px,min(27vh,60vw),300px)] w-full touch-pan-y overflow-visible"
-        onPointerLeave={() => highlight(null)} onPointerMove={e => {
+        onPointerLeave={() => highlight(null)}
+        onPointerMove={e => {
           const rect = e.currentTarget.getBoundingClientRect();
-          highlight(Math.max(0, Math.min(end, Math.round((e.clientX - rect.left) / rect.width * end))));
+          const idx = Math.max(0, Math.min(end, Math.round((e.clientX - rect.left) / (rect.width || 1) * end)));
+          highlight(prev => (prev === idx ? prev : idx));
         }}>
         <defs>
           <linearGradient id="ndx-area" x1="0" x2="0" y1="0" y2="1">
@@ -34,9 +46,9 @@ function Curve({ result }: { result: Result }) {
           </linearGradient>
         </defs>
         {[0, .25, .5, .75, 1].map(t => <line key={t} x2="700" y1={y(max*t)} y2={y(max*t)} stroke="var(--line)" />)}
-        <polygon points={`0,230 ${path('value')} 700,230`} fill="url(#ndx-area)" />
-        <polyline points={path('principal')} stroke="var(--ink-muted)" strokeDasharray="5 6" strokeWidth="1.5" fill="none" />
-        <polyline points={path('value')} stroke="var(--accent)" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
+        <polygon points={`0,230 ${valuePoints} 700,230`} fill="url(#ndx-area)" />
+        <polyline points={principalPoints} stroke="var(--ink-muted)" strokeDasharray="5 6" strokeWidth="1.5" fill="none" />
+        <polyline points={valuePoints} stroke="var(--accent)" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
         {events.map(({ i, date, label }) => (
           <circle key={i} cx={x(i)} cy={y(points[i].value)} r="5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2">
             <title>{`${date} · ${label}`}</title>

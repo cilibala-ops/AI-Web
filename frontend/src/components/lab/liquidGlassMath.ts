@@ -1,33 +1,50 @@
-export function buildLiquidDisplacementMap(w: number, h: number, radius: number, bevel: number): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([0xff008080]).buffer)[0] === 0x80;
+const NEUTRAL_PIXEL_U32 = IS_LITTLE_ENDIAN ? 0xff008080 : 0x808000ff;
 
-  const img = ctx.createImageData(w, h);
-  const { data } = img;
-  const bx = w / 2 - radius;
-  const by = h / 2 - radius;
+export function fillLiquidDisplacementPixels(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  radius: number,
+  bevel: number
+): Uint8ClampedArray {
+  if (w <= 0 || h <= 0) return data;
+  new Uint32Array(data.buffer, data.byteOffset, w * h).fill(NEUTRAL_PIXEL_U32);
+
+  const halfW = w / 2;
+  const halfH = h / 2;
+  const bx = halfW - radius;
+  const by = halfH - radius;
+  const flatHalfX = Math.min(bx, halfW - bevel);
+  const hasFlatSpan = flatHalfX > 0.5;
+  const skipLeftEnd = hasFlatSpan ? Math.floor(halfW - flatHalfX - 0.5) : -1;
+  const skipRightStart = hasFlatSpan ? Math.max(skipLeftEnd + 1, Math.ceil(halfW + flatHalfX - 0.5)) : w;
 
   for (let y = 0; y < h; y++) {
-    const py = y + 0.5 - h / 2;
-    const qy = Math.max(Math.abs(py) - by, 0);
+    const py = y + 0.5 - halfH;
+    const absPy = Math.abs(py);
+    const qy = absPy > by ? absPy - by : 0;
+    const dy = halfH - absPy;
+    const canSkipInterior = qy === 0 && dy >= bevel && skipRightStart > skipLeftEnd + 1;
+    const rowBase = y * w * 4;
+
     for (let x = 0; x < w; x++) {
-      const px = x + 0.5 - w / 2;
-      const qx = Math.max(Math.abs(px) - bx, 0);
-      const idx = (y * w + x) * 4;
-      data[idx] = data[idx + 1] = 128;
-      data[idx + 3] = 255;
+      if (canSkipInterior && x > skipLeftEnd && x < skipRightStart) {
+        x = skipRightStart - 1;
+        continue;
+      }
+      const px = x + 0.5 - halfW;
+      const absPx = Math.abs(px);
+      const qx = absPx > bx ? absPx - bx : 0;
       if (!qx && !qy && bevel <= radius) continue;
 
+      const idx = rowBase + x * 4;
       // Distance and outward normal of the rounded box. Extend the edge
       // slope through the clipped corners to avoid a seam at the mask.
       const length = Math.hypot(qx, qy);
       // A wide studio bevel may reach beyond the quarter-circle into
       // the rectangular core. There the normal follows the nearest side.
-      const dx = w / 2 - Math.abs(px);
-      const dy = h / 2 - Math.abs(py);
+      const dx = halfW - absPx;
       const depth = length ? radius - length : Math.min(dx, dy);
       if (depth >= bevel) continue;
 
@@ -40,12 +57,24 @@ export function buildLiquidDisplacementMap(w: number, h: number, radius: number,
         else data[idx + 1] = 128 - Math.sign(py) * 127 * slope;
         continue;
       }
-      const offset = 127 * slope / length;
+      const offset = (127 * slope) / length;
       data[idx] = 128 - Math.sign(px) * qx * offset;
       data[idx + 1] = 128 - Math.sign(py) * qy * offset;
     }
   }
 
+  return data;
+}
+
+export function buildLiquidDisplacementMap(w: number, h: number, radius: number, bevel: number): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const img = ctx.createImageData(w, h);
+  fillLiquidDisplacementPixels(img.data, w, h, radius, bevel);
   ctx.putImageData(img, 0, 0);
   return canvas.toDataURL('image/png');
 }

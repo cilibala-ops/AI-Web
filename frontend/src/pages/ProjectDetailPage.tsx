@@ -11,6 +11,7 @@ import {
   recordViewOnce,
   type ProjectDetail,
 } from '../lib/api';
+import { projectsIntent } from '../lib/routePrefetch';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 
@@ -20,15 +21,18 @@ export function ProjectDetailPage() {
 }
 
 function ProjectPageContent({ slug }: { slug: string }) {
-  const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [liked, setLiked] = useState(false);
+  const cached = api.readCachedProject(slug);
+  const [project, setProject] = useState<ProjectDetail | null>(() => cached?.project ?? null);
+  const [loading, setLoading] = useState(() => !cached);
+  const [liked, setLiked] = useState(() =>
+    cached ? hasLiked('project', slug, cached.project.metricId) : false
+  );
 
   useEffect(() => {
     let cancelled = false;
     window.scrollTo({ top: 0 });
     api
-      .getProject(slug)
+      .getProject(slug, { silent: Boolean(cached) })
       .then((res) => {
         if (cancelled) return;
         setProject(res.project);
@@ -100,6 +104,7 @@ function ProjectPageContent({ slug }: { slug: string }) {
       <div className="border-b border-line px-6 py-4 sm:px-10">
         <Link
           to="/projects"
+          {...projectsIntent}
           className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, BookOpen, Expand, Pause, Play, Radar } from 'lucide-react';
 import {
@@ -8,9 +9,25 @@ import {
   type BootstrapPayload,
 } from '../lib/api';
 import { useTheme, useWormholeMotion } from '../lib/theme';
-import { changelogIntent } from '../lib/changelogRoute';
-import { MonochromeField } from '../components/three/MonochromeField';
+import {
+  changelogIntent,
+  fundsIntent,
+  loadMonochromeField,
+  noteDetailIntent,
+  notesIntent,
+  projectDetailIntent,
+  projectsIntent,
+} from '../lib/routePrefetch';
 import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
+
+const MonochromeField = lazy(loadMonochromeField);
+if (
+  typeof document !== 'undefined' &&
+  document.documentElement.dataset.theme &&
+  document.documentElement.dataset.theme !== 'wormhole'
+) {
+  void loadMonochromeField();
+}
 
 function WormholeTitle({ title }: { title: string }) {
   // Keep custom titles intact, accenting the second clause when present.
@@ -142,6 +159,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <div className="animate-fade-up mt-10 flex flex-wrap items-center gap-3 pt-6 [animation-delay:210ms]">
             <Link
               to="/funds"
+              {...fundsIntent}
               className="group inline-flex items-center gap-2 bg-accent px-5 py-2.5 text-xs font-semibold tracking-wide text-accent-ink transition-opacity hover:opacity-90"
             >
               {wormhole && <Radar className="h-4 w-4" />}
@@ -150,6 +168,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
             </Link>
             <Link
               to="/notes"
+              {...notesIntent}
               className="inline-flex items-center gap-2 border border-line-strong px-5 py-2.5 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-ink"
             >
               {wormhole && <BookOpen className="h-4 w-4" />}
@@ -157,6 +176,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
             </Link>
             <Link
               to="/projects"
+              {...projectsIntent}
               className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs text-ink-muted transition-colors hover:text-ink"
             >
               作品集 ↗
@@ -168,7 +188,9 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           <WormholeOrbit milestones={bootstrap?.milestones} />
         ) : (
           <div className="relative h-[300px] border-t border-line sm:h-[380px] lg:col-span-5 lg:h-auto lg:min-h-[460px] lg:border-t-0">
-            <MonochromeField />
+            <Suspense fallback={<div className="h-full w-full bg-bg" />}>
+              <MonochromeField />
+            </Suspense>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-line-subtle bg-bg-header px-4 py-2 font-mono text-xs tracking-wider text-ink-dim">
               <span>交互等高线画布</span>
               <span>移动鼠标体验</span>
@@ -212,6 +234,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
             </div>
             <Link
               to="/funds"
+              {...fundsIntent}
               className="inline-flex items-center gap-1 font-mono text-xs text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent hover:decoration-accent"
             >
               打开完整筛选终端
@@ -286,6 +309,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                   <Link
                     key={f.code}
                     to="/funds"
+                    {...fundsIntent}
                     style={{ animationDelay: `${idx * 45}ms` }}
                     className="animate-fade-up flex items-center justify-between gap-4 px-6 py-3 text-xs transition-colors hover:bg-surface-hover sm:px-8"
                   >
@@ -313,6 +337,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
             </span>
             <Link
               to="/projects"
+              {...projectsIntent}
               className="font-mono text-xs text-ink-muted transition-colors hover:text-ink"
             >
               全部作品 ({projects.length}) ↗
@@ -339,6 +364,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                   <Link
                     key={p.slug}
                     to={`/projects/${p.slug}`}
+                    {...projectDetailIntent(p.slug)}
                     style={{ animationDelay: `${idx * 55}ms` }}
                     className="animate-fade-up group grid items-center gap-4 px-6 py-6 transition-colors hover:bg-surface-hover sm:px-10 md:grid-cols-12"
                   >
@@ -376,6 +402,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
               </span>
               <Link
                 to="/notes"
+                {...notesIntent}
                 className="font-mono text-xs text-ink-muted transition-colors hover:text-ink"
               >
                 图谱与归档 ↗
@@ -398,6 +425,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                     <Link
                       key={note.slug}
                       to={`/notes/${note.slug}`}
+                      {...noteDetailIntent(note.slug)}
                       style={{ animationDelay: `${idx * 45}ms` }}
                       className="animate-fade-up group block px-6 py-5 transition-colors hover:bg-surface-hover sm:px-10"
                     >

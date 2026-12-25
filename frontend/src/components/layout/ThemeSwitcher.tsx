@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Moon, Orbit, Palette, Sun } from 'lucide-react';
+import { prefetchMonochromeField } from '../../lib/routePrefetch';
 import { useTheme, type ThemeDefinition } from '../../lib/theme';
 
 function featuredFirst(themes: ThemeDefinition[]) {
@@ -157,6 +158,8 @@ export function ThemeSwitcher() {
       <button
         ref={triggerRef}
         type="button"
+        onPointerEnter={prefetchMonochromeField}
+        onFocus={prefetchMonochromeField}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"

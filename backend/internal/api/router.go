@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"io"
 	"net/http"
 	"net/url"
@@ -47,6 +49,9 @@ type Server struct {
 	allowedOrigins map[string]bool
 	contentMu      sync.RWMutex // Serialize CMS mutations against each other and metric writes.
 	metrics        metricCooldown
+	metricsMu      sync.RWMutex
+	metricsGen     uint64
+	metricsCache   map[string]map[string]metricPair
 }
 
 func NewServer(
@@ -99,9 +104,12 @@ func (s *Server) Router() http.Handler {
 	r.Use(func(next http.Handler) http.Handler {
 		compressed := middleware.Compress(5)(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/api/presence/stream" {
+			if r.URL.Path == "/api/presence/stream" || r.Method == http.MethodHead {
 				next.ServeHTTP(w, r)
 				return
+			}
+			if r.Method == http.MethodGet && r.Header.Values("If-None-Match") != nil && r.Header.Get("Accept-Encoding") != "" {
+				w = &conditionalWriter{ResponseWriter: w}
 			}
 			compressed.ServeHTTP(w, r)
 		})
@@ -109,17 +117,21 @@ func (s *Server) Router() http.Handler {
 	r.Use(s.corsMiddleware)
 
 	r.Route("/api", func(r chi.Router) {
+		read := func(path string, handler http.HandlerFunc) {
+			r.Get(path, handler)
+			r.Head(path, handler)
+		}
 		r.Get("/health", s.handleHealth)
-		r.Get("/ndx/history", s.handleNdxHistory)
-		r.Get("/radar", s.handleGetRadar)
+		read("/ndx/history", s.handleNdxHistory)
+		read("/radar", s.handleGetRadar)
 		r.Post("/radar/live-refresh", s.handleRadarLiveRefresh)
 		r.Get("/presence/stream", s.handleStream)
 		r.Post("/presence/ping", s.handlePing)
-		r.Get("/visitors/globe", s.handleGlobe)
+		read("/visitors/globe", s.handleGlobe)
 		r.Get("/system/neofetch", s.handleNeofetch)
-		r.Get("/site", s.handleSite)
-		r.Get("/bootstrap", s.handleBootstrap)
-		r.Get("/changelog", s.handlePublicChangelog)
+		read("/site", s.handleSite)
+		read("/bootstrap", s.handleBootstrap)
+		read("/changelog", s.handlePublicChangelog)
 
 		// Auth & Google OAuth 2.0
 		r.Get("/auth/status", s.handleAuthStatus)
@@ -130,8 +142,8 @@ func (s *Server) Router() http.Handler {
 		r.Get("/auth/google/callback", s.auth.HandleGoogleCallback)
 
 		// QDII Funds Monitor (manual sync and watchlist changes are admin-only)
-		r.Get("/funds", s.handleGetFunds)
-		r.Get("/funds/events", s.handleGetFundEvents)
+		read("/funds", s.handleGetFunds)
+		read("/funds/events", s.handleGetFundEvents)
 		r.Route("/funds/subscriptions", func(r chi.Router) {
 			r.Get("/config", s.handleSubscriptionConfig)
 			r.Post("/send-code", s.handleSendCode)
@@ -180,10 +192,10 @@ func (s *Server) Router() http.Handler {
 		})
 
 		// Knowledge Vault & Projects
-		r.Get("/notes", s.handleListNotes)
-		r.Get("/notes/{slug}", s.handleGetNote)
-		r.Get("/projects", s.handleListProjects)
-		r.Get("/projects/{slug}", s.handleGetProject)
+		read("/notes", s.handleListNotes)
+		read("/notes/{slug}", s.handleGetNote)
+		read("/projects", s.handleListProjects)
+		read("/projects/{slug}", s.handleGetProject)
 
 		// Metrics (views, likes & visitor logs)
 		r.Post("/metrics/visit", s.handleRecordVisit)
@@ -218,7 +230,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSite(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.site.Get())
+	writeCachedJSON(w, r, http.StatusOK, s.site.Get())
 }
 
 func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
@@ -324,4 +336,71 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// chi closes its compressor even for 304 responses. Discard the empty gzip
+// stream so it never reaches the underlying response writer.
+type conditionalWriter struct {
+	http.ResponseWriter
+	notModified bool
+}
+
+func (w *conditionalWriter) WriteHeader(status int) {
+	w.notModified = status == http.StatusNotModified
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *conditionalWriter) Write(p []byte) (int, error) {
+	if w.notModified {
+		return len(p), nil
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func matchesETag(values []string, tag string) bool {
+	opaque := strings.TrimPrefix(tag, "W/")
+	for _, value := range values {
+		// An opaque tag can itself contain commas, including a literal ",*,".
+		start, quoted := 0, false
+		for i := 0; i <= len(value); i++ {
+			if i < len(value) {
+				if value[i] == '"' {
+					quoted = !quoted
+				}
+				if quoted || value[i] != ',' {
+					continue
+				}
+			}
+			candidate := strings.TrimSpace(value[start:i])
+			if candidate == "*" || strings.TrimPrefix(candidate, "W/") == opaque {
+				return true
+			}
+			start = i + 1
+		}
+	}
+	return false
+}
+
+func writeCachedJSON(w http.ResponseWriter, r *http.Request, status int, payload any) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "响应序列化失败"})
+		return
+	}
+	body = append(body, '\n')
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if status == http.StatusOK && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		hash := fnv.New64a()
+		_, _ = hash.Write(body)
+		tag := fmt.Sprintf(`W/"%x-%x"`, len(body), hash.Sum64())
+		w.Header().Set("ETag", tag)
+		if matchesETag(r.Header.Values("If-None-Match"), tag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	w.WriteHeader(status)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
 }

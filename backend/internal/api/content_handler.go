@@ -20,7 +20,7 @@ type BootstrapMilestone struct {
 func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	site := s.site.Get()
 
-	notes, _, err := s.content.ListNotes()
+	notes, err := s.content.ListNoteMetas()
 	if err != nil {
 		notes = nil
 	}
@@ -93,7 +93,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Cache-Control", "public, max-age=15")
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeCachedJSON(w, r, http.StatusOK, map[string]any{
 		"site":           site,
 		"summary":        summary,
 		"topPurchasable": topPurchasable,
@@ -116,7 +116,7 @@ func (s *Server) handleListNotes(w http.ResponseWriter, r *http.Request) {
 			notes[i].Likes = m.likes
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeCachedJSON(w, r, http.StatusOK, map[string]any{
 		"notes": notes,
 		"graph": graph,
 	})
@@ -144,7 +144,7 @@ func (s *Server) handleGetNote(w http.ResponseWriter, r *http.Request) {
 			related[i].Likes = m.likes
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeCachedJSON(w, r, http.StatusOK, map[string]any{
 		"note":    note,
 		"related": related,
 	})
@@ -163,7 +163,7 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 			projects[i].Likes = m.likes
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeCachedJSON(w, r, http.StatusOK, map[string]any{
 		"projects": projects,
 	})
 }
@@ -184,7 +184,7 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 		proj.Views = m.views
 		proj.Likes = m.likes
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeCachedJSON(w, r, http.StatusOK, map[string]any{
 		"project": proj,
 	})
 }

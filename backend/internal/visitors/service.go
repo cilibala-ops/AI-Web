@@ -551,6 +551,9 @@ func (s *Service) DeleteByIP(ctx context.Context, rawIP string) (int64, error) {
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	s.globeMu.Lock()
+	s.globeUntil = time.Time{}
+	s.globeMu.Unlock()
 	return affected, nil
 }
 

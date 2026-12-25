@@ -187,11 +187,12 @@ export function MonochromeField() {
 
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     const resize = () => {
-      const w = canvas.clientWidth || 600;
-      const h = canvas.clientHeight || 400;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      const w = Math.floor((canvas.clientWidth || 600) * dpr);
+      const h = Math.floor((canvas.clientHeight || 400) * dpr);
+      if (canvas.width === w && canvas.height === h) return;
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
     };
     resize();
 
@@ -218,9 +219,13 @@ export function MonochromeField() {
     window.addEventListener('resize', resize);
 
     let rafId = 0;
+    let inViewport = true;
+    let disposed = false;
     const start = performance.now();
 
     const render = (now: number) => {
+      rafId = 0;
+      if (disposed) return;
       const elapsed = ((now - start) / 1000) * (reducedMotion ? 0.15 : 1);
       currentMouse.x += (targetMouse.x - currentMouse.x) * 0.08;
       currentMouse.y += (targetMouse.y - currentMouse.y) * 0.08;
@@ -245,13 +250,38 @@ export function MonochromeField() {
       gl.uniform1f(uIsLight, currentPalette.isLight);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-      rafId = requestAnimationFrame(render);
+      if (!disposed && inViewport && !document.hidden) {
+        rafId = requestAnimationFrame(render);
+      }
     };
 
-    rafId = requestAnimationFrame(render);
+    const syncLoop = () => {
+      if (disposed) return;
+      if (inViewport && !document.hidden) {
+        if (!rafId) rafId = requestAnimationFrame(render);
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            if (disposed || entries.length === 0) return;
+            inViewport = entries[entries.length - 1].isIntersecting;
+            syncLoop();
+          })
+        : null;
+    io?.observe(canvas);
+    document.addEventListener('visibilitychange', syncLoop);
+    syncLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', syncLoop);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('resize', resize);

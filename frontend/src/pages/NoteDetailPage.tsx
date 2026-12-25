@@ -9,6 +9,7 @@ import {
   type NoteDetail,
   type NoteMeta,
 } from '../lib/api';
+import { noteDetailIntent, notesIntent } from '../lib/routePrefetch';
 import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import { Skeleton, setReadingProgress } from '../components/layout/MotionPrimitives';
 
@@ -18,16 +19,19 @@ export function NoteDetailPage() {
 }
 
 function NotePageContent({ slug }: { slug: string }) {
-  const [note, setNote] = useState<NoteDetail | null>(null);
-  const [related, setRelated] = useState<NoteMeta[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [liked, setLiked] = useState(false);
+  const cached = api.readCachedNote(slug);
+  const [note, setNote] = useState<NoteDetail | null>(() => cached?.note ?? null);
+  const [related, setRelated] = useState<NoteMeta[]>(() => cached?.related ?? []);
+  const [loading, setLoading] = useState(() => !cached);
+  const [liked, setLiked] = useState(() =>
+    cached ? hasLiked('note', slug, cached.note.metricId) : false
+  );
 
   useEffect(() => {
     let cancelled = false;
     window.scrollTo({ top: 0 });
     api
-      .getNote(slug)
+      .getNote(slug, { silent: Boolean(cached) })
       .then((res) => {
         if (cancelled) return;
         setNote(res.note);
@@ -122,6 +126,7 @@ function NotePageContent({ slug }: { slug: string }) {
         <div className="border-b border-line px-6 py-4 sm:px-10">
           <Link
             to="/notes"
+            {...notesIntent}
             className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted transition-colors hover:text-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -217,6 +222,7 @@ function NotePageContent({ slug }: { slug: string }) {
                 <Link
                   key={r.slug}
                   to={`/notes/${r.slug}`}
+                  {...noteDetailIntent(r.slug)}
                   className="block p-6 transition-colors hover:bg-surface-hover sm:px-8"
                 >
                   <div className="font-mono text-xs text-ink-dim">{r.date}</div>

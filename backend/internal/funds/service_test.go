@@ -1,6 +1,7 @@
 package funds
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -404,5 +405,167 @@ func TestUnconfirmedLimitDoesNotTriggerSuspension(t *testing.T) {
 	limits := ParseAnxinDirectLimitsHTML([]byte("<tr><td>示例（096001）</td><td>限额申购</td><td>代销 50元 直销 暂停</td></tr>"))
 	if !equalFloatPtr(limits[code], floatPtr(0)) {
 		t.Fatal("explicit suspension missing")
+	}
+}
+
+func TestDashboardCacheWatchlistWrites(t *testing.T) {
+	s := testService(t)
+	s.backoffUntil = time.Now().Add(time.Hour) // Keep asynchronous metadata backfill idle.
+	if _, err := s.db.Exec("DELETE FROM watchlist_funds"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	const code = "096001"
+	check := func(note string, starred bool) {
+		t.Helper()
+		admin, err := s.AdminDashboard(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		public, err := s.GetDashboard(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if note == "" {
+			if len(admin.Funds)+len(public.Funds)+len(admin.Events)+len(public.Events) != 0 {
+				t.Fatal("expected empty dashboards")
+			}
+			return
+		}
+		if len(admin.Funds) != 1 || admin.Funds[0].Note != note || admin.Funds[0].Starred != starred ||
+			len(public.Funds) != 1 || public.Funds[0].Note != "" || public.Funds[0].Starred != starred {
+			t.Fatalf("unexpected admin/public funds: %+v / %+v", admin.Funds, public.Funds)
+		}
+	}
+	check("", false)
+	if _, err := s.AddFund(ctx, AddFundInput{Code: code, Note: "private"}); err != nil {
+		t.Fatal(err)
+	}
+	check("private", false)
+	note, star := "edited", true
+	if err := s.UpdateFund(code, UpdateFundInput{Note: &note, Starred: &star}); err != nil {
+		t.Fatal(err)
+	}
+	check("edited", true)
+	if err := s.DeleteFund(code); err != nil {
+		t.Fatal(err)
+	}
+	check("", false)
+}
+
+func TestDashboardCacheHitAndIsolation(t *testing.T) {
+	s := testService(t)
+	ctx := t.Context()
+	const code = "096001"
+	note := "private"
+	if err := s.UpdateFund(code, UpdateFundInput{Note: &note}); err != nil {
+		t.Fatal(err)
+	}
+	limit := 100.0
+	snap := &Snapshot{Code: code, Status: StatusLimited, EffectiveDailyLimit: &limit, FetchedAt: time.Now().Format(time.RFC3339)}
+	if _, err := s.saveSnapshotAndDetectEventWithOptions(snap, true); err != nil {
+		t.Fatal(err)
+	}
+	public, err := s.GetDashboard(ctx)
+	if err != nil || public.Funds[0].Stale || public.Funds[0].Note != "" {
+		t.Fatalf("unexpected public dashboard: %+v, %v", public, err)
+	}
+	*public.Funds[0].EffectiveDailyLimit = -1
+	*public.Funds[0].History[0].NewLimit = -1
+	public.Events[0].FundName = "changed"
+	*public.Events[0].NewLimit = -1
+
+	// A warm read must succeed without any further SQLite access.
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := s.AdminDashboard(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := admin.Funds[0]
+	if f.Note != note || *f.EffectiveDailyLimit != limit || *f.History[0].NewLimit != limit ||
+		admin.Events[0].FundName == "changed" || *admin.Events[0].NewLimit != limit {
+		t.Fatal("public response mutated the cached dashboard")
+	}
+	admin.Funds[0].Note = "changed"
+	admin.Funds[0].History[0].Code = "changed"
+	again, err := s.AdminDashboard(ctx)
+	if err != nil || again.Funds[0].Note != note || again.Funds[0].History[0].Code != code {
+		t.Fatal("admin response mutated the cached dashboard", err)
+	}
+}
+
+func TestDashboardRechecksStaleness(t *testing.T) {
+	now := time.Now()
+	s := &Service{rawSnapshot: &DashboardPayload{Funds: []FundItem{
+		{Status: StatusOpen, FetchedAt: now.Add(-5 * time.Hour).Format(time.RFC3339)},
+		{Status: StatusOpen, FetchedAt: now.Format(time.RFC3339), Stale: true},
+		{Status: StatusPending, FetchedAt: now.Format(time.RFC3339)},
+	}}}
+	for _, read := range []func(context.Context) (*DashboardPayload, error){s.GetDashboard, s.AdminDashboard} {
+		got, err := read(t.Context())
+		if err != nil || !got.Funds[0].Stale || got.Funds[1].Stale || !got.Funds[2].Stale {
+			t.Fatalf("staleness not recomputed: %+v, %v", got, err)
+		}
+	}
+}
+
+func TestDashboardInvalidationDuringRead(t *testing.T) {
+	s := testService(t)
+	// Occupy SQLite's single connection until the reader has captured its generation.
+	conn, err := s.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	waits := s.db.Stats().WaitCount
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.GetDashboard(t.Context())
+		done <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for s.db.Stats().WaitCount == waits {
+		if time.Now().After(deadline) {
+			t.Fatal("dashboard query did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	s.invalidateSnapshot()
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if s.rawSnapshot != nil {
+		t.Fatal("in-flight read repopulated an invalidated dashboard")
+	}
+}
+
+func TestFundHistoryWindowQueryPlan(t *testing.T) {
+	s := testService(t)
+	// Isolate the window ordering from the outer, global ORDER BY id DESC.
+	rows, err := s.db.Query("EXPLAIN QUERY PLAN " + rankedEventsSQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	details := strings.Join(plan, "\n")
+	if !strings.Contains(details, "idx_fund_limit_events_code_id") || strings.Contains(details, "TEMP B-TREE") {
+		t.Fatalf("unexpected fund history window plan:\n%s", details)
 	}
 }

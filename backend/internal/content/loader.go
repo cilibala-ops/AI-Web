@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,11 +112,18 @@ type projectFrontmatter struct {
 	Featured   bool     `yaml:"featured"`
 }
 
+// Each file signature owns its lazy graph, even while a newer snapshot is loading.
+type noteSnapshot struct {
+	sig       string
+	notes     []NoteDetail
+	graphOnce sync.Once
+	graph     KnowledgeGraph
+}
+
 type Loader struct {
 	contentDir string
 	mu         sync.RWMutex
-	noteSig    string
-	notes      []NoteDetail
+	noteCache  *noteSnapshot
 	projSig    string
 	projects   []ProjectDetail
 }
@@ -126,31 +134,55 @@ func NewLoader(contentDir string) *Loader {
 
 // Counts avoids constructing the knowledge graph for the public system summary.
 func (l *Loader) Counts() (int, int, error) {
-	notes, err := l.loadAllNotes()
+	snapshot, err := l.loadAllNotes()
 	if err != nil {
 		return 0, 0, err
 	}
 	projects, err := l.loadAllProjects()
-	return len(notes), len(projects), err
+	return len(snapshot.notes), len(projects), err
+}
+
+func (m NoteMeta) clone() NoteMeta {
+	m.Tags = slices.Clone(m.Tags)
+	m.Related = slices.Clone(m.Related)
+	return m
+}
+
+func (s *noteSnapshot) metas() []NoteMeta {
+	metas := make([]NoteMeta, len(s.notes))
+	for i := range s.notes {
+		metas[i] = s.notes[i].NoteMeta.clone()
+	}
+	return metas
+}
+
+func (l *Loader) ListNoteMetas() ([]NoteMeta, error) {
+	snapshot, err := l.loadAllNotes()
+	if err != nil {
+		return nil, err
+	}
+	return snapshot.metas(), nil
 }
 
 func (l *Loader) ListNotes() ([]NoteMeta, KnowledgeGraph, error) {
-	all, err := l.loadAllNotes()
+	snapshot, err := l.loadAllNotes()
 	if err != nil {
 		return nil, KnowledgeGraph{}, err
 	}
-	metas := make([]NoteMeta, len(all))
-	for i, n := range all {
-		metas[i] = n.NoteMeta
-	}
-	return metas, buildGraph(metas), nil
+	metas := snapshot.metas()
+	snapshot.graphOnce.Do(func() { snapshot.graph = buildGraph(metas) })
+	return metas, KnowledgeGraph{
+		Nodes: slices.Clone(snapshot.graph.Nodes),
+		Edges: slices.Clone(snapshot.graph.Edges),
+	}, nil
 }
 
 func (l *Loader) GetNote(slug string) (*NoteDetail, []NoteMeta, error) {
-	all, err := l.loadAllNotes()
+	snapshot, err := l.loadAllNotes()
 	if err != nil {
 		return nil, nil, err
 	}
+	all := snapshot.notes
 	var found *NoteDetail
 	bySlug := make(map[string]NoteMeta, len(all))
 	for i := range all {
@@ -194,6 +226,11 @@ func (l *Loader) GetNote(slug string) (*NoteDetail, []NoteMeta, error) {
 			}
 		}
 	}
+	found.NoteMeta = found.NoteMeta.clone()
+	found.TOC = slices.Clone(found.TOC)
+	for i := range related {
+		related[i] = related[i].clone()
+	}
 	return found, related, nil
 }
 
@@ -223,23 +260,22 @@ func (l *Loader) GetProject(slug string) (*ProjectDetail, error) {
 	return nil, os.ErrNotExist
 }
 
-func (l *Loader) loadAllNotes() ([]NoteDetail, error) {
+func (l *Loader) loadAllNotes() (*noteSnapshot, error) {
 	dir := filepath.Join(l.contentDir, "notes")
 	sig, files, err := scanMarkdownFiles(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return []NoteDetail{}, nil
+			return &noteSnapshot{}, nil
 		}
 		return nil, err
 	}
 
 	l.mu.RLock()
-	if l.noteSig == sig && l.notes != nil {
-		res := l.notes
-		l.mu.RUnlock()
-		return res, nil
-	}
+	cached := l.noteCache
 	l.mu.RUnlock()
+	if cached != nil && cached.sig == sig {
+		return cached, nil
+	}
 
 	notes := make([]NoteDetail, 0, len(files))
 	for _, path := range files {
@@ -294,11 +330,15 @@ func (l *Loader) loadAllNotes() ([]NoteDetail, error) {
 		return notes[i].Slug < notes[j].Slug
 	})
 
+	snapshot := &noteSnapshot{sig: sig, notes: notes}
 	l.mu.Lock()
-	l.noteSig = sig
-	l.notes = notes
+	if l.noteCache == cached {
+		l.noteCache = snapshot
+	} else if l.noteCache != nil && l.noteCache.sig == sig {
+		snapshot = l.noteCache
+	}
 	l.mu.Unlock()
-	return notes, nil
+	return snapshot, nil
 }
 
 func (l *Loader) loadAllProjects() ([]ProjectDetail, error) {

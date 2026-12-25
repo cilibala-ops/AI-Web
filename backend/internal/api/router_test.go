@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -534,6 +535,16 @@ func TestPersonalFundNotesStayPrivate(t *testing.T) {
 	if !strings.Contains(request(t, h, "GET", "/api/admin/funds", "", 200), "private-marker") {
 		t.Fatal("admin lost private note")
 	}
+	before := conditionalRequest(h, "GET", "/api/funds")
+	request(t, h, "PATCH", "/api/funds/096001", `{"note":"edited-private-marker","starred":true,"shareClass":"C"}`, 200)
+	if !strings.Contains(request(t, h, "GET", "/api/admin/funds", "", 200), "edited-private-marker") {
+		t.Fatal("admin did not see the updated note")
+	}
+	after := conditionalRequest(h, "GET", "/api/funds", before.Header().Get("ETag"))
+	if after.Code != 200 || after.Header().Get("ETag") == before.Header().Get("ETag") ||
+		strings.Contains(after.Body.String(), "private-marker") || strings.Contains(after.Body.String(), `"note":`) {
+		t.Fatal("public revalidation after an admin cache fill returned stale or private data")
+	}
 }
 
 func TestConcurrentContentCreation(t *testing.T) {
@@ -739,5 +750,123 @@ func TestRadarEndpointsAndAuth(t *testing.T) {
 	pubAfterReset := request(t, h, http.MethodGet, "/api/radar", "", http.StatusOK)
 	if !strings.Contains(pubAfterReset, `"key":"regime"`) {
 		t.Fatalf("reset did not restore regime module")
+	}
+}
+
+func conditionalRequest(h http.Handler, method, path string, tags ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, nil)
+	for _, tag := range tags {
+		r.Header.Add("If-None-Match", tag)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestPublicReadETags(t *testing.T) {
+	s := testServer(t)
+	s.fundService = funds.NewService(s.db, nil)
+	h := s.Router()
+	for _, kind := range []string{"notes", "projects"} {
+		request(t, h, "POST", "/api/admin/"+kind, `{"slug":"sample","title":"Sample"}`, 200)
+	}
+	for _, path := range []string{"/api/bootstrap", "/api/funds", "/api/funds/events", "/api/site",
+		"/api/notes", "/api/notes/sample", "/api/projects", "/api/projects/sample",
+		"/api/radar", "/api/visitors/globe", "/api/ndx/history", "/api/changelog"} {
+		t.Run(path, func(t *testing.T) {
+			w := conditionalRequest(h, "GET", path)
+			hash := fnv.New64a()
+			_, _ = hash.Write(w.Body.Bytes())
+			tag := fmt.Sprintf(`W/"%x-%x"`, w.Body.Len(), hash.Sum64())
+			if w.Code != 200 || w.Header().Get("ETag") != tag || !strings.HasSuffix(w.Body.String(), "\n") ||
+				w.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+				t.Fatalf("unexpected response: %d, %v", w.Code, w.Header())
+			}
+			for _, tags := range [][]string{{tag}, {"*"}, {`"other"`, `W/"a,b", ` + strings.TrimPrefix(tag, "W/") + `, "last"`}} {
+				got := conditionalRequest(h, "GET", path, tags...)
+				if got.Code != 304 || got.Body.Len() != 0 || got.Header().Get("ETag") != tag {
+					t.Fatalf("If-None-Match %v: %d, %d bytes, %v", tags, got.Code, got.Body.Len(), got.Header())
+				}
+			}
+			other := conditionalRequest(h, "GET", path, `"a,*,b"`)
+			if other.Code != 200 || other.Body.String() != w.Body.String() {
+				t.Fatal("mismatched opaque tag changed response")
+			}
+		})
+	}
+}
+
+func TestConditionalGzipAndHead(t *testing.T) {
+	h := testServer(t).Router()
+	const path = "/api/site"
+	tag := conditionalRequest(h, "GET", path).Header().Get("ETag")
+	for _, method := range []string{"GET", "HEAD"} {
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("If-None-Match", tag)
+		r.Header.Set("Accept-Encoding", "gzip")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {
+			t.Fatalf("%s: %d, %d bytes, %v", method, w.Code, w.Body.Len(), w.Header())
+		}
+	}
+	w := conditionalRequest(h, "HEAD", path)
+	if w.Code != 200 || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {
+		t.Fatalf("HEAD: %d, %d bytes, %v", w.Code, w.Body.Len(), w.Header())
+	}
+}
+
+func TestContentETagInvalidation(t *testing.T) {
+	s := testServer(t)
+	s.fundService = funds.NewService(s.db, nil)
+	h := s.Router()
+	for _, kind := range []string{"note", "project"} {
+		admin := "/api/admin/" + kind + "s"
+		request(t, h, "POST", admin, `{"slug":"old","title":"Sample"}`, 200)
+		previous := make(map[string]string)
+		check := func(want string) {
+			t.Helper()
+			for _, path := range []string{"/api/bootstrap", "/api/" + kind + "s"} {
+				w := conditionalRequest(h, "GET", path, previous[path])
+				tag := w.Header().Get("ETag")
+				if w.Code != 200 || tag == "" || tag == previous[path] || !strings.Contains(w.Body.String(), want) {
+					t.Fatalf("%s: expected new ETag and %s, got %d %q %s", path, want, w.Code, tag, w.Body.String())
+				}
+				previous[path] = tag
+			}
+		}
+		check(`"views":0`)
+		request(t, h, "POST", "/api/metrics/"+kind+"/old/view", "", 200)
+		check(`"views":1`)
+		delete(s.loadMetricsMap(kind), "old")
+		if s.loadMetricsMap(kind)["old"].views != 1 {
+			t.Fatal("caller modified cached metrics")
+		}
+		request(t, h, "PUT", admin+"/old", `{"slug":"new","title":"Sample"}`, 200)
+		check(`"slug":"new"`)
+		if got := s.loadMetricsMap(kind); len(got) != 1 || got["new"].views != 1 {
+			t.Fatalf("metrics lost on rename: %+v", got)
+		}
+		request(t, h, "DELETE", admin+"/new", "", 200)
+		check(`"` + kind + `s":[]`)
+		if got := s.loadMetricsMap(kind); len(got) != 0 {
+			t.Fatalf("metrics survived deletion: %+v", got)
+		}
+	}
+}
+
+func TestETagsExcludedFromOtherRoutes(t *testing.T) {
+	s := testServer(t)
+	s.fundService = funds.NewService(s.db, nil)
+	h := s.Router()
+	for _, path := range []string{"/api/admin/funds", "/api/admin/changelog", "/api/health", "/api/auth/status"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("X-Admin-Secret", "test")
+		r.Header.Set("If-None-Match", "*")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 || w.Header().Get("ETag") != "" {
+			t.Fatalf("%s: %d %v", path, w.Code, w.Header())
+		}
 	}
 }

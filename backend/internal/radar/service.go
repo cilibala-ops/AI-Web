@@ -15,22 +15,59 @@ import (
 )
 
 const (
-	configDBKey       = "radar_config_v1"
-	liveCooldown      = 60 * time.Second
-	fullSyncInterval  = 4 * time.Hour
-	intradayTick      = 20 * time.Minute
-	startupSyncDelay  = 4 * time.Second
-	maxSyncLogs       = 200
+	configDBKey      = "radar_config_v1"
+	liveCooldown     = 60 * time.Second
+	fullSyncInterval = 4 * time.Hour
+	intradayTick     = 20 * time.Minute
+	startupSyncDelay = 4 * time.Second
+	maxSyncLogs      = 200
 )
 
 type storedSnapshot struct {
 	Module     string
-	Payload    []byte
 	DataDate   string
 	FetchedAt  string
 	Status     string
 	ErrorMsg   string
 	DurationMs int64
+
+	// Only the matching module is populated. Published snapshots are immutable.
+	Regime     *RegimeSnapshot
+	Dual       *DualSnapshot
+	Ratio      *RatioSnapshot
+	DivChannel *DivChannelSnapshot
+	SG         *SGSnapshot
+	Fed        *FedSnapshot
+}
+
+func decodeSnapshot[T any](payload []byte) *T {
+	var v T
+	if json.Unmarshal(payload, &v) != nil {
+		return nil
+	}
+	return &v
+}
+
+func (st *storedSnapshot) decode(payload []byte) {
+	switch st.Module {
+	case ModuleRegime:
+		st.Regime = decodeSnapshot[RegimeSnapshot](payload)
+	case ModuleDual:
+		st.Dual = decodeSnapshot[DualSnapshot](payload)
+	case ModuleRatio:
+		st.Ratio = decodeSnapshot[RatioSnapshot](payload)
+	case ModuleDivChannel:
+		st.DivChannel = decodeSnapshot[DivChannelSnapshot](payload)
+	case ModuleSG:
+		st.SG = decodeSnapshot[SGSnapshot](payload)
+	case ModuleFed:
+		st.Fed = decodeSnapshot[FedSnapshot](payload)
+	}
+}
+
+func (st *storedSnapshot) hasPayload() bool {
+	return st.Regime != nil || st.Dual != nil || st.Ratio != nil ||
+		st.DivChannel != nil || st.SG != nil || st.Fed != nil
 }
 
 type Service struct {
@@ -38,11 +75,12 @@ type Service struct {
 	upstream Upstream
 	nowFn    func() time.Time
 
-	mu          sync.RWMutex
-	cfg         Config
-	snapshots   map[string]storedSnapshot
-	lastLiveAt  time.Time
-	sf          singleflight.Group
+	mu         sync.RWMutex
+	cfg        Config
+	cfgRev     uint64
+	snapshots  map[string]storedSnapshot
+	lastLiveAt time.Time
+	sf         singleflight.Group
 }
 
 func NewService(conn *sql.DB, upstream Upstream) *Service {
@@ -92,11 +130,11 @@ func (s *Service) loadFromDB() error {
 	defer rows.Close()
 	for rows.Next() {
 		var st storedSnapshot
-		var payload string
+		var payload []byte
 		if err := rows.Scan(&st.Module, &payload, &st.DataDate, &st.FetchedAt, &st.Status, &st.ErrorMsg, &st.DurationMs); err != nil {
 			continue
 		}
-		st.Payload = []byte(payload)
+		st.decode(payload)
 		s.snapshots[st.Module] = st
 	}
 	return rows.Err()
@@ -147,7 +185,7 @@ func (s *Service) syncStaleOnStartup(ctx context.Context) {
 	now := s.nowFn()
 	for _, key := range AllModuleKeys {
 		st, ok := s.snapshots[key]
-		if !ok || len(st.Payload) == 0 {
+		if !ok || !st.hasPayload() {
 			need = append(need, key)
 			continue
 		}
@@ -191,6 +229,7 @@ func (s *Service) SaveConfig(ctx context.Context, next Config) (Config, error) {
 	}
 	s.mu.Lock()
 	s.cfg = norm
+	s.cfgRev++
 	s.mu.Unlock()
 	return norm, nil
 }
@@ -223,16 +262,15 @@ func (s *Service) ResetConfig(ctx context.Context, section string) (Config, erro
 	return s.SaveConfig(ctx, cur)
 }
 
+// GetPublicDashboard shares read-only module snapshots across requests.
 func (s *Service) GetPublicDashboard() PublicDashboard {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	mods := make([]ModuleConfig, 0, len(s.cfg.Modules))
-	enabledSet := make(map[string]bool, len(s.cfg.Modules))
 	for _, m := range s.cfg.Modules {
 		if m.Enabled {
 			mods = append(mods, m)
-			enabledSet[m.Key] = true
 		}
 	}
 	sort.Slice(mods, func(i, j int) bool { return mods[i].SortOrder < mods[j].SortOrder })
@@ -263,39 +301,19 @@ func (s *Service) GetPublicDashboard() PublicDashboard {
 			if st.FetchedAt > lastUpdated {
 				lastUpdated = st.FetchedAt
 			}
-			if len(st.Payload) > 0 {
-				switch m.Key {
-				case ModuleRegime:
-					var v RegimeSnapshot
-					if json.Unmarshal(st.Payload, &v) == nil {
-						dash.Regime = &v
-					}
-				case ModuleDual:
-					var v DualSnapshot
-					if json.Unmarshal(st.Payload, &v) == nil {
-						dash.Dual = &v
-					}
-				case ModuleRatio:
-					var v RatioSnapshot
-					if json.Unmarshal(st.Payload, &v) == nil {
-						dash.Ratio = &v
-					}
-				case ModuleDivChannel:
-					var v DivChannelSnapshot
-					if json.Unmarshal(st.Payload, &v) == nil {
-						dash.DivChannel = &v
-					}
-				case ModuleSG:
-					var v SGSnapshot
-					if json.Unmarshal(st.Payload, &v) == nil {
-						dash.SG = &v
-					}
-				case ModuleFed:
-					var v FedSnapshot
-					if json.Unmarshal(st.Payload, &v) == nil {
-						dash.Fed = &v
-					}
-				}
+			switch m.Key {
+			case ModuleRegime:
+				dash.Regime = st.Regime
+			case ModuleDual:
+				dash.Dual = st.Dual
+			case ModuleRatio:
+				dash.Ratio = st.Ratio
+			case ModuleDivChannel:
+				dash.DivChannel = st.DivChannel
+			case ModuleSG:
+				dash.SG = st.SG
+			case ModuleFed:
+				dash.Fed = st.Fed
 			}
 		}
 		health[m.Key] = h
@@ -414,14 +432,19 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 	if !IsValidModule(module) {
 		return fmt.Errorf("unknown radar module: %s", module)
 	}
-	_, err, _ := s.sf.Do(module, func() (any, error) {
+	s.mu.RLock()
+	cfg := s.cfg
+	rev := s.cfgRev
+	s.mu.RUnlock()
+
+	sfKey := fmt.Sprintf("%s#%d", module, rev)
+	_, err, _ := s.sf.Do(sfKey, func() (any, error) {
 		start := s.nowFn()
 		var (
 			payload  any
 			dataDate string
 			syncErr  error
 		)
-		cfg := s.GetConfig()
 		switch module {
 		case ModuleRegime:
 			snap, err := s.fetchAndComputeRegime(ctx, cfg.Regime)
@@ -473,23 +496,27 @@ func (s *Service) SyncModule(ctx context.Context, module, trigger string) error 
 			s.recordFailure(module, trigger, err.Error(), fetchedAt, durMs)
 			return nil, err
 		}
-		s.recordSuccess(module, trigger, raw, dataDate, fetchedAt, durMs)
+		s.recordSuccess(module, trigger, rev, raw, dataDate, fetchedAt, durMs)
 		return nil, nil
 	})
 	return err
 }
 
-func (s *Service) recordSuccess(module, trigger string, payload []byte, dataDate, fetchedAt string, durMs int64) {
+func (s *Service) recordSuccess(module, trigger string, rev uint64, payload []byte, dataDate, fetchedAt string, durMs int64) {
 	st := storedSnapshot{
 		Module:     module,
-		Payload:    payload,
 		DataDate:   dataDate,
 		FetchedAt:  fetchedAt,
 		Status:     "ok",
 		ErrorMsg:   "",
 		DurationMs: durMs,
 	}
+	st.decode(payload)
 	s.mu.Lock()
+	if s.cfgRev != rev {
+		s.mu.Unlock()
+		return
+	}
 	s.snapshots[module] = st
 	s.mu.Unlock()
 
@@ -852,14 +879,8 @@ func (s *Service) fetchAndComputeFed(ctx context.Context, cfg FedConfig) (*FedSn
 		return nil, errFred
 	}
 
-	var prev *FedSnapshot
 	s.mu.RLock()
-	if st, ok := s.snapshots[ModuleFed]; ok && len(st.Payload) > 0 {
-		var p FedSnapshot
-		if json.Unmarshal(st.Payload, &p) == nil {
-			prev = &p
-		}
-	}
+	prev := s.snapshots[ModuleFed].Fed
 	s.mu.RUnlock()
 
 	return ComputeFed(cfg, bars, effr, prev, s.nowFn())

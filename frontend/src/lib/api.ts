@@ -486,17 +486,25 @@ function bumpLoading(delta: number) {
   loadingListeners.forEach((fn) => fn(inflightCount));
 }
 
-export function readSWRCache<T>(key: string, maxAgeMs = 1000 * 60 * 30): T | null {
+function readSWRCacheWithAge<T>(
+  key: string,
+  maxAgeMs = 1000 * 60 * 30
+): { data: T; ageMs: number } | null {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { ts: number; data: T };
     if (!parsed || typeof parsed.ts !== 'number') return null;
-    if (Date.now() - parsed.ts > maxAgeMs) return null;
-    return parsed.data;
+    const ageMs = Math.max(0, Date.now() - parsed.ts);
+    if (ageMs > maxAgeMs) return null;
+    return { data: parsed.data, ageMs };
   } catch {
     return null;
   }
+}
+
+export function readSWRCache<T>(key: string, maxAgeMs = 1000 * 60 * 30): T | null {
+  return readSWRCacheWithAge<T>(key, maxAgeMs)?.data ?? null;
 }
 
 export function writeSWRCache<T>(key: string, data: T): void {
@@ -547,7 +555,10 @@ async function request<T>(path: string, init?: RequestInit & { silent?: boolean 
   if (!headers.has('Content-Type') && fetchInit.body) {
     headers.set('Content-Type', 'application/json');
   }
-  const secret = getStoredAdminSecret();
+  const method = (fetchInit.method || 'GET').toUpperCase();
+  const needsAdminSecret =
+    method !== 'GET' || path.startsWith('/api/admin/') || path.startsWith('/api/auth/');
+  const secret = needsAdminSecret ? getStoredAdminSecret() : '';
   if (secret) {
     headers.set('X-Admin-Secret', secret);
   }
@@ -577,9 +588,12 @@ let lastBootstrapFetchedAt = 0;
 let bootstrapReqSeq = 0;
 const bootstrapListeners = new Set<(data: BootstrapPayload) => void>();
 
-function fetchBootstrap(silent: boolean) {
+function fetchBootstrap(silent: boolean, revalidate = false) {
   const seq = ++bootstrapReqSeq;
-  bootstrapInFlight = request<BootstrapPayload>('/api/bootstrap', { cache: 'no-store', silent })
+  const init: RequestInit & { silent?: boolean } = revalidate
+    ? { cache: 'no-cache', silent }
+    : { silent };
+  bootstrapInFlight = request<BootstrapPayload>('/api/bootstrap', init)
     .then((data) => {
       if (seq !== bootstrapReqSeq) return data;
       lastBootstrapFetchedAt = Date.now();
@@ -671,6 +685,260 @@ function createChangelogCache(path: string, storageKey?: string) {
 const publicChangelog = createChangelogCache('/api/changelog', 'changelog');
 const adminChangelog = createChangelogCache('/api/admin/changelog');
 
+type ReadCacheOptions = { silent?: boolean; force?: boolean };
+const READ_FRESH_MS = 15_000;
+
+function createReadCache<T>(
+  path: string,
+  valid: (data: T | null) => data is T,
+  storageKey?: string,
+  defaultCache?: RequestCache,
+  options?: {
+    projectRead?: (data: T, ageMs: number) => T;
+    onInvalidate?: () => void;
+  }
+) {
+  let snapshot: T | null = null;
+  let fetchedAt = 0;
+  let generation = 0;
+  let inFlight: Promise<T> | null = null;
+  let inFlightSilent = false;
+
+  function read(): T | null {
+    if (snapshot) {
+      const ageMs = Math.max(0, Date.now() - fetchedAt);
+      return options?.projectRead ? options.projectRead(snapshot, ageMs) : snapshot;
+    }
+    if (!storageKey) return null;
+    const stored = readSWRCacheWithAge<T>(storageKey);
+    if (!stored || !valid(stored.data)) return null;
+    return options?.projectRead ? options.projectRead(stored.data, stored.ageMs) : stored.data;
+  }
+
+  function get({ silent, force }: ReadCacheOptions = {}): Promise<T> {
+    if (!force) {
+      if (inFlight) {
+        if (!silent && inFlightSilent) {
+          inFlightSilent = false;
+          bumpLoading(1);
+          void inFlight.finally(() => bumpLoading(-1));
+        }
+        return inFlight;
+      }
+      if (snapshot && Date.now() - fetchedAt < READ_FRESH_MS) {
+        const ageMs = Math.max(0, Date.now() - fetchedAt);
+        return Promise.resolve(
+          options?.projectRead ? options.projectRead(snapshot, ageMs) : snapshot
+        );
+      }
+    }
+    const current = ++generation;
+    const cacheMode = force ? 'no-store' : defaultCache;
+    const init: RequestInit & { silent?: boolean } = cacheMode
+      ? { cache: cacheMode, silent }
+      : { silent };
+    inFlightSilent = Boolean(silent);
+    const req = request<T>(path, init)
+      .then((data) => {
+        if (generation === current && valid(data)) {
+          snapshot = data;
+          fetchedAt = Date.now();
+          if (storageKey) writeSWRCache(storageKey, data);
+        }
+        return data;
+      })
+      .finally(() => {
+        if (generation === current) {
+          inFlight = null;
+          inFlightSilent = false;
+        }
+      });
+    inFlight = req;
+    return req;
+  }
+
+  function writeIfGeneration(expectedGen: number, data: T) {
+    if (generation !== expectedGen || !valid(data)) return;
+    ++generation;
+    inFlight = null;
+    inFlightSilent = false;
+    snapshot = data;
+    fetchedAt = Date.now();
+    if (storageKey) writeSWRCache(storageKey, data);
+  }
+
+  function invalidate() {
+    ++generation;
+    snapshot = null;
+    inFlight = null;
+    inFlightSilent = false;
+    if (storageKey) clearSWRCache(storageKey);
+    options?.onInvalidate?.();
+  }
+
+  return {
+    read,
+    get,
+    writeIfGeneration,
+    invalidate,
+    generation: () => generation,
+    prefetch: () => get({ silent: true }).catch(() => {}),
+  };
+}
+
+function createKeyedReadCache<T>(
+  buildPath: (key: string) => string,
+  valid: (data: T | null) => data is T
+) {
+  const entries = new Map<string, { snapshot: T; fetchedAt: number }>();
+  const inFlight = new Map<string, { promise: Promise<T>; silent: boolean }>();
+  const keySeq = new Map<string, number>();
+  let generation = 0;
+
+  function read(key: string): T | null {
+    return entries.get(key)?.snapshot ?? null;
+  }
+
+  function get(key: string, { silent, force }: ReadCacheOptions = {}): Promise<T> {
+    if (!force) {
+      const pending = inFlight.get(key);
+      if (pending) {
+        if (!silent && pending.silent) {
+          pending.silent = false;
+          bumpLoading(1);
+          void pending.promise.finally(() => bumpLoading(-1));
+        }
+        return pending.promise;
+      }
+      const hit = entries.get(key);
+      if (hit && Date.now() - hit.fetchedAt < READ_FRESH_MS) {
+        return Promise.resolve(hit.snapshot);
+      }
+    }
+    const current = generation;
+    const seq = (keySeq.get(key) ?? 0) + 1;
+    keySeq.set(key, seq);
+    const init: RequestInit & { silent?: boolean } = force
+      ? { cache: 'no-store', silent }
+      : { silent };
+    const req = request<T>(buildPath(key), init)
+      .then((data) => {
+        if (generation === current && keySeq.get(key) === seq && valid(data)) {
+          if (!entries.has(key) && entries.size >= 48) {
+            const oldest = entries.keys().next().value;
+            if (oldest !== undefined) entries.delete(oldest);
+          }
+          entries.delete(key);
+          entries.set(key, { snapshot: data, fetchedAt: Date.now() });
+        }
+        return data;
+      })
+      .catch((err) => {
+        if (
+          generation === current &&
+          keySeq.get(key) === seq &&
+          (err as { status?: number })?.status === 404
+        ) {
+          entries.delete(key);
+        }
+        throw err;
+      })
+      .finally(() => {
+        if (inFlight.get(key)?.promise === req) inFlight.delete(key);
+      });
+    inFlight.set(key, { promise: req, silent: Boolean(silent) });
+    return req;
+  }
+
+  function invalidate(key?: string) {
+    ++generation;
+    if (key !== undefined) {
+      entries.delete(key);
+      inFlight.delete(key);
+      keySeq.set(key, (keySeq.get(key) ?? 0) + 1);
+    } else {
+      entries.clear();
+      inFlight.clear();
+      keySeq.clear();
+    }
+  }
+
+  return {
+    read,
+    get,
+    invalidate,
+    prefetch: (key: string) => get(key, { silent: true }).catch(() => {}),
+  };
+}
+
+const fundsCache = createReadCache<FundsDashboard>(
+  '/api/funds',
+  (d): d is FundsDashboard => Boolean(d && Array.isArray(d.funds) && d.summary),
+  'funds',
+  'no-cache'
+);
+const radarCache = createReadCache<RadarPublicDashboard>(
+  '/api/radar',
+  (d): d is RadarPublicDashboard => Boolean(d && Array.isArray(d.modules)),
+  'radar_dashboard_v1',
+  'no-cache',
+  {
+    projectRead: (data, ageMs) => {
+      if (!data.cooldownRemaining) return data;
+      const elapsedSec = Math.max(0, Math.floor(ageMs / 1000));
+      if (elapsedSec === 0) return data;
+      return {
+        ...data,
+        cooldownRemaining: Math.max(0, data.cooldownRemaining - elapsedSec),
+      };
+    },
+  }
+);
+const notesListCache = createReadCache<{ notes: NoteMeta[]; graph: KnowledgeGraph }>(
+  '/api/notes',
+  (d): d is { notes: NoteMeta[]; graph: KnowledgeGraph } =>
+    Boolean(d && Array.isArray(d.notes) && d.graph && Array.isArray(d.graph.nodes)),
+  'notes'
+);
+const noteDetailCache = createKeyedReadCache<{ note: NoteDetail; related: NoteMeta[] }>(
+  (slug) => `/api/notes/${encodeURIComponent(slug)}`,
+  (d): d is { note: NoteDetail; related: NoteMeta[] } =>
+    Boolean(d && typeof d.note?.slug === 'string' && Array.isArray(d.related))
+);
+const projectsListCache = createReadCache<{ projects: ProjectMeta[] }>(
+  '/api/projects',
+  (d): d is { projects: ProjectMeta[] } => Boolean(d && Array.isArray(d.projects)),
+  'projects_v2',
+  undefined,
+  {
+    onInvalidate: () => clearSWRCache('projects'),
+  }
+);
+const projectDetailCache = createKeyedReadCache<{ project: ProjectDetail }>(
+  (slug) => `/api/projects/${encodeURIComponent(slug)}`,
+  (d): d is { project: ProjectDetail } => Boolean(d && typeof d.project?.slug === 'string')
+);
+const globeCache = createReadCache<VisitorGlobeData>(
+  '/api/visitors/globe',
+  (d): d is VisitorGlobeData => Boolean(d && Array.isArray(d.points))
+);
+const ndxCache = createReadCache<NdxHistoryResponse>(
+  '/api/ndx/history',
+  (d): d is NdxHistoryResponse => Boolean(d && Array.isArray(d.points)),
+  undefined,
+  'no-cache'
+);
+
+function invalidateNotesAll() {
+  notesListCache.invalidate();
+  noteDetailCache.invalidate();
+}
+
+function invalidateProjectsAll() {
+  projectsListCache.invalidate();
+  projectDetailCache.invalidate();
+}
+
 function invalidateChangelog() {
   publicChangelog.invalidate();
   adminChangelog.invalidate();
@@ -736,10 +1004,13 @@ export interface SystemNeofetch {
 }
 
 export const api = {
-  getNdxHistory: (options?: { silent?: boolean }) =>
-    request<NdxHistoryResponse>('/api/ndx/history', { silent: options?.silent ?? true, cache: 'no-store' }),
-  getVisitorGlobe: (options?: { silent?: boolean }) =>
-    request<VisitorGlobeData>('/api/visitors/globe', { silent: options?.silent ?? true }),
+  getNdxHistory: (options?: { silent?: boolean; force?: boolean }) =>
+    ndxCache.get({ silent: options?.silent ?? true, force: options?.force }),
+  prefetchNdxHistory: ndxCache.prefetch,
+  getVisitorGlobe: (options?: { silent?: boolean; force?: boolean }) =>
+    globeCache.get({ silent: options?.silent ?? true, force: options?.force }),
+  prefetchVisitorGlobe: globeCache.prefetch,
+  readCachedVisitorGlobe: globeCache.read,
   getSystemNeofetch: () => request<SystemNeofetch>('/api/system/neofetch', { silent: true }),
   sendPresencePing: (x?: number, y?: number) => request<PingEvent>('/api/presence/ping', {
     method: 'POST', body: JSON.stringify({ x, y }), silent: true,
@@ -749,15 +1020,20 @@ export const api = {
     bootstrapPromise = null;
     bootstrapInFlight = null;
     lastBootstrapFetchedAt = 0;
+    fundsCache.invalidate();
+    radarCache.invalidate();
+    invalidateNotesAll();
+    invalidateProjectsAll();
+    globeCache.invalidate();
     clearSWRCache();
     if (bootstrapListeners.size > 0) {
-      void api.getBootstrap().catch(() => {});
+      void fetchBootstrap(false, true).catch(() => {});
     }
   },
-  getBootstrap: () => bootstrapPromise ?? bootstrapInFlight ?? fetchBootstrap(false),
+  getBootstrap: () => bootstrapPromise ?? bootstrapInFlight ?? fetchBootstrap(false, false),
   revalidateBootstrap: async (minIntervalMs = 15_000) => {
     if (bootstrapInFlight || Date.now() - lastBootstrapFetchedAt < minIntervalMs) return;
-    await fetchBootstrap(true).catch(() => {});
+    await fetchBootstrap(true, true).catch(() => {});
   },
   getSite: () => request<SiteConfig>('/api/site'),
   getAuthMe: () =>
@@ -774,34 +1050,46 @@ export const api = {
   logout: adminLogout,
   adminLogout,
 
-  adminCreateNote: (payload: SaveNotePayload) =>
-    request<{ note: NoteDetail }>('/api/admin/notes', {
+  adminCreateNote: (payload: SaveNotePayload) => {
+    invalidateNotesAll();
+    return request<{ note: NoteDetail }>('/api/admin/notes', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  adminUpdateNote: (targetSlug: string, payload: SaveNotePayload) =>
-    request<{ note: NoteDetail }>(`/api/admin/notes/${encodeURIComponent(targetSlug)}`, {
+    }).finally(invalidateNotesAll);
+  },
+  adminUpdateNote: (targetSlug: string, payload: SaveNotePayload) => {
+    invalidateNotesAll();
+    return request<{ note: NoteDetail }>(`/api/admin/notes/${encodeURIComponent(targetSlug)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
-  adminDeleteNote: (slug: string) =>
-    request<{ ok: boolean }>(`/api/admin/notes/${encodeURIComponent(slug)}`, {
+    }).finally(invalidateNotesAll);
+  },
+  adminDeleteNote: (slug: string) => {
+    invalidateNotesAll();
+    return request<{ ok: boolean }>(`/api/admin/notes/${encodeURIComponent(slug)}`, {
       method: 'DELETE',
-    }),
-  adminCreateProject: (payload: SaveProjectPayload) =>
-    request<{ project: ProjectDetail }>('/api/admin/projects', {
+    }).finally(invalidateNotesAll);
+  },
+  adminCreateProject: (payload: SaveProjectPayload) => {
+    invalidateProjectsAll();
+    return request<{ project: ProjectDetail }>('/api/admin/projects', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  adminUpdateProject: (targetSlug: string, payload: SaveProjectPayload) =>
-    request<{ project: ProjectDetail }>(`/api/admin/projects/${encodeURIComponent(targetSlug)}`, {
+    }).finally(invalidateProjectsAll);
+  },
+  adminUpdateProject: (targetSlug: string, payload: SaveProjectPayload) => {
+    invalidateProjectsAll();
+    return request<{ project: ProjectDetail }>(`/api/admin/projects/${encodeURIComponent(targetSlug)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
-  adminDeleteProject: (slug: string) =>
-    request<{ ok: boolean }>(`/api/admin/projects/${encodeURIComponent(slug)}`, {
+    }).finally(invalidateProjectsAll);
+  },
+  adminDeleteProject: (slug: string) => {
+    invalidateProjectsAll();
+    return request<{ ok: boolean }>(`/api/admin/projects/${encodeURIComponent(slug)}`, {
       method: 'DELETE',
-    }),
+    }).finally(invalidateProjectsAll);
+  },
   adminSaveSite: (payload: SiteConfig) =>
     request<{ site: SiteConfig }>('/api/admin/site', {
       method: 'PUT',
@@ -841,9 +1129,10 @@ export const api = {
     const qs = new URLSearchParams();
     if (params.ip) qs.set('ip', params.ip);
     if (params.olderThanDays) qs.set('olderThanDays', String(params.olderThanDays));
+    globeCache.invalidate();
     return request<{ ok: boolean; deleted: number }>(`/api/admin/visitors?${qs.toString()}`, {
       method: 'DELETE',
-    });
+    }).finally(() => globeCache.invalidate());
   },
 
   recordVisit: (path: string, referrer = '') => {
@@ -879,23 +1168,29 @@ export const api = {
     }),
 
   adminGetFunds: () => request<FundsDashboard>('/api/admin/funds', { cache: 'no-store' }),
-  getFunds: (options?: { silent?: boolean }) =>
-    request<FundsDashboard>('/api/funds', { cache: 'no-store', silent: options?.silent }),
-  refreshFunds: () =>
-    request<{ dashboard: FundsDashboard; skipped: boolean }>('/api/funds/refresh', {
+  getFunds: (options?: { silent?: boolean; force?: boolean }) => fundsCache.get(options),
+  prefetchFunds: fundsCache.prefetch,
+  readCachedFunds: fundsCache.read,
+  fundsGeneration: fundsCache.generation,
+  refreshFunds: () => {
+    fundsCache.invalidate();
+    return request<{ dashboard: FundsDashboard; skipped: boolean }>('/api/funds/refresh', {
       method: 'POST',
-    }),
+    }).finally(() => fundsCache.invalidate());
+  },
   addFund: (payload: {
     code: string;
     indexType: string;
     shareClass: string;
     note: string;
     starred: boolean;
-  }) =>
-    request<{ fund: FundItem }>('/api/funds', {
+  }) => {
+    fundsCache.invalidate();
+    return request<{ fund: FundItem }>('/api/funds', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    }).finally(() => fundsCache.invalidate());
+  },
   updateFund: (
     code: string,
     payload: {
@@ -904,49 +1199,74 @@ export const api = {
       note?: string;
       starred?: boolean;
     }
-  ) =>
-    request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(code)}`, {
+  ) => {
+    fundsCache.invalidate();
+    return request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(code)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
-    }),
-  deleteFund: (code: string) =>
-    request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(code)}`, {
+    }).finally(() => fundsCache.invalidate());
+  },
+  deleteFund: (code: string) => {
+    fundsCache.invalidate();
+    return request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(code)}`, {
       method: 'DELETE',
-    }),
+    }).finally(() => fundsCache.invalidate());
+  },
 
-  getRadar: (options?: { silent?: boolean }) =>
-    request<RadarPublicDashboard>('/api/radar', { cache: 'no-store', silent: options?.silent }),
-  refreshRadarLive: () =>
-    request<{ dashboard: RadarPublicDashboard; executed: boolean; warning?: string }>(
+  getRadar: (options?: { silent?: boolean; force?: boolean }) => radarCache.get(options),
+  prefetchRadar: radarCache.prefetch,
+  readCachedRadar: radarCache.read,
+  radarGeneration: radarCache.generation,
+  refreshRadarLive: () => {
+    radarCache.invalidate();
+    const gen = radarCache.generation();
+    return request<{ dashboard: RadarPublicDashboard; executed: boolean; warning?: string }>(
       '/api/radar/live-refresh',
       { method: 'POST' }
-    ),
+    ).then((res) => {
+      if (res?.dashboard) radarCache.writeIfGeneration(gen, res.dashboard);
+      return res;
+    });
+  },
   adminGetRadar: () =>
     request<RadarAdminOverview>('/api/admin/radar', { cache: 'no-store' }),
-  adminSaveRadarConfig: (config: RadarConfig, syncModules: string[] = []) =>
-    request<{ config: RadarConfig; syncResults: Record<string, string>; overview: RadarAdminOverview }>(
+  adminSaveRadarConfig: (config: RadarConfig, syncModules: string[] = []) => {
+    radarCache.invalidate();
+    return request<{ config: RadarConfig; syncResults: Record<string, string>; overview: RadarAdminOverview }>(
       '/api/admin/radar/config',
       { method: 'PUT', body: JSON.stringify({ config, syncModules }) }
-    ),
-  adminSyncRadar: (module: string = 'all') =>
-    request<{ results: Record<string, string>; overview: RadarAdminOverview }>(
+    ).finally(() => radarCache.invalidate());
+  },
+  adminSyncRadar: (module: string = 'all') => {
+    radarCache.invalidate();
+    return request<{ results: Record<string, string>; overview: RadarAdminOverview }>(
       '/api/admin/radar/sync',
       { method: 'POST', body: JSON.stringify({ module }) }
-    ),
-  adminResetRadarConfig: (section: string = 'all') =>
-    request<{ config: RadarConfig; overview: RadarAdminOverview }>(
+    ).finally(() => radarCache.invalidate());
+  },
+  adminResetRadarConfig: (section: string = 'all') => {
+    radarCache.invalidate();
+    return request<{ config: RadarConfig; overview: RadarAdminOverview }>(
       '/api/admin/radar/reset',
       { method: 'POST', body: JSON.stringify({ section }) }
-    ),
+    ).finally(() => radarCache.invalidate());
+  },
 
-  getNotes: () =>
-    request<{ notes: NoteMeta[]; graph: KnowledgeGraph }>('/api/notes'),
-  getNote: (slug: string) =>
-    request<{ note: NoteDetail; related: NoteMeta[] }>(`/api/notes/${encodeURIComponent(slug)}`),
+  getNotes: (options?: { silent?: boolean; force?: boolean }) => notesListCache.get(options),
+  prefetchNotes: notesListCache.prefetch,
+  readCachedNotes: notesListCache.read,
+  getNote: (slug: string, options?: { silent?: boolean; force?: boolean }) =>
+    noteDetailCache.get(slug, options),
+  prefetchNote: noteDetailCache.prefetch,
+  readCachedNote: noteDetailCache.read,
 
-  getProjects: () => request<{ projects: ProjectMeta[] }>('/api/projects'),
-  getProject: (slug: string) =>
-    request<{ project: ProjectDetail }>(`/api/projects/${encodeURIComponent(slug)}`),
+  getProjects: (options?: { silent?: boolean; force?: boolean }) => projectsListCache.get(options),
+  prefetchProjects: projectsListCache.prefetch,
+  readCachedProjects: () => projectsListCache.read()?.projects ?? readSWRCache<ProjectMeta[]>('projects'),
+  getProject: (slug: string, options?: { silent?: boolean; force?: boolean }) =>
+    projectDetailCache.get(slug, options),
+  prefetchProject: projectDetailCache.prefetch,
+  readCachedProject: projectDetailCache.read,
   getChangelog: publicChangelog.get,
   prefetchChangelog: publicChangelog.prefetch,
   readCachedChangelog: publicChangelog.read,
@@ -956,10 +1276,28 @@ export const api = {
     request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`, {
       method: 'POST',
       silent: true,
+    }).then((res) => {
+      if (type === 'note') {
+        notesListCache.invalidate();
+        noteDetailCache.invalidate(slug);
+      } else {
+        projectsListCache.invalidate();
+        projectDetailCache.invalidate(slug);
+      }
+      return res;
     }),
   bumpLike: (type: ContentType, slug: string) =>
     request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/like`, {
       method: 'POST',
+    }).then((res) => {
+      if (type === 'note') {
+        notesListCache.invalidate();
+        noteDetailCache.invalidate(slug);
+      } else {
+        projectsListCache.invalidate();
+        projectDetailCache.invalidate(slug);
+      }
+      return res;
     }),
 };
 

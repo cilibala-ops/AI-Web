@@ -3,11 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Search, X } from 'lucide-react';
 import {
   api,
-  readSWRCache,
-  writeSWRCache,
   type KnowledgeGraph as GraphData,
   type NoteMeta,
 } from '../lib/api';
+import { noteDetailIntent } from '../lib/routePrefetch';
 import { KnowledgeGraph } from '../components/notes/KnowledgeGraph';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 import { useTheme } from '../lib/theme';
@@ -15,7 +14,7 @@ import { useTheme } from '../lib/theme';
 export function NotesPage() {
   const navigate = useNavigate();
   const { themeId } = useTheme();
-  const cachedNotes = readSWRCache<{ notes: NoteMeta[]; graph: GraphData }>('notes');
+  const cachedNotes = api.readCachedNotes();
   const [notes, setNotes] = useState<NoteMeta[]>(() => cachedNotes?.notes ?? []);
   const [graph, setGraph] = useState<GraphData>(
     () => cachedNotes?.graph ?? { nodes: [], edges: [] }
@@ -54,11 +53,10 @@ export function NotesPage() {
 
   useEffect(() => {
     api
-      .getNotes()
+      .getNotes({ silent: Boolean(cachedNotes) })
       .then((res) => {
         setNotes(res.notes);
         setGraph(res.graph);
-        writeSWRCache('notes', res);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -242,6 +240,7 @@ export function NotesPage() {
                   <Link
                     key={note.slug}
                     to={`/notes/${note.slug}`}
+                    {...noteDetailIntent(note.slug)}
                     style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
                     className="animate-fade-up group grid gap-4 px-6 py-6 transition-colors hover:bg-surface-hover sm:px-10 md:grid-cols-12 md:items-start"
                   >

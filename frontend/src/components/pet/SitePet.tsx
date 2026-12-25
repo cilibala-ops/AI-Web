@@ -45,6 +45,8 @@ export default function SitePet() {
   // Simulation time only runs while visible and interactive. A background tab,
   // an open menu or a held pointer must not consume the current action.
   const clock = useRef(0);
+  const scheduleLoop = useRef<(() => void) | null>(null);
+  const syncClock = useRef<(() => void) | null>(null);
   const [pet, setPet] = useState(() => {
     const initial = createInitialPetState(width, petWidth, 0);
     return prefs.sleeping ? startPetAction(initial, 'sleep', width, petWidth, 0) : initial;
@@ -54,6 +56,7 @@ export default function SitePet() {
     if (next === current.current) return;
     current.current = next;
     setPet(next);
+    scheduleLoop.current?.();
   }, []);
   const context = useCallback((action: PetActionId): PetSpeechContext => ({
     pathname, themeId, hour: new Date().getHours(), action,
@@ -98,27 +101,163 @@ export default function SitePet() {
   }, [update]);
 
   useEffect(() => {
-    if (hidden || prefs.sleeping || reduced || (menu && !current.current.tilt)) return;
-    let frame: number;
-    let previous = performance.now();
+    if (hidden || prefs.sleeping || reduced || (menu && !current.current.tilt)) {
+      scheduleLoop.current = null;
+      syncClock.current = null;
+      return;
+    }
+    let frame = 0;
+    let timer = 0;
+    let rafPrev: number | null = null;
+    let idleSince: number | null = null;
+    let disposed = false;
+
+    const clockRunning = () => !menu && (!press.current || current.current.isDragging);
+
+    const needsContinuous = (s: PetState) =>
+      menu
+        ? s.tilt !== 0
+        : s.falling || s.tilt !== 0 || s.action === 'walk' || s.action === 'jetpack' || s.isDragging;
+
+    function flushIdleClock(now = performance.now()): number {
+      if (idleSince === null) return 0;
+      let elapsed = 0;
+      if (clockRunning()) {
+        elapsed = Math.max(0, now - idleSince);
+        clock.current += elapsed;
+      }
+      idleSince = clockRunning() ? now : null;
+      return elapsed;
+    }
+
+    function clearHandles() {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      rafPrev = null;
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+    }
+
     function tick(time: number) {
-      const dt = Math.max(0, Math.min(100, time - previous));
-      previous = time;
+      frame = 0;
+      if (disposed) return;
+      const prev = rafPrev ?? time;
+      const dt = Math.max(0, Math.min(100, time - prev));
+      rafPrev = time;
       if (!press.current || current.current.isDragging) {
         // A menu freezes action time, but a residual bank can still settle.
         if (!menu) clock.current += dt;
         const state = current.current;
-        // Let the last bank settle even when the new pose is otherwise still.
-        if (state.falling || state.tilt !== 0 || state.action === 'walk' || state.action === 'jetpack'
-          || clock.current >= state.actionEndsAt || (state.speech && clock.current >= state.speechEndsAt)) {
-          update(stepPetState(state, dt, clock.current, viewport, context(state.action), prefs.muted));
+        if (
+          state.falling ||
+          state.tilt !== 0 ||
+          state.action === 'walk' ||
+          state.action === 'jetpack' ||
+          clock.current >= state.actionEndsAt ||
+          (state.speech && clock.current >= state.speechEndsAt)
+        ) {
+          current.current = stepPetState(
+            state,
+            dt,
+            clock.current,
+            viewport,
+            context(state.action),
+            prefs.muted
+          );
+          setPet(current.current);
         }
       }
-      if (!menu || current.current.tilt) frame = requestAnimationFrame(tick);
+      if (needsContinuous(current.current)) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        rafPrev = null;
+        schedule();
+      }
     }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [context, hidden, menu, prefs, reduced, update, viewport]);
+
+    function onTimerWake() {
+      timer = 0;
+      if (disposed) return;
+      const elapsed = flushIdleClock(performance.now());
+      if (!press.current || current.current.isDragging) {
+        const state = current.current;
+        if (
+          clock.current >= state.actionEndsAt ||
+          (state.speech && clock.current >= state.speechEndsAt)
+        ) {
+          current.current = stepPetState(
+            state,
+            Math.min(100, elapsed || 16),
+            clock.current,
+            viewport,
+            context(state.action),
+            prefs.muted
+          );
+          setPet(current.current);
+        }
+      }
+      schedule();
+    }
+
+    function schedule() {
+      if (disposed) return;
+      const state = current.current;
+      if (needsContinuous(state)) {
+        flushIdleClock(performance.now());
+        idleSince = null;
+        if (timer) {
+          window.clearTimeout(timer);
+          timer = 0;
+        }
+        if (!frame) {
+          rafPrev = performance.now();
+          frame = requestAnimationFrame(tick);
+        }
+        return;
+      }
+
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      rafPrev = null;
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+      flushIdleClock(performance.now());
+      if (!clockRunning()) {
+        idleSince = null;
+        return;
+      }
+
+      idleSince ??= performance.now();
+      const speechEnds = state.speech ? state.speechEndsAt : Infinity;
+      const nextDeadline = Math.min(state.actionEndsAt, speechEnds);
+      if (!Number.isFinite(nextDeadline)) return;
+      const waitMs = Math.max(0, Math.ceil(nextDeadline - clock.current));
+      timer = window.setTimeout(onTimerWake, waitMs);
+    }
+
+    syncClock.current = () => {
+      flushIdleClock(performance.now());
+    };
+    scheduleLoop.current = schedule;
+    schedule();
+
+    return () => {
+      disposed = true;
+      flushIdleClock(performance.now());
+      idleSince = null;
+      scheduleLoop.current = null;
+      syncClock.current = null;
+      clearHandles();
+    };
+  }, [context, hidden, menu, prefs, reduced, viewport]);
 
   useEffect(() => {
     if (!reduced || prefs.sleeping || (!pet.speech && pet.action === 'idle')) return;
@@ -140,6 +279,7 @@ export default function SitePet() {
       return;
     }
     lastRouteGreeting.current = now;
+    syncClock.current?.();
     update(speak(current.current, context(current.current.action), clock.current, Math.random, 'route'));
   }, [pathname, prefs, context, closeMenu, hidden, update]);
 
@@ -150,6 +290,7 @@ export default function SitePet() {
   }
 
   function perform(action: PetActionId, cue?: 'action' | 'wake') {
+    syncClock.current?.();
     closeMenu();
     if (action === 'sleep' || cue === 'wake') save({ sleeping: action === 'sleep' });
     // Wake from the upright dock pose, even when sleep interrupted a spin.
@@ -176,9 +317,11 @@ export default function SitePet() {
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary || event.button !== 0 || (event.pointerType === 'mouse' && event.ctrlKey)) return;
+    syncClock.current?.();
     event.currentTarget.setPointerCapture(event.pointerId);
     const { x, y } = current.current;
     press.current = { id: event.pointerId, clientX: event.clientX, clientY: event.clientY, x, y };
+    scheduleLoop.current?.();
   }
 
   function pointerMove(event: PointerEvent<HTMLButtonElement>) {
@@ -207,6 +350,8 @@ export default function SitePet() {
       const doubleTap = event.timeStamp - lastTap.current <= 350;
       lastTap.current = doubleTap ? -Infinity : event.timeStamp;
       perform(doubleTap ? 'jetpack' : 'wave');
+    } else {
+      scheduleLoop.current?.();
     }
   }
 

@@ -15,7 +15,7 @@ func Open(dbPath string) (*sql.DB, error) {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)", dbPath)
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=cache_size(-8000)", dbPath)
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS fund_limit_events (
 
 CREATE INDEX IF NOT EXISTS idx_fund_limit_events_detected ON fund_limit_events(detected_at DESC);
 CREATE INDEX IF NOT EXISTS idx_fund_limit_events_code ON fund_limit_events(code);
+CREATE INDEX IF NOT EXISTS idx_fund_limit_events_code_id ON fund_limit_events(code, id DESC);
 
 CREATE TABLE IF NOT EXISTS email_verification_codes (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

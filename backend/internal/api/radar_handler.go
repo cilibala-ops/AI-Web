@@ -14,7 +14,7 @@ func (s *Server) handleGetRadar(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "市场雷达服务未初始化"})
 		return
 	}
-	writeJSON(w, http.StatusOK, s.radarSvc.GetPublicDashboard())
+	writeCachedJSON(w, r, http.StatusOK, s.radarSvc.GetPublicDashboard())
 }
 
 func (s *Server) handleRadarLiveRefresh(w http.ResponseWriter, r *http.Request) {

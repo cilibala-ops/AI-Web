@@ -5,6 +5,7 @@ import milkyWaySky from '../../assets/milky-way-sky.jpg';
 import wormholeSky from '../../assets/wormhole-sky.jpg';
 
 interface SimNode {
+  idx: number;
   id: string;
   label: string;
   type: 'note' | 'tag';
@@ -126,6 +127,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     noteNodesRaw.forEach((n, idx) => {
       const angle = (idx / Math.max(noteNodesRaw.length, 1)) * Math.PI * 2 - Math.PI / 4;
       simNodes.push({
+        idx: simNodes.length,
         id: n.id,
         label: n.label,
         type: 'note',
@@ -148,6 +150,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
     tagNodesRaw.forEach((n, idx) => {
       const angle = (idx / Math.max(tagNodesRaw.length, 1)) * Math.PI * 2 + 0.2;
       simNodes.push({
+        idx: simNodes.length,
         id: n.id,
         label: n.label,
         type: 'tag',
@@ -499,9 +502,27 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
     let lastFrameTime = performance.now();
     let rafId = 0;
+    let inViewport = true;
+    let disposed = false;
     const smoothPar = { x: 0, y: 0 };
+    const orderedNodes = [...simNodes].sort((a, b) =>
+      a.type === b.type ? 0 : a.type === 'tag' ? -1 : 1
+    );
+    const renderedX = new Float64Array(simNodes.length);
+    const renderedY = new Float64Array(simNodes.length);
+    const edgeControls = simEdges.map(() => ({
+      x0: 0,
+      y0: 0,
+      cxp: 0,
+      cyp: 0,
+      x1: 0,
+      y1: 0,
+      focused: true,
+    }));
 
     const drawFrame = (now: number) => {
+      rafId = 0;
+      if (disposed) return;
       const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
       lastFrameTime = now;
       const elapsedSec = (now - mountStart) / 1000;
@@ -640,21 +661,23 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         }
       }
 
-      const rendered = new Map<string, { x: number; y: number }>();
-      for (const n of simNodes) {
-        rendered.set(n.id, getRenderPos(n, elapsedSec));
+      for (let i = 0; i < simNodes.length; i++) {
+        const pos = getRenderPos(simNodes[i], elapsedSec);
+        renderedX[i] = pos.x;
+        renderedY[i] = pos.y;
       }
 
       // 4. Delicate magnetic cursor filaments to nearest stars
       if (pointerPos && !dragging) {
-        for (const n of simNodes) {
-          const pos = rendered.get(n.id)!;
-          const d = Math.hypot(pos.x - pointerPos.x, pos.y - pointerPos.y);
+        for (let i = 0; i < simNodes.length; i++) {
+          const px = renderedX[i];
+          const py = renderedY[i];
+          const d = Math.hypot(px - pointerPos.x, py - pointerPos.y);
           if (d < 150) {
             const strength = (1 - d / 150) * 0.22;
             ctx.beginPath();
             ctx.moveTo(pointerPos.x, pointerPos.y);
-            ctx.lineTo(pos.x, pos.y);
+            ctx.lineTo(px, py);
             ctx.strokeStyle = `rgba(243, 243, 239, ${strength})`;
             ctx.lineWidth = 0.7;
             ctx.stroke();
@@ -665,18 +688,19 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       const activeNeighbors = hovered ? adjacency.get(hovered.id) : null;
 
       // 5. Organic curved Bezier filaments + traveling signal pulses
-      const edgeControls: { x0: number; y0: number; cxp: number; cyp: number; x1: number; y1: number; focused: boolean }[] = [];
-
-      for (const e of simEdges) {
-        const ps = rendered.get(e.source.id)!;
-        const pt = rendered.get(e.target.id)!;
+      for (let i = 0; i < simEdges.length; i++) {
+        const e = simEdges[i];
+        const psX = renderedX[e.source.idx];
+        const psY = renderedY[e.source.idx];
+        const ptX = renderedX[e.target.idx];
+        const ptY = renderedY[e.target.idx];
         const focused =
           !hovered || e.source.id === hovered.id || e.target.id === hovered.id;
 
-        const mx = (ps.x + pt.x) / 2;
-        const my = (ps.y + pt.y) / 2;
-        const dx = pt.x - ps.x;
-        const dy = pt.y - ps.y;
+        const mx = (psX + ptX) / 2;
+        const my = (psY + ptY) / 2;
+        const dx = ptX - psX;
+        const dy = ptY - psY;
         const len = Math.hypot(dx, dy) || 1;
         const nx = (-dy / len) * e.curveSign;
         const ny = (dx / len) * e.curveSign;
@@ -684,11 +708,18 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const cxp = mx + nx * e.curveAmp * breathe;
         const cyp = my + ny * e.curveAmp * breathe;
 
-        edgeControls.push({ x0: ps.x, y0: ps.y, cxp, cyp, x1: pt.x, y1: pt.y, focused });
+        const ec = edgeControls[i];
+        ec.x0 = psX;
+        ec.y0 = psY;
+        ec.cxp = cxp;
+        ec.cyp = cyp;
+        ec.x1 = ptX;
+        ec.y1 = ptY;
+        ec.focused = focused;
 
         ctx.beginPath();
-        ctx.moveTo(ps.x, ps.y);
-        ctx.quadraticCurveTo(cxp, cyp, pt.x, pt.y);
+        ctx.moveTo(psX, psY);
+        ctx.quadraticCurveTo(cxp, cyp, ptX, ptY);
         if (e.kind === 'related') {
           ctx.setLineDash([5, 5]);
           ctx.strokeStyle = focused
@@ -753,12 +784,9 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       }
 
       // 7. Render layered star nodes (tags first, note hubs on top)
-      const orderedNodes = [...simNodes].sort((a, b) =>
-        a.type === b.type ? 0 : a.type === 'tag' ? -1 : 1
-      );
-
       for (const n of orderedNodes) {
-        const pos = rendered.get(n.id)!;
+        const posX = renderedX[n.idx];
+        const posY = renderedY[n.idx];
         const focused =
           !hovered ||
           n.id === hovered.id ||
@@ -770,7 +798,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
           // Subtle starlight blue-silver atmospheric corona
           const auraR = n.radius * 4.0 + heartbeat;
-          const aura = ctx.createRadialGradient(pos.x, pos.y, 1, pos.x, pos.y, auraR);
+          const aura = ctx.createRadialGradient(posX, posY, 1, posX, posY, auraR);
           aura.addColorStop(
             0,
             n === hovered
@@ -780,7 +808,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           aura.addColorStop(1, 'rgba(130, 175, 255, 0)');
           ctx.fillStyle = aura;
           ctx.beginPath();
-          ctx.arc(pos.x, pos.y, auraR, 0, Math.PI * 2);
+          ctx.arc(posX, posY, auraR, 0, Math.PI * 2);
           ctx.fill();
 
           // Rotating dashed orbital ring
@@ -788,7 +816,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
             n.orbitAngle += n.orbitSpeed * dt;
           }
           ctx.save();
-          ctx.translate(pos.x, pos.y);
+          ctx.translate(posX, posY);
           ctx.rotate(n.orbitAngle);
           ctx.beginPath();
           ctx.setLineDash([3, 4]);
@@ -804,19 +832,19 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
 
           // Crisp ivory core + bright pinpoint
           ctx.beginPath();
-          ctx.arc(pos.x, pos.y, n.radius, 0, Math.PI * 2);
+          ctx.arc(posX, posY, n.radius, 0, Math.PI * 2);
           ctx.fillStyle = n === hovered ? '#FFFFFF' : `rgba(243, 243, 239, ${0.95 * alpha})`;
           ctx.fill();
 
           ctx.beginPath();
-          ctx.arc(pos.x, pos.y, n.radius * 0.36, 0, Math.PI * 2);
+          ctx.arc(posX, posY, n.radius * 0.36, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(12, 12, 12, ${0.55 * alpha})`;
           ctx.fill();
         } else {
           // Diamond-rotated tag star
           const s = n === hovered ? n.radius * 1.45 : n.radius * 1.15;
           ctx.save();
-          ctx.translate(pos.x, pos.y);
+          ctx.translate(posX, posY);
           ctx.rotate(Math.PI / 4);
           ctx.fillStyle =
             n === hovered
@@ -836,31 +864,59 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
             : '400 10.5px ui-monospace, "SF Mono", Menlo, monospace';
         ctx.textAlign = 'center';
 
-        const labelY = pos.y + n.radius + (n.type === 'note' ? 22 : 16);
+        const labelY = posY + n.radius + (n.type === 'note' ? 22 : 16);
         if (n.type === 'note' && focused) {
           const tw = ctx.measureText(shortLabel).width;
           ctx.fillStyle = 'rgba(8, 8, 8, 0.82)';
-          ctx.fillRect(pos.x - tw / 2 - 6, labelY - 11, tw + 12, 16);
+          ctx.fillRect(posX - tw / 2 - 6, labelY - 11, tw + 12, 16);
           ctx.strokeStyle =
             n === hovered ? 'rgba(243, 243, 239, 0.45)' : 'rgba(255, 255, 255, 0.08)';
           ctx.lineWidth = 0.8;
-          ctx.strokeRect(pos.x - tw / 2 - 6, labelY - 11, tw + 12, 16);
+          ctx.strokeRect(posX - tw / 2 - 6, labelY - 11, tw + 12, 16);
         }
 
         ctx.fillStyle =
           n.type === 'note'
             ? `rgba(243, 243, 239, ${0.95 * alpha})`
             : `rgba(154, 154, 148, ${0.88 * alpha})`;
-        ctx.fillText(shortLabel, pos.x, labelY);
+        ctx.fillText(shortLabel, posX, labelY);
       }
 
-      rafId = requestAnimationFrame(drawFrame);
+      if (!disposed && inViewport && !document.hidden) {
+        rafId = requestAnimationFrame(drawFrame);
+      }
     };
 
-    rafId = requestAnimationFrame(drawFrame);
+    const syncLoop = () => {
+      if (disposed) return;
+      if (inViewport && !document.hidden) {
+        if (!rafId) {
+          lastFrameTime = performance.now();
+          rafId = requestAnimationFrame(drawFrame);
+        }
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            if (disposed || entries.length === 0) return;
+            inViewport = entries[entries.length - 1].isIntersecting;
+            syncLoop();
+          })
+        : null;
+    io?.observe(canvas);
+    document.addEventListener('visibilitychange', syncLoop);
+    syncLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', syncLoop);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerleave', onPointerLeave);

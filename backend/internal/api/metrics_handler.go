@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -18,7 +19,21 @@ type metricPair struct {
 	likes int64
 }
 
+func (s *Server) invalidateMetricsCache() {
+	s.metricsMu.Lock()
+	s.metricsGen++
+	s.metricsCache = nil
+	s.metricsMu.Unlock()
+}
+
 func (s *Server) loadMetricsMap(contentType string) map[string]metricPair {
+	s.metricsMu.RLock()
+	cached, gen := s.metricsCache[contentType], s.metricsGen
+	s.metricsMu.RUnlock()
+	if cached != nil {
+		return maps.Clone(cached)
+	}
+
 	out := make(map[string]metricPair)
 	rows, err := s.db.Query(`SELECT slug, views, likes FROM content_metrics WHERE content_type = ?`, contentType)
 	if err != nil {
@@ -28,11 +43,23 @@ func (s *Server) loadMetricsMap(contentType string) map[string]metricPair {
 	for rows.Next() {
 		var slug string
 		var views, likes int64
-		if err := rows.Scan(&slug, &views, &likes); err == nil {
-			out[slug] = metricPair{views: views, likes: likes}
+		if err := rows.Scan(&slug, &views, &likes); err != nil {
+			return out
 		}
+		out[slug] = metricPair{views: views, likes: likes}
 	}
-	return out
+	if rows.Err() != nil {
+		return out
+	}
+	s.metricsMu.Lock()
+	if s.metricsGen == gen {
+		if s.metricsCache == nil {
+			s.metricsCache = make(map[string]map[string]metricPair)
+		}
+		s.metricsCache[contentType] = out
+	}
+	s.metricsMu.Unlock()
+	return maps.Clone(out)
 }
 
 func (s *Server) handleIncrementView(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +105,8 @@ func (s *Server) bumpMetric(w http.ResponseWriter, r *http.Request, field string
 		views, likes = 0, 1
 	}
 	err = s.metrics.increment(key, time.Now(), cooldown, func() error {
+		s.invalidateMetricsCache()
+		defer s.invalidateMetricsCache()
 		_, err := s.db.ExecContext(r.Context(), `
 			INSERT INTO content_metrics (content_type, slug, views, likes, updated_at)
 			VALUES (?, ?, ?, ?, ?)

@@ -5,7 +5,7 @@ import { Menu, X } from 'lucide-react';
 import { usePresence } from '../../lib/presence';
 import { useTheme } from '../../lib/theme';
 import type { SiteConfig } from '../../lib/api';
-import { changelogIntent } from '../../lib/changelogRoute';
+import { labGlobeIntent, navRouteIntent } from '../../lib/routePrefetch';
 import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
 import { TopProgressBar } from './MotionPrimitives';
 
@@ -22,7 +22,7 @@ const navItems = [
 function OnlinePill() {
   const { connected, onlineCount } = usePresence();
   return (
-    <Link to="/lab?tab=globe" title="访客星球"
+    <Link to="/lab?tab=globe" {...labGlobeIntent} title="访客星球"
       className="hidden w-[86px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2.5 py-1 font-mono text-[11px] tabular-nums text-ink-muted hover:text-ink lg:flex">
       <span className={`size-1.5 shrink-0 rounded-full ${connected ? 'bg-status-open' : 'bg-ink-dim'}`} />
       <span>{connected ? `${onlineCount} 人同频` : '离线'}</span>
@@ -43,10 +43,24 @@ function LiveClock() {
   const [clock, setClock] = useState(formatClock);
 
   useEffect(() => {
+    let timer: number | undefined;
     const tick = () => setClock(formatClock());
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
+    const sync = () => {
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      if (!document.hidden) {
+        tick();
+        timer = window.setInterval(tick, 1000);
+      }
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      if (timer !== undefined) clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
   }, []);
 
   return <span className="inline-block w-[8ch] text-right text-ink">{clock}</span>;
@@ -168,7 +182,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           <Link
             key={item.to}
             to={item.to}
-            {...(item.to === '/changelog' && changelogIntent)}
+            {...navRouteIntent(item.to)}
             aria-current={active ? 'page' : undefined}
             onClick={() => setOpen(false)}
             className={`flex items-center justify-between border-b border-line-subtle px-5 py-3.5 text-sm ${
@@ -239,7 +253,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
               <Link
                 key={item.to}
                 to={item.to}
-                {...(item.to === '/changelog' && changelogIntent)}
+                {...navRouteIntent(item.to)}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-full items-center border-l border-line-subtle whitespace-nowrap px-3 text-sm transition-colors xl:px-4 ${
                   active

@@ -89,6 +89,25 @@ function OpticalFilters() {
     // Routes, lazy admin panels and portals can mount after the filter host.
     document.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
     const mounts = new MutationObserver((records) => {
+      let hasElementMutation = false;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1) {
+            hasElementMutation = true;
+            break;
+          }
+        }
+        if (hasElementMutation) break;
+        for (const node of record.removedNodes) {
+          if (node.nodeType === 1) {
+            hasElementMutation = true;
+            break;
+          }
+        }
+        if (hasElementMutation) break;
+      }
+      if (!hasElementMutation) return;
+
       for (const element of observed) {
         if (element.isConnected) continue;
         window.clearTimeout(pending.get(element));
@@ -169,7 +188,7 @@ export function WormholeLiquidGlassFilters() {
       cancelAnimationFrame(frame);
       const { clientX, clientY } = event;
       frame = requestAnimationFrame(() => {
-        if (!target.isConnected) return;
+        if (!target.isConnected || active !== target) return;
         const { left, top } = target.getBoundingClientRect();
         target.style.setProperty('--lg-mx', `${clientX - left}px`);
         target.style.setProperty('--lg-my', `${clientY - top}px`);
