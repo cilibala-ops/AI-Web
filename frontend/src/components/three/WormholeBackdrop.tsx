@@ -128,6 +128,7 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let worker: Worker | undefined;
     let resizeTimer: number | undefined;
     let cacheSaveTimer: number | undefined;
+    let revealDoneTimer: number | undefined;
     let frameId = 0;
     let revealFrame1 = 0;
     let revealFrame2 = 0;
@@ -140,14 +141,28 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let flight = 0, lastScroll = window.scrollY;
     let lastSceneKey = '';
 
+    const finishReveal = () => {
+      if (!nebula || disposed) return;
+      window.clearTimeout(revealDoneTimer);
+      nebula.dataset.ready = 'done';
+    };
+
     const revealNebula = () => {
-      if (!nebula || nebula.dataset.ready === 'true') return;
+      if (!nebula || nebula.dataset.ready === 'revealing' || nebula.dataset.ready === 'done') return;
       cancelAnimationFrame(revealFrame1);
       cancelAnimationFrame(revealFrame2);
-      // Wait two frames so the GPU texture upload commits at opacity 0 before fading in.
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        nebula.dataset.ready = 'done';
+        return;
+      }
+      // Wait two frames so the GPU texture upload commits at reveal=0 before expanding from the throat.
       revealFrame1 = requestAnimationFrame(() => {
         revealFrame2 = requestAnimationFrame(() => {
-          if (!disposed && nebula.isConnected) nebula.dataset.ready = 'true';
+          if (disposed || !nebula.isConnected || nebula.dataset.ready === 'done') return;
+          nebula.dataset.ready = 'revealing';
+          nebula.addEventListener('animationend', finishReveal, { once: true });
+          window.clearTimeout(revealDoneTimer);
+          revealDoneTimer = window.setTimeout(finishReveal, 1500);
         });
       });
     };
@@ -214,6 +229,12 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       drawLights(time, parallaxX, parallaxY, flight);
 
       if (showNebula && nebula && backdrop) {
+        const maxR = Math.ceil(Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy)));
+        nebula.style.setProperty('--nebula-cx', `${cx.toFixed(1)}px`);
+        nebula.style.setProperty('--nebula-cy', `${cy.toFixed(1)}px`);
+        nebula.style.setProperty('--nebula-max-r', `${maxR}px`);
+        nebula.style.setProperty('--nebula-feather', `${Math.max(180, Math.round(maxR * 0.42))}px`);
+
         const fullScale = Math.min(ratio, Math.sqrt(1_940_000 / Math.max(1, width * height)));
         const fullW = Math.max(1, Math.round(width * fullScale));
         const fullH = Math.max(1, Math.round(height * fullScale));
@@ -306,6 +327,8 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       cancelAnimationFrame(revealFrame2);
       window.clearTimeout(resizeTimer);
       window.clearTimeout(cacheSaveTimer);
+      window.clearTimeout(revealDoneTimer);
+      nebula?.removeEventListener('animationend', finishReveal);
       worker?.terminate();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll);
