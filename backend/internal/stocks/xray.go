@@ -436,7 +436,9 @@ func quarterlyDiagnosis(rows []QuarterlyReport) (status, tag, summary string) {
 		return "green", "企稳回暖", prefix + metrics + "上期下滑后本期重新转正，有企稳回暖迹象，可观察后续能否延续。"
 	case r == nil || *r <= 0 || *p == 0:
 		return "amber", "有待观察", prefix + metrics + "营收与利润尚未同步向上，建议结合下期财报继续观察。"
-	case prev.ProfitYoY != nil && prev.RevenueYoY != nil && *p < *prev.ProfitYoY && *r < *prev.RevenueYoY:
+	case *p >= 20 && *r >= 20:
+		return "green", "势头向好", prefix + metrics + "营收和利润保持高速增长，生意扩张与赚钱势头都很强劲。"
+	case prev.ProfitYoY != nil && prev.RevenueYoY != nil && *prev.ProfitYoY-*p >= 2 && *r < *prev.RevenueYoY:
 		return "amber", "增速放缓", prefix + metrics + "收入和利润仍在增长，但扩张速度都比上一期有所放缓。"
 	case *p >= 10 && *r >= 10:
 		return "green", "势头向好", prefix + metrics + "营收和利润双双保持两位数增长，生意越做越大、赚得也更多。"
