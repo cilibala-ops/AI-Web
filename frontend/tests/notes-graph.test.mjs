@@ -112,10 +112,13 @@ test('computeClusteredGraph keeps all nodes within canvas margins and separates 
   });
 
   for (const n of layout.nodes) {
-    assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y));
+    assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z));
     assert.ok(n.x >= 60 && n.x <= 900, `node ${n.id} x out of bounds: ${n.x}`);
     assert.ok(n.y >= 40 && n.y <= 480, `node ${n.id} y out of bounds: ${n.y}`);
+    assert.ok(n.z >= -160 && n.z <= 160, `node ${n.id} z out of bounds: ${n.z}`);
   }
+  const uniqueDepths = new Set(layout.clusters.map((c) => Math.round(c.z)));
+  assert.ok(uniqueDepths.size >= 2, 'clusters should occupy staggered 3D depth tiers');
 
   // Note hubs should have non-overlapping bounding boxes
   const notes = layout.nodes.filter((n) => n.type === 'note');

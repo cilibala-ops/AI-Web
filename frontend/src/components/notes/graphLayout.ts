@@ -67,8 +67,10 @@ export interface LayoutNode {
   radius: number;
   x: number;
   y: number;
+  z: number;
   homeX: number;
   homeY: number;
+  homeZ: number;
   boxW: number;
   boxH: number;
   phaseX: number;
@@ -91,6 +93,7 @@ export interface ClusterRegion {
   palette: CategoryPalette;
   x: number;
   y: number;
+  z: number;
   radius: number;
   count: number;
 }
@@ -232,29 +235,36 @@ export function computeClusteredGraph(
     categoryPaletteMap.set(category, palette);
 
     const anchor = anchors[catIdx] ?? { x: width * 0.5, y: height * 0.52 };
+    const clusterDepths = [38, -42, 24, -56, 48, -28];
+    const baseZ = clusterDepths[catIdx % clusterDepths.length];
     const ringScaleX = Math.min(width * 0.16, compact ? 88 : 138);
     const ringScaleY = Math.min(height * 0.24, compact ? 74 : 106);
 
     members.forEach((n, mIdx) => {
       let x = anchor.x;
       let y = anchor.y;
+      let localZ = 0;
       if (members.length === 2) {
         x = anchor.x + (mIdx === 0 ? -48 : 48);
         y = anchor.y + (mIdx === 0 ? -28 : 28);
+        localZ = mIdx === 0 ? 34 : -34;
       } else if (members.length === 3) {
         const ang = -Math.PI / 2 + mIdx * ((Math.PI * 2) / 3) + 0.35;
         x = anchor.x + Math.cos(ang) * Math.min(width * 0.11, 88);
         y = anchor.y + Math.sin(ang) * Math.min(height * 0.11, 46);
+        localZ = Math.sin(ang * 1.3 + catIdx) * 44;
       } else if (members.length > 3) {
         const ang = (mIdx / members.length) * Math.PI * 2 - 0.55;
         const factor = mIdx % 2 === 0 ? 1 : 0.68;
         x = anchor.x + Math.cos(ang) * ringScaleX * factor;
         y = anchor.y + Math.sin(ang) * ringScaleY * factor;
+        localZ = Math.sin(ang * 1.7 + mIdx * 0.8) * 58;
       }
 
       const shortLabel = shortenNoteLabel(n.label, compact ? 10 : 14);
       const degree = noteRelatedCounts.get(n.id) ?? 0;
       const boxW = Math.min(estimateTextWidth(shortLabel, true) + 14, compact ? 124 : 172);
+      const z = baseZ + localZ;
 
       nodes.push({
         idx: nodes.length,
@@ -270,8 +280,10 @@ export function computeClusteredGraph(
         radius: 6 + Math.min(degree, 5) * 0.85,
         x,
         y,
+        z,
         homeX: anchor.x,
         homeY: anchor.y,
+        homeZ: baseZ,
         boxW,
         boxH: 34,
         phaseX: nodes.length * 1.47 + 0.3,
@@ -313,10 +325,15 @@ export function computeClusteredGraph(
         linkedNotes.length > 0
           ? linkedNotes.reduce((sum, item) => sum + item.y, 0) / linkedNotes.length
           : height * 0.52;
+      const avgZ =
+        linkedNotes.length > 0
+          ? linkedNotes.reduce((sum, item) => sum + item.z, 0) / linkedNotes.length
+          : 0;
 
       const angle = tIdx * 2.17 + 0.4;
       const shortLabel = t.label.length > 14 ? `${t.label.slice(0, 13)}…` : t.label;
       const boxW = Math.min(estimateTextWidth(shortLabel, false) + 12, 118);
+      const tagZ = avgZ + Math.cos(tIdx * 1.9) * 32;
 
       const tagNode: LayoutNode = {
         idx: nodes.length,
@@ -331,8 +348,10 @@ export function computeClusteredGraph(
         radius: 3.4 + Math.min(tagNoteCounts.get(t.id) ?? 2, 5) * 0.25,
         x: avgX + Math.cos(angle) * 32,
         y: avgY + Math.sin(angle) * 26,
+        z: tagZ,
         homeX: avgX,
         homeY: avgY,
+        homeZ: avgZ,
         boxW,
         boxH: 22,
         phaseX: tIdx * 1.31 + 1.2,
@@ -473,6 +492,7 @@ export function computeClusteredGraph(
     const members = nodes.filter((n) => n.type === 'note' && n.category === category);
     const cx = members.reduce((sum, m) => sum + m.x, 0) / Math.max(members.length, 1);
     const cy = members.reduce((sum, m) => sum + m.y, 0) / Math.max(members.length, 1);
+    const cz = members.reduce((sum, m) => sum + m.z, 0) / Math.max(members.length, 1);
     let maxDist = 48;
     for (const m of members) {
       maxDist = Math.max(maxDist, Math.hypot(m.x - cx, m.y - cy) + 40);
@@ -482,6 +502,7 @@ export function computeClusteredGraph(
       palette,
       x: cx,
       y: cy,
+      z: cz,
       radius: Math.min(maxDist, Math.min(width * 0.25, height * 0.44)),
       count: members.length,
     };
