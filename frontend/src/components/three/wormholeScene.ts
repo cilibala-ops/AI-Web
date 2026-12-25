@@ -80,7 +80,7 @@ export function createLights(fx: CanvasRenderingContext2D, scene: Scene) {
       rEnd: gate * (0.82 + gRand() * 0.42) + (i % 5 === 0 ? 0.42 * gRand() : 0),
       a0: gRand() * TAU,
       delay: gRand() * 0.28,
-      dur: 0.36 + gRand() * 0.30,
+      dur: 0.36 + gRand() * 0.3,
       warm: isWarm(i % gates.length),
       size: 0.6 + gRand() ** 1.8 * 1.4,
       arcLen: 0.16 + gRand() * 0.26,

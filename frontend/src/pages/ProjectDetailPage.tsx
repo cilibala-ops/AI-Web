@@ -1,19 +1,19 @@
+import { ArrowLeft, ArrowUpRight, Heart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, Heart } from 'lucide-react';
+import { Skeleton } from '../components/layout/MotionPrimitives';
+import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import {
   api,
   formatProjectStatus,
-  isSafeInternalPath,
-  sanitizeExternalUrl,
   hasLiked,
+  isSafeInternalPath,
+  type ProjectDetail,
   recordLike,
   recordViewOnce,
-  type ProjectDetail,
+  sanitizeExternalUrl,
 } from '../lib/api';
 import { projectsIntent } from '../lib/routePrefetch';
-import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
-import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function ProjectDetailPage() {
   const { slug = '' } = useParams();
@@ -39,11 +39,14 @@ function ProjectPageContent({ slug }: { slug: string }) {
         setLiked(hasLiked('project', slug, res.project.metricId));
         recordViewOnce('project', slug, res.project.metricId).then((counts) => {
           if (cancelled || !counts) return;
-          setProject((cur) => cur && {
-            ...cur,
-            views: Math.max(cur.views, counts.views),
-            likes: Math.max(cur.likes, counts.likes),
-          });
+          setProject(
+            (cur) =>
+              cur && {
+                ...cur,
+                views: Math.max(cur.views, counts.views),
+                likes: Math.max(cur.likes, counts.likes),
+              }
+          );
         });
       })
       .catch(() => {
@@ -62,7 +65,9 @@ function ProjectPageContent({ slug }: { slug: string }) {
     setLiked(true);
     try {
       const m = await recordLike('project', project.slug, project.metricId);
-      setProject((cur) => (cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur));
+      setProject((cur) =>
+        cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur
+      );
     } catch {
       setLiked(false);
     }
@@ -97,7 +102,9 @@ function ProjectPageContent({ slug }: { slug: string }) {
 
   const isInternalDemo = isSafeInternalPath(project.demoUrl);
   const demoUrl = isInternalDemo ? project.demoUrl : sanitizeExternalUrl(project.demoUrl);
-  const repoUrl = isSafeInternalPath(project.repoUrl) ? project.repoUrl : sanitizeExternalUrl(project.repoUrl);
+  const repoUrl = isSafeInternalPath(project.repoUrl)
+    ? project.repoUrl
+    : sanitizeExternalUrl(project.repoUrl);
 
   return (
     <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
@@ -125,9 +132,7 @@ function ProjectPageContent({ slug }: { slug: string }) {
           <h1 className="mt-5 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
             {project.title}
           </h1>
-          {project.subtitle && (
-            <p className="mt-2 text-sm text-ink-muted">{project.subtitle}</p>
-          )}
+          {project.subtitle && <p className="mt-2 text-sm text-ink-muted">{project.subtitle}</p>}
           <p className="mt-5 text-sm leading-[1.85] text-ink-body">{project.summary}</p>
 
           <div className="mt-6 flex flex-wrap items-center gap-2">

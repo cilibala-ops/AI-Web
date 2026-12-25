@@ -27,7 +27,7 @@ export function tone(value: number | null) {
 export function useSnapshot<T>(
   read: () => T | null,
   get: (options?: { silent?: boolean; force?: boolean }) => Promise<T>,
-  pending: (value: T) => boolean,
+  pending: (value: T) => boolean
 ) {
   const [data, setData] = useState<T | null>(read);
   const [failed, setFailed] = useState(false);
@@ -56,7 +56,10 @@ export function useSnapshot<T>(
       }
     }
     void load(revision > 0);
-    return () => { alive = false; window.clearTimeout(timer); };
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
   }, [get, pending, revision]);
-  return { data, replace, failed, retry: () => setRevision(n => n + 1) };
+  return { data, replace, failed, retry: () => setRevision((n) => n + 1) };
 }

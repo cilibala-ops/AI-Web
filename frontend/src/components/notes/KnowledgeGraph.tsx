@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KnowledgeGraph as GraphData } from '../../lib/api';
-import { isWormholeTheme, useTheme } from '../../lib/theme';
 import milkyWaySky from '../../assets/milky-way-sky.jpg';
 import wormholeSky from '../../assets/wormhole-sky.jpg';
+import type { KnowledgeGraph as GraphData } from '../../lib/api';
+import { isWormholeTheme, useTheme } from '../../lib/theme';
 
 interface SimNode {
   idx: number;
@@ -229,10 +229,21 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
       return {
         x: rx,
         y: ry,
-        vx: (layer === 0 ? 0.0005 : layer === 1 ? 0.0014 : 0.0022) * (i % 2 === 0 ? 1 : -0.6) / 60,
-        vy: (layer === 0 ? 0.0003 : 0.0009) * (i % 3 === 0 ? -1 : 1) / 60,
-        r: layer === 0 ? 0.55 + (i % 3) * 0.16 : layer === 1 ? 0.95 + (i % 3) * 0.22 : 1.5 + (i % 2) * 0.4,
-        alpha: layer === 0 ? 0.24 + (i % 5) * 0.07 : layer === 1 ? 0.46 + (i % 4) * 0.1 : 0.8 + (i % 3) * 0.06,
+        vx:
+          ((layer === 0 ? 0.0005 : layer === 1 ? 0.0014 : 0.0022) * (i % 2 === 0 ? 1 : -0.6)) / 60,
+        vy: ((layer === 0 ? 0.0003 : 0.0009) * (i % 3 === 0 ? -1 : 1)) / 60,
+        r:
+          layer === 0
+            ? 0.55 + (i % 3) * 0.16
+            : layer === 1
+              ? 0.95 + (i % 3) * 0.22
+              : 1.5 + (i % 2) * 0.4,
+        alpha:
+          layer === 0
+            ? 0.24 + (i % 5) * 0.07
+            : layer === 1
+              ? 0.46 + (i % 4) * 0.1
+              : 0.8 + (i % 3) * 0.06,
         depth: layer === 0 ? 0.18 : layer === 1 ? 0.52 : 0.95,
         twinkleSpeed: 0.75 + (i % 9) * 0.28,
         twinklePhase: i * 1.91,
@@ -433,11 +444,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           spawnRipple(rpos.x, rpos.y, hit.type === 'note' ? 66 : 40);
         }
         setHoveredLabel(
-          hit
-            ? hit.type === 'note'
-              ? `打开文章 → ${hit.label}`
-              : `筛选标签 → ${hit.label}`
-            : ''
+          hit ? (hit.type === 'note' ? `打开文章 → ${hit.label}` : `筛选标签 → ${hit.label}`) : ''
         );
       }
       canvas.style.cursor = hit ? 'pointer' : 'crosshair';
@@ -570,18 +577,27 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           m.x = (m.x + m.vx * 4.2 + 1) % 1;
           m.y = (m.y + m.vy * 3.8 + 1) % 1;
         }
-        const swayX = reducedMotion ? 0 : Math.sin(elapsedSec * 0.35 + m.twinklePhase) * 2.2 * m.depth;
-        const swayY = reducedMotion ? 0 : Math.cos(elapsedSec * 0.28 + m.twinklePhase * 1.3) * 1.8 * m.depth;
+        const swayX = reducedMotion
+          ? 0
+          : Math.sin(elapsedSec * 0.35 + m.twinklePhase) * 2.2 * m.depth;
+        const swayY = reducedMotion
+          ? 0
+          : Math.cos(elapsedSec * 0.28 + m.twinklePhase * 1.3) * 1.8 * m.depth;
         const mx = m.x * width - pxOffset * m.depth + swayX;
         const my = m.y * height - pyOffset * m.depth + swayY;
 
         // Calm baseline shimmer + occasional slow inhale/exhale breathing pulse
         const breathWave = reducedMotion
           ? 0
-          : Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * (0.24 + (i % 7) * 0.055) + m.twinklePhase * 1.9), 6);
+          : Math.pow(
+              0.5 + 0.5 * Math.sin(elapsedSec * (0.24 + (i % 7) * 0.055) + m.twinklePhase * 1.9),
+              6
+            );
         const twinkle = reducedMotion
           ? 0.8
-          : 0.28 + 0.36 * (0.5 + 0.5 * Math.sin(elapsedSec * m.twinkleSpeed * 0.7 + m.twinklePhase)) + breathWave * 0.72;
+          : 0.28 +
+            0.36 * (0.5 + 0.5 * Math.sin(elapsedSec * m.twinkleSpeed * 0.7 + m.twinklePhase)) +
+            breathWave * 0.72;
         const a = Math.min(1, m.alpha * twinkle);
         const radius = m.r * (1 + breathWave * 0.45);
 
@@ -695,8 +711,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const psY = renderedY[e.source.idx];
         const ptX = renderedX[e.target.idx];
         const ptY = renderedY[e.target.idx];
-        const focused =
-          !hovered || e.source.id === hovered.id || e.target.id === hovered.id;
+        const focused = !hovered || e.source.id === hovered.id || e.target.id === hovered.id;
 
         const mx = (psX + ptX) / 2;
         const my = (psY + ptY) / 2;
@@ -723,15 +738,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         ctx.quadraticCurveTo(cxp, cyp, ptX, ptY);
         if (e.kind === 'related') {
           ctx.setLineDash([5, 5]);
-          ctx.strokeStyle = focused
-            ? 'rgba(243, 243, 239, 0.45)'
-            : 'rgba(255, 255, 255, 0.05)';
+          ctx.strokeStyle = focused ? 'rgba(243, 243, 239, 0.45)' : 'rgba(255, 255, 255, 0.05)';
           ctx.lineWidth = focused ? 1.15 : 0.7;
         } else {
           ctx.setLineDash([]);
-          ctx.strokeStyle = focused
-            ? 'rgba(243, 243, 239, 0.20)'
-            : 'rgba(255, 255, 255, 0.04)';
+          ctx.strokeStyle = focused ? 'rgba(243, 243, 239, 0.20)' : 'rgba(255, 255, 255, 0.04)';
           ctx.lineWidth = focused ? 0.95 : 0.6;
         }
         ctx.stroke();
@@ -789,9 +800,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
         const posX = renderedX[n.idx];
         const posY = renderedY[n.idx];
         const focused =
-          !hovered ||
-          n.id === hovered.id ||
-          (activeNeighbors ? activeNeighbors.has(n.id) : false);
+          !hovered || n.id === hovered.id || (activeNeighbors ? activeNeighbors.has(n.id) : false);
         const alpha = focused ? 1 : 0.16;
 
         if (n.type === 'note') {
@@ -802,9 +811,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           const aura = ctx.createRadialGradient(posX, posY, 1, posX, posY, auraR);
           aura.addColorStop(
             0,
-            n === hovered
-              ? 'rgba(218, 236, 255, 0.45)'
-              : `rgba(186, 214, 255, ${0.24 * alpha})`
+            n === hovered ? 'rgba(218, 236, 255, 0.45)' : `rgba(186, 214, 255, ${0.24 * alpha})`
           );
           aura.addColorStop(1, 'rgba(130, 175, 255, 0)');
           ctx.fillStyle = aura;
@@ -823,9 +830,7 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
           ctx.setLineDash([3, 4]);
           ctx.arc(0, 0, n.radius + 7 + (n === hovered ? 3 : heartbeat * 0.4), 0, Math.PI * 2);
           ctx.strokeStyle =
-            n === hovered
-              ? 'rgba(255, 255, 255, 0.72)'
-              : `rgba(243, 243, 239, ${0.26 * alpha})`;
+            n === hovered ? 'rgba(255, 255, 255, 0.72)' : `rgba(243, 243, 239, ${0.26 * alpha})`;
           ctx.lineWidth = 1;
           ctx.stroke();
           ctx.setLineDash([]);
@@ -943,11 +948,11 @@ export function KnowledgeGraph({ graph, onSelectNote, onSelectTag }: Props) {
             关联连线
           </span>
         </div>
-        <div className="text-[#F3F3EF]">
-          {hoveredLabel || '滑动 · 拖拽 · 点击节点探索'}
-        </div>
+        <div className="text-[#F3F3EF]">{hoveredLabel || '滑动 · 拖拽 · 点击节点探索'}</div>
       </div>
-      <div className={`relative h-[440px] w-full overflow-hidden sm:h-[520px] ${voidWormhole ? 'bg-[#000000]' : wormhole ? 'bg-[#030611]' : 'bg-[#040814]'}`}>
+      <div
+        className={`relative h-[440px] w-full overflow-hidden sm:h-[520px] ${voidWormhole ? 'bg-[#000000]' : wormhole ? 'bg-[#030611]' : 'bg-[#040814]'}`}
+      >
         {/* Wormhole deep-space sky under wormhole skin, pure black void under wormhole-void, Milky Way photo under other skins */}
         {!voidWormhole && (
           <div

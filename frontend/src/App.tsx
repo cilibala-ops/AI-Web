@@ -1,16 +1,21 @@
 import {
   Component,
+  type ComponentType,
+  type ErrorInfo,
   lazy,
+  type ReactNode,
   Suspense,
   useEffect,
   useRef,
   useState,
-  type ComponentType,
-  type ErrorInfo,
-  type ReactNode,
 } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { api, readSWRCache, subscribeBootstrap, type BootstrapPayload } from './lib/api';
+import { Footer } from './components/layout/Footer';
+import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
+import { Navbar } from './components/layout/Navbar';
+import { WormholeLiquidGlassFilters } from './components/layout/WormholeLiquidGlassFilters';
+import { api, type BootstrapPayload, readSWRCache, subscribeBootstrap } from './lib/api';
+import { PresenceProvider } from './lib/presence';
 import {
   loadChangelogPage,
   loadFundsPage,
@@ -23,11 +28,6 @@ import {
   loadStocksPage,
 } from './lib/routePrefetch';
 import { isWormholeTheme, ThemeProvider, useTheme } from './lib/theme';
-import { PresenceProvider } from './lib/presence';
-import { Navbar } from './components/layout/Navbar';
-import { Footer } from './components/layout/Footer';
-import { WormholeLiquidGlassFilters } from './components/layout/WormholeLiquidGlassFilters';
-import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
 import { HomePage } from './pages/HomePage';
 
 const CHUNK_RELOAD_KEY = 'yellven_chunk_reload_ts';
@@ -35,7 +35,7 @@ const CHUNK_RELOAD_KEY = 'yellven_chunk_reload_ts';
 // Let Vite reject the import. Only lazyWithRetry should reload for a failed
 // navigation, while a speculative import can catch the same error silently.
 const preloadErrors = new WeakSet<Error>();
-window.addEventListener('vite:preloadError', event => {
+window.addEventListener('vite:preloadError', (event) => {
   preloadErrors.add(event.payload);
 });
 
@@ -65,9 +65,7 @@ function triggerSafeReloadOnce(): boolean {
   return false;
 }
 
-function lazyWithRetry<T extends ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-) {
+function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
   return lazy(() =>
     factory().catch((err) => {
       if (isChunkLoadError(err) && triggerSafeReloadOnce()) {
@@ -111,9 +109,7 @@ class RouteErrorBoundary extends Component<
             <div className="font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
               页面资源已更新
             </div>
-            <h2 className="mt-2 text-lg font-semibold text-ink">
-              站点资源刚刚更新或加载中断
-            </h2>
+            <h2 className="mt-2 text-lg font-semibold text-ink">站点资源刚刚更新或加载中断</h2>
             <p className="mt-2 text-xs leading-relaxed text-ink-muted">
               点击下方按钮重新加载最新页面资源即可恢复正常。
             </p>
@@ -133,7 +129,8 @@ class RouteErrorBoundary extends Component<
 }
 
 const LabPage = lazyWithRetry(() => {
-  const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+  const tab =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
   if (tab === 'ndx') void api.prefetchNdxHistory();
   else if (tab === 'kline') void api.prefetchKlineStats();
   else if (!tab || tab === 'globe') void api.prefetchVisitorGlobe();
@@ -143,10 +140,7 @@ const GeekTerminal = lazyWithRetry(() => import('./components/terminal/GeekTermi
 const SitePet = lazyWithRetry(() => import('./components/pet/SitePet'));
 const loadWormholeBackdrop = () => import('./components/three/WormholeBackdrop');
 const WormholeBackdrop = lazyWithRetry(loadWormholeBackdrop);
-if (
-  typeof document !== 'undefined' &&
-  isWormholeTheme(document.documentElement.dataset.theme)
-) {
+if (typeof document !== 'undefined' && isWormholeTheme(document.documentElement.dataset.theme)) {
   void loadWormholeBackdrop();
 }
 const FundsPage = lazyWithRetry(() => {
@@ -170,9 +164,14 @@ const NotesPage = lazyWithRetry(() => {
   return loadNotesPage();
 });
 const NoteDetailPage = lazyWithRetry(() => {
-  const match = typeof window !== 'undefined' ? window.location.pathname.match(/^\/notes\/([^/?#]+)/) : null;
+  const match =
+    typeof window !== 'undefined' ? window.location.pathname.match(/^\/notes\/([^/?#]+)/) : null;
   if (match?.[1]) {
-    try { void api.prefetchNote(decodeURIComponent(match[1])); } catch { /* ignore malformed URI */ }
+    try {
+      void api.prefetchNote(decodeURIComponent(match[1]));
+    } catch {
+      /* ignore malformed URI */
+    }
   }
   return loadNoteDetailPage();
 });
@@ -181,9 +180,14 @@ const ProjectsPage = lazyWithRetry(() => {
   return loadProjectsPage();
 });
 const ProjectDetailPage = lazyWithRetry(() => {
-  const match = typeof window !== 'undefined' ? window.location.pathname.match(/^\/projects\/([^/?#]+)/) : null;
+  const match =
+    typeof window !== 'undefined' ? window.location.pathname.match(/^\/projects\/([^/?#]+)/) : null;
   if (match?.[1]) {
-    try { void api.prefetchProject(decodeURIComponent(match[1])); } catch { /* ignore malformed URI */ }
+    try {
+      void api.prefetchProject(decodeURIComponent(match[1]));
+    } catch {
+      /* ignore malformed URI */
+    }
   }
   return loadProjectDetailPage();
 });
@@ -258,10 +262,23 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
 function TerminalLauncher() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const toggle = () => setOpen(value => !value);
+    const toggle = () => setOpen((value) => !value);
     function keyboard(e: KeyboardEvent) {
-      if (e.key !== '`' || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
-      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select'))) return;
+      if (
+        e.key !== '`' ||
+        e.repeat ||
+        e.isComposing ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.defaultPrevented
+      )
+        return;
+      if (
+        e.target instanceof HTMLElement &&
+        (e.target.isContentEditable || e.target.closest('input, textarea, select'))
+      )
+        return;
       e.preventDefault();
       toggle();
     }
@@ -272,7 +289,11 @@ function TerminalLauncher() {
       window.removeEventListener('observatory:toggle-terminal', toggle);
     };
   }, []);
-  return open ? <Suspense fallback={null}><GeekTerminal onClose={() => setOpen(false)} /></Suspense> : null;
+  return open ? (
+    <Suspense fallback={null}>
+      <GeekTerminal onClose={() => setOpen(false)} />
+    </Suspense>
+  ) : null;
 }
 
 function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
@@ -284,7 +305,9 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const site = bootstrap?.site ?? null;
 
   return (
-    <div className={`flex min-h-screen flex-col text-ink ${showWormhole ? 'isolate bg-transparent' : 'bg-bg'}`}>
+    <div
+      className={`flex min-h-screen flex-col text-ink ${showWormhole ? 'isolate bg-transparent' : 'bg-bg'}`}
+    >
       {showWormhole && (
         <>
           <Suspense fallback={null}>
@@ -292,7 +315,9 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
           </Suspense>
           <WormholeLiquidGlassFilters />
           <div
-            className={isAdminRoute ? 'wormhole-top-scrim wormhole-top-scrim--admin' : 'wormhole-top-scrim'}
+            className={
+              isAdminRoute ? 'wormhole-top-scrim wormhole-top-scrim--admin' : 'wormhole-top-scrim'
+            }
             aria-hidden="true"
           />
         </>

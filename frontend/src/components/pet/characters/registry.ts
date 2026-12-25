@@ -20,5 +20,5 @@ export const PET_CHARACTERS: readonly PetCharacterSpec[] = [
 ];
 
 export function getPetCharacter(id: string) {
-  return PET_CHARACTERS.find(character => character.id === id) ?? PET_CHARACTERS[0];
+  return PET_CHARACTERS.find((character) => character.id === id) ?? PET_CHARACTERS[0];
 }

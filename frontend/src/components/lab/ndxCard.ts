@@ -4,13 +4,15 @@ export const money = (n: number) => '¥' + Math.round(n).toLocaleString('zh-CN')
 export const percent = (n: number) => (n * 100).toFixed(1) + '%';
 export const cutoff = '2026 年 12 月暂用 23 日指数、18 日汇率';
 export const metrics = (r: Result) => [
-  ['期末市值', money(r.value)], ['累计收益率', percent(r.totalReturn)],
-  ['年化收益率', percent(r.cagr)], ['最大回撤', percent(-r.drawdown)],
+  ['期末市值', money(r.value)],
+  ['累计收益率', percent(r.totalReturn)],
+  ['年化收益率', percent(r.cagr)],
+  ['最大回撤', percent(-r.drawdown)],
 ];
 
 export function chart(r: Result, w: number, h: number) {
-  const max = Math.max(...r.points.map(p => Math.max(p.value, p.principal))) * 1.08;
-  const x = (i: number) => i * w / (r.points.length - 1);
+  const max = Math.max(...r.points.map((p) => Math.max(p.value, p.principal))) * 1.08;
+  const x = (i: number) => (i * w) / (r.points.length - 1);
   const y = (n: number) => h * (1 - n / max);
   return { max, x, y };
 }
@@ -24,14 +26,25 @@ export interface CardThemeOptions {
 }
 
 function readVar(name: string, fallback: string): string {
-  if (typeof window === 'undefined' || typeof getComputedStyle !== 'function' || !document.documentElement) {
+  if (
+    typeof window === 'undefined' ||
+    typeof getComputedStyle !== 'function' ||
+    !document.documentElement
+  ) {
     return fallback;
   }
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value || fallback;
 }
 
-function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function roundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.lineTo(x + w - r, y);
@@ -49,7 +62,7 @@ export function downloadCard(
   r: Result,
   theme: CardThemeOptions,
   strategy: string,
-  cutoffLabel = cutoff,
+  cutoffLabel = cutoff
 ) {
   const canvas = document.createElement('canvas');
   canvas.width = 1440;
@@ -63,7 +76,11 @@ export function downloadCard(
   const voidWormhole = themeId === 'wormhole-void';
   const light = theme.mode === 'light' || themeId === 'paper' || themeId === 'porcelain';
 
-  const bg = voidWormhole ? '#000000' : wormhole ? '#060c1b' : readVar('--bg', light ? '#f8f5ed' : '#0b0e14');
+  const bg = voidWormhole
+    ? '#000000'
+    : wormhole
+      ? '#060c1b'
+      : readVar('--bg', light ? '#f8f5ed' : '#0b0e14');
   const surface = voidWormhole
     ? 'rgba(15, 17, 23, 0.78)'
     : wormhole
@@ -106,7 +123,16 @@ export function downloadCard(
     }
   }
 
-  function text(value: string, x: number, y: number, size = 14, color = ink, bold = false, align: CanvasTextAlign = 'left', limit = 640) {
+  function text(
+    value: string,
+    x: number,
+    y: number,
+    size = 14,
+    color = ink,
+    bold = false,
+    align: CanvasTextAlign = 'left',
+    limit = 640
+  ) {
     ctx!.fillStyle = color;
     ctx!.textAlign = align;
     ctx!.font = `${bold ? 700 : 400} ${size}px -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif`;
@@ -125,7 +151,10 @@ export function downloadCard(
   text(`${startMonth}  →  ${endMonth}   ·   ${strategy}`, 36, 102, 13, muted);
 
   // 3. Inner Glass / Surface Card mirroring the live UI
-  const cardX = 36, cardY = 122, cardW = 648, cardH = 362;
+  const cardX = 36,
+    cardY = 122,
+    cardW = 648,
+    cardH = 362;
   roundedRect(ctx, cardX, cardY, cardW, cardH, wormhole ? 16 : 0);
   ctx.fillStyle = surface;
   ctx.fill();
@@ -187,7 +216,7 @@ export function downloadCard(
   ctx.lineTo(plotW, plotH);
   ctx.closePath();
   ctx.fillStyle = area;
-  ctx.globalAlpha = .24;
+  ctx.globalAlpha = 0.24;
   ctx.fill();
   ctx.globalAlpha = 1;
 
@@ -196,7 +225,9 @@ export function downloadCard(
   ctx.strokeStyle = muted;
   ctx.setLineDash([5, 6]);
   ctx.lineWidth = 1.4;
-  r.points.forEach((p, i) => (i ? ctx.lineTo(x(i), y(p.principal)) : ctx.moveTo(x(i), y(p.principal))));
+  r.points.forEach((p, i) =>
+    i ? ctx.lineTo(x(i), y(p.principal)) : ctx.moveTo(x(i), y(p.principal))
+  );
   ctx.stroke();
 
   // NDX solid curve
@@ -210,7 +241,7 @@ export function downloadCard(
 
   // Milestone circles along curve
   for (const date of theme.milestoneDates ?? []) {
-    const idx = r.points.findIndex(p => p.month === date);
+    const idx = r.points.findIndex((p) => p.month === date);
     if (idx < 0) continue;
     ctx.beginPath();
     ctx.arc(x(idx), y(r.points[idx].value), 4.2, 0, Math.PI * 2);
@@ -242,7 +273,7 @@ export function downloadCard(
     13,
     ink,
     true,
-    'center',
+    'center'
   );
 
   // 7. Footer disclaimer

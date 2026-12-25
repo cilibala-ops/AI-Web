@@ -18,13 +18,24 @@ const { outputText } = ts.transpileModule(source('components/pet/petEngine.ts'),
 // Deliberately provide no require, React, window, or storage.
 vm.runInNewContext(outputText, { exports: engine });
 const {
-  clampPetPosition, createInitialPetState, pickJetpackVariant, pickNextAutonomousAction, readPetPrefs,
-  resolvePetSpeech, speak, startPetAction, stepPetState, writePetPrefs,
+  clampPetPosition,
+  createInitialPetState,
+  pickJetpackVariant,
+  pickNextAutonomousAction,
+  readPetPrefs,
+  resolvePetSpeech,
+  speak,
+  startPetAction,
+  stepPetState,
+  writePetPrefs,
 } = engine;
 const desktop = { width: 1280, height: 800, ...engine.DESKTOP_PET_SIZE };
 const mobile = { width: 320, height: 568, ...engine.MOBILE_PET_SIZE };
 const context = { pathname: '/', themeId: 'wormhole', hour: 14, action: 'idle' };
-const fixed = (value = 0.5) => () => value;
+const fixed =
+  (value = 0.5) =>
+  () =>
+    value;
 const initial = (view = desktop) => createInitialPetState(view.width, view.petWidth, 0);
 const start = (state, action, view = desktop, rng = fixed(), options) =>
   startPetAction(state, action, view.width, view.petWidth, 0, rng, { viewport: view, ...options });
@@ -32,7 +43,10 @@ const step = (state, time, view = desktop, dt = 16, muted = false, rng = fixed()
   stepPetState(state, dt, time, view, context, muted, rng);
 
 test('initial idle pose and margins adapt to desktop, mobile and tiny viewports', () => {
-  assert.deepEqual([desktop.petWidth, desktop.petHeight, mobile.petWidth, mobile.petHeight], [68, 78, 56, 64]);
+  assert.deepEqual(
+    [desktop.petWidth, desktop.petHeight, mobile.petWidth, mobile.petHeight],
+    [68, 78, 56, 64]
+  );
   for (const view of [desktop, mobile, { ...mobile, width: 70, height: 95 }]) {
     const { width, height, petWidth, petHeight } = view;
     const pet = createInitialPetState(width, petWidth, 123);
@@ -41,7 +55,7 @@ test('initial idle pose and margins adapt to desktop, mobile and tiny viewports'
     assert.equal(pet.y, 0);
     assert.equal(pet.speech, null);
     const maxX = Math.max(16, width - petWidth - 16);
-    assert.ok(pet.x >= maxX * .7 && pet.x <= maxX);
+    assert.ok(pet.x >= maxX * 0.7 && pet.x <= maxX);
     const clamp = (x, y) => ({ ...clampPetPosition(x, y, width, height, petWidth, petHeight) });
     assert.deepEqual(clamp(-500, -12), { x: 16, y: 0 });
     assert.deepEqual(clamp(5000, 9999), { x: maxX, y: Math.max(0, height - petHeight - 80) });
@@ -52,7 +66,7 @@ test('initial idle pose and margins adapt to desktop, mobile and tiny viewports'
 test('autonomous selection follows weights and excludes successive flights', () => {
   const counts = { idle: 0, wave: 0, jetpack: 0, walk: 0 };
   for (let i = 0; i < 100; i++) {
-    const rng = fixed((i + .5) / 100);
+    const rng = fixed((i + 0.5) / 100);
     counts[pickNextAutonomousAction('idle', rng)]++;
     assert.ok(['idle', 'wave', 'walk'].includes(pickNextAutonomousAction('jetpack', rng)));
   }
@@ -63,17 +77,17 @@ test('walk chooses reachable targets, faces them and advances at the specified s
   for (const view of [desktop, mobile, { ...mobile, width: 148 }]) {
     const right = view.width - view.petWidth - 16;
     for (const x of [16, (16 + right) / 2, right]) {
-      for (const roll of [0, .49, .99]) {
+      for (const roll of [0, 0.49, 0.99]) {
         const walk = start({ ...initial(view), x }, 'walk', view, fixed(roll));
         const distance = Math.abs(walk.targetX - x);
         assert.ok(distance >= Math.min(90, Math.max(right - x, x - 16)));
         assert.equal(walk.direction, walk.targetX < x ? 'left' : 'right');
-        const speed = distance * 1000 / walk.actionEndsAt;
+        const speed = (distance * 1000) / walk.actionEndsAt;
         assert.ok(speed >= 65 && speed <= 95);
         let pet = walk;
         for (let i = 1; i <= 20; i++) {
           const previous = pet.x;
-          pet = step(pet, i / 20 * walk.actionEndsAt, view);
+          pet = step(pet, (i / 20) * walk.actionEndsAt, view);
           assert.ok(pet.x >= 16 && pet.x <= right);
           assert.ok((pet.x - previous) * (walk.targetX - x) > 0);
           assert.equal(pet.y, 0);
@@ -91,12 +105,12 @@ test('walk eases in, cruises at constant speed and brakes to the exact endpoint'
       const walk = start({ ...initial(view), x }, 'walk', view);
       const duration = walk.actionEndsAt;
       const dt = Math.min(32, duration / 32);
-      const at = t => step(walk, t, view, dt).x;
-      const travel = t => Math.abs(at(t + dt) - at(t));
+      const at = (t) => step(walk, t, view, dt).x;
+      const travel = (t) => Math.abs(at(t + dt) - at(t));
       const cruise = travel(duration / 2);
       assert.ok(travel(0) < travel(dt) && travel(dt) < cruise);
       assert.ok(Math.abs(travel(duration / 3) - cruise) < 1e-8);
-      assert.ok(Math.abs(travel(2 * duration / 3) - cruise) < 1e-8);
+      assert.ok(Math.abs(travel((2 * duration) / 3) - cruise) < 1e-8);
       assert.ok(travel(duration - dt) < travel(duration - 2 * dt));
       assert.ok(travel(duration - 2 * dt) < cruise);
       assert.equal(at(0), x);
@@ -113,7 +127,7 @@ test('action changes preserve the bank and settle upright along the shortest arc
       assert.equal(landing.tilt, tilt);
       const bank = tilt - 360 * Math.round(tilt / 360);
       const next = step(landing, 16);
-      assert.ok(Math.abs(next.tilt - bank * Math.exp(-.16)) < 1e-8);
+      assert.ok(Math.abs(next.tilt - bank * Math.exp(-0.16)) < 1e-8);
       const later = step(next, 100, desktop, 84);
       assert.ok(Math.abs(later.tilt - step(landing, 100, desktop, 100).tilt) < 1e-8);
       assert.equal(step(later, 700, desktop, 600).tilt, 0);
@@ -123,7 +137,7 @@ test('action changes preserve the bank and settle upright along the shortest arc
 
 test('a walk requested in flight lands before the first step', () => {
   const flight = start(initial(), 'jetpack', desktop, fixed(), { variant: 'cruise' });
-  const peak = step(flight, flight.actionEndsAt * .575);
+  const peak = step(flight, flight.actionEndsAt * 0.575);
   let pet = start(peak, 'walk');
   assert.equal(pet.y, peak.y);
   assert.ok(pet.falling);
@@ -152,21 +166,37 @@ test('a new launch settles residual rotation during the crouch', () => {
 
 function loadRobotRenderer() {
   const { outputText } = ts.transpileModule(source('components/pet/characters/AstroBotSvg.tsx'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2020,
+    },
   });
   const components = {};
   vm.runInNewContext(outputText, { exports: components, require: createRequire(import.meta.url) });
-  return (action, direction, options = {}) => renderToStaticMarkup(createElement(components.AstroBotSvg, {
-    action, direction, y: 0, petHeight: 78, progress: .5, thrusterActive: action === 'jetpack',
-    ...options,
-  }));
+  return (action, direction, options = {}) =>
+    renderToStaticMarkup(
+      createElement(components.AstroBotSvg, {
+        action,
+        direction,
+        y: 0,
+        petHeight: 78,
+        progress: 0.5,
+        thrusterActive: action === 'jetpack',
+        ...options,
+      })
+    );
 }
 const render = loadRobotRenderer();
 
 // Run the real button handlers without a DOM. Record state writes in order so
 // we can tell whether the pose changes before the menu pauses the simulation.
 const sitePetCode = ts.transpileModule(source('components/pet/SitePet.tsx'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    jsx: ts.JsxEmit.ReactJSX,
+    target: ts.ScriptTarget.ES2020,
+  },
 }).outputText;
 
 function petButton(state) {
@@ -177,8 +207,13 @@ function petButton(state) {
   }
   const modules = {
     react: {
-      useCallback: fn => fn, useEffect: () => {}, useRef: current => ({ current }),
-      useState: init => [typeof init === 'function' ? init() : init, value => changes.push(value)],
+      useCallback: (fn) => fn,
+      useEffect: () => {},
+      useRef: (current) => ({ current }),
+      useState: (init) => [
+        typeof init === 'function' ? init() : init,
+        (value) => changes.push(value),
+      ],
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': { useLocation: () => context },
@@ -188,14 +223,19 @@ function petButton(state) {
   };
   const exports = {};
   vm.runInNewContext(sitePetCode, {
-    exports, require: id => modules[id],
+    exports,
+    require: (id) => modules[id],
     document: { documentElement: { clientWidth: desktop.width }, hidden: false },
     window: { innerHeight: desktop.height, matchMedia: () => ({ matches: false }) },
   });
   exports.default();
   function contextMenu() {
     let prevented = false;
-    button.onContextMenu({ preventDefault: () => { prevented = true; } });
+    button.onContextMenu({
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
     assert.ok(prevented);
   }
   return { button, changes, contextMenu };
@@ -216,8 +256,11 @@ test('right-click stops a walk in place and turns toward the user before opening
 test('right-click leaves ignition, flight, falls and drags uninterrupted with the menu closed', () => {
   const launch = start(initial(), 'jetpack', desktop, fixed(), { variant: 'cruise' });
   for (const state of [
-    launch, step(launch, launch.actionEndsAt / 2), { ...initial(), falling: true },
-    { ...start(initial(), 'walk'), y: 12 }, start(initial(), 'dragged'),
+    launch,
+    step(launch, launch.actionEndsAt / 2),
+    { ...initial(), falling: true },
+    { ...start(initial(), 'walk'), y: 12 },
+    start(initial(), 'dragged'),
   ]) {
     const { button, changes, contextMenu } = petButton(state);
     const right = { isPrimary: true, pointerId: 1, pointerType: 'mouse', button: 2, buttons: 2 };
@@ -231,8 +274,16 @@ test('right-click leaves ignition, flight, falls and drags uninterrupted with th
 
 test('an ignored airborne long-press cannot trigger a drag or wave on release', () => {
   const { button, changes, contextMenu } = petButton(start(initial(), 'jetpack'));
-  const touch = { isPrimary: true, pointerId: 1, pointerType: 'touch', button: 0, buttons: 1,
-    clientX: 0, clientY: 0, currentTarget: { setPointerCapture() {} } };
+  const touch = {
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'touch',
+    button: 0,
+    buttons: 1,
+    clientX: 0,
+    clientY: 0,
+    currentTarget: { setPointerCapture() {} },
+  };
   button.onPointerDown(touch);
   contextMenu();
   button.onPointerMove({ ...touch, clientX: 20 });
@@ -242,8 +293,16 @@ test('an ignored airborne long-press cannot trigger a drag or wave on release', 
 
 test('a context click preserves the primary pointer needed to release an active drag', () => {
   const { button, changes, contextMenu } = petButton(initial());
-  const mouse = { isPrimary: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1,
-    clientX: 0, clientY: 120, currentTarget: { setPointerCapture() {} } };
+  const mouse = {
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'mouse',
+    button: 0,
+    buttons: 1,
+    clientX: 0,
+    clientY: 120,
+    currentTarget: { setPointerCapture() {} },
+  };
   button.onPointerDown(mouse);
   button.onPointerMove({ ...mouse, clientY: 40 });
   assert.equal(changes.at(-1).action, 'dragged');
@@ -257,9 +316,12 @@ test('a context click preserves the primary pointer needed to release an active 
 
 test('pose entries distinguish turns, landing, recovery and wake without replaying on ordinary waves', () => {
   for (const [previousAction, action, entry] of [
-    ['idle', 'walk', 'turn-in'], ['walk', 'wave', 'turn-out'],
-    ['jetpack', 'dizzy', 'plop'], ['dizzy', 'idle', 'stand'],
-    ['wave', 'sleep', 'sleep'], ['sleep', 'wave', 'wake'],
+    ['idle', 'walk', 'turn-in'],
+    ['walk', 'wave', 'turn-out'],
+    ['jetpack', 'dizzy', 'plop'],
+    ['dizzy', 'idle', 'stand'],
+    ['wave', 'sleep', 'sleep'],
+    ['sleep', 'wave', 'wake'],
   ]) {
     const pose = render(action, 'left', { previousAction });
     assert.ok(pose.includes('data-entry="' + entry + '"'));
@@ -275,7 +337,7 @@ test('the active pet sits on the viewport edge and its shadow stays there during
     for (const action of ['idle', 'wave', 'walk']) {
       assert.match(render(action, 'right', { petHeight }), /translate\(34 77\.5\) scale\(1\)/);
     }
-    const ignition = render('jetpack', 'right', { petHeight, progress: .13 });
+    const ignition = render('jetpack', 'right', { petHeight, progress: 0.13 });
     const airborne = render('jetpack', 'right', { petHeight, y: petHeight });
     assert.match(airborne, /translate\(34 155\.5\)/);
     assert.equal(ignition.match(/site-pet-flame/g)?.length, 4); // Two jets and two ground flares.
@@ -302,7 +364,7 @@ test('only the walking pose mirrors for leftward travel and sleep text stays upr
 test('variant selection is even and remembers the last takeoff through intervening actions', () => {
   const counts = { misfire: 0, cruise: 0, overdrive: 0 };
   for (let i = 0; i < 300; i++) {
-    const rng = fixed((i + .5) / 300);
+    const rng = fixed((i + 0.5) / 300);
     counts[pickJetpackVariant(undefined, rng)]++;
     for (const last of Object.keys(counts)) assert.notEqual(pickJetpackVariant(last, rng), last);
   }
@@ -330,7 +392,7 @@ test('misfire sputters, wobbles, cuts out, plops and pauses to speak once', () =
     let landingSpeech;
     for (let i = 1; i < 100; i++) {
       const previous = pet;
-      pet = step(pet, i * duration / 100, desktop, duration / 100, muted);
+      pet = step(pet, (i * duration) / 100, desktop, duration / 100, muted);
       top = Math.max(top, pet.y);
       if (i < 16) assert.equal(pet.y, 0);
       if (pet.flameIntensity === 'sputter') sputtered = true;
@@ -362,23 +424,24 @@ test('cruise crouches, ignites, banks through an arc and lands without a second 
   for (const view of [desktop, mobile]) {
     const flight = start(initial(view), 'jetpack', view, fixed(), { variant: 'cruise' });
     assert.ok(flight.actionEndsAt >= 4800 && flight.actionEndsAt <= 6200);
-    const at = fraction => step(flight, fraction * flight.actionEndsAt, view, 16, false, fixed(.99));
-    assert.equal(at(.1).thrusterActive, false);
-    assert.equal(at(.13).thrusterActive, true);
-    assert.equal(at(.15).y, 0);
-    assert.equal(at(.15).x, flight.x);
-    const peak = at(.575);
-    assert.ok(Math.abs(peak.y - .52 * (view.height - view.petHeight - 104)) < 1e-6);
-    assert.ok(at(.3).y > 0 && at(.3).y < peak.y);
-    assert.ok(at(.75).y < peak.y && at(.75).y > at(.9).y);
-    assert.ok(at(.99).thrusterActive && at(.99).y < 1);
+    const at = (fraction) =>
+      step(flight, fraction * flight.actionEndsAt, view, 16, false, fixed(0.99));
+    assert.equal(at(0.1).thrusterActive, false);
+    assert.equal(at(0.13).thrusterActive, true);
+    assert.equal(at(0.15).y, 0);
+    assert.equal(at(0.15).x, flight.x);
+    const peak = at(0.575);
+    assert.ok(Math.abs(peak.y - 0.52 * (view.height - view.petHeight - 104)) < 1e-6);
+    assert.ok(at(0.3).y > 0 && at(0.3).y < peak.y);
+    assert.ok(at(0.75).y < peak.y && at(0.75).y > at(0.9).y);
+    assert.ok(at(0.99).thrusterActive && at(0.99).y < 1);
     assert.notEqual(peak.x, flight.x);
     assert.ok(peak.x >= 16 && peak.x <= view.width - view.petWidth - 16);
     const landed = at(1);
     assert.equal(landed.y, 0);
     assert.equal(landed.thrusterActive, false);
     assert.notEqual(landed.action, 'jetpack');
-    const low = step(flight, .55 * flight.actionEndsAt, { ...view, height: view.petHeight + 105 });
+    const low = step(flight, 0.55 * flight.actionEndsAt, { ...view, height: view.petHeight + 105 });
     assert.ok(low.y > 0 && low.y <= 9);
     assert.equal(peak.flameIntensity, 'normal');
     assert.ok(Math.abs(peak.tilt) > 18 && Math.abs(peak.tilt) <= 22);
@@ -389,25 +452,27 @@ test('cruise crouches, ignites, banks through an arc and lands without a second 
 test('cruise scales its span and peak while staying inside the safe rectangle', () => {
   for (const view of [desktop, mobile, { ...desktop, width: 1920, height: 1080 }]) {
     const space = view.width - view.petWidth;
-    const margin = Math.min(48, Math.max(16, space * .08));
+    const margin = Math.min(48, Math.max(16, space * 0.08));
     const span = space - 2 * margin;
     const ceiling = view.height - view.petHeight - 104;
     for (const x of [16, space / 2, space - 16]) {
-      for (const roll of [0, .5, .999]) {
-        const flight = start({ ...initial(view), x }, 'jetpack', view, fixed(roll), { variant: 'cruise' });
+      for (const roll of [0, 0.5, 0.999]) {
+        const flight = start({ ...initial(view), x }, 'jetpack', view, fixed(roll), {
+          variant: 'cruise',
+        });
         let peak = 0;
         let pet = flight;
         for (let i = 1; i <= 200; i++) {
-          pet = step(pet, flight.actionEndsAt * i / 200, view, flight.actionEndsAt / 200);
+          pet = step(pet, (flight.actionEndsAt * i) / 200, view, flight.actionEndsAt / 200);
           assert.ok(pet.x >= margin - 1e-6 && pet.x <= space - margin + 1e-6);
           assert.ok(pet.y <= ceiling);
           if (i > 30 && i < 200) assert.ok(pet.y > 0);
           peak = Math.max(peak, pet.y);
         }
         const distance = Math.abs(pet.x - flight.x);
-        assert.ok(distance >= .5 * span - 1e-6 && distance <= .78 * span + 1e-6);
+        assert.ok(distance >= 0.5 * span - 1e-6 && distance <= 0.78 * span + 1e-6);
         if (view.width >= 1280) assert.ok(distance >= 320);
-        assert.ok(peak >= .42 * ceiling - 1e-6 && peak <= .62 * ceiling + 1e-6);
+        assert.ok(peak >= 0.42 * ceiling - 1e-6 && peak <= 0.62 * ceiling + 1e-6);
         assert.equal(pet.tilt, 0);
         assert.equal(pet.y, 0);
       }
@@ -423,18 +488,18 @@ test('overdrive brakes before contact, rebounds elastically and turns continuous
   for (let now = 8; now < 1600; now += 8) {
     const prev = pet;
     pet = step(pet, now, desktop, 8);
-    assert.ok(Math.abs(pet.tilt - prev.tilt) <= 340 * .008 + 1e-6);
+    assert.ok(Math.abs(pet.tilt - prev.tilt) <= 340 * 0.008 + 1e-6);
     assert.ok(Math.abs(pet.vx - prev.vx) < 50);
     slowest = Math.min(slowest, Math.abs(pet.vx));
     if (pet.bounces > prev.bounces) {
       assert.equal(pet.bounces, 1);
       assert.ok(pet.x > desktop.width - desktop.petWidth - 17);
-      assert.ok(pet.bounceX.elapsed >= 0 && pet.bounceX.elapsed < .008);
+      assert.ok(pet.bounceX.elapsed >= 0 && pet.bounceX.elapsed < 0.008);
       contact = now;
     }
   }
-  assert.ok(contact && slowest < incoming * .08);
-  assert.ok(Math.abs(pet.vx + .95 * incoming) < 1e-6);
+  assert.ok(contact && slowest < incoming * 0.08);
+  assert.ok(Math.abs(pet.vx + 0.95 * incoming) < 1e-6);
   assert.equal(pet.direction, 'left');
   assert.equal(pet.bounceX, undefined);
 });
@@ -442,11 +507,16 @@ test('overdrive brakes before contact, rebounds elastically and turns continuous
 test('overdrive stays readable, coasts after cutout and recovers from dizzy', () => {
   const large = { ...desktop, width: 1920, height: 1080 };
   const tall = { ...desktop, width: 2560, height: 1440 };
-  for (const [view, dt, muted] of [[desktop, 16, false], [large, 16, false], [tall, 16, true], [mobile, 93, true]]) {
-    for (const roll of [.1, .5, .9]) {
+  for (const [view, dt, muted] of [
+    [desktop, 16, false],
+    [large, 16, false],
+    [tall, 16, true],
+    [mobile, 93, true],
+  ]) {
+    for (const roll of [0.1, 0.5, 0.9]) {
       let pet = start(initial(view), 'jetpack', view, fixed(roll), { variant: 'overdrive' });
       const cutoff = pet.actionEndsAt;
-      assert.ok(cutoff * .9 >= 3800 && cutoff * .9 <= 4800);
+      assert.ok(cutoff * 0.9 >= 3800 && cutoff * 0.9 <= 4800);
       const hits = new Set();
       let stallX;
       let maxBank = 0;
@@ -458,8 +528,9 @@ test('overdrive stays readable, coasts after cutout and recovers from dizzy', ()
         assert.ok(pet.y >= 0 && pet.y <= view.height - view.petHeight - 80);
         assert.ok(pet.x >= 16 && pet.x <= view.width - view.petWidth - 16);
         assert.ok(Math.hypot(pet.vx, pet.vy) <= 650);
-        assert.ok(Math.hypot(pet.x - prev.x, pet.y - prev.y) <= 650 * dt / 1000);
-        if (pet.action === 'jetpack') assert.ok(Math.abs(pet.tilt - prev.tilt) <= 340 * dt / 1000 + 1e-6);
+        assert.ok(Math.hypot(pet.x - prev.x, pet.y - prev.y) <= (650 * dt) / 1000);
+        if (pet.action === 'jetpack')
+          assert.ok(Math.abs(pet.tilt - prev.tilt) <= (340 * dt) / 1000 + 1e-6);
         if (pet.flameIntensity === 'overdrive') {
           maxBank = Math.max(maxBank, Math.abs(pet.tilt));
           if (pet.vx * prev.vx < 0) hits.add(pet.vx > 0 ? 'left' : 'right');
@@ -473,7 +544,7 @@ test('overdrive stays readable, coasts after cutout and recovers from dizzy', ()
           assert.equal(pet.thrusterActive, false);
           if (prev.falling) {
             assert.ok(pet.y < prev.y && pet.vy <= prev.vy);
-            assert.ok(Math.abs(pet.vx - prev.vx * Math.exp(-2.5 * dt / 1000)) < 1e-6);
+            assert.ok(Math.abs(pet.vx - prev.vx * Math.exp((-2.5 * dt) / 1000)) < 1e-6);
             if (prev.vy > -300) assert.ok(Math.abs(pet.vy - prev.vy + 1.3 * dt) < 1e-6);
           }
         }
@@ -502,15 +573,20 @@ test('overdrive stays readable, coasts after cutout and recovers from dizzy', ()
 
 test('overdrive compresses the chassis on the impact axis, springs back and settles', () => {
   function scale(bounceX, bounceY) {
-    const svg = render('jetpack', 'right', { jetpackVariant: 'overdrive', y: 70, bounceX, bounceY });
+    const svg = render('jetpack', 'right', {
+      jetpackVariant: 'overdrive',
+      y: 70,
+      bounceX,
+      bounceY,
+    });
     const match = svg.match(/site-pet-chassis[^>]*transform:scale\(([^)]+)\)/);
     return match ? match[1].split(',').map(Number) : [1, 1];
   }
-  const [x, y] = scale(.045, 0);
+  const [x, y] = scale(0.045, 0);
   assert.ok(x < 1 && y > 1);
-  assert.deepEqual(scale(0, .045), [y, x]);
-  assert.ok(scale(.135, 0)[0] > 1);
-  assert.deepEqual(scale(.18, 0), [1, 1]);
+  assert.deepEqual(scale(0, 0.045), [y, x]);
+  assert.ok(scale(0.135, 0)[0] > 1);
+  assert.deepEqual(scale(0.18, 0), [1, 1]);
 });
 
 test('SVG keeps the shadow level, renders distinct jets and a seated dizzy recovery', () => {
@@ -521,9 +597,19 @@ test('SVG keeps the shadow level, renders distinct jets and a seated dizzy recov
   assert.equal(seated.match(/site-pet-star/g)?.length, 3);
   assert.doesNotMatch(seated, /site-pet-flame|site-pet-boot/);
   for (const flameIntensity of ['none', 'sputter', 'normal', 'overdrive']) {
-    const jetpackVariant = flameIntensity === 'overdrive' ? 'overdrive'
-      : flameIntensity === 'normal' ? 'cruise' : 'misfire';
-    const pose = render('jetpack', 'right', { flameIntensity, jetpackVariant, tilt: 18, y: 30, progress: .38 });
+    const jetpackVariant =
+      flameIntensity === 'overdrive'
+        ? 'overdrive'
+        : flameIntensity === 'normal'
+          ? 'cruise'
+          : 'misfire';
+    const pose = render('jetpack', 'right', {
+      flameIntensity,
+      jetpackVariant,
+      tilt: 18,
+      y: 30,
+      progress: 0.38,
+    });
     assert.ok(pose.includes('data-flame="' + flameIntensity + '"'));
     assert.match(pose, /translate\(34 107\.5\).*site-pet-chassis.*rotate\(18 34 42\)/);
     assert.equal(pose.match(/site-pet-flame/g)?.length ?? 0, flameIntensity === 'none' ? 0 : 2);
@@ -568,15 +654,32 @@ test('speech recognizes nested routes, themes, times, actions and wake-up withou
     assert.notEqual(other, line);
   }
   for (const [pathname, pattern] of Object.entries({
-    '/': /档案/, '/funds': /限购/, '/notes/abc': /笔记/, '/projects/p': /项目/,
-    '/changelog': /日志/, '/admin': /后台/,
-  })) check({ pathname }, pattern, 0, 'route');
+    '/': /档案/,
+    '/funds': /限购/,
+    '/notes/abc': /笔记/,
+    '/projects/p': /项目/,
+    '/changelog': /日志/,
+    '/admin': /后台/,
+  }))
+    check({ pathname }, pattern, 0, 'route');
   for (const [themeId, pattern] of Object.entries({
-    wormhole: /星云/, 'wormhole-void': /虚空/, terminal: /终端/, obsidian: /黑白/, paper: /纸/, pine: /翠绿/,
-    blueprint: /深海/, porcelain: /钴蓝/,
-  })) check({ themeId }, pattern, .99);
-  for (const [hour, pattern] of [[8, /早上/], [14, /午后/], [21, /晚上/], [2, /夜深/]]) {
-    check({ hour }, pattern, .6);
+    wormhole: /星云/,
+    'wormhole-void': /虚空/,
+    terminal: /终端/,
+    obsidian: /黑白/,
+    paper: /纸/,
+    pine: /翠绿/,
+    blueprint: /深海/,
+    porcelain: /钴蓝/,
+  }))
+    check({ themeId }, pattern, 0.99);
+  for (const [hour, pattern] of [
+    [8, /早上/],
+    [14, /午后/],
+    [21, /晚上/],
+    [2, /夜深/],
+  ]) {
+    check({ hour }, pattern, 0.6);
   }
   check({ action: 'wave' }, /信号/);
   check({ action: 'dragged' }, /失重/);
@@ -602,7 +705,13 @@ test('speech expires on time, mute suppresses autonomous dialogue and sleep stay
 });
 
 test('a route greeting survives an action transition and expires on its own deadline', () => {
-  const talking = speak(start(initial(), 'wave'), { ...context, pathname: '/notes' }, 2200, fixed(0), 'route');
+  const talking = speak(
+    start(initial(), 'wave'),
+    { ...context, pathname: '/notes' },
+    2200,
+    fixed(0),
+    'route'
+  );
   const walking = step(talking, talking.actionEndsAt, desktop, 16, false, fixed(0));
   assert.equal(walking.action, 'walk');
   assert.match(walking.speech, /笔记/);
@@ -628,11 +737,16 @@ test('preferences validate fields, tolerate broken or unavailable storage, and r
   for (const value of ['{', 'null', '[]', '{"sleeping":"true","muted":1,"characterId":" "}']) {
     assert.deepEqual({ ...readPetPrefs({ getItem: () => value }) }, defaults);
   }
-  const denied = () => { throw new Error('Storage denied'); };
+  const denied = () => {
+    throw new Error('Storage denied');
+  };
   assert.deepEqual({ ...readPetPrefs({ getItem: denied }) }, defaults);
   assert.doesNotThrow(() => writePetPrefs(defaults, { setItem: denied }));
   const saved = new Map();
-  const storage = { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) };
+  const storage = {
+    getItem: (key) => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+  };
   const prefs = { characterId: 'future-character', sleeping: true, muted: true };
   writePetPrefs(prefs, storage);
   assert.deepEqual(JSON.parse(saved.get('yellven_pet_prefs')), prefs);
@@ -641,13 +755,24 @@ test('preferences validate fields, tolerate broken or unavailable storage, and r
 
 test('AppShell mounts the lazy pet outside route guards and keeps the stage click-through', () => {
   const app = source('App.tsx');
-  assert.match(app, /const SitePet = lazyWithRetry\(\(\) => import\('\.\/components\/pet\/SitePet'\)\)/);
+  assert.match(
+    app,
+    /const SitePet = lazyWithRetry\(\(\) => import\('\.\/components\/pet\/SitePet'\)\)/
+  );
   const tree = ts.createSourceFile('App.tsx', app, ts.ScriptTarget.ES2020, true, ts.ScriptKind.TSX);
-  const shell = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'AppShell');
+  const shell = tree.statements.find(
+    (node) => ts.isFunctionDeclaration(node) && node.name.text === 'AppShell'
+  );
   const root = shell.body.statements.find(ts.isReturnStatement).expression.expression;
-  const suspense = root.children.filter(ts.isJsxElement)
-    .find(node => node.openingElement.tagName.getText() === 'Suspense');
-  assert.ok(suspense.children.some(node => ts.isJsxSelfClosingElement(node) && node.tagName.getText() === 'SitePet'));
+  const suspense = root.children
+    .filter(ts.isJsxElement)
+    .find((node) => node.openingElement.tagName.getText() === 'Suspense');
+  assert.ok(
+    suspense.children.some(
+      (node) => ts.isJsxSelfClosingElement(node) && node.tagName.getText() === 'SitePet'
+    )
+  );
   const stage = source('components/pet/SitePet.tsx').match(/className="(site-pet-stage [^"]+)"/)[1];
-  for (const utility of ['pointer-events-none', 'fixed', 'inset-0', 'z-40']) assert.ok(stage.split(' ').includes(utility));
+  for (const utility of ['pointer-events-none', 'fixed', 'inset-0', 'z-40'])
+    assert.ok(stage.split(' ').includes(utility));
 });

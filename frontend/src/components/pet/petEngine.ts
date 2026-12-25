@@ -1,4 +1,13 @@
-import type { PetActionId, PetBounce, PetFlameIntensity, PetJetpackVariant, PetPrefs, PetSpeechContext, PetState, PetViewport } from './types';
+import type {
+  PetActionId,
+  PetBounce,
+  PetFlameIntensity,
+  PetJetpackVariant,
+  PetPrefs,
+  PetSpeechContext,
+  PetState,
+  PetViewport,
+} from './types';
 
 export const PET_PREFS_STORAGE_KEY = 'yellven_pet_prefs';
 export const DEFAULT_PET_CHARACTER_ID = 'astro-bot';
@@ -19,8 +28,10 @@ export function readPetPrefs(storage?: Pick<PrefsStorage, 'getItem'>): PetPrefs 
     return {
       sleeping: saved?.sleeping === true,
       muted: saved?.muted === true,
-      characterId: typeof saved?.characterId === 'string' && saved.characterId.trim()
-        ? saved.characterId : DEFAULT_PET_CHARACTER_ID,
+      characterId:
+        typeof saved?.characterId === 'string' && saved.characterId.trim()
+          ? saved.characterId
+          : DEFAULT_PET_CHARACTER_ID,
     };
   } catch {
     return { sleeping: false, muted: false, characterId: DEFAULT_PET_CHARACTER_ID };
@@ -40,7 +51,12 @@ function clampX(x: number, width: number, petWidth: number) {
 }
 
 export function clampPetPosition(
-  x: number, y: number, viewportWidth: number, viewportHeight: number, petWidth: number, petHeight: number,
+  x: number,
+  y: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  petWidth: number,
+  petHeight: number
 ) {
   return {
     x: clampX(x, viewportWidth, petWidth),
@@ -48,30 +64,54 @@ export function clampPetPosition(
   };
 }
 
-export function createInitialPetState(viewportWidth: number, petWidth: number, nowMs: number): PetState {
+export function createInitialPetState(
+  viewportWidth: number,
+  petWidth: number,
+  nowMs: number
+): PetState {
   const x = clampX(0.8 * (viewportWidth - petWidth), viewportWidth, petWidth);
   return {
-    x, y: 0, direction: 'left', action: 'idle',
-    actionStartedAt: nowMs, actionEndsAt: nowMs + 3600,
-    startX: x, targetX: x, peakHeight: 0,
-    vx: 0, vy: 0, tilt: 0, bounces: 0, flameIntensity: 'none',
-    isDragging: false, falling: false, fallSpeed: 0, thrusterActive: false,
-    speech: null, speechEndsAt: 0,
+    x,
+    y: 0,
+    direction: 'left',
+    action: 'idle',
+    actionStartedAt: nowMs,
+    actionEndsAt: nowMs + 3600,
+    startX: x,
+    targetX: x,
+    peakHeight: 0,
+    vx: 0,
+    vy: 0,
+    tilt: 0,
+    bounces: 0,
+    flameIntensity: 'none',
+    isDragging: false,
+    falling: false,
+    fallSpeed: 0,
+    thrusterActive: false,
+    speech: null,
+    speechEndsAt: 0,
   };
 }
 
-export function pickNextAutonomousAction(prevAction: PetActionId, rng: Random = Math.random): PetActionId {
+export function pickNextAutonomousAction(
+  prevAction: PetActionId,
+  rng: Random = Math.random
+): PetActionId {
   const roll = rng() * (prevAction === 'jetpack' ? 0.88 : 1);
   if (roll < 0.45) return 'walk';
-  if (roll < 0.70) return 'idle';
+  if (roll < 0.7) return 'idle';
   if (roll < 0.88 || prevAction === 'jetpack') return 'wave';
   return 'jetpack';
 }
 
 const variants: PetJetpackVariant[] = ['misfire', 'cruise', 'overdrive'];
 
-export function pickJetpackVariant(lastVariant?: PetJetpackVariant, rng: Random = Math.random): PetJetpackVariant {
-  const choices = variants.filter(variant => variant !== lastVariant);
+export function pickJetpackVariant(
+  lastVariant?: PetJetpackVariant,
+  rng: Random = Math.random
+): PetJetpackVariant {
+  const choices = variants.filter((variant) => variant !== lastVariant);
   return choices[Math.floor(rng() * choices.length)] ?? choices[0];
 }
 
@@ -112,30 +152,54 @@ const wake = ['伸个懒腰，满电归队！', '早安，休眠舱已解锁！'
 type SpeechCue = 'wake' | 'route' | 'action';
 
 export function resolvePetSpeech(
-  context: PetSpeechContext, lastSpeech?: string, rng: Random = Math.random, cue?: SpeechCue,
+  context: PetSpeechContext,
+  lastSpeech?: string,
+  rng: Random = Math.random,
+  cue?: SpeechCue
 ): string {
   const { pathname, themeId, hour, action } = context;
   const route = routes['/' + pathname.split('/')[1]] ?? routes['/'];
-  const time = hour < 5 || hour >= 23 ? ['夜深了，记得休息哦。', '深夜巡航，我把灯调暗一点。']
-    : hour < 12 ? ['早上好，新的一天开始了！', '早安，先喝一口水吧。']
-    : hour < 18 ? ['午后好，起来活动一下吧。', '下午茶时间，给自己充点电。']
-    : ['晚上好，今天辛苦啦。', '夜幕降临，导航灯亮起来了。'];
+  const time =
+    hour < 5 || hour >= 23
+      ? ['夜深了，记得休息哦。', '深夜巡航，我把灯调暗一点。']
+      : hour < 12
+        ? ['早上好，新的一天开始了！', '早安，先喝一口水吧。']
+        : hour < 18
+          ? ['午后好，起来活动一下吧。', '下午茶时间，给自己充点电。']
+          : ['晚上好，今天辛苦啦。', '夜幕降临，导航灯亮起来了。'];
   const theme = Array.isArray(themes[themeId]) ? themes[themeId] : [];
-  const pool = cue === 'wake' ? wake : cue === 'route' ? route
-    : action === 'jetpack' && context.jetpackVariant ? flightLines[context.jetpackVariant]
-    : cue === 'action' || action === 'jetpack' || action === 'dragged' || action === 'dizzy' ? actions[action]
-    : [...actions[action], ...route, ...time, ...theme];
-  const choices = pool.filter(line => line !== lastSpeech);
+  const pool =
+    cue === 'wake'
+      ? wake
+      : cue === 'route'
+        ? route
+        : action === 'jetpack' && context.jetpackVariant
+          ? flightLines[context.jetpackVariant]
+          : cue === 'action' || action === 'jetpack' || action === 'dragged' || action === 'dizzy'
+            ? actions[action]
+            : [...actions[action], ...route, ...time, ...theme];
+  const choices = pool.filter((line) => line !== lastSpeech);
   return choices[Math.floor(rng() * choices.length)] ?? choices[0];
 }
 
 export function speak(
-  state: PetState, context: PetSpeechContext, nowMs: number, rng: Random = Math.random, cue?: SpeechCue,
+  state: PetState,
+  context: PetSpeechContext,
+  nowMs: number,
+  rng: Random = Math.random,
+  cue?: SpeechCue
 ): PetState {
   // Keep the surprise until a failed launch has actually hit the floor.
-  const jetpackVariant = state.jetpackVariant === 'misfire' && actionProgress(state, nowMs) < MISFIRE_LANDING
-    ? undefined : state.jetpackVariant;
-  const speech = resolvePetSpeech({ ...context, action: state.action, jetpackVariant }, state.lastSpeech, rng, cue);
+  const jetpackVariant =
+    state.jetpackVariant === 'misfire' && actionProgress(state, nowMs) < MISFIRE_LANDING
+      ? undefined
+      : state.jetpackVariant;
+  const speech = resolvePetSpeech(
+    { ...context, action: state.action, jetpackVariant },
+    state.lastSpeech,
+    rng,
+    cue
+  );
   const speechEndsAt = state.action === 'dizzy' ? state.actionEndsAt : nowMs + 3200;
   return { ...state, speech, lastSpeech: speech, speechEndsAt };
 }
@@ -156,21 +220,30 @@ function cruiseX(x: number, width: number, petWidth: number) {
 }
 
 export function startPetAction(
-  state: PetState, action: PetActionId, viewportWidth: number, petWidth: number,
-  nowMs: number, rng: Random = Math.random,
-  options: { release?: boolean; variant?: PetJetpackVariant; viewport?: PetViewport } = {},
+  state: PetState,
+  action: PetActionId,
+  viewportWidth: number,
+  petWidth: number,
+  nowMs: number,
+  rng: Random = Math.random,
+  options: { release?: boolean; variant?: PetJetpackVariant; viewport?: PetViewport } = {}
 ): PetState {
-  const jetpackVariant = action === 'jetpack'
-    ? options.variant ?? pickJetpackVariant(state.lastJetpackVariant, rng) : undefined;
-  const x = jetpackVariant === 'cruise' ? cruiseX(state.x, viewportWidth, petWidth)
-    : clampX(state.x, viewportWidth, petWidth);
-  const release = (action === 'idle' && (options.release || state.action === 'dragged'))
-    || (state.y > 0 && (action === 'idle' || action === 'wave' || action === 'walk'));
+  const jetpackVariant =
+    action === 'jetpack'
+      ? (options.variant ?? pickJetpackVariant(state.lastJetpackVariant, rng))
+      : undefined;
+  const x =
+    jetpackVariant === 'cruise'
+      ? cruiseX(state.x, viewportWidth, petWidth)
+      : clampX(state.x, viewportWidth, petWidth);
+  const release =
+    (action === 'idle' && (options.release || state.action === 'dragged')) ||
+    (state.y > 0 && (action === 'idle' || action === 'wave' || action === 'walk'));
   const y = action === 'dragged' || release ? state.y : 0;
   let targetX = x;
   let duration = Infinity;
   let peakHeight = 0;
-  let cruisePeakRatio;
+  let cruisePeakRatio: number | undefined;
   let vx = 0;
   if (action === 'walk') {
     const left = x - PET_MARGIN;
@@ -179,7 +252,7 @@ export function startPetAction(
     const sign = left < min ? 1 : right < min ? -1 : rng() < 0.5 ? -1 : 1;
     const distance = min + rng() * ((sign < 0 ? left : right) - min);
     targetX = x + sign * distance;
-    duration = Math.max(250, distance * 1000 / (65 + 30 * rng()));
+    duration = Math.max(250, (distance * 1000) / (65 + 30 * rng()));
   } else if (jetpackVariant === 'misfire') {
     duration = 2200 + rng() * 400;
     peakHeight = 26 + rng() * 22;
@@ -195,16 +268,16 @@ export function startPetAction(
     // Taller screens need more time for the ceiling and floor rebounds.
     const view = options.viewport;
     const top = view ? view.height - view.petHeight - 80 : 0;
-    const seconds = Math.min(4.8, Math.max(3.8 + rng(), 2.25 * top / MAX_LIFT_SPEED));
-    duration = seconds * 1000 / (1 - OVERDRIVE_LAUNCH);
+    const seconds = Math.min(4.8, Math.max(3.8 + rng(), (2.25 * top) / MAX_LIFT_SPEED));
+    duration = (seconds * 1000) / (1 - OVERDRIVE_LAUNCH);
     const right = clampX(viewportWidth, viewportWidth, petWidth);
     const span = right - PET_MARGIN;
     const near = x > (PET_MARGIN + right) / 2 ? right : PET_MARGIN;
     const far = near === right ? PET_MARGIN : right;
     const closeToWall = Math.abs(x - near) < Math.min(96, span / 4);
     targetX = closeToWall && Math.abs(far - x) < 440 * seconds ? far : near;
-    const reachWall = 1.04 * Math.abs(targetX - x) / seconds;
-    const speed = Math.min(460, 2.55 * span / seconds, Math.max(340 + rng() * 120, reachWall));
+    const reachWall = (1.04 * Math.abs(targetX - x)) / seconds;
+    const speed = Math.min(460, (2.55 * span) / seconds, Math.max(340 + rng() * 120, reachWall));
     vx = Math.sign(targetX - x) * speed;
   } else if (action === 'dizzy') {
     duration = 2800 + rng() * 800;
@@ -214,20 +287,41 @@ export function startPetAction(
     duration = 2600 + rng() * 2600;
   }
   return {
-    ...state, x, y, action, previousAction: state.action, startX: x, targetX, peakHeight, cruisePeakRatio,
-    bounceX: undefined, bounceY: undefined, angularVelocity: 0, openingSkip: false,
-    jetpackVariant, lastJetpackVariant: jetpackVariant ?? state.lastJetpackVariant,
-    vx, vy: 0, flameIntensity: 'none', bounces: action === 'dizzy' ? state.bounces : 0,
+    ...state,
+    x,
+    y,
+    action,
+    previousAction: state.action,
+    startX: x,
+    targetX,
+    peakHeight,
+    cruisePeakRatio,
+    bounceX: undefined,
+    bounceY: undefined,
+    angularVelocity: 0,
+    openingSkip: false,
+    jetpackVariant,
+    lastJetpackVariant: jetpackVariant ?? state.lastJetpackVariant,
+    vx,
+    vy: 0,
+    flameIntensity: 'none',
+    bounces: action === 'dizzy' ? state.bounces : 0,
     direction: targetX === x ? state.direction : targetX < x ? 'left' : 'right',
-    actionStartedAt: nowMs, actionEndsAt: nowMs + duration,
-    isDragging: action === 'dragged', falling: release && y > 0,
-    fallSpeed: 0, thrusterActive: false,
+    actionStartedAt: nowMs,
+    actionEndsAt: nowMs + duration,
+    isDragging: action === 'dragged',
+    falling: release && y > 0,
+    fallSpeed: 0,
+    thrusterActive: false,
     ...((action === 'sleep' || action === 'dizzy') && { speech: null, speechEndsAt: 0 }),
   };
 }
 
 export function actionProgress(state: PetState, nowMs: number) {
-  return Math.min(1, Math.max(0, (nowMs - state.actionStartedAt) / (state.actionEndsAt - state.actionStartedAt)));
+  return Math.min(
+    1,
+    Math.max(0, (nowMs - state.actionStartedAt) / (state.actionEndsAt - state.actionStartedAt))
+  );
 }
 
 function smooth(t: number) {
@@ -239,7 +333,7 @@ function walkProgress(p: number, durationMs: number) {
   const rampUp = Math.min(0.18, 220 / durationMs);
   const rampDown = Math.min(0.2, 260 / durationMs);
   const area = 1 - (rampUp + rampDown) / 2;
-  if (p < rampUp) return p * p / (2 * rampUp * area);
+  if (p < rampUp) return (p * p) / (2 * rampUp * area);
   if (p > 1 - rampDown) return 1 - (1 - p) ** 2 / (2 * rampDown * area);
   return (p - rampUp / 2) / area;
 }
@@ -260,10 +354,18 @@ function stepMisfire(state: PetState, p: number, view: PetViewport): PetState {
   const drop = Math.max(0, Math.min(1, (p - 0.32) / (MISFIRE_LANDING - 0.32)));
   const lift = smooth(rise) * (1 - drop * drop);
   const wobble = lift > 0 ? Math.sin(40 * p) * lift : 0;
-  const position = clampPetPosition(state.startX + 5 * wobble, state.peakHeight * lift,
-    view.width, view.height, view.petWidth, view.petHeight);
+  const position = clampPetPosition(
+    state.startX + 5 * wobble,
+    state.peakHeight * lift,
+    view.width,
+    view.height,
+    view.petWidth,
+    view.petHeight
+  );
   return {
-    ...state, ...position, tilt: 9 * wobble,
+    ...state,
+    ...position,
+    tilt: 9 * wobble,
     ...thrust(p >= 0.16 && p < 0.32 ? 'sputter' : 'none'),
   };
 }
@@ -276,16 +378,23 @@ function stepCruise(state: PetState, p: number, view: PetViewport): PetState {
   const headroom = Math.max(0, view.height - view.petHeight - 104);
   const peak = Math.min(headroom, Math.max(120, headroom) * (state.cruisePeakRatio ?? 0.52));
   // One eased parameter drives the arc and its derivative drives the bank.
-  const speed = 6 * t * (1 - t) * 1000 / (0.85 * (state.actionEndsAt - state.actionStartedAt));
+  const speed = (6 * t * (1 - t) * 1000) / (0.85 * (state.actionEndsAt - state.actionStartedAt));
   const vx = span * speed;
   const angle = Math.PI * travel;
   // Normalize the harmonic so the broad mid-flight glide still reaches the chosen peak.
   const wave = 1 + 0.11 * (1 + Math.sin(3 * angle));
   const y = p === 1 ? 0 : peak * Math.sin(angle) * wave;
   return {
-    ...state, x: start + span * travel, y, vx,
+    ...state,
+    x: start + span * travel,
+    y,
+    vx,
     peakHeight: peak,
-    vy: peak * Math.PI * speed * (Math.cos(angle) * wave + 0.33 * Math.sin(angle) * Math.cos(3 * angle)),
+    vy:
+      peak *
+      Math.PI *
+      speed *
+      (Math.cos(angle) * wave + 0.33 * Math.sin(angle) * Math.cos(3 * angle)),
     tilt: y > 0 ? Math.sign(vx) * 20 * 4 * t * (1 - t) * Math.min(1, y / 15) : 0,
     ...thrust(p >= 0.12 && p < 1 ? 'normal' : 'none'),
   };
@@ -294,8 +403,13 @@ function stepCruise(state: PetState, p: number, view: PetViewport): PetState {
 // Each axis brakes to rest at the wall, then eases back out. Keeping the axes
 // independent lets a glancing hit preserve its tangential momentum.
 function bounceAxis(
-  position: number, velocity: number, limit: number, dt: number,
-  bounce: PetBounce | undefined, minSpeed: number, rng: Random,
+  position: number,
+  velocity: number,
+  limit: number,
+  dt: number,
+  bounce: PetBounce | undefined,
+  minSpeed: number,
+  rng: Random
 ) {
   if (limit <= 0) return { position: 0, velocity: 0, bounce: undefined, hit: false };
   const ramp = 0.072;
@@ -307,21 +421,30 @@ function bounceAxis(
     }
     // Braking covers half the distance of coasting over the same interval.
     const speed = Math.max(minSpeed, Math.abs(velocity) * (0.93 + 0.04 * rng()));
-    bounce = { elapsed: -timeToWall - ramp / 2, incoming: velocity, outgoing: -Math.sign(velocity) * speed };
+    bounce = {
+      elapsed: -timeToWall - ramp / 2,
+      incoming: velocity,
+      outgoing: -Math.sign(velocity) * speed,
+    };
   }
   const { incoming, outgoing } = bounce;
   const wall = incoming > 0 ? limit : 0;
   const elapsed = bounce.elapsed + dt;
   const hit = bounce.elapsed < 0 && elapsed >= 0;
   if (elapsed < 0) {
-    velocity = -incoming * elapsed / ramp;
-    position = wall + velocity * elapsed / 2;
+    velocity = (-incoming * elapsed) / ramp;
+    position = wall + (velocity * elapsed) / 2;
   } else {
     const accelerating = Math.min(elapsed, ramp);
-    velocity = outgoing * accelerating / ramp;
+    velocity = (outgoing * accelerating) / ramp;
     position = wall + velocity * (elapsed - accelerating / 2);
   }
-  return { position, velocity, hit, bounce: elapsed < REBOUND_SECONDS ? { ...bounce, elapsed } : undefined };
+  return {
+    position,
+    velocity,
+    hit,
+    bounce: elapsed < REBOUND_SECONDS ? { ...bounce, elapsed } : undefined,
+  };
 }
 
 function finishRebound(bounce: PetBounce | undefined, dt: number) {
@@ -329,7 +452,13 @@ function finishRebound(bounce: PetBounce | undefined, dt: number) {
   return { ...bounce, elapsed: bounce.elapsed + dt };
 }
 
-function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetViewport, rng: Random): PetState {
+function stepOverdrive(
+  state: PetState,
+  dtMs: number,
+  nowMs: number,
+  view: PetViewport,
+  rng: Random
+): PetState {
   const { actionStartedAt, actionEndsAt } = state;
   const launch = actionStartedAt + (actionEndsAt - actionStartedAt) * OVERDRIVE_LAUNCH;
   if (nowMs < launch) return state.tilt ? { ...state, tilt: settleTilt(state.tilt, dtMs) } : state;
@@ -340,14 +469,14 @@ function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetVi
 
   // Damped steering follows the shortest turn, even across the ±180° seam.
   function steer(heading: number, dt: number) {
-    const turn = ((heading - tilt) % 360 + 540) % 360 - 180;
+    const turn = ((((heading - tilt) % 360) + 540) % 360) - 180;
     angularVelocity += (110 * turn - 20 * angularVelocity) * dt;
     angularVelocity = Math.max(-340, Math.min(340, angularVelocity));
     tilt += angularVelocity * dt;
   }
 
   if (!state.thrusterActive && !state.falling) {
-    vy = Math.min(MAX_LIFT_SPEED, 2.5 * top / seconds);
+    vy = Math.min(MAX_LIFT_SPEED, (2.5 * top) / seconds);
     // If a ceiling-to-floor round trip won't fit, skip off the floor first.
     openingSkip = 2.17 * top > MAX_LIFT_SPEED * seconds;
   }
@@ -355,8 +484,16 @@ function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetVi
   for (let remaining = poweredMs; remaining > 0; remaining -= 8) {
     const dt = Math.min(remaining, 8) / 1000;
     if (openingSkip && !bounceY) vy -= 900 * dt;
-    const horizontal = bounceAxis(x - PET_MARGIN, vx, span, dt, bounceX, Math.min(320, 2 * span / seconds), rng);
-    const vertical = bounceAxis(y, vy, top, dt, bounceY, Math.min(290, 2 * top / seconds), rng);
+    const horizontal = bounceAxis(
+      x - PET_MARGIN,
+      vx,
+      span,
+      dt,
+      bounceX,
+      Math.min(320, (2 * span) / seconds),
+      rng
+    );
+    const vertical = bounceAxis(y, vy, top, dt, bounceY, Math.min(290, (2 * top) / seconds), rng);
     x = PET_MARGIN + horizontal.position;
     y = vertical.position;
     vx = horizontal.velocity;
@@ -369,7 +506,7 @@ function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetVi
       bounces++;
     }
 
-    steer(Math.atan2(vx, vy) * 180 / Math.PI, dt);
+    steer((Math.atan2(vx, vy) * 180) / Math.PI, dt);
   }
   const falling = nowMs >= actionEndsAt;
   if (falling) {
@@ -378,28 +515,43 @@ function stepOverdrive(state: PetState, dtMs: number, nowMs: number, view: PetVi
     bounceY = finishRebound(bounceY, dt);
     // Integrate exponential drag exactly and limit terminal speed on tall screens.
     const decay = Math.exp(-2.5 * dt);
-    x += vx * (1 - decay) / 2.5;
+    x += (vx * (1 - decay)) / 2.5;
     vx = x <= PET_MARGIN || x >= PET_MARGIN + span ? 0 : vx * decay;
     if (!state.falling) vy = 0;
     const terminal = Math.sqrt(640 ** 2 - vx ** 2);
     const nextVy = Math.max(-terminal, vy - 1300 * dt);
-    y += (vy + nextVy) * dt / 2;
+    y += ((vy + nextVy) * dt) / 2;
     vy = nextVy;
-    for (let remaining = dt; remaining > 0; remaining -= 0.008) steer(0, Math.min(remaining, 0.008));
+    for (let remaining = dt; remaining > 0; remaining -= 0.008)
+      steer(0, Math.min(remaining, 0.008));
   }
   return {
-    ...state, ...clampPetPosition(x, y, view.width, view.height, view.petWidth, view.petHeight),
-    vx, vy, tilt, angularVelocity, bounceX, bounceY, openingSkip, bounces, falling,
+    ...state,
+    ...clampPetPosition(x, y, view.width, view.height, view.petWidth, view.petHeight),
+    vx,
+    vy,
+    tilt,
+    angularVelocity,
+    bounceX,
+    bounceY,
+    openingSkip,
+    bounces,
+    falling,
     direction: vx === 0 ? state.direction : vx < 0 ? 'left' : 'right',
     ...thrust(falling ? 'none' : 'overdrive'),
   };
 }
 
 export function stepPetState(
-  state: PetState, dtMs: number, nowMs: number, viewport: PetViewport,
-  speechContext: PetSpeechContext, muted: boolean, rng: Random = Math.random,
+  state: PetState,
+  dtMs: number,
+  nowMs: number,
+  viewport: PetViewport,
+  speechContext: PetSpeechContext,
+  muted: boolean,
+  rng: Random = Math.random
 ): PetState {
-  const { width, height, petWidth, petHeight } = viewport;
+  const { width, petWidth } = viewport;
   if (state.speech && (muted || nowMs >= state.speechEndsAt)) {
     state = { ...state, speech: null, speechEndsAt: 0 };
   }
@@ -424,8 +576,12 @@ export function stepPetState(
     // An interrupted flight lands before the walk clock starts.
     const delay = state.action === 'walk' ? dtMs : 0;
     return {
-      ...state, y, falling: y > 0, fallSpeed: y ? fallSpeed : 0,
-      actionStartedAt: state.actionStartedAt + delay, actionEndsAt: state.actionEndsAt + delay,
+      ...state,
+      y,
+      falling: y > 0,
+      fallSpeed: y ? fallSpeed : 0,
+      actionStartedAt: state.actionStartedAt + delay,
+      actionEndsAt: state.actionEndsAt + delay,
       ...thrust(y > 0 && y <= 44 ? 'normal' : 'none'),
     };
   }
@@ -437,7 +593,8 @@ export function stepPetState(
     state = { ...state, x: clampX(x, width, petWidth) };
   } else if (state.jetpackVariant === 'misfire') {
     if (p < 0.16 && state.tilt) return { ...state, tilt: settleTilt(state.tilt, dtMs) };
-    const touchdown = state.actionStartedAt + MISFIRE_LANDING * (state.actionEndsAt - state.actionStartedAt);
+    const touchdown =
+      state.actionStartedAt + MISFIRE_LANDING * (state.actionEndsAt - state.actionStartedAt);
     const landed = nowMs >= touchdown && (nowMs - dtMs < touchdown || state.y > 0);
     state = stepMisfire(state, p, viewport);
     if (landed && !muted) state = speak(state, speechContext, nowMs, rng);
@@ -455,5 +612,6 @@ export function stepPetState(
   const action = state.action === 'dizzy' ? 'idle' : pickNextAutonomousAction(state.action, rng);
   const next = startPetAction(state, action, width, petWidth, nowMs, rng, { viewport });
   return !muted && !next.speech && action !== 'idle' && rng() < 0.25
-    ? speak(next, speechContext, nowMs, rng) : next;
+    ? speak(next, speechContext, nowMs, rng)
+    : next;
 }

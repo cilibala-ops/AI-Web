@@ -1,5 +1,5 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, Info, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Info } from 'lucide-react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import type {
   RadarDateValuePt,
   RadarDivChannelRow,
@@ -53,7 +53,11 @@ export function StaleNotice({ dateStr, errorMsg }: { dateStr?: string; errorMsg?
           数据截止 {dateStr} · 滞后 {lag} 天
         </span>
       )}
-      {errorMsg && <span className="truncate opacity-90">最近同步异常：{errorMsg}（当前展示最近有效快照）</span>}
+      {errorMsg && (
+        <span className="truncate opacity-90">
+          最近同步异常：{errorMsg}（当前展示最近有效快照）
+        </span>
+      )}
     </div>
   );
 }
@@ -83,15 +87,11 @@ export function ModuleShell({
     <section id={id} className="scroll-mt-20 border-b border-line px-6 py-8 sm:px-10 sm:py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">
-            {indexLabel}
-          </div>
+          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">{indexLabel}</div>
           <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl">
             {title}
           </h2>
-          {subtitle && (
-            <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{subtitle}</p>
-          )}
+          {subtitle && <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{subtitle}</p>}
         </div>
         {rightSlot && <div className="flex flex-wrap items-center gap-2">{rightSlot}</div>}
       </div>
@@ -418,8 +418,12 @@ export function InteractiveDualSpreadChart({
     const xAt = (i: number) => padL + (innerW * i) / (n - 1);
     const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
 
-    const stockPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.s).toFixed(1)}`).join(' ');
-    const bondPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.b).toFixed(1)}`).join(' ');
+    const stockPath = series
+      .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.s).toFixed(1)}`)
+      .join(' ');
+    const bondPath = series
+      .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(p.b).toFixed(1)}`)
+      .join(' ');
 
     let posFill = '';
     let negFill = '';
@@ -475,9 +479,7 @@ export function InteractiveDualSpreadChart({
             <span className="h-2 w-2 rounded-full bg-accent" />
             {bondName} <b className="text-ink">{active.b.toFixed(1)}</b>
           </span>
-          <span className={chgTone(spread)}>
-            差值 {fmtSigned(spread, 2, ' 百分点')}
-          </span>
+          <span className={chgTone(spread)}>差值 {fmtSigned(spread, 2, ' 百分点')}</span>
         </div>
       </div>
 
@@ -497,7 +499,14 @@ export function InteractiveDualSpreadChart({
           const y = yAt(tv);
           return (
             <g key={idx}>
-              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--line-subtle)" strokeDasharray="2 4" />
+              <line
+                x1={padL}
+                y1={y}
+                x2={W - padR}
+                y2={y}
+                stroke="var(--line-subtle)"
+                strokeDasharray="2 4"
+              />
               <text
                 x={padL - 6}
                 y={y + 3}
@@ -512,17 +521,57 @@ export function InteractiveDualSpreadChart({
           );
         })}
 
-        <line x1={padL} y1={yAt(100)} x2={W - padR} y2={yAt(100)} stroke="var(--line-strong)" strokeDasharray="4 3" />
+        <line
+          x1={padL}
+          y1={yAt(100)}
+          x2={W - padR}
+          y2={yAt(100)}
+          stroke="var(--line-strong)"
+          strokeDasharray="4 3"
+        />
         <path d={posFill} fill="var(--gain)" fillOpacity="0.11" />
         <path d={negFill} fill="var(--loss)" fillOpacity="0.14" />
-        <path d={stockPath} fill="none" stroke="var(--gain)" strokeWidth="1.7" strokeLinejoin="round" />
-        <path d={bondPath} fill="none" stroke="var(--accent)" strokeWidth="1.7" strokeLinejoin="round" />
+        <path
+          d={stockPath}
+          fill="none"
+          stroke="var(--gain)"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+        />
+        <path
+          d={bondPath}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+        />
 
         {hoverIdx !== null && (
-          <line x1={xAt(activeIdx)} y1={padT} x2={xAt(activeIdx)} y2={padT + innerH} stroke="var(--line-strong)" strokeDasharray="2 3" />
+          <line
+            x1={xAt(activeIdx)}
+            y1={padT}
+            x2={xAt(activeIdx)}
+            y2={padT + innerH}
+            stroke="var(--line-strong)"
+            strokeDasharray="2 3"
+          />
         )}
-        <circle cx={xAt(activeIdx)} cy={yAt(active.s)} r="3.5" fill="var(--gain)" stroke="var(--bg)" strokeWidth="1.5" />
-        <circle cx={xAt(activeIdx)} cy={yAt(active.b)} r="3.5" fill="var(--accent)" stroke="var(--bg)" strokeWidth="1.5" />
+        <circle
+          cx={xAt(activeIdx)}
+          cy={yAt(active.s)}
+          r="3.5"
+          fill="var(--gain)"
+          stroke="var(--bg)"
+          strokeWidth="1.5"
+        />
+        <circle
+          cx={xAt(activeIdx)}
+          cy={yAt(active.b)}
+          r="3.5"
+          fill="var(--accent)"
+          stroke="var(--bg)"
+          strokeWidth="1.5"
+        />
 
         {(() => {
           let prevX = padL - 36;
@@ -592,7 +641,9 @@ export function InteractiveChannelChart({
     const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
 
     const pathOf = (pick: (r: RadarDivChannelRow) => number) =>
-      rows.map((r, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(pick(r)).toFixed(1)}`).join(' ');
+      rows
+        .map((r, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(pick(r)).toFixed(1)}`)
+        .join(' ');
 
     const upperPath = pathOf((r) => r.u);
     const lowerPath = pathOf((r) => r.l);
@@ -616,11 +667,35 @@ export function InteractiveChannelChart({
       const idx = rows.findIndex((r) => r.d >= `${yr}-01-01`);
       if (idx >= 0) yearTicks.push({ yr, idx });
     }
-    return { lo, hi, hiIdx, n, upperPath, lowerPath, midPath, closePath, bandPath, yTicks, yearTicks };
+    return {
+      lo,
+      hi,
+      hiIdx,
+      n,
+      upperPath,
+      lowerPath,
+      midPath,
+      closePath,
+      bandPath,
+      yTicks,
+      yearTicks,
+    };
   }, [rows, highAt]);
 
   if (!geometry) return null;
-  const { lo, hi, hiIdx, n, upperPath, lowerPath, midPath, closePath, bandPath, yTicks, yearTicks } = geometry;
+  const {
+    lo,
+    hi,
+    hiIdx,
+    n,
+    upperPath,
+    lowerPath,
+    midPath,
+    closePath,
+    bandPath,
+    yTicks,
+    yearTicks,
+  } = geometry;
   const xAt = (i: number) => padL + (innerW * i) / (n - 1);
   const yAt = (v: number) => padT + innerH * (1 - (v - lo) / (hi - lo));
 
@@ -640,10 +715,18 @@ export function InteractiveChannelChart({
       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
         <span className="text-ink-dim">{active.d}</span>
         <div className="flex flex-wrap items-center gap-4">
-          <span className="text-ink">指数 <b>{active.c.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</b></span>
-          <span className="text-status-limited">中轨 {active.m.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}</span>
-          <span className="text-ink-dim">上轨 +{kSigma}倍标准差 {active.u.toFixed(0)}</span>
-          <span className="text-ink-dim">下轨 -{kSigma}倍标准差 {active.l.toFixed(0)}</span>
+          <span className="text-ink">
+            指数 <b>{active.c.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</b>
+          </span>
+          <span className="text-status-limited">
+            中轨 {active.m.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}
+          </span>
+          <span className="text-ink-dim">
+            上轨 +{kSigma}倍标准差 {active.u.toFixed(0)}
+          </span>
+          <span className="text-ink-dim">
+            下轨 -{kSigma}倍标准差 {active.l.toFixed(0)}
+          </span>
         </div>
       </div>
 
@@ -679,18 +762,52 @@ export function InteractiveChannelChart({
         })}
 
         <path d={bandPath} fill="var(--status-limited)" fillOpacity="0.1" />
-        <path d={upperPath} fill="none" stroke="var(--status-limited)" strokeWidth="1.2" strokeDasharray="6 4" opacity="0.85" />
-        <path d={lowerPath} fill="none" stroke="var(--status-limited)" strokeWidth="1.2" strokeDasharray="6 4" opacity="0.85" />
+        <path
+          d={upperPath}
+          fill="none"
+          stroke="var(--status-limited)"
+          strokeWidth="1.2"
+          strokeDasharray="6 4"
+          opacity="0.85"
+        />
+        <path
+          d={lowerPath}
+          fill="none"
+          stroke="var(--status-limited)"
+          strokeWidth="1.2"
+          strokeDasharray="6 4"
+          opacity="0.85"
+        />
         <path d={midPath} fill="none" stroke="var(--status-limited)" strokeWidth="1.6" />
-        <path d={closePath} fill="none" stroke="var(--ink)" strokeWidth="1.7" strokeLinejoin="round" />
+        <path
+          d={closePath}
+          fill="none"
+          stroke="var(--ink)"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+        />
 
         {/* Historical peak marker */}
         <circle cx={xAt(hiIdx)} cy={yAt(rows[hiIdx].c)} r="3.5" fill="var(--gain)" />
 
         {hoverIdx !== null && (
-          <line x1={xAt(activeIdx)} y1={padT} x2={xAt(activeIdx)} y2={padT + innerH} stroke="var(--line-strong)" strokeDasharray="2 3" />
+          <line
+            x1={xAt(activeIdx)}
+            y1={padT}
+            x2={xAt(activeIdx)}
+            y2={padT + innerH}
+            stroke="var(--line-strong)"
+            strokeDasharray="2 3"
+          />
         )}
-        <circle cx={xAt(activeIdx)} cy={yAt(active.c)} r="4" fill="var(--accent)" stroke="var(--bg)" strokeWidth="1.5" />
+        <circle
+          cx={xAt(activeIdx)}
+          cy={yAt(active.c)}
+          r="4"
+          fill="var(--accent)"
+          stroke="var(--bg)"
+          strokeWidth="1.5"
+        />
 
         {yearTicks.map((yt) => (
           <text
@@ -771,12 +888,24 @@ export function FedStepTimelineChart({ moves }: { moves: RadarFedMove[] }) {
           </span>
         </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full select-none overflow-visible" role="img" aria-label="美联储近十年联邦基金目标利率上限阶梯图">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full select-none overflow-visible"
+        role="img"
+        aria-label="美联储近十年联邦基金目标利率上限阶梯图"
+      >
         {yTicks.map((tv, idx) => {
           const y = yAt(tv);
           return (
             <g key={idx}>
-              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--line-subtle)" strokeDasharray={idx === 0 ? undefined : '2 4'} />
+              <line
+                x1={padL}
+                y1={y}
+                x2={W - padR}
+                y2={y}
+                stroke="var(--line-subtle)"
+                strokeDasharray={idx === 0 ? undefined : '2 4'}
+              />
               <text
                 x={padL - 6}
                 y={y + 3}
@@ -819,10 +948,24 @@ export function FedStepTimelineChart({ moves }: { moves: RadarFedMove[] }) {
           );
         })}
 
-        <text x={padL} y={H - 6} textAnchor="start" fontSize="9.5" fill="var(--ink-dim)" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <text
+          x={padL}
+          y={H - 6}
+          textAnchor="start"
+          fontSize="9.5"
+          fill="var(--ink-dim)"
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+        >
           {moves[0].date.slice(0, 7)}
         </text>
-        <text x={W - padR} y={H - 6} textAnchor="end" fontSize="9.5" fill="var(--ink-dim)" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <text
+          x={W - padR}
+          y={H - 6}
+          textAnchor="end"
+          fontSize="9.5"
+          fill="var(--ink-dim)"
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+        >
           {moves[moves.length - 1].date.slice(0, 7)}
         </text>
       </svg>

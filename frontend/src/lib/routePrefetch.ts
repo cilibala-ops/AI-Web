@@ -41,7 +41,9 @@ export function loadLabPage() {
 }
 
 export function loadMonochromeField() {
-  return import('../components/three/MonochromeField').then((m) => ({ default: m.MonochromeField }));
+  return import('../components/three/MonochromeField').then((m) => ({
+    default: m.MonochromeField,
+  }));
 }
 
 export function prefetchMonochromeField() {
@@ -152,4 +154,4 @@ export function navRouteIntent(to: string) {
   }
 }
 
-export { loadChangelogPage, changelogIntent };
+export { changelogIntent, loadChangelogPage };

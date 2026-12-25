@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { subscribeLoading } from '../../lib/api';
 
@@ -121,7 +121,7 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
       lastTs = now;
 
       const fast = reducedMotion();
-      const duration = mode === 'running' ? (fast ? 0.55 : 1.28) : (fast ? 0.45 : 1.05);
+      const duration = mode === 'running' ? (fast ? 0.55 : 1.28) : fast ? 0.45 : 1.05;
       t += dt / duration;
 
       if (t >= 1) {
@@ -202,12 +202,7 @@ export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fi
   return (
     <>
       {variant === 'navbar' && <NavbarReadingGlow />}
-      <div
-        ref={containerRef}
-        aria-hidden="true"
-        className={containerClass}
-        style={{ opacity: 0 }}
-      >
+      <div ref={containerRef} aria-hidden="true" className={containerClass} style={{ opacity: 0 }}>
         <div
           ref={beamRef}
           className="nav-loading-beam"

@@ -153,6 +153,7 @@ flowchart LR
 │   │   ├── components/          # 布局、皮肤切换器、GLSL 画布、知识图谱、实验室展品、隐藏终端、桌宠与后台面板
 │   │   ├── lib/                 # api.ts (SWR + 内存快照缓存客户端) · routePrefetch.ts (路由分包与数据并发预取) · radarTypes.ts · theme.tsx (8 套皮肤) · presence.tsx · ndxHistory.ts
 │   │   └── pages/               # Home / Funds / Radar / Notes / Projects / Lab / Changelog / 隐藏式 Admin CMS
+│   ├── biome.json               # 前端代码格式化与静态质量检查配置
 │   └── tests/                   # 前端路由、API 与元信息单测
 ├── content/                     # 站点配置与 Markdown 初始内容（后端热扫描）
 │   ├── site.json
@@ -165,7 +166,8 @@ flowchart LR
 │   ├── release.sh
 │   ├── verify-prod.mjs
 │   └── docker-compose.yml
-├── .agents/                     # 项目级自动化规则与发布 Skill（auto-deploy & deploy-release）
+├── AGENTS.md                    # 项目工程规范总索引与全局红线（多 AI 协作统一入口）
+├── .agents/                     # 分域工程规范（架构、前端、后端、验收发布）与 deploy-release Skill
 ├── Makefile                     # dev / test / build-linux / deploy / verify-prod
 └── DEPLOY.md                    # 详细服务器部署手册
 ```
@@ -188,9 +190,13 @@ make dev
 ```
 访问 `http://localhost:5173` 即可预览。管理后台在所有环境均需配置 Google 登录或 `ADMIN_SECRET`。两者均未配置时，前台仍可访问，管理接口拒绝访问。
 
-### 运行测试
+### 运行测试与代码检查
 ```bash
+# 运行 Go vet/单测、TypeScript 类型检查、Biome 格式/规范检查与前端单测
 make test
+
+# 仅格式化并检查前端代码
+cd frontend && npm run format
 ```
 
 ---

@@ -1,5 +1,5 @@
 import type { ChangelogEntry } from '../../lib/api';
-import { bend, createWormhole, projectPoint, type Camera } from './changelogWormhole';
+import { bend, type Camera, createWormhole, projectPoint } from './changelogWormhole';
 
 const tau = Math.PI * 2;
 const clamp = (x: number, min = 0, max = 1) => Math.max(min, Math.min(max, x));
@@ -8,7 +8,10 @@ type Point = { x: number; y: number; scale: number };
 const colors = { ink: '#ffffff', major: '#7be8ff', milestone: '#ffd27d', minor: '#dff6ff' };
 
 // All depth coordinates (including the camera position) are measured in node intervals.
-export function createOrbit(stage: HTMLElement, navigate: (index: number, inspect?: boolean) => void) {
+export function createOrbit(
+  stage: HTMLElement,
+  navigate: (index: number, inspect?: boolean) => void
+) {
   const canvas = stage.querySelector<HTMLCanvasElement>('.log-overlay')!;
   const wormhole = createWormhole(stage.querySelector<HTMLCanvasElement>('.log-webgl')!, schedule);
   const ctx = canvas.getContext('2d')!;
@@ -22,9 +25,19 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
   let buttons: HTMLButtonElement[] = [];
   let widths: number[] = [];
   const projections: Point[] = [];
-  let w = 0, h = 0, dpr = 0, frame = 0, lastTime = 0, time = 0;
-  let focus = 0, position = 0, velocity = 0, expansion = 0;
-  let inspecting = false, paused = false, visible = true;
+  let w = 0,
+    h = 0,
+    dpr = 0,
+    frame = 0,
+    lastTime = 0,
+    time = 0;
+  let focus = 0,
+    position = 0,
+    velocity = 0,
+    expansion = 0;
+  let inspecting = false,
+    paused = false,
+    visible = true;
   let pointer: { id: number; x: number; y: number; time: number; speed: number } | null = null;
   // Keep this set through the click browsers can dispatch after pointerup.
   let dragged = false;
@@ -35,7 +48,15 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     return projectPoint(camera, w, h, t, x, y);
   }
 
-  function line(x: number, y: number, x2: number, y2: number, color: string, alpha: number, width = 1) {
+  function line(
+    x: number,
+    y: number,
+    x2: number,
+    y2: number,
+    color: string,
+    alpha: number,
+    width = 1
+  ) {
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x2, y2);
@@ -45,7 +66,15 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     ctx.stroke();
   }
 
-  function ring(x: number, y: number, radius: number, ratio: number, color: string, alpha: number, width = 1) {
+  function ring(
+    x: number,
+    y: number,
+    radius: number,
+    ratio: number,
+    color: string,
+    alpha: number,
+    width = 1
+  ) {
     ctx.beginPath();
     ctx.ellipse(x, y, radius, radius * ratio, camera.bank, 0, tau);
     ctx.strokeStyle = color;
@@ -67,15 +96,26 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     ctx.restore();
   }
 
-  let track: (Camera & { w: number; h: number; start: number; end: number; path: Path2D }) | undefined;
+  let track:
+    | (Camera & { w: number; h: number; start: number; end: number; path: Path2D })
+    | undefined;
   function trajectory(start: number, end: number) {
-    if (track && track.x === camera.x && track.y === camera.y && track.z === camera.z &&
-        track.bank === camera.bank && track.w === w && track.h === h &&
-        track.start === start && track.end === end) return track.path;
+    if (
+      track &&
+      track.x === camera.x &&
+      track.y === camera.y &&
+      track.z === camera.z &&
+      track.bank === camera.bank &&
+      track.w === w &&
+      track.h === h &&
+      track.start === start &&
+      track.end === end
+    )
+      return track.path;
     const path = new Path2D();
     const steps = Math.ceil((end - start) * 36);
     for (let i = 0; i <= steps; ++i) {
-      const p = project(start + i * (end - start) / steps);
+      const p = project(start + (i * (end - start)) / steps);
       if (i === 0) path.moveTo(p.x, p.y);
       else path.lineTo(p.x, p.y);
     }
@@ -107,7 +147,11 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     // Subtle luminous plasma pulses flowing forward from origin to destination.
     const spacing = 2.0;
     const phase = (time * 0.54) % spacing;
-    for (let head = Math.floor(start / spacing) * spacing + phase; head < end + 0.25; head += spacing) {
+    for (
+      let head = Math.floor(start / spacing) * spacing + phase;
+      head < end + 0.25;
+      head += spacing
+    ) {
       for (let i = 1; i <= 8; ++i) {
         const t = head - (8 - i) * 0.02;
         if (t < start || t > end) continue;
@@ -151,12 +195,14 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
   type Offset = { x: number; y: number };
   let visibleTags = new Map<number, Offset>();
   const activeGap = 40;
-  let compactHeight = 0, detailWidth = 0, detailHeight = 0;
+  let compactHeight = 0,
+    detailWidth = 0,
+    detailHeight = 0;
   let origin: Offset | undefined;
 
   function measureTags() {
     if (!w || !h) return;
-    widths = buttons.map(button => button.offsetWidth);
+    widths = buttons.map((button) => button.offsetWidth);
     compactHeight = buttons[0]?.offsetHeight ?? 0;
   }
 
@@ -166,8 +212,11 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     if (detail) {
       detailWidth = detail.offsetWidth;
       const body = detail.querySelector<HTMLElement>('.log-body')!;
-      detailHeight = body.scrollHeight + detail.querySelector('header')!.offsetHeight
-        + detail.querySelector('footer')!.offsetHeight + 2;
+      detailHeight =
+        body.scrollHeight +
+        detail.querySelector('header')!.offsetHeight +
+        detail.querySelector('footer')!.offsetHeight +
+        2;
     }
   }
 
@@ -209,20 +258,35 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
         let top = clamp(p.y - gap - height + dy, 56, h - height - 16);
         if (!selected && i + 1 <= end) {
           const next = projections[i + 1];
-          if (next.x > left - 12 && next.x < right + 12 && next.y > top - 12 && next.y < top + height + 12) {
+          if (
+            next.x > left - 12 &&
+            next.x < right + 12 &&
+            next.y > top - 12 &&
+            next.y < top + height + 12
+          ) {
             // On narrow stages lift the nearer tag rather than skipping straight to distant nodes.
             if (w >= 480) continue;
             top = Math.max(56, next.y - height - 16);
           }
         }
         const bottom = top + height;
-        if (boxes.some(b => bottom + 8 > b.top && top - 8 < b.bottom && right + 9 > b.left && left - 9 < b.right)) continue;
+        if (
+          boxes.some(
+            (b) =>
+              bottom + 8 > b.top && top - 8 < b.bottom && right + 9 > b.left && left - 9 < b.right
+          )
+        )
+          continue;
         boxes.push({ left, right, top, bottom });
         const tag = tags[i];
         writeStyle(tag, 'transform', `translate3d(${left.toFixed(2)}px,${top.toFixed(2)}px,0)`);
         writeStyle(tag, 'width', width + 'px');
         writeStyle(tag, 'height', height + 'px');
-        writeStyle(tag, 'opacity', String(selected ? 1 : clamp(p.scale * 2.1, 0.83) * (inspecting ? 0.74 : 1)));
+        writeStyle(
+          tag,
+          'opacity',
+          String(selected ? 1 : clamp(p.scale * 2.1, 0.83) * (inspecting ? 0.74 : 1))
+        );
         writeStyle(tag, 'visibility', 'visible');
         shown.set(i, { x: left + width / 2 - p.x, y: bottom + activeGap - p.y });
         const x = clamp(p.x, left + 9, right - 9);
@@ -235,7 +299,8 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     }
     if (focus >= start && focus <= end) place(focus);
     for (let i = Math.ceil(start); i <= Math.floor(end); i++) if (i !== focus) place(i);
-    for (const i of visibleTags.keys()) if (!shown.has(i)) writeStyle(tags[i], 'visibility', 'hidden');
+    for (const i of visibleTags.keys())
+      if (!shown.has(i)) writeStyle(tags[i], 'visibility', 'hidden');
     visibleTags = shown;
   }
 
@@ -253,7 +318,11 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     const end = Math.min(last, camera.z + 8);
     milestones.fill(-100);
     let gate = 0;
-    for (let i = Math.max(0, Math.floor(camera.z) - 1); i <= Math.min(last, camera.z + 11) && gate < milestones.length; i++) {
+    for (
+      let i = Math.max(0, Math.floor(camera.z) - 1);
+      i <= Math.min(last, camera.z + 11) && gate < milestones.length;
+      i++
+    ) {
       if (entries[i].level === 'milestone') milestones[gate++] = i;
     }
     wormhole.draw({ camera, time, velocity, reduced: motion.matches, milestones });
@@ -268,14 +337,19 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     const reading = `Z ${position.toFixed(2).padStart(5, '0')}　/　${(progress * 100).toFixed(1)}%`;
     if (hud.textContent !== reading) {
       hud.textContent = reading;
-      ruler.style.setProperty('--progress', (progress * 100) + '%');
+      ruler.style.setProperty('--progress', progress * 100 + '%');
     }
   }
 
   function beaconAt(e: MouseEvent) {
     const bounds = canvas.getBoundingClientRect();
-    let nearest = -1, distance = e instanceof PointerEvent && e.pointerType === 'touch' ? 22 : 14;
-    for (let i = Math.max(0, Math.ceil(camera.z - 1.48)); i <= Math.min(entries.length - 1, camera.z + 8); ++i) {
+    let nearest = -1,
+      distance = e instanceof PointerEvent && e.pointerType === 'touch' ? 22 : 14;
+    for (
+      let i = Math.max(0, Math.ceil(camera.z - 1.48));
+      i <= Math.min(entries.length - 1, camera.z + 8);
+      ++i
+    ) {
       const p = project(i);
       const d = Math.hypot(e.clientX - bounds.left - p.x, e.clientY - bounds.top - p.y);
       if (d < distance) {
@@ -376,7 +450,8 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
   }
 
   function resize() {
-    const width = stage.clientWidth, height = stage.clientHeight;
+    const width = stage.clientWidth,
+      height = stage.clientHeight;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     const sizeChanged = w !== width || h !== height;
     if (!sizeChanged && dpr === ratio) return;
@@ -385,7 +460,8 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
     dpr = ratio;
     if (!w || !h) return;
     wormhole.resize(w, h, dpr);
-    const backingWidth = Math.round(w * dpr), backingHeight = Math.round(h * dpr);
+    const backingWidth = Math.round(w * dpr),
+      backingHeight = Math.round(h * dpr);
     if (canvas.width !== backingWidth) canvas.width = backingWidth;
     if (canvas.height !== backingHeight) canvas.height = backingHeight;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -398,7 +474,10 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
 
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(stage);
-  const visibility = new IntersectionObserver(([item]) => { visible = item.isIntersecting; schedule(); });
+  const visibility = new IntersectionObserver(([item]) => {
+    visible = item.isIntersecting;
+    schedule();
+  });
   visibility.observe(stage);
   motion.addEventListener('change', schedule);
   const events = new AbortController();
@@ -408,15 +487,23 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
   canvas.addEventListener('pointerup', pointerEnd, { signal });
   canvas.addEventListener('pointercancel', pointerEnd, { signal });
   canvas.addEventListener('lostpointercapture', pointerEnd, { signal });
-  canvas.addEventListener('click', e => {
-    if (paused || dragged) return;
-    const index = beaconAt(e);
-    if (index >= 0) navigate(index, true);
-    else navigate(focus);
-  }, { signal });
+  canvas.addEventListener(
+    'click',
+    (e) => {
+      if (paused || dragged) return;
+      const index = beaconAt(e);
+      if (index >= 0) navigate(index, true);
+      else navigate(focus);
+    },
+    { signal }
+  );
   return {
-    get hasPointer() { return !!pointer; },
-    get dragging() { return !!pointer && dragged; },
+    get hasPointer() {
+      return !!pointer;
+    },
+    get dragging() {
+      return !!pointer && dragged;
+    },
     setView(data: ChangelogEntry[], index: number, open: boolean, freeze: boolean) {
       if (pointer && (freeze || entries !== data)) {
         releasePointer();
@@ -432,7 +519,9 @@ export function createOrbit(stage: HTMLElement, navigate: (index: number, inspec
       }
       if (index !== focus) expansion = 0;
       if (open && (!inspecting || focus !== index)) {
-        stage.querySelector<HTMLElement>('.log-detail header button')?.focus({ preventScroll: true });
+        stage
+          .querySelector<HTMLElement>('.log-detail header button')
+          ?.focus({ preventScroll: true });
         origin = visibleTags.get(index);
       }
       if (inspecting && !open && focus === index && !dragged) {

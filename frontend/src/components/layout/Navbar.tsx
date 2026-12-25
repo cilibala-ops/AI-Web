@@ -1,13 +1,13 @@
+import { Menu, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
-import { usePresence } from '../../lib/presence';
-import { isWormholeTheme, useTheme } from '../../lib/theme';
 import type { SiteConfig } from '../../lib/api';
+import { usePresence } from '../../lib/presence';
 import { labGlobeIntent, navRouteIntent } from '../../lib/routePrefetch';
-import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
+import { isWormholeTheme, useTheme } from '../../lib/theme';
 import { TopProgressBar } from './MotionPrimitives';
+import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
 
 const navItems = [
   { to: '/', label: '首页' },
@@ -23,9 +23,15 @@ const navItems = [
 function OnlinePill() {
   const { connected, onlineCount } = usePresence();
   return (
-    <Link to="/lab?tab=globe" {...labGlobeIntent} title="访客星球"
-      className="hidden w-[86px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2.5 py-1 font-mono text-[11px] tabular-nums text-ink-muted hover:text-ink lg:flex">
-      <span className={`size-1.5 shrink-0 rounded-full ${connected ? 'bg-status-open' : 'bg-ink-dim'}`} />
+    <Link
+      to="/lab?tab=globe"
+      {...labGlobeIntent}
+      title="访客星球"
+      className="hidden w-[86px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2.5 py-1 font-mono text-[11px] tabular-nums text-ink-muted hover:text-ink lg:flex"
+    >
+      <span
+        className={`size-1.5 shrink-0 rounded-full ${connected ? 'bg-status-open' : 'bg-ink-dim'}`}
+      />
       <span>{connected ? `${onlineCount} 人同频` : '离线'}</span>
     </Link>
   );
@@ -209,7 +215,11 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           className="site-brand group flex items-baseline gap-3 text-base font-semibold tracking-[0.12em] text-ink"
         >
           {wormhole && (
-            <svg viewBox="0 0 42 42" className="h-8 w-8 shrink-0 drop-shadow-[0_0_7px_#61dafb47]" aria-hidden="true">
+            <svg
+              viewBox="0 0 42 42"
+              className="h-8 w-8 shrink-0 drop-shadow-[0_0_7px_#61dafb47]"
+              aria-hidden="true"
+            >
               <defs>
                 <linearGradient id="brandGradient" x2="1" y2="1">
                   <stop stopColor="#f6fcff" />
@@ -222,11 +232,35 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                 </linearGradient>
               </defs>
               <g fill="none" strokeLinecap="round">
-                <ellipse cx="21" cy="21" rx="17" ry="10.5" transform="rotate(-32 21 21)" stroke="url(#brandGradient)" strokeWidth="1.65"/>
-                <ellipse cx="21" cy="21" rx="12.5" ry="7.4" transform="rotate(-32 21 21)" stroke="#7be8ff" strokeWidth="1.25" opacity=".8"/>
-                <path d="M5 27C-1 12 24 1 34 9M37.3 15.5C42 30 18 42 8 33" stroke="url(#brandGold)" strokeWidth="1.35"/>
-                <path d="M21 13.3C22 19.5 22.6 20.1 28.5 21 22.6 21.9 22 22.5 21 28.7 20 22.5 19.4 21.9 13.5 21 19.4 20.1 20 19.5 21 13.3Z" fill="#d3f9ff"/>
-                <circle cx="34.4" cy="9.2" r="2.1" fill="#ffd27d"/>
+                <ellipse
+                  cx="21"
+                  cy="21"
+                  rx="17"
+                  ry="10.5"
+                  transform="rotate(-32 21 21)"
+                  stroke="url(#brandGradient)"
+                  strokeWidth="1.65"
+                />
+                <ellipse
+                  cx="21"
+                  cy="21"
+                  rx="12.5"
+                  ry="7.4"
+                  transform="rotate(-32 21 21)"
+                  stroke="#7be8ff"
+                  strokeWidth="1.25"
+                  opacity=".8"
+                />
+                <path
+                  d="M5 27C-1 12 24 1 34 9M37.3 15.5C42 30 18 42 8 33"
+                  stroke="url(#brandGold)"
+                  strokeWidth="1.35"
+                />
+                <path
+                  d="M21 13.3C22 19.5 22.6 20.1 28.5 21 22.6 21.9 22 22.5 21 28.7 20 22.5 19.4 21.9 13.5 21 19.4 20.1 20 19.5 21 13.3Z"
+                  fill="#d3f9ff"
+                />
+                <circle cx="34.4" cy="9.2" r="2.1" fill="#ffd27d" />
               </g>
             </svg>
           )}
@@ -263,9 +297,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                 }`}
               >
                 <span>{item.label}</span>
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />
-                )}
+                {active && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />}
               </Link>
             );
           })}
@@ -294,18 +326,24 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         </div>
       </div>
 
-      {open && (wormhole ? createPortal(
-        <div ref={menuRef} id="wormhole-mobile-menu" className="wormhole-mobile-menu lg:hidden">
-          <nav aria-label="移动导航" className="max-h-[inherit] overflow-y-auto overscroll-contain rounded-[inherit]">
+      {open &&
+        (wormhole ? (
+          createPortal(
+            <div ref={menuRef} id="wormhole-mobile-menu" className="wormhole-mobile-menu lg:hidden">
+              <nav
+                aria-label="移动导航"
+                className="max-h-[inherit] overflow-y-auto overscroll-contain rounded-[inherit]"
+              >
+                {mobileItems}
+              </nav>
+            </div>,
+            document.body
+          )
+        ) : (
+          <div className="max-h-[calc(100dvh-90px)] overflow-y-auto border-t border-line bg-bg lg:hidden">
             {mobileItems}
-          </nav>
-        </div>,
-        document.body
-      ) : (
-        <div className="max-h-[calc(100dvh-90px)] overflow-y-auto border-t border-line bg-bg lg:hidden">
-          {mobileItems}
-        </div>
-      ))}
+          </div>
+        ))}
 
       <TopProgressBar variant="navbar" />
     </header>

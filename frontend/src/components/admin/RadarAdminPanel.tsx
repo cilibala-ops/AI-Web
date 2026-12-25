@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -12,6 +11,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   api,
   type RadarAdminOverview,
@@ -19,10 +19,7 @@ import {
   type RadarDualETFConfig,
   type RadarRegimeMarketConfig,
 } from '../../lib/api';
-import {
-  RADAR_MODULE_NAMES,
-  RADAR_TRIGGER_LABELS,
-} from '../radar/radarLocale';
+import { RADAR_MODULE_NAMES, RADAR_TRIGGER_LABELS } from '../radar/radarLocale';
 
 type SubTab = 'overview' | 'regime' | 'dual' | 'fed' | 'thermometers';
 
@@ -110,11 +107,12 @@ export function RadarAdminPanel({
       setDraft(res.config);
       const failed = Object.entries(res.syncResults || {}).filter(([, v]) => v !== 'ok');
       if (failed.length > 0) {
-        showToast(`配置已保存，但部分重算失败：${failed.map(([k]) => RADAR_MODULE_NAMES[k] || k).join('、')}`, 'error');
-      } else {
         showToast(
-          syncModules.length > 0 ? '配置已保存并完成重算同步' : '配置已保存'
+          `配置已保存，但部分重算失败：${failed.map(([k]) => RADAR_MODULE_NAMES[k] || k).join('、')}`,
+          'error'
         );
+      } else {
+        showToast(syncModules.length > 0 ? '配置已保存并完成重算同步' : '配置已保存');
       }
     } catch (e) {
       showToast(e instanceof Error ? e.message : '保存失败', 'error');
@@ -250,7 +248,11 @@ export function RadarAdminPanel({
                 onClick={() => handleSave([])}
                 className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
                 保存模块编排
               </button>
             </div>
@@ -329,7 +331,10 @@ export function RadarAdminPanel({
                         )}
                       </div>
                       {h?.errorMsg && (
-                        <div className="mt-0.5 max-w-[220px] truncate text-[11px] text-danger" title={h.errorMsg}>
+                        <div
+                          className="mt-0.5 max-w-[220px] truncate text-[11px] text-danger"
+                          title={h.errorMsg}
+                        >
                           {h.errorMsg}
                         </div>
                       )}
@@ -376,46 +381,55 @@ export function RadarAdminPanel({
             <div className="overflow-hidden rounded-xl border border-line-subtle">
               <div className="max-h-72 overflow-auto overscroll-contain">
                 <table className="w-full border-collapse font-mono text-xs tabular-nums">
-                <thead>
-                  <tr className="border-b border-line-subtle bg-surface-2 text-xs text-ink-dim">
-                    <th className="px-3 py-2 text-left font-normal">时间</th>
-                    <th className="px-3 py-2 text-left font-normal">模块</th>
-                    <th className="px-3 py-2 text-left font-normal">触发方式</th>
-                    <th className="px-3 py-2 text-left font-normal">状态</th>
-                    <th className="px-3 py-2 text-right font-normal">耗时</th>
-                    <th className="px-3 py-2 text-left font-normal">详情</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line-subtle">
-                  {overview.logs.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-3 py-6 text-center text-ink-dim">
-                        暂无同步日志
-                      </td>
+                  <thead>
+                    <tr className="border-b border-line-subtle bg-surface-2 text-xs text-ink-dim">
+                      <th className="px-3 py-2 text-left font-normal">时间</th>
+                      <th className="px-3 py-2 text-left font-normal">模块</th>
+                      <th className="px-3 py-2 text-left font-normal">触发方式</th>
+                      <th className="px-3 py-2 text-left font-normal">状态</th>
+                      <th className="px-3 py-2 text-right font-normal">耗时</th>
+                      <th className="px-3 py-2 text-left font-normal">详情</th>
                     </tr>
-                  ) : (
-                    overview.logs.map((lg) => (
-                      <tr key={lg.id} className="hover:bg-surface-hover">
-                        <td className="whitespace-nowrap px-3 py-2 text-ink-dim">{fmtTime(lg.createdAt)}</td>
-                        <td className="px-3 py-2 font-sans text-ink">
-                          {RADAR_MODULE_NAMES[lg.module] || lg.module}
-                        </td>
-                        <td className="px-3 py-2 font-sans text-ink-muted">
-                          {RADAR_TRIGGER_LABELS[lg.trigger] || lg.trigger}
-                        </td>
-                        <td className="px-3 py-2 font-sans">
-                          <span className={lg.status === 'ok' ? 'text-status-open' : 'text-danger'}>
-                            {lg.status === 'ok' ? '成功' : '失败'}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 text-right text-ink-dim">{lg.durationMs} 毫秒</td>
-                        <td className="max-w-xs truncate px-3 py-2 font-sans text-ink-2" title={lg.message}>
-                          {lg.message}
+                  </thead>
+                  <tbody className="divide-y divide-line-subtle">
+                    {overview.logs.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-3 py-6 text-center text-ink-dim">
+                          暂无同步日志
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
+                    ) : (
+                      overview.logs.map((lg) => (
+                        <tr key={lg.id} className="hover:bg-surface-hover">
+                          <td className="whitespace-nowrap px-3 py-2 text-ink-dim">
+                            {fmtTime(lg.createdAt)}
+                          </td>
+                          <td className="px-3 py-2 font-sans text-ink">
+                            {RADAR_MODULE_NAMES[lg.module] || lg.module}
+                          </td>
+                          <td className="px-3 py-2 font-sans text-ink-muted">
+                            {RADAR_TRIGGER_LABELS[lg.trigger] || lg.trigger}
+                          </td>
+                          <td className="px-3 py-2 font-sans">
+                            <span
+                              className={lg.status === 'ok' ? 'text-status-open' : 'text-danger'}
+                            >
+                              {lg.status === 'ok' ? '成功' : '失败'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right text-ink-dim">
+                            {lg.durationMs} 毫秒
+                          </td>
+                          <td
+                            className="max-w-xs truncate px-3 py-2 font-sans text-ink-2"
+                            title={lg.message}
+                          >
+                            {lg.message}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
                 </table>
               </div>
             </div>
@@ -477,7 +491,11 @@ export function RadarAdminPanel({
                   onClick={() => handleSave(['regime'])}
                   className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
                 >
-                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
                   保存并同步
                 </button>
               </div>
@@ -490,50 +508,98 @@ export function RadarAdminPanel({
                     key={`${m.key}-${idx}`}
                     className="grid items-center gap-2 rounded-xl border border-line bg-bg/60 p-2.5 md:grid-cols-[auto_84px_72px_96px_minmax(110px,1fr)_88px_104px_78px_78px_auto]"
                   >
-                  <input
-                    type="checkbox"
-                    checked={m.enabled}
-                    onChange={(e) => updateMarket(idx, { enabled: e.target.checked })}
-                    className="h-4 w-4 accent-[var(--accent)]"
-                  />
-                  <input className={monoInputCls} value={m.key} onChange={(e) => updateMarket(idx, { key: e.target.value })} placeholder="唯一标识" />
-                  <input className={inputCls} value={m.group} onChange={(e) => updateMarket(idx, { group: e.target.value })} placeholder="分组" />
-                  <input className={inputCls} value={m.name} onChange={(e) => updateMarket(idx, { name: e.target.value })} placeholder="简称" />
-                  <input className={inputCls} value={m.bench} onChange={(e) => updateMarket(idx, { bench: e.target.value })} placeholder="基准全称" />
-                  <input className={monoInputCls} value={m.code} onChange={(e) => updateMarket(idx, { code: e.target.value })} placeholder="代码" />
-                  <input className={monoInputCls} value={m.sym} onChange={(e) => updateMarket(idx, { sym: e.target.value })} placeholder="上游符号" />
-                  <select className={monoInputCls} value={m.tz} onChange={(e) => updateMarket(idx, { tz: e.target.value })}>
-                    <option value="cn">沪深</option>
-                    <option value="hk">港股</option>
-                    <option value="us">美股</option>
-                  </select>
-                  <select className={monoInputCls} value={m.src} onChange={(e) => updateMarket(idx, { src: e.target.value })}>
-                    <option value="tencent">腾讯</option>
-                    <option value="sina">新浪</option>
-                  </select>
-                  <div className="flex items-center justify-end gap-1">
-                    <button type="button" onClick={() => moveMarket(idx, -1)} disabled={idx === 0} className="rounded-lg border border-line p-1 text-ink-muted hover:text-ink disabled:opacity-30">
-                      <ArrowUp className="h-3 w-3" />
-                    </button>
-                    <button type="button" onClick={() => moveMarket(idx, 1)} disabled={idx === draft.regime.markets.length - 1} className="rounded-lg border border-line p-1 text-ink-muted hover:text-ink disabled:opacity-30">
-                      <ArrowDown className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          regime: {
-                            ...draft.regime,
-                            markets: draft.regime.markets.filter((_, i) => i !== idx),
-                          },
-                        })
-                      }
-                      className="rounded-lg border border-line p-1 text-ink-muted hover:text-danger"
+                    <input
+                      type="checkbox"
+                      checked={m.enabled}
+                      onChange={(e) => updateMarket(idx, { enabled: e.target.checked })}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    <input
+                      className={monoInputCls}
+                      value={m.key}
+                      onChange={(e) => updateMarket(idx, { key: e.target.value })}
+                      placeholder="唯一标识"
+                    />
+                    <input
+                      className={inputCls}
+                      value={m.group}
+                      onChange={(e) => updateMarket(idx, { group: e.target.value })}
+                      placeholder="分组"
+                    />
+                    <input
+                      className={inputCls}
+                      value={m.name}
+                      onChange={(e) => updateMarket(idx, { name: e.target.value })}
+                      placeholder="简称"
+                    />
+                    <input
+                      className={inputCls}
+                      value={m.bench}
+                      onChange={(e) => updateMarket(idx, { bench: e.target.value })}
+                      placeholder="基准全称"
+                    />
+                    <input
+                      className={monoInputCls}
+                      value={m.code}
+                      onChange={(e) => updateMarket(idx, { code: e.target.value })}
+                      placeholder="代码"
+                    />
+                    <input
+                      className={monoInputCls}
+                      value={m.sym}
+                      onChange={(e) => updateMarket(idx, { sym: e.target.value })}
+                      placeholder="上游符号"
+                    />
+                    <select
+                      className={monoInputCls}
+                      value={m.tz}
+                      onChange={(e) => updateMarket(idx, { tz: e.target.value })}
                     >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
+                      <option value="cn">沪深</option>
+                      <option value="hk">港股</option>
+                      <option value="us">美股</option>
+                    </select>
+                    <select
+                      className={monoInputCls}
+                      value={m.src}
+                      onChange={(e) => updateMarket(idx, { src: e.target.value })}
+                    >
+                      <option value="tencent">腾讯</option>
+                      <option value="sina">新浪</option>
+                    </select>
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => moveMarket(idx, -1)}
+                        disabled={idx === 0}
+                        className="rounded-lg border border-line p-1 text-ink-muted hover:text-ink disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveMarket(idx, 1)}
+                        disabled={idx === draft.regime.markets.length - 1}
+                        className="rounded-lg border border-line p-1 text-ink-muted hover:text-ink disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            regime: {
+                              ...draft.regime,
+                              markets: draft.regime.markets.filter((_, i) => i !== idx),
+                            },
+                          })
+                        }
+                        className="rounded-lg border border-line p-1 text-ink-muted hover:text-danger"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -544,20 +610,22 @@ export function RadarAdminPanel({
           <div className="admin-card rounded-xl border border-line bg-surface p-5">
             <h3 className="mb-3 text-sm font-semibold text-ink">牛熊判定与价格压力阈值</h3>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {([
-                ['maLong', '年线周期 (日)'],
-                ['midMa', '中期均线 (日)'],
-                ['slopeDays', '年线斜率窗口 (日)'],
-                ['slopeUp', '牛市斜率下限 (%)'],
-                ['slopeDn', '熊市斜率上限 (%)'],
-                ['bullDd', '牛市最大允许回撤 (%)'],
-                ['bearDeepDd', '熊市深跌门槛 (%)'],
-                ['momDays', '动量窗口 (日)'],
-                ['momBear', '动量崩塌阈值 (%)'],
-                ['deepDd', '深度回撤压力阈值 (%)'],
-                ['volShort', '短期波动窗口 (日)'],
-                ['volRatio', '波动放大倍数阈值'],
-              ] as const).map(([field, label]) => (
+              {(
+                [
+                  ['maLong', '年线周期 (日)'],
+                  ['midMa', '中期均线 (日)'],
+                  ['slopeDays', '年线斜率窗口 (日)'],
+                  ['slopeUp', '牛市斜率下限 (%)'],
+                  ['slopeDn', '熊市斜率上限 (%)'],
+                  ['bullDd', '牛市最大允许回撤 (%)'],
+                  ['bearDeepDd', '熊市深跌门槛 (%)'],
+                  ['momDays', '动量窗口 (日)'],
+                  ['momBear', '动量崩塌阈值 (%)'],
+                  ['deepDd', '深度回撤压力阈值 (%)'],
+                  ['volShort', '短期波动窗口 (日)'],
+                  ['volRatio', '波动放大倍数阈值'],
+                ] as const
+              ).map(([field, label]) => (
                 <label key={field} className="space-y-1 text-xs text-ink-muted">
                   <span>{label}</span>
                   <input
@@ -588,7 +656,9 @@ export function RadarAdminPanel({
           <div className="admin-card rounded-xl border border-line bg-surface p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-ink">双动量场内基金候选池与防守/现金腿</h3>
+                <h3 className="text-sm font-semibold text-ink">
+                  双动量场内基金候选池与防守/现金腿
+                </h3>
                 <p className="mt-0.5 text-xs text-ink-muted">
                   保存后会立即拉取后复权历史日线并在服务端重算全部回测指标、波动率目标净值曲线与今日信号。
                 </p>
@@ -625,7 +695,11 @@ export function RadarAdminPanel({
                   onClick={() => handleSave(['dual'])}
                   className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
                 >
-                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
                   保存并重算回测
                 </button>
               </div>
@@ -633,10 +707,27 @@ export function RadarAdminPanel({
 
             <div className="space-y-2">
               {draft.dual.pool.map((etf, idx) => (
-                <div key={`${etf.code}-${idx}`} className="grid items-center gap-2 rounded-xl border border-line bg-bg/60 p-2.5 sm:grid-cols-[110px_1fr_90px_110px_auto]">
-                  <input className={monoInputCls} value={etf.code} onChange={(e) => updateETF(idx, { code: e.target.value })} placeholder="代码" />
-                  <input className={inputCls} value={etf.name} onChange={(e) => updateETF(idx, { name: e.target.value })} placeholder="名称" />
-                  <select className={monoInputCls} value={etf.market} onChange={(e) => updateETF(idx, { market: e.target.value })}>
+                <div
+                  key={`${etf.code}-${idx}`}
+                  className="grid items-center gap-2 rounded-xl border border-line bg-bg/60 p-2.5 sm:grid-cols-[110px_1fr_90px_110px_auto]"
+                >
+                  <input
+                    className={monoInputCls}
+                    value={etf.code}
+                    onChange={(e) => updateETF(idx, { code: e.target.value })}
+                    placeholder="代码"
+                  />
+                  <input
+                    className={inputCls}
+                    value={etf.name}
+                    onChange={(e) => updateETF(idx, { name: e.target.value })}
+                    placeholder="名称"
+                  />
+                  <select
+                    className={monoInputCls}
+                    value={etf.market}
+                    onChange={(e) => updateETF(idx, { market: e.target.value })}
+                  >
                     <option value="sh">上交所</option>
                     <option value="sz">深交所</option>
                   </select>
@@ -668,23 +759,53 @@ export function RadarAdminPanel({
             <div className="mt-4 grid gap-3 border-t border-line-subtle pt-4 sm:grid-cols-2 lg:grid-cols-5">
               <label className="space-y-1 text-xs text-ink-muted">
                 <span>防守腿代码</span>
-                <input className={monoInputCls} value={draft.dual.defenseCode} onChange={(e) => setDraft({ ...draft, dual: { ...draft.dual, defenseCode: e.target.value } })} />
+                <input
+                  className={monoInputCls}
+                  value={draft.dual.defenseCode}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dual: { ...draft.dual, defenseCode: e.target.value } })
+                  }
+                />
               </label>
               <label className="space-y-1 text-xs text-ink-muted">
                 <span>防守腿名称</span>
-                <input className={inputCls} value={draft.dual.defenseName} onChange={(e) => setDraft({ ...draft, dual: { ...draft.dual, defenseName: e.target.value } })} />
+                <input
+                  className={inputCls}
+                  value={draft.dual.defenseName}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dual: { ...draft.dual, defenseName: e.target.value } })
+                  }
+                />
               </label>
               <label className="space-y-1 text-xs text-ink-muted">
                 <span>国债/现金腿代码</span>
-                <input className={monoInputCls} value={draft.dual.cashCode} onChange={(e) => setDraft({ ...draft, dual: { ...draft.dual, cashCode: e.target.value } })} />
+                <input
+                  className={monoInputCls}
+                  value={draft.dual.cashCode}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dual: { ...draft.dual, cashCode: e.target.value } })
+                  }
+                />
               </label>
               <label className="space-y-1 text-xs text-ink-muted">
                 <span>现金腿名称</span>
-                <input className={inputCls} value={draft.dual.cashName} onChange={(e) => setDraft({ ...draft, dual: { ...draft.dual, cashName: e.target.value } })} />
+                <input
+                  className={inputCls}
+                  value={draft.dual.cashName}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dual: { ...draft.dual, cashName: e.target.value } })
+                  }
+                />
               </label>
               <label className="space-y-1 text-xs text-ink-muted">
                 <span>现金腿市场</span>
-                <select className={monoInputCls} value={draft.dual.cashMarket} onChange={(e) => setDraft({ ...draft, dual: { ...draft.dual, cashMarket: e.target.value } })}>
+                <select
+                  className={monoInputCls}
+                  value={draft.dual.cashMarket}
+                  onChange={(e) =>
+                    setDraft({ ...draft, dual: { ...draft.dual, cashMarket: e.target.value } })
+                  }
+                >
                   <option value="sh">上交所</option>
                   <option value="sz">深交所</option>
                 </select>
@@ -695,20 +816,22 @@ export function RadarAdminPanel({
           <div className="admin-card rounded-xl border border-line bg-surface p-5">
             <h3 className="mb-3 text-sm font-semibold text-ink">轮动与波动率目标参数</h3>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {([
-                ['maFast', '快均线周期（20日）'],
-                ['maSlow', '慢均线周期（60日）'],
-                ['slopeDays', '斜率周期（日）'],
-                ['topN', '动量候选前几名'],
-                ['volWin', '低波评选窗口（日）'],
-                ['switchThr', '低波切换降幅（0.15=15%）'],
-                ['minHoldBull', '进攻市最小持仓（日）'],
-                ['minHoldBear', '防守市最小持仓（日）'],
-                ['cost', '单边交易成本（0.0005）'],
-                ['premLimit', '跨境溢价上限（0.15=15%）'],
-                ['volTarget', '目标年化波动率（0.20）'],
-                ['volFloor', '最低策略仓位下限（0.20）'],
-              ] as const).map(([field, label]) => (
+              {(
+                [
+                  ['maFast', '快均线周期（20日）'],
+                  ['maSlow', '慢均线周期（60日）'],
+                  ['slopeDays', '斜率周期（日）'],
+                  ['topN', '动量候选前几名'],
+                  ['volWin', '低波评选窗口（日）'],
+                  ['switchThr', '低波切换降幅（0.15=15%）'],
+                  ['minHoldBull', '进攻市最小持仓（日）'],
+                  ['minHoldBear', '防守市最小持仓（日）'],
+                  ['cost', '单边交易成本（0.0005）'],
+                  ['premLimit', '跨境溢价上限（0.15=15%）'],
+                  ['volTarget', '目标年化波动率（0.20）'],
+                  ['volFloor', '最低策略仓位下限（0.20）'],
+                ] as const
+              ).map(([field, label]) => (
                 <label key={field} className="space-y-1 text-xs text-ink-muted">
                   <span>{label}</span>
                   <input
@@ -754,7 +877,11 @@ export function RadarAdminPanel({
                 onClick={() => handleSave(['fed'])}
                 className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
               >
-                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
                 保存并同步
               </button>
             </div>
@@ -763,23 +890,61 @@ export function RadarAdminPanel({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <label className="space-y-1 text-xs text-ink-muted">
               <span>最小变动识别（基点）</span>
-              <input type="number" className={monoInputCls} value={draft.fed.minMoveBp} onChange={(e) => setDraft({ ...draft, fed: { ...draft.fed, minMoveBp: Number(e.target.value) } })} />
+              <input
+                type="number"
+                className={monoInputCls}
+                value={draft.fed.minMoveBp}
+                onChange={(e) =>
+                  setDraft({ ...draft, fed: { ...draft.fed, minMoveBp: Number(e.target.value) } })
+                }
+              />
             </label>
             <label className="space-y-1 text-xs text-ink-muted">
               <span>暂缓判定天数</span>
-              <input type="number" className={monoInputCls} value={draft.fed.pauseDays} onChange={(e) => setDraft({ ...draft, fed: { ...draft.fed, pauseDays: Number(e.target.value) } })} />
+              <input
+                type="number"
+                className={monoInputCls}
+                value={draft.fed.pauseDays}
+                onChange={(e) =>
+                  setDraft({ ...draft, fed: { ...draft.fed, pauseDays: Number(e.target.value) } })
+                }
+              />
             </label>
             <label className="space-y-1 text-xs text-ink-muted">
               <span>目标区间宽度（基点）</span>
-              <input type="number" className={monoInputCls} value={draft.fed.widthBp} onChange={(e) => setDraft({ ...draft, fed: { ...draft.fed, widthBp: Number(e.target.value) } })} />
+              <input
+                type="number"
+                className={monoInputCls}
+                value={draft.fed.widthBp}
+                onChange={(e) =>
+                  setDraft({ ...draft, fed: { ...draft.fed, widthBp: Number(e.target.value) } })
+                }
+              />
             </label>
             <label className="space-y-1 text-xs text-ink-muted">
               <span>新决议醒目天数</span>
-              <input type="number" className={monoInputCls} value={draft.fed.noticeFreshDays} onChange={(e) => setDraft({ ...draft, fed: { ...draft.fed, noticeFreshDays: Number(e.target.value) } })} />
+              <input
+                type="number"
+                className={monoInputCls}
+                value={draft.fed.noticeFreshDays}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    fed: { ...draft.fed, noticeFreshDays: Number(e.target.value) },
+                  })
+                }
+              />
             </label>
             <label className="space-y-1 text-xs text-ink-muted">
               <span>有效利率宽限截止日（选填）</span>
-              <input className={monoInputCls} placeholder="例如 2026-12-31" value={draft.fed.effrGraceUntil} onChange={(e) => setDraft({ ...draft, fed: { ...draft.fed, effrGraceUntil: e.target.value } })} />
+              <input
+                className={monoInputCls}
+                placeholder="例如 2026-12-31"
+                value={draft.fed.effrGraceUntil}
+                onChange={(e) =>
+                  setDraft({ ...draft, fed: { ...draft.fed, effrGraceUntil: e.target.value } })
+                }
+              />
             </label>
           </div>
 
@@ -847,14 +1012,20 @@ export function RadarAdminPanel({
         <div className="space-y-5">
           <div className="admin-card space-y-4 rounded-xl border border-line bg-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-ink">红利比价 · 股债收益差 · 长期通道参数</h3>
+              <h3 className="text-sm font-semibold text-ink">
+                红利比价 · 股债收益差 · 长期通道参数
+              </h3>
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => handleSave(['ratio', 'sg', 'div_channel'])}
                 className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
               >
-                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
                 保存并重算这三项
               </button>
             </div>
@@ -865,15 +1036,45 @@ export function RadarAdminPanel({
                 <div className="font-mono text-xs font-semibold text-ink">红利比价温度计</div>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>历史窗口年数</span>
-                  <input type="number" className={monoInputCls} value={draft.ratio.years} onChange={(e) => setDraft({ ...draft, ratio: { ...draft.ratio, years: Number(e.target.value) } })} />
+                  <input
+                    type="number"
+                    className={monoInputCls}
+                    value={draft.ratio.years}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        ratio: { ...draft.ratio, years: Number(e.target.value) },
+                      })
+                    }
+                  />
                 </label>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>买入参考分位 (%)（越高红利越便宜）</span>
-                  <input type="number" className={monoInputCls} value={draft.ratio.buyPct} onChange={(e) => setDraft({ ...draft, ratio: { ...draft.ratio, buyPct: Number(e.target.value) } })} />
+                  <input
+                    type="number"
+                    className={monoInputCls}
+                    value={draft.ratio.buyPct}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        ratio: { ...draft.ratio, buyPct: Number(e.target.value) },
+                      })
+                    }
+                  />
                 </label>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>卖出参考分位 (%)</span>
-                  <input type="number" className={monoInputCls} value={draft.ratio.sellPct} onChange={(e) => setDraft({ ...draft, ratio: { ...draft.ratio, sellPct: Number(e.target.value) } })} />
+                  <input
+                    type="number"
+                    className={monoInputCls}
+                    value={draft.ratio.sellPct}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        ratio: { ...draft.ratio, sellPct: Number(e.target.value) },
+                      })
+                    }
+                  />
                 </label>
               </div>
 
@@ -882,20 +1083,46 @@ export function RadarAdminPanel({
                 <div className="font-mono text-xs font-semibold text-ink">股债收益差温度计</div>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>权益指数代码 (中证)</span>
-                  <input className={monoInputCls} value={draft.sg.stockCode} onChange={(e) => setDraft({ ...draft, sg: { ...draft.sg, stockCode: e.target.value } })} />
+                  <input
+                    className={monoInputCls}
+                    value={draft.sg.stockCode}
+                    onChange={(e) =>
+                      setDraft({ ...draft, sg: { ...draft.sg, stockCode: e.target.value } })
+                    }
+                  />
                 </label>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>债券指数代码 (中证)</span>
-                  <input className={monoInputCls} value={draft.sg.bondCode} onChange={(e) => setDraft({ ...draft, sg: { ...draft.sg, bondCode: e.target.value } })} />
+                  <input
+                    className={monoInputCls}
+                    value={draft.sg.bondCode}
+                    onChange={(e) =>
+                      setDraft({ ...draft, sg: { ...draft.sg, bondCode: e.target.value } })
+                    }
+                  />
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1 text-xs text-ink-muted">
                     <span>买入分位 ≤%</span>
-                    <input type="number" className={monoInputCls} value={draft.sg.buyPct} onChange={(e) => setDraft({ ...draft, sg: { ...draft.sg, buyPct: Number(e.target.value) } })} />
+                    <input
+                      type="number"
+                      className={monoInputCls}
+                      value={draft.sg.buyPct}
+                      onChange={(e) =>
+                        setDraft({ ...draft, sg: { ...draft.sg, buyPct: Number(e.target.value) } })
+                      }
+                    />
                   </label>
                   <label className="space-y-1 text-xs text-ink-muted">
                     <span>卖出分位 ≥%</span>
-                    <input type="number" className={monoInputCls} value={draft.sg.sellPct} onChange={(e) => setDraft({ ...draft, sg: { ...draft.sg, sellPct: Number(e.target.value) } })} />
+                    <input
+                      type="number"
+                      className={monoInputCls}
+                      value={draft.sg.sellPct}
+                      onChange={(e) =>
+                        setDraft({ ...draft, sg: { ...draft.sg, sellPct: Number(e.target.value) } })
+                      }
+                    />
                   </label>
                 </div>
               </div>
@@ -905,15 +1132,44 @@ export function RadarAdminPanel({
                 <div className="font-mono text-xs font-semibold text-ink">红利指数长期通道</div>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>中证指数代码</span>
-                  <input className={monoInputCls} value={draft.divChannel.indexCode} onChange={(e) => setDraft({ ...draft, divChannel: { ...draft.divChannel, indexCode: e.target.value } })} />
+                  <input
+                    className={monoInputCls}
+                    value={draft.divChannel.indexCode}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        divChannel: { ...draft.divChannel, indexCode: e.target.value },
+                      })
+                    }
+                  />
                 </label>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>回归起始日期</span>
-                  <input className={monoInputCls} value={draft.divChannel.fromDate} onChange={(e) => setDraft({ ...draft, divChannel: { ...draft.divChannel, fromDate: e.target.value } })} />
+                  <input
+                    className={monoInputCls}
+                    value={draft.divChannel.fromDate}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        divChannel: { ...draft.divChannel, fromDate: e.target.value },
+                      })
+                    }
+                  />
                 </label>
                 <label className="block space-y-1 text-xs text-ink-muted">
                   <span>通道宽度倍数（标准差）</span>
-                  <input type="number" step="0.1" className={monoInputCls} value={draft.divChannel.kSigma} onChange={(e) => setDraft({ ...draft, divChannel: { ...draft.divChannel, kSigma: Number(e.target.value) } })} />
+                  <input
+                    type="number"
+                    step="0.1"
+                    className={monoInputCls}
+                    value={draft.divChannel.kSigma}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        divChannel: { ...draft.divChannel, kSigma: Number(e.target.value) },
+                      })
+                    }
+                  />
                 </label>
               </div>
             </div>
@@ -925,16 +1181,35 @@ export function RadarAdminPanel({
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1 text-xs text-ink-muted">
                 <span>页面主标题</span>
-                <input className={inputCls} value={draft.meta.title} onChange={(e) => setDraft({ ...draft, meta: { ...draft.meta, title: e.target.value } })} />
+                <input
+                  className={inputCls}
+                  value={draft.meta.title}
+                  onChange={(e) =>
+                    setDraft({ ...draft, meta: { ...draft.meta, title: e.target.value } })
+                  }
+                />
               </label>
               <label className="space-y-1 text-xs text-ink-muted">
                 <span>页面副标题</span>
-                <input className={inputCls} value={draft.meta.subtitle} onChange={(e) => setDraft({ ...draft, meta: { ...draft.meta, subtitle: e.target.value } })} />
+                <input
+                  className={inputCls}
+                  value={draft.meta.subtitle}
+                  onChange={(e) =>
+                    setDraft({ ...draft, meta: { ...draft.meta, subtitle: e.target.value } })
+                  }
+                />
               </label>
             </div>
             <label className="block space-y-1 text-xs text-ink-muted">
               <span>页脚数据口径与风险提示</span>
-              <textarea rows={2} className={inputCls} value={draft.meta.disclaimer} onChange={(e) => setDraft({ ...draft, meta: { ...draft.meta, disclaimer: e.target.value } })} />
+              <textarea
+                rows={2}
+                className={inputCls}
+                value={draft.meta.disclaimer}
+                onChange={(e) =>
+                  setDraft({ ...draft, meta: { ...draft.meta, disclaimer: e.target.value } })
+                }
+              />
             </label>
           </div>
         </div>

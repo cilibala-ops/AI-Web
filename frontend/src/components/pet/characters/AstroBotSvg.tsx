@@ -22,13 +22,22 @@ function poseEntry(action: PetActionId, previous?: PetActionId) {
 }
 
 export const AstroBotSvg = memo(function AstroBotSvg({
-  action, previousAction, direction, y, petHeight, progress, thrusterActive, jetpackVariant, tilt = 0,
-  bounceX, bounceY,
+  action,
+  previousAction,
+  direction,
+  y,
+  petHeight,
+  progress,
+  thrusterActive,
+  jetpackVariant,
+  tilt = 0,
+  bounceX,
+  bounceY,
   flameIntensity = thrusterActive ? 'normal' : 'none',
 }: PetCharacterRenderProps) {
   const id = useId();
   const paint = (name: string) => `url(#${id}-${name})`;
-  const altitude = y * 78 / petHeight;
+  const altitude = (y * 78) / petHeight;
   const burning = flameIntensity !== 'none';
   const shadow = 1 / (1 + y / 130);
   const squashX = rebound(bounceX);
@@ -36,9 +45,17 @@ export const AstroBotSvg = memo(function AstroBotSvg({
   const scaleX = 1 - 0.19 * squashX + 0.11 * squashY;
   const scaleY = 1 - 0.19 * squashY + 0.11 * squashX;
   return (
-    <svg viewBox="0 0 68 78" aria-hidden="true" className="site-pet-robot pointer-events-none h-full w-full overflow-visible"
-      data-flame={flameIntensity} data-variant={jetpackVariant}
-      data-action={action} data-direction={direction} strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      viewBox="0 0 68 78"
+      aria-hidden="true"
+      className="site-pet-robot pointer-events-none h-full w-full overflow-visible"
+      data-flame={flameIntensity}
+      data-variant={jetpackVariant}
+      data-action={action}
+      data-direction={direction}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <defs>
         <linearGradient id={id + '-shell'} x2=".25" y2="1">
           <stop stopColor="white" />
@@ -78,18 +95,28 @@ export const AstroBotSvg = memo(function AstroBotSvg({
         <ellipse rx="18" ry="2" fill="#020817" opacity=".44" />
         <ellipse rx="30" ry="5" fill={paint('halo')} opacity={burning ? 0.9 : 0.22} />
         {/* Exhaust spreads along the ground while the downward jets are below the viewport. */}
-        {burning && altitude < 20 && [-1, 1].map(side => (
-          <g key={side} transform={`scale(${side} -1) translate(10 0)`} opacity={1 - altitude / 20}>
-            <g className="site-pet-flame">
-              <path d="M0 0Q6 8 14 6L11 4Q19 5 23 0Z" fill={paint('fire')} />
-              <path d="M0 0Q6 5 17 0Z" fill={paint('ice')} />
+        {burning &&
+          altitude < 20 &&
+          [-1, 1].map((side) => (
+            <g
+              key={side}
+              transform={`scale(${side} -1) translate(10 0)`}
+              opacity={1 - altitude / 20}
+            >
+              <g className="site-pet-flame">
+                <path d="M0 0Q6 8 14 6L11 4Q19 5 23 0Z" fill={paint('fire')} />
+                <path d="M0 0Q6 5 17 0Z" fill={paint('ice')} />
+              </g>
             </g>
-          </g>
-        ))}
+          ))}
       </g>
 
-      <g className="site-pet-chassis" stroke="#293953" strokeWidth="1.25"
-        style={squashX || squashY ? { transform: `scale(${scaleX}, ${scaleY})` } : undefined}>
+      <g
+        className="site-pet-chassis"
+        stroke="#293953"
+        strokeWidth="1.25"
+        style={squashX || squashY ? { transform: `scale(${scaleX}, ${scaleY})` } : undefined}
+      >
         <g className="site-pet-pose" data-entry={poseEntry(action, previousAction)}>
           <g transform={`rotate(${tilt} 34 42) translate(0 ${GROUND_Y - POSE_FLOOR})`}>
             {action === 'walk' ? (
@@ -99,14 +126,28 @@ export const AstroBotSvg = memo(function AstroBotSvg({
             ) : action === 'dizzy' ? (
               <DizzyPose paint={paint} />
             ) : (
-              <FrontPose action={action} progress={progress} jetpackVariant={jetpackVariant}
-                flameIntensity={flameIntensity} paint={paint} />
+              <FrontPose
+                action={action}
+                progress={progress}
+                jetpackVariant={jetpackVariant}
+                flameIntensity={flameIntensity}
+                paint={paint}
+              />
             )}
           </g>
         </g>
       </g>
       {action === 'sleep' && (
-        <text x="45" y="12" className="site-pet-zzz" fontSize="11" fontWeight="bold" fill="var(--ink)">Zzz</text>
+        <text
+          x="45"
+          y="12"
+          className="site-pet-zzz"
+          fontSize="11"
+          fontWeight="bold"
+          fill="var(--ink)"
+        >
+          Zzz
+        </text>
       )}
     </svg>
   );
@@ -118,20 +159,31 @@ function Antenna({ paint, energized = false }: { paint: Paint; energized?: boole
   return (
     <>
       <path d="M31 14L27 5" strokeWidth="3" />
-      <circle cx="27" cy="5" r="8" fill={paint('halo')} stroke="none"
-        className={energized ? 'site-pet-pulse site-pet-fast' : 'site-pet-pulse'} />
+      <circle
+        cx="27"
+        cy="5"
+        r="8"
+        fill={paint('halo')}
+        stroke="none"
+        className={energized ? 'site-pet-pulse site-pet-fast' : 'site-pet-pulse'}
+      />
       <circle cx="27" cy="5" r="3.2" fill="var(--accent)" />
       <circle cx="26" cy="4" r="1.15" fill="white" stroke="none" />
     </>
   );
 }
 
-type FrontPoseProps = Pick<PetCharacterRenderProps, 'action' | 'progress' | 'flameIntensity' | 'jetpackVariant'> & { paint: Paint };
+type FrontPoseProps = Pick<
+  PetCharacterRenderProps,
+  'action' | 'progress' | 'flameIntensity' | 'jetpackVariant'
+> & { paint: Paint };
 
 function FrontPose({ action, progress, flameIntensity, jetpackVariant, paint }: FrontPoseProps) {
   const launch = jetpackVariant === 'overdrive' ? 0.1 : jetpackVariant === 'misfire' ? 0.16 : 0.15;
-  const crouch = action === 'jetpack'
-    ? Math.max(0, Math.min(1, progress / (launch * 0.7), (launch + 0.04 - progress) / 0.04)) : 0;
+  const crouch =
+    action === 'jetpack'
+      ? Math.max(0, Math.min(1, progress / (launch * 0.7), (launch + 0.04 - progress) / 0.04))
+      : 0;
   const misfire = jetpackVariant === 'misfire' && progress >= 0.32;
 
   return (
@@ -139,10 +191,21 @@ function FrontPose({ action, progress, flameIntensity, jetpackVariant, paint }: 
       {[25, 43].map((x, i) => (
         <g key={x} transform={`translate(${x} ${POSE_FLOOR - 12})`}>
           {jetpackVariant === 'misfire' && progress >= 0.16 && progress < 0.74 && (
-            <g transform={`scale(${i ? 1 : -1} 1)`} fill="#b8c5da" stroke="#71829c" strokeWidth=".5">
-              {[0, 1, 2].map(n => (
-                <circle key={n} className="site-pet-smoke" cx="5" cy="10" r={2 + n * .5}
-                  style={{ animationDelay: `${n * .12 + i * .06}s` }} />
+            <g
+              transform={`scale(${i ? 1 : -1} 1)`}
+              fill="#b8c5da"
+              stroke="#71829c"
+              strokeWidth=".5"
+            >
+              {[0, 1, 2].map((n) => (
+                <circle
+                  key={n}
+                  className="site-pet-smoke"
+                  cx="5"
+                  cy="10"
+                  r={2 + n * 0.5}
+                  style={{ animationDelay: `${n * 0.12 + i * 0.06}s` }}
+                />
               ))}
             </g>
           )}
@@ -160,10 +223,17 @@ function FrontPose({ action, progress, flameIntensity, jetpackVariant, paint }: 
                     <circle className="site-pet-spark" cx="4" cy="10" r=".85" fill="#b2fcff" />
                   </>
                 )}
-                {flameIntensity === 'overdrive' && [-8, 0, 8].map((x, n) => (
-                  <path key={x} className="site-pet-spark" d={`M${x} 12v5`} stroke={n === 1 ? '#fff' : '#ffbe48'}
-                    strokeWidth="1.6" style={{ animationDelay: `${-n * 0.09}s` }} />
-                ))}
+                {flameIntensity === 'overdrive' &&
+                  [-8, 0, 8].map((x, n) => (
+                    <path
+                      key={x}
+                      className="site-pet-spark"
+                      d={`M${x} 12v5`}
+                      stroke={n === 1 ? '#fff' : '#ffbe48'}
+                      strokeWidth="1.6"
+                      style={{ animationDelay: `${-n * 0.09}s` }}
+                    />
+                  ))}
               </g>
             )}
             <rect x="-4" y="-3" width="8" height="11" rx="3" fill="#354361" />
@@ -181,7 +251,15 @@ function FrontPose({ action, progress, flameIntensity, jetpackVariant, paint }: 
               <g className={`site-pet-arm site-pet-side-${i}`}>
                 <circle r="4.5" fill="#33445f" />
                 <path d="M-2 0L-7 9" stroke="#172641" strokeWidth="7" />
-                <rect x="-5" y="1" width="10" height="13" rx="5" transform="rotate(34)" fill={paint('shell')} />
+                <rect
+                  x="-5"
+                  y="1"
+                  width="10"
+                  height="13"
+                  rx="5"
+                  transform="rotate(34)"
+                  fill={paint('shell')}
+                />
                 <path d="M-9 5L-3 9" stroke="var(--accent)" strokeWidth="2" />
                 <circle cx="-8" cy="12" r="4" fill={paint('visor')} />
                 <path d="M-10 11L-9 10" stroke="#bccfe6" />
@@ -191,11 +269,19 @@ function FrontPose({ action, progress, flameIntensity, jetpackVariant, paint }: 
           <path d="M19 48Q34 42 49 48L46 59Q44 64 34 64T22 59Z" fill={paint('shell')} />
           <path d="M24 48Q34 55 44 48" stroke="#687f9f" fill="none" />
           <circle cx="34" cy="55.5" r="5.4" fill={paint('visor')} />
-          <path d="M34 52L35 54.5L38 55.5L35 56.5L34 59L33 56.5L30 55.5L33 54.5Z"
-            fill="var(--accent)" stroke="none" />
+          <path
+            d="M34 52L35 54.5L38 55.5L35 56.5L34 59L33 56.5L30 55.5L33 54.5Z"
+            fill="var(--accent)"
+            stroke="none"
+          />
           <path d="M25 56L26 58M42 58L43 56" stroke="#6e819f" />
 
-          <Helmet paint={paint} action={action} panic={jetpackVariant === 'overdrive'} embarrassed={misfire} />
+          <Helmet
+            paint={paint}
+            action={action}
+            panic={jetpackVariant === 'overdrive'}
+            embarrassed={misfire}
+          />
         </g>
       </g>
     </>
@@ -225,21 +311,38 @@ function Helmet({ paint, action, panic, embarrassed }: HelmetProps) {
         <path d="M16 30Q16 19 27 19H45Q32 20 16 30" fill={paint('shine')} stroke="none" />
         <path d="M22 41Q34 44 46 41" stroke="var(--accent)" strokeOpacity=".45" fill="none" />
         <g fill="var(--site-pet-led)" stroke="none" className="site-pet-eyes">
-          {[26, 42].map(x => (
+          {[26, 42].map((x) => (
             <g key={x} transform={`translate(${x} 30)`}>
               {action === 'dizzy' ? (
-                <path className="site-pet-spiral" d="M0 0c1 -2 3 1 1 2C-3 4 -5 -2 -1 -4C5 -7 8 3 2 5"
-                  fill="none" stroke="var(--site-pet-led)" strokeWidth="1.5" />
+                <path
+                  className="site-pet-spiral"
+                  d="M0 0c1 -2 3 1 1 2C-3 4 -5 -2 -1 -4C5 -7 8 3 2 5"
+                  fill="none"
+                  stroke="var(--site-pet-led)"
+                  strokeWidth="1.5"
+                />
               ) : panic ? (
-                <><ellipse rx="5.2" ry="6" /><circle cy="1" r="2.2" fill="#081428" /></>
+                <>
+                  <ellipse rx="5.2" ry="6" />
+                  <circle cy="1" r="2.2" fill="#081428" />
+                </>
               ) : embarrassed ? (
-                <path d={x < 34 ? 'M-3 -2L2 0L-3 2' : 'M3 -2L-2 0L3 2'} fill="none"
-                  stroke="var(--site-pet-led)" strokeWidth="2" />
+                <path
+                  d={x < 34 ? 'M-3 -2L2 0L-3 2' : 'M3 -2L-2 0L3 2'}
+                  fill="none"
+                  stroke="var(--site-pet-led)"
+                  strokeWidth="2"
+                />
               ) : action === 'sleep' ? (
                 <path d="M-3 1H3" stroke="var(--site-pet-led)" strokeWidth="2" />
               ) : action === 'wave' ? (
                 <>
-                  <path d="M-3 1Q0 -6 3 1" fill="none" stroke="var(--site-pet-led)" strokeWidth="2.6" />
+                  <path
+                    d="M-3 1Q0 -6 3 1"
+                    fill="none"
+                    stroke="var(--site-pet-led)"
+                    strokeWidth="2.6"
+                  />
                   <ellipse cy="5" rx="4" ry="1.7" fill="#ff96b0" opacity=".84" />
                 </>
               ) : action === 'jetpack' ? (
@@ -247,14 +350,34 @@ function Helmet({ paint, action, panic, embarrassed }: HelmetProps) {
               ) : action === 'dragged' ? (
                 <circle r="3.6" fill="none" stroke="var(--site-pet-led)" strokeWidth="2.1" />
               ) : (
-                <rect className="site-pet-blink" x="-2.6" y="-4.6" width="5.2" height="9.2" rx="2.6" />
+                <rect
+                  className="site-pet-blink"
+                  x="-2.6"
+                  y="-4.6"
+                  width="5.2"
+                  height="9.2"
+                  rx="2.6"
+                />
               )}
             </g>
           ))}
-          {action === 'dizzy' || embarrassed
-            ? <path d="M30 36q2 -3 4 0t4 0" stroke="var(--site-pet-led)" fill="none" strokeWidth="1.5" />
-            : action === 'dragged' || panic ? <ellipse cx="34" cy="35" rx="1.7" ry="2" />
-            : <path d="M31.5 34Q34 37 36.5 34" fill="none" stroke="var(--site-pet-led)" strokeWidth="1.5" />}
+          {action === 'dizzy' || embarrassed ? (
+            <path
+              d="M30 36q2 -3 4 0t4 0"
+              stroke="var(--site-pet-led)"
+              fill="none"
+              strokeWidth="1.5"
+            />
+          ) : action === 'dragged' || panic ? (
+            <ellipse cx="34" cy="35" rx="1.7" ry="2" />
+          ) : (
+            <path
+              d="M31.5 34Q34 37 36.5 34"
+              fill="none"
+              stroke="var(--site-pet-led)"
+              strokeWidth="1.5"
+            />
+          )}
         </g>
       </g>
     </g>
@@ -267,8 +390,12 @@ function DizzyPose({ paint }: { paint: Paint }) {
       <g transform={`translate(34 ${POSE_FLOOR})`}>
         <path d="M-13 -19Q-18 -1 0 0Q18 -1 13 -19Z" fill={paint('shell')} />
         <circle cy="-12" r="5" fill={paint('visor')} />
-        <path d="M0 -15L1 -13L3 -12L1 -11L0 -9L-1 -11L-3 -12L-1 -13Z" fill="var(--accent)" stroke="none" />
-        {[-1, 1].map(side => (
+        <path
+          d="M0 -15L1 -13L3 -12L1 -11L0 -9L-1 -11L-3 -12L-1 -13Z"
+          fill="var(--accent)"
+          stroke="none"
+        />
+        {[-1, 1].map((side) => (
           <g key={side} transform={`scale(${side} 1)`}>
             <path d="M13 -18Q21 -18 24 -6" fill="none" strokeWidth="9" />
             <path d="M13 -18Q21 -18 24 -6" fill="none" stroke={paint('shell')} strokeWidth="6" />
@@ -288,8 +415,13 @@ function DizzyPose({ paint }: { paint: Paint }) {
       <g transform="translate(34 6)" fill="#ffda52" stroke="#b46a13" strokeWidth=".8">
         <ellipse rx="23" ry="5" fill="none" stroke="#ffdf83" strokeOpacity=".55" />
         {[-20, 0, 20].map((x, i) => (
-          <path key={x} className="site-pet-star" transform={`translate(${x} ${i === 1 ? -4 : 3})`}
-            style={{ animationDelay: `${-i * .6}s` }} d="M0 -5L1.6 -1.7L5 -1.4L2.4 1L3 4.5L0 2.8L-3 4.5L-2.4 1L-5 -1.4L-1.6 -1.7Z" />
+          <path
+            key={x}
+            className="site-pet-star"
+            transform={`translate(${x} ${i === 1 ? -4 : 3})`}
+            style={{ animationDelay: `${-i * 0.6}s` }}
+            d="M0 -5L1.6 -1.7L5 -1.4L2.4 1L3 4.5L0 2.8L-3 4.5L-2.4 1L-5 -1.4L-1.6 -1.7Z"
+          />
         ))}
       </g>
     </g>
@@ -325,11 +457,19 @@ function WalkingPose({ paint }: { paint: Paint }) {
         </g>
         <path d="M10 30Q10 10 33 10Q57 9 58 29Q60 47 42 48H30Q10 48 10 30Z" fill={paint('shell')} />
         <path d="M17 19Q23 12 36 12" fill="none" stroke="white" strokeWidth="2" />
-        <path d="M25 32Q25 17 42 17L50 18Q58 19 58 31Q58 44 48 44H39Q25 44 25 32Z"
-          fill={paint('visor')} stroke="#7188a8" />
+        <path
+          d="M25 32Q25 17 42 17L50 18Q58 19 58 31Q58 44 48 44H39Q25 44 25 32Z"
+          fill={paint('visor')}
+          stroke="#7188a8"
+        />
         <path d="M28 30Q29 18 46 19Q38 20 28 30" fill={paint('shine')} stroke="none" />
         <path d="M36 41Q47 44 53 40" stroke="var(--accent)" strokeOpacity=".5" fill="none" />
-        <g className="site-pet-eyes" fill="var(--site-pet-led)" stroke="none" transform="translate(0 30)">
+        <g
+          className="site-pet-eyes"
+          fill="var(--site-pet-led)"
+          stroke="none"
+          transform="translate(0 30)"
+        >
           <rect className="site-pet-blink" x="37" y="-4.6" width="5" height="9.2" rx="2.5" />
           <rect className="site-pet-blink" x="50" y="-4.1" width="3.7" height="8.2" rx="1.85" />
           <path d="M44 4Q46 6.8 48 4" fill="none" stroke="var(--site-pet-led)" strokeWidth="1.5" />
@@ -358,7 +498,10 @@ function WalkingArm({ paint, near }: { paint: Paint; near: boolean }) {
 
 function WalkingLeg({ paint, near }: { paint: Paint; near: boolean }) {
   return (
-    <g transform={`translate(${near ? 32 : 36} ${POSE_FLOOR - 16})`} className={near ? undefined : 'site-pet-opposite'}>
+    <g
+      transform={`translate(${near ? 32 : 36} ${POSE_FLOOR - 16})`}
+      className={near ? undefined : 'site-pet-opposite'}
+    >
       <g className="site-pet-stride">
         <rect x="-3.5" y="-1" width="7" height="16" rx="3.5" fill="#354361" />
         <circle r="3.5" fill={paint('visor')} />

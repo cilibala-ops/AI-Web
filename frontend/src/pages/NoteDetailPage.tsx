@@ -1,17 +1,17 @@
+import { ArrowLeft, Heart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Heart } from 'lucide-react';
+import { Skeleton, setReadingProgress } from '../components/layout/MotionPrimitives';
+import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
 import {
   api,
   hasLiked,
-  recordLike,
-  recordViewOnce,
   type NoteDetail,
   type NoteMeta,
+  recordLike,
+  recordViewOnce,
 } from '../lib/api';
 import { noteDetailIntent, notesIntent } from '../lib/routePrefetch';
-import { MarkdownRenderer } from '../components/notes/MarkdownRenderer';
-import { Skeleton, setReadingProgress } from '../components/layout/MotionPrimitives';
 
 export function NoteDetailPage() {
   const { slug = '' } = useParams();
@@ -39,11 +39,14 @@ function NotePageContent({ slug }: { slug: string }) {
         setLiked(hasLiked('note', slug, res.note.metricId));
         recordViewOnce('note', slug, res.note.metricId).then((counts) => {
           if (cancelled || !counts) return;
-          setNote((cur) => cur && {
-            ...cur,
-            views: Math.max(cur.views, counts.views),
-            likes: Math.max(cur.likes, counts.likes),
-          });
+          setNote(
+            (cur) =>
+              cur && {
+                ...cur,
+                views: Math.max(cur.views, counts.views),
+                likes: Math.max(cur.likes, counts.likes),
+              }
+          );
         });
       })
       .catch(() => {
@@ -83,7 +86,9 @@ function NotePageContent({ slug }: { slug: string }) {
     setLiked(true);
     try {
       const m = await recordLike('note', note.slug, note.metricId);
-      setNote((cur) => (cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur));
+      setNote((cur) =>
+        cur ? { ...cur, views: Math.max(cur.views, m.views), likes: m.likes } : cur
+      );
     } catch {
       setLiked(false);
     }
@@ -123,116 +128,114 @@ function NotePageContent({ slug }: { slug: string }) {
 
   return (
     <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
-        <div className="border-b border-line px-6 py-4 sm:px-10">
-          <Link
-            to="/notes"
-            {...notesIntent}
-            className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted transition-colors hover:text-ink"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            返回笔记列表
-          </Link>
-        </div>
+      <div className="border-b border-line px-6 py-4 sm:px-10">
+        <Link
+          to="/notes"
+          {...notesIntent}
+          className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-muted transition-colors hover:text-ink"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          返回笔记列表
+        </Link>
+      </div>
 
-        <div className="grid lg:grid-cols-12">
-          <article className="px-6 py-10 sm:px-10 lg:col-span-9 lg:border-r lg:border-line lg:py-14">
-            <div className="max-w-[70ch]">
-              <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-dim">
-                <span className="border border-line px-2 py-0.5 text-ink-2">
-                  {note.category}
+      <div className="grid lg:grid-cols-12">
+        <article className="px-6 py-10 sm:px-10 lg:col-span-9 lg:border-r lg:border-line lg:py-14">
+          <div className="max-w-[70ch]">
+            <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-dim">
+              <span className="border border-line px-2 py-0.5 text-ink-2">{note.category}</span>
+              <span>{note.date}</span>
+              <span>约 {note.readingTime} 分钟读完</span>
+              <span>{note.views} 次阅读</span>
+            </div>
+
+            <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
+              {note.title}
+            </h1>
+
+            {note.summary && (
+              <p className="mt-5 border-l-2 border-accent pl-4 text-sm leading-relaxed text-ink-muted">
+                {note.summary}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              {note.tags.map((t) => (
+                <span key={t} className="font-mono text-xs text-ink-dim">
+                  #{t}
                 </span>
-                <span>{note.date}</span>
-                <span>约 {note.readingTime} 分钟读完</span>
-                <span>{note.views} 次阅读</span>
-              </div>
-
-              <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
-                {note.title}
-              </h1>
-
-              {note.summary && (
-                <p className="mt-5 border-l-2 border-accent pl-4 text-sm leading-relaxed text-ink-muted">
-                  {note.summary}
-                </p>
-              )}
-
-              <div className="mt-5 flex flex-wrap gap-2">
-                {note.tags.map((t) => (
-                  <span key={t} className="font-mono text-xs text-ink-dim">
-                    #{t}
-                  </span>
-                ))}
-              </div>
-
-              <div className="mt-10 border-t border-line pt-8">
-                <MarkdownRenderer content={note.content} />
-              </div>
-
-              <div className="mt-12 flex items-center justify-between border-t border-line pt-6">
-                <span className="font-mono text-xs text-ink-dim">全文完</span>
-                <button
-                  type="button"
-                  onClick={handleLike}
-                  className={`inline-flex items-center gap-2 border px-4 py-2 font-mono text-xs transition-colors ${
-                    liked
-                      ? 'border-accent bg-accent font-semibold text-accent-ink'
-                      : 'border-line-strong text-ink-2 hover:border-accent hover:text-ink'
-                  }`}
-                >
-                  <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} />
-                  点赞 ({note.likes})
-                </button>
-              </div>
-            </div>
-          </article>
-
-          <aside className="hidden lg:col-span-3 lg:block">
-            <div className="sticky top-20 p-8">
-              <div className="font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
-                文章目录
-              </div>
-              <nav className="mt-4 space-y-2.5 border-l border-line pl-4 text-xs">
-                {note.toc.length === 0 ? (
-                  <p className="text-ink-faint">—</p>
-                ) : (
-                  note.toc.map((item) => (
-                    <a
-                      key={item.id}
-                      href={`#${item.id}`}
-                      className={`block leading-relaxed text-ink-muted transition-colors hover:text-accent ${
-                        item.level === 3 ? 'pl-3 text-xs text-ink-dim' : ''
-                      }`}
-                    >
-                      {item.text}
-                    </a>
-                  ))
-                )}
-              </nav>
-            </div>
-          </aside>
-        </div>
-
-        {related.length > 0 && (
-          <div className="border-t border-line">
-            <div className="border-b border-line-subtle px-6 py-3.5 font-mono text-xs uppercase tracking-[0.18em] text-ink-dim sm:px-10">
-              相关笔记推荐
-            </div>
-            <div className="grid divide-y divide-line-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
-              {related.map((r) => (
-                <Link
-                  key={r.slug}
-                  to={`/notes/${r.slug}`}
-                  {...noteDetailIntent(r.slug)}
-                  className="block p-6 transition-colors hover:bg-surface-hover sm:px-8"
-                >
-                  <div className="font-mono text-xs text-ink-dim">{r.date}</div>
-                  <div className="mt-2 text-sm font-medium text-ink">{r.title}</div>
-                  <p className="mt-1.5 line-clamp-2 text-xs text-ink-muted">{r.summary}</p>
-                </Link>
               ))}
             </div>
+
+            <div className="mt-10 border-t border-line pt-8">
+              <MarkdownRenderer content={note.content} />
+            </div>
+
+            <div className="mt-12 flex items-center justify-between border-t border-line pt-6">
+              <span className="font-mono text-xs text-ink-dim">全文完</span>
+              <button
+                type="button"
+                onClick={handleLike}
+                className={`inline-flex items-center gap-2 border px-4 py-2 font-mono text-xs transition-colors ${
+                  liked
+                    ? 'border-accent bg-accent font-semibold text-accent-ink'
+                    : 'border-line-strong text-ink-2 hover:border-accent hover:text-ink'
+                }`}
+              >
+                <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} />
+                点赞 ({note.likes})
+              </button>
+            </div>
           </div>
-        )}
+        </article>
+
+        <aside className="hidden lg:col-span-3 lg:block">
+          <div className="sticky top-20 p-8">
+            <div className="font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
+              文章目录
+            </div>
+            <nav className="mt-4 space-y-2.5 border-l border-line pl-4 text-xs">
+              {note.toc.length === 0 ? (
+                <p className="text-ink-faint">—</p>
+              ) : (
+                note.toc.map((item) => (
+                  <a
+                    key={item.id}
+                    href={`#${item.id}`}
+                    className={`block leading-relaxed text-ink-muted transition-colors hover:text-accent ${
+                      item.level === 3 ? 'pl-3 text-xs text-ink-dim' : ''
+                    }`}
+                  >
+                    {item.text}
+                  </a>
+                ))
+              )}
+            </nav>
+          </div>
+        </aside>
       </div>
+
+      {related.length > 0 && (
+        <div className="border-t border-line">
+          <div className="border-b border-line-subtle px-6 py-3.5 font-mono text-xs uppercase tracking-[0.18em] text-ink-dim sm:px-10">
+            相关笔记推荐
+          </div>
+          <div className="grid divide-y divide-line-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
+            {related.map((r) => (
+              <Link
+                key={r.slug}
+                to={`/notes/${r.slug}`}
+                {...noteDetailIntent(r.slug)}
+                className="block p-6 transition-colors hover:bg-surface-hover sm:px-8"
+              >
+                <div className="font-mono text-xs text-ink-dim">{r.date}</div>
+                <div className="mt-2 text-sm font-medium text-ink">{r.title}</div>
+                <p className="mt-1.5 line-clamp-2 text-xs text-ink-muted">{r.summary}</p>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,11 +11,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  api,
-  type AdminVisitorsPayload,
-  type AdminVisitorsQuery,
-} from '../../lib/api';
+import { useCallback, useEffect, useState } from 'react';
+import { type AdminVisitorsPayload, type AdminVisitorsQuery, api } from '../../lib/api';
 
 type Props = { showToast: (message: string, type?: 'ok' | 'error') => void };
 type ViewMode = 'ips' | 'logs';
@@ -224,7 +220,10 @@ export function VisitorsPanel({ showToast }: Props) {
       </div>
 
       {error && (
-        <p role="alert" className="border border-danger-border bg-danger-bg p-4 text-xs text-danger">
+        <p
+          role="alert"
+          className="border border-danger-border bg-danger-bg p-4 text-xs text-danger"
+        >
           {error}
         </p>
       )}
@@ -270,7 +269,11 @@ export function VisitorsPanel({ showToast }: Props) {
 
           {/* Controls Bar */}
           <div className="flex flex-wrap items-center gap-3">
-            <div className="admin-segmented inline-flex border border-line bg-surface" role="group" aria-label="访客视图">
+            <div
+              className="admin-segmented inline-flex border border-line bg-surface"
+              role="group"
+              aria-label="访客视图"
+            >
               {(
                 [
                   ['ips', '按 IP 汇总'],
@@ -415,9 +418,7 @@ export function VisitorsPanel({ showToast }: Props) {
                         <td className="whitespace-nowrap px-4 py-3.5 text-ink-2">
                           <span className="inline-flex items-center gap-1.5">
                             <MapPin className="h-3 w-3 shrink-0 text-ink-dim" />
-                            {row.location || (
-                              <span className="text-ink-dim">解析中…</span>
-                            )}
+                            {row.location || <span className="text-ink-dim">解析中…</span>}
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold tabular-nums text-ink">

@@ -3,7 +3,8 @@
 const amplitude = [0.29, 0.086];
 const frequency = [0.46, 0.58];
 const phase = [-0.92, 0.35];
-const horizon = 0.355, perspective = 0.39;
+const horizon = 0.355,
+  perspective = 0.39;
 const radius = [0.7, 0.59];
 
 export function stageUnit(w: number, h: number) {
@@ -19,13 +20,21 @@ export function bend(t: number) {
 
 export type Camera = { x: number; y: number; z: number; bank: number };
 
-export function projectPoint(camera: Camera, w: number, h: number, t: number, x: number, y: number) {
+export function projectPoint(
+  camera: Camera,
+  w: number,
+  h: number,
+  t: number,
+  x: number,
+  y: number
+) {
   const center = bend(t);
   const unit = stageUnit(w, h);
   const scale = 1 / (1 + (t - camera.z) * perspective);
   const dx = (center.x + x - camera.x) * scale * unit;
   const dy = (center.y + y - camera.y) * scale * unit;
-  const c = Math.cos(camera.bank), s = Math.sin(camera.bank);
+  const c = Math.cos(camera.bank),
+    s = Math.sin(camera.bank);
   return { x: w * 0.5 + c * dx - s * dy, y: h * horizon + s * dx + c * dy, scale };
 }
 
@@ -216,7 +225,10 @@ function getNoisePixels() {
 function initGL(gl: WebGLRenderingContext) {
   const program = gl.createProgram();
   if (!program) return;
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
     const shader = gl.createShader(type);
     if (!shader) {
       gl.deleteProgram(program);
@@ -244,7 +256,17 @@ function initGL(gl: WebGLRenderingContext) {
   gl.bindBuffer(gl.ARRAY_BUFFER, triangle);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.bindTexture(gl.TEXTURE_2D, noise);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, getNoisePixels());
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    256,
+    256,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    getNoisePixels()
+  );
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     console.warn('Wormhole shader unavailable', gl.getProgramInfoLog(program));
@@ -256,11 +278,18 @@ function initGL(gl: WebGLRenderingContext) {
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const resolution = uniform('uResolution'), clock = uniform('uTime'), speed = uniform('uVelocity');
-  const x = uniform('uCameraX'), y = uniform('uCameraY'), z = uniform('uCameraZ'), bank = uniform('uBank');
-  const gates = uniform('uMilestones'), reduce = uniform('uReducedMotion');
+  const resolution = uniform('uResolution'),
+    clock = uniform('uTime'),
+    speed = uniform('uVelocity');
+  const x = uniform('uCameraX'),
+    y = uniform('uCameraY'),
+    z = uniform('uCameraZ'),
+    bank = uniform('uBank');
+  const gates = uniform('uMilestones'),
+    reduce = uniform('uReducedMotion');
   function draw({ camera, time, velocity, milestones, reduced }: Frame) {
-    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    const w = gl.drawingBufferWidth,
+      h = gl.drawingBufferHeight;
     gl.viewport(0, 0, w, h);
     gl.uniform2f(resolution, w, h);
     gl.uniform1f(clock, time);
@@ -279,14 +308,27 @@ function initGL(gl: WebGLRenderingContext) {
 function initFallback(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')!;
   const stars = Array.from({ length: 1300 }, (_, i) => {
-    const angle = i * 2.39996, r = 0.77 + Math.random() * 0.32;
-    return { x: Math.cos(angle) * r * radius[0], y: Math.sin(angle) * r * radius[1],
-      z: Math.random() * 12, size: Math.random() };
+    const angle = i * 2.39996,
+      r = 0.77 + Math.random() * 0.32;
+    return {
+      x: Math.cos(angle) * r * radius[0],
+      y: Math.sin(angle) * r * radius[1],
+      z: Math.random() * 12,
+      size: Math.random(),
+    };
   });
   return ({ camera, time, milestones, velocity }: Frame) => {
-    const w = canvas.width, h = canvas.height;
+    const w = canvas.width,
+      h = canvas.height;
     const unit = stageUnit(w, h);
-    const sky = ctx.createRadialGradient(w / 2, h * horizon, 0, w / 2, h * horizon, Math.max(w, h) * 0.62);
+    const sky = ctx.createRadialGradient(
+      w / 2,
+      h * horizon,
+      0,
+      w / 2,
+      h * horizon,
+      Math.max(w, h) * 0.62
+    );
     sky.addColorStop(0, '#030611');
     sky.addColorStop(0.4, '#102753');
     sky.addColorStop(1, '#030611');
@@ -298,7 +340,15 @@ function initFallback(canvas: HTMLCanvasElement) {
       const p = projectPoint(camera, w, h, i, 0, 0);
       const gate = milestones.includes(i);
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y, radius[0] * unit * p.scale * 0.92, radius[1] * unit * p.scale * 0.92, camera.bank, 0, Math.PI * 2);
+      ctx.ellipse(
+        p.x,
+        p.y,
+        radius[0] * unit * p.scale * 0.92,
+        radius[1] * unit * p.scale * 0.92,
+        camera.bank,
+        0,
+        Math.PI * 2
+      );
       ctx.strokeStyle = gate ? '#ffb347' : '#4c75ff';
       for (const width of [62, 21, 4]) {
         ctx.globalAlpha = Math.min(1, p.scale) * (gate ? 1 : 0.6) * (width === 4 ? 0.84 : 0.14);
@@ -307,7 +357,7 @@ function initFallback(canvas: HTMLCanvasElement) {
       }
     }
     for (const star of stars) {
-      const t = camera.z - 1.5 + ((star.z + time * 0.45 - camera.z) % 12 + 12) % 12;
+      const t = camera.z - 1.5 + ((((star.z + time * 0.45 - camera.z) % 12) + 12) % 12);
       const p = projectPoint(camera, w, h, t, star.x, star.y);
       const length = 0.009 + star.size ** 8 * (0.25 + Math.min(0.55, Math.abs(velocity) * 0.09));
       const q = projectPoint(camera, w, h, t - length, star.x, star.y);
@@ -349,7 +399,8 @@ export function createWormhole(canvas: HTMLCanvasElement, schedule: () => void) 
   return {
     resize(w: number, h: number, dpr: number) {
       const ratio = Math.min(dpr, Math.sqrt(1600000 / Math.max(1, w * h)));
-      const width = Math.round(w * ratio), height = Math.round(h * ratio);
+      const width = Math.round(w * ratio),
+        height = Math.round(h * ratio);
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
     },

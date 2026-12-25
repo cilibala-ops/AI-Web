@@ -18,7 +18,9 @@ export function fillLiquidDisplacementPixels(
   const flatHalfX = Math.min(bx, halfW - bevel);
   const hasFlatSpan = flatHalfX > 0.5;
   const skipLeftEnd = hasFlatSpan ? Math.floor(halfW - flatHalfX - 0.5) : -1;
-  const skipRightStart = hasFlatSpan ? Math.max(skipLeftEnd + 1, Math.ceil(halfW + flatHalfX - 0.5)) : w;
+  const skipRightStart = hasFlatSpan
+    ? Math.max(skipLeftEnd + 1, Math.ceil(halfW + flatHalfX - 0.5))
+    : w;
 
   for (let y = 0; y < h; y++) {
     const py = y + 0.5 - halfH;
@@ -66,7 +68,12 @@ export function fillLiquidDisplacementPixels(
   return data;
 }
 
-export function buildLiquidDisplacementMap(w: number, h: number, radius: number, bevel: number): string {
+export function buildLiquidDisplacementMap(
+  w: number,
+  h: number,
+  radius: number,
+  bevel: number
+): string {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;

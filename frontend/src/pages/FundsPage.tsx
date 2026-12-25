@@ -1,4 +1,3 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -15,18 +14,19 @@ import {
   Store,
   X,
 } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SubscribeModal } from '../components/funds/SubscribeModal';
+import { Skeleton } from '../components/layout/MotionPrimitives';
 import {
   api,
+  type FundItem,
+  type FundsDashboard,
   formatCurrencyCompact,
   formatFundSize,
   formatLimitByStatus,
-  readSWRCache,
-  type FundItem,
-  type FundsDashboard,
   type LimitEvent,
+  readSWRCache,
 } from '../lib/api';
-import { SubscribeModal } from '../components/funds/SubscribeModal';
-import { Skeleton } from '../components/layout/MotionPrimitives';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 
 type IndexFilter = 'all' | 'nasdaq100' | 'sp500' | 'other';
@@ -110,9 +110,7 @@ function isStandardDisplayFund(f: FundItem): boolean {
     f.effectiveDailyLimit !== undefined &&
     f.effectiveDailyLimit > 0;
   const hasDirect =
-    f.directDailyLimit !== null &&
-    f.directDailyLimit !== undefined &&
-    f.directDailyLimit > 0;
+    f.directDailyLimit !== null && f.directDailyLimit !== undefined && f.directDailyLimit > 0;
   return hasAgency || hasDirect;
 }
 
@@ -256,7 +254,11 @@ function eventLabel(ev: LimitEvent) {
 }
 
 function isDirectEvent(ev: LimitEvent): boolean {
-  return ev.limitChannel === 'direct' || ev.changeType === 'direct_relaxed' || ev.changeType === 'direct_tightened';
+  return (
+    ev.limitChannel === 'direct' ||
+    ev.changeType === 'direct_relaxed' ||
+    ev.changeType === 'direct_tightened'
+  );
 }
 
 function formatDirectEventAmount(limit: number | null): string {
@@ -266,12 +268,18 @@ function formatDirectEventAmount(limit: number | null): string {
 }
 
 function unknownInitialChannel(ev: LimitEvent): boolean {
-  return ev.changeType === 'added' && !ev.limitChannel && ev.newStatus === 'limited' && ev.newLimit !== null;
+  return (
+    ev.changeType === 'added' &&
+    !ev.limitChannel &&
+    ev.newStatus === 'limited' &&
+    ev.newLimit !== null
+  );
 }
 
 function formatEventDetail(ev: LimitEvent): string {
   if (ev.changeType === 'added') {
-    if (unknownInitialChannel(ev)) return `初始额度：${formatDailyAmount(ev.newLimit)}（渠道未记录）`;
+    if (unknownInitialChannel(ev))
+      return `初始额度：${formatDailyAmount(ev.newLimit)}（渠道未记录）`;
     if (isDirectEvent(ev)) return `初始直销额度：${formatDirectEventAmount(ev.newLimit)}`;
     return `初始状态：${formatLimitByStatus(ev.newStatus, ev.newLimit)}`;
   }
@@ -325,9 +333,7 @@ const FundRow = memo(function FundRow({
   return (
     <div
       style={{ animationDelay: `${Math.min(idx, 12) * 18}ms` }}
-      className={`animate-fade-up relative transition-colors ${
-        isOpen ? 'bg-surface/50' : ''
-      }`}
+      className={`animate-fade-up relative transition-colors ${isOpen ? 'bg-surface/50' : ''}`}
     >
       {isOpen && (
         <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-accent" />
@@ -361,9 +367,7 @@ const FundRow = memo(function FundRow({
             aria-pressed={isWatched}
             title={isWatched ? '取消本地关注' : '加入本地关注（仅存浏览器）'}
             className={`wormhole-star rounded-full p-1 transition-colors ${
-              isWatched
-                ? 'text-accent hover:opacity-80'
-                : 'text-ink-faint hover:text-accent'
+              isWatched ? 'text-accent hover:opacity-80' : 'text-ink-faint hover:text-accent'
             }`}
           >
             <Star className={`h-3.5 w-3.5 ${isWatched ? 'fill-current' : ''}`} />
@@ -391,9 +395,7 @@ const FundRow = memo(function FundRow({
                   aria-pressed={isWatched}
                   title={isWatched ? '取消本地关注' : '加入本地关注（仅存浏览器）'}
                   className={`wormhole-star shrink-0 rounded-full p-0.5 transition-colors lg:hidden ${
-                    isWatched
-                      ? 'text-accent'
-                      : 'text-ink-faint hover:text-accent'
+                    isWatched ? 'text-accent' : 'text-ink-faint hover:text-accent'
                   }`}
                 >
                   <Star className={`h-3.5 w-3.5 ${isWatched ? 'fill-current' : ''}`} />
@@ -449,13 +451,7 @@ const FundRow = memo(function FundRow({
 
         {/* Fee + Chevron (desktop) */}
         <div className="hidden items-center justify-end gap-2 font-mono text-xs tabular-nums lg:flex">
-          <span
-            className={
-              zeroFee
-                ? 'font-medium text-status-open'
-                : 'text-ink-body'
-            }
-          >
+          <span className={zeroFee ? 'font-medium text-status-open' : 'text-ink-body'}>
             {formatFeeCell(fund.feeRate)}
           </span>
           <span className="flex h-5 w-5 items-center justify-center rounded-full text-ink-dim transition-colors group-hover:bg-surface-active group-hover:text-ink">
@@ -479,9 +475,7 @@ const FundRow = memo(function FundRow({
             <div className="text-xs text-ink-dim">直销限额</div>
             <div className="mt-0.5 flex items-center gap-1 font-medium text-ink">
               <span>{formatDirectLimitCell(fund.status, fund.directDailyLimit)}</span>
-              {advBadge && (
-                <span className="text-[9px] text-accent">{advBadge}</span>
-              )}
+              {advBadge && <span className="text-[9px] text-accent">{advBadge}</span>}
             </div>
           </div>
           <div>
@@ -495,7 +489,9 @@ const FundRow = memo(function FundRow({
           <div className="flex items-center justify-between">
             <div>
               <div className="text-xs text-ink-dim">手续费</div>
-              <div className={`mt-0.5 ${zeroFee ? 'font-medium text-status-open' : 'text-ink-body'}`}>
+              <div
+                className={`mt-0.5 ${zeroFee ? 'font-medium text-status-open' : 'text-ink-body'}`}
+              >
                 {formatFeeCell(fund.feeRate)}
               </div>
             </div>
@@ -557,9 +553,7 @@ const FundRow = memo(function FundRow({
               <div className="mt-1 flex flex-wrap items-baseline gap-1.5 font-mono text-sm font-semibold tabular-nums text-ink">
                 <span>{formatFundSize(fund.fundSize)}</span>
                 {fund.fundSizeDate && (
-                  <span className="text-xs font-normal text-ink-dim">
-                    截至 {fund.fundSizeDate}
-                  </span>
+                  <span className="text-xs font-normal text-ink-dim">截至 {fund.fundSizeDate}</span>
                 )}
               </div>
             </div>
@@ -709,11 +703,11 @@ const FundRow = memo(function FundRow({
                           <span className="mr-2.5 inline-block h-1.5 w-1.5 rounded-full bg-line-strong align-middle" />
                           {formatDateOnly(ev.detectedAt)}
                         </td>
-                        <td className="py-2.5 pr-4">
-                          {statusPlainLabel(ev.newStatus)}
-                        </td>
+                        <td className="py-2.5 pr-4">{statusPlainLabel(ev.newStatus)}</td>
                         <td className="py-2.5 pr-4 font-mono tabular-nums">
-                          {direct || unknownInitialChannel(ev) ? '—' : formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
+                          {direct || unknownInitialChannel(ev)
+                            ? '—'
+                            : formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
                         </td>
                         <td className="py-2.5 pr-4 font-mono tabular-nums">
                           {direct ? formatDirectLimitCell(ev.newStatus, ev.newLimit) : '—'}
@@ -888,11 +882,16 @@ export function FundsPage() {
       else idx.other++;
     }
     const indexScoped =
-      indexFilter === 'all'
-        ? shareScoped
-        : shareScoped.filter((f) => f.indexType === indexFilter);
+      indexFilter === 'all' ? shareScoped : shareScoped.filter((f) => f.indexType === indexFilter);
 
-    const st = { all: indexScoped.length, purchasable: 0, open: 0, limited: 0, suspended: 0, pending: 0 };
+    const st = {
+      all: indexScoped.length,
+      purchasable: 0,
+      open: 0,
+      limited: 0,
+      suspended: 0,
+      pending: 0,
+    };
     for (const f of indexScoped) {
       if (f.status === 'open') {
         st.open++;
@@ -913,12 +912,9 @@ export function FundsPage() {
     return shareScoped
       .filter((f) => {
         if (indexFilter !== 'all' && f.indexType !== indexFilter) return false;
-        if (statusFilter === 'purchasable' && (f.status === 'pending' || f.status === 'suspended')) return false;
-        if (
-          statusFilter !== 'all' &&
-          statusFilter !== 'purchasable' &&
-          f.status !== statusFilter
-        ) {
+        if (statusFilter === 'purchasable' && (f.status === 'pending' || f.status === 'suspended'))
+          return false;
+        if (statusFilter !== 'all' && statusFilter !== 'purchasable' && f.status !== statusFilter) {
           return false;
         }
         if (minLimit > 0) {
@@ -966,8 +962,7 @@ export function FundsPage() {
       } else if (f.status === 'limited') {
         purchasable++;
         if (f.shareClass !== 'USD') {
-          const ag =
-            f.effectiveDailyLimit && f.effectiveDailyLimit > 0 ? f.effectiveDailyLimit : 0;
+          const ag = f.effectiveDailyLimit && f.effectiveDailyLimit > 0 ? f.effectiveDailyLimit : 0;
           const dr =
             f.directDailyLimit && f.directDailyLimit > 0 && f.directDailyLimit < 1e9
               ? f.directDailyLimit
@@ -982,9 +977,12 @@ export function FundsPage() {
 
   const summary = data?.summary;
   const totalFunds = summary?.totalFunds || 0;
-  const purchasablePct = totalFunds > 0 ? Math.round(((summary?.purchasableCount || 0) / totalFunds) * 100) : 0;
-  const suspendedPct = totalFunds > 0 ? Math.round(((summary?.suspendedCount ?? 0) / totalFunds) * 100) : 0;
-  const nasdaqPct = totalFunds > 0 ? Math.round(((summary?.nasdaqTotal || 0) / totalFunds) * 100) : 0;
+  const purchasablePct =
+    totalFunds > 0 ? Math.round(((summary?.purchasableCount || 0) / totalFunds) * 100) : 0;
+  const suspendedPct =
+    totalFunds > 0 ? Math.round(((summary?.suspendedCount ?? 0) / totalFunds) * 100) : 0;
+  const nasdaqPct =
+    totalFunds > 0 ? Math.round(((summary?.nasdaqTotal || 0) / totalFunds) * 100) : 0;
 
   const sortHeaderBtn = (key: SortKey, label: string, dir: 'desc' | 'asc') => {
     const active = sortKey === key;
@@ -1012,7 +1010,9 @@ export function FundsPage() {
 
   return (
     <div className="mx-auto max-w-[1280px] border-x border-line-subtle">
-      {subscribeOpen && <SubscribeModal watchedCodes={watchedCodes} onClose={() => setSubscribeOpen(false)} />}
+      {subscribeOpen && (
+        <SubscribeModal watchedCodes={watchedCodes} onClose={() => setSubscribeOpen(false)} />
+      )}
       {/* Editorial Hero Header */}
       <div className="relative overflow-hidden border-b border-line px-6 py-10 sm:px-10 sm:py-12">
         <div
@@ -1022,7 +1022,11 @@ export function FundsPage() {
         <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-xs uppercase tracking-[0.18em] text-ink-muted">
-              <span className={wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'} />
+              <span
+                className={
+                  wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'
+                }
+              />
               场外 QDII 雷达 · 纳斯达克 100 &amp; 标普 500
             </div>
             <h1 className="mt-4 flex items-center gap-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
@@ -1039,7 +1043,12 @@ export function FundsPage() {
                   <circle cx="12" cy="12" r="5.6" opacity=".55" />
                   <circle cx="12" cy="12" r="1.6" fill="currentColor" />
                   <g className="wormhole-radar-spin">
-                    <path d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z" fill="#7be8ff" fillOpacity=".18" stroke="none" />
+                    <path
+                      d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z"
+                      fill="#7be8ff"
+                      fillOpacity=".18"
+                      stroke="none"
+                    />
                     <path d="M12 12h9.5" strokeWidth="1.5" />
                   </g>
                   <circle cx="8" cy="17" r="1" fill="currentColor" />
@@ -1049,7 +1058,8 @@ export function FundsPage() {
               <span>场外美股基金限购监控</span>
             </h1>
             <p className="mt-2.5 max-w-2xl text-xs leading-relaxed text-ink-muted sm:text-[13px]">
-              每日自动扫描全市场跟踪纳斯达克 100 与标普 500 的场外人民币 QDII 基金，同步第三方代销与基金公司直销单日累计限额、持仓费率及年化跟踪误差。
+              每日自动扫描全市场跟踪纳斯达克 100 与标普 500 的场外人民币 QDII
+              基金，同步第三方代销与基金公司直销单日累计限额、持仓费率及年化跟踪误差。
             </p>
           </div>
 
@@ -1074,7 +1084,8 @@ export function FundsPage() {
             </button>
             <div className="flex shrink-0 flex-col justify-center gap-1 rounded-xl border border-line bg-surface/80 px-4 py-2.5 sm:items-end">
               <span className="font-mono text-xs uppercase tracking-[0.16em] text-ink-dim">
-                最近同步 · {summary?.pendingCount ? `${summary.pendingCount} 只等待同步` : '后台自动巡检'}
+                最近同步 ·{' '}
+                {summary?.pendingCount ? `${summary.pendingCount} 只等待同步` : '后台自动巡检'}
               </span>
               <span className="font-mono text-xs font-medium tabular-nums text-ink">
                 {summary?.lastUpdated
@@ -1283,7 +1294,9 @@ export function FundsPage() {
                 ['open', '开放申购', counts.st.open],
                 ['limited', '限大额', counts.st.limited],
                 ['suspended', '暂停申购', counts.st.suspended],
-                ...(counts.st.pending || statusFilter === 'pending' ? ([['pending', '等待同步', counts.st.pending]] as const) : []),
+                ...(counts.st.pending || statusFilter === 'pending'
+                  ? ([['pending', '等待同步', counts.st.pending]] as const)
+                  : []),
               ] as const
             ).map(([val, label, cnt]) => {
               const active = statusFilter === val;
@@ -1299,7 +1312,9 @@ export function FundsPage() {
                   }`}
                 >
                   <span>{label}</span>
-                  <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}>
+                  <span
+                    className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}
+                  >
                     {cnt}
                   </span>
                 </button>
@@ -1384,8 +1399,12 @@ export function FundsPage() {
           <div>基金简称</div>
           <div>跟踪标的</div>
           <div>申购状态</div>
-          <div className="text-right">{sortHeaderBtn('limit_desc', '日累计限额(代销)', 'desc')}</div>
-          <div className="text-right">{sortHeaderBtn('direct_desc', '日累计限额(直销)', 'desc')}</div>
+          <div className="text-right">
+            {sortHeaderBtn('limit_desc', '日累计限额(代销)', 'desc')}
+          </div>
+          <div className="text-right">
+            {sortHeaderBtn('direct_desc', '日累计限额(直销)', 'desc')}
+          </div>
           <div className="text-right">{sortHeaderBtn('track_asc', '跟踪误差', 'asc')}</div>
           <div className="text-right">{sortHeaderBtn('fee_asc', '手续费', 'asc')}</div>
         </div>
@@ -1393,10 +1412,7 @@ export function FundsPage() {
         {loading ? (
           <div className="divide-y divide-line-subtle">
             {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-              <div
-                key={i}
-                className="grid grid-cols-12 items-center gap-3 px-6 py-4 sm:px-10"
-              >
+              <div key={i} className="grid grid-cols-12 items-center gap-3 px-6 py-4 sm:px-10">
                 <div className="col-span-5 space-y-2 md:col-span-4">
                   <Skeleton className="h-4 w-52" />
                   <Skeleton className="h-3 w-28" />
@@ -1484,14 +1500,14 @@ export function FundsPage() {
                   className="flex flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3 text-xs transition-colors hover:bg-surface-hover"
                 >
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className={`rounded-full border px-2.5 py-0.5 font-mono text-xs ${badge.cls}`}>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 font-mono text-xs ${badge.cls}`}
+                    >
                       {badge.text}
                     </span>
                     <span className="font-mono text-ink-muted">{ev.code}</span>
                     <span className="font-medium text-ink">{ev.fundName}</span>
-                    <span className="font-mono text-ink-body">
-                      {formatEventDetail(ev)}
-                    </span>
+                    <span className="font-mono text-ink-body">{formatEventDetail(ev)}</span>
                   </div>
                   <span className="font-mono text-xs tabular-nums text-ink-faint">
                     {new Date(ev.detectedAt).toLocaleString('zh-CN', { hour12: false })}

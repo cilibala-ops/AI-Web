@@ -1,8 +1,8 @@
+import { Check, ChevronDown, Moon, Orbit, Palette, Sun } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Moon, Orbit, Palette, Sun } from 'lucide-react';
 import { prefetchMonochromeField } from '../../lib/routePrefetch';
-import { isWormholeTheme, useTheme, type ThemeDefinition, type ThemeId } from '../../lib/theme';
+import { isWormholeTheme, type ThemeDefinition, type ThemeId, useTheme } from '../../lib/theme';
 
 function featuredRank(id: ThemeId) {
   if (id === 'wormhole') return 2;
@@ -16,8 +16,13 @@ function featuredFirst(themes: ThemeDefinition[]) {
 
 function WormholeControls() {
   const {
-    themeId, wormholeMode, wormholeBrightness, wormholeGlassTransparency,
-    setWormholeMode, setWormholeBrightness, setWormholeGlassTransparency,
+    themeId,
+    wormholeMode,
+    wormholeBrightness,
+    wormholeGlassTransparency,
+    setWormholeMode,
+    setWormholeBrightness,
+    setWormholeGlassTransparency,
   } = useTheme();
 
   return (
@@ -58,7 +63,9 @@ function WormholeControls() {
           aria-valuetext={`${wormholeGlassTransparency}%`}
           onChange={(event) => setWormholeGlassTransparency(event.currentTarget.valueAsNumber)}
         />
-        <output className="w-9 text-right font-mono text-accent">{wormholeGlassTransparency}%</output>
+        <output className="w-9 text-right font-mono text-accent">
+          {wormholeGlassTransparency}%
+        </output>
       </label>
     </div>
   );
@@ -71,7 +78,9 @@ function MiniPreview({ item }: { item: ThemeDefinition }) {
         aria-hidden="true"
         className={`${item.id === 'wormhole-void' ? 'wormhole-void-preview' : 'wormhole-preview'} mb-2.5 flex h-9 w-full items-center px-3`}
       >
-        <span className="font-mono text-[10px] tracking-[0.22em] text-[#7be8ff]">{item.enName}</span>
+        <span className="font-mono text-[10px] tracking-[0.22em] text-[#7be8ff]">
+          {item.enName}
+        </span>
       </div>
     );
   }
@@ -85,14 +94,8 @@ function MiniPreview({ item }: { item: ThemeDefinition }) {
       }}
     >
       <div className="flex flex-col gap-1">
-        <span
-          className="block h-[3px] w-10"
-          style={{ backgroundColor: ink, opacity: 0.9 }}
-        />
-        <span
-          className="block h-[2px] w-6"
-          style={{ backgroundColor: ink, opacity: 0.38 }}
-        />
+        <span className="block h-[3px] w-10" style={{ backgroundColor: ink, opacity: 0.9 }} />
+        <span className="block h-[2px] w-6" style={{ backgroundColor: ink, opacity: 0.38 }} />
       </div>
       <div className="flex items-center gap-1.5">
         <span
@@ -193,87 +196,81 @@ export function ThemeSwitcher() {
               className="relative flex h-3.5 w-3.5 items-center justify-center border border-line-strong"
               style={{ backgroundColor: theme.swatches[0] }}
             >
-              <span
-                className="h-1.5 w-1.5"
-                style={{ backgroundColor: theme.swatches[2] }}
-              />
+              <span className="h-1.5 w-1.5" style={{ backgroundColor: theme.swatches[2] }} />
             </span>
-            <span className="hidden text-xs font-medium text-ink sm:inline">
-              {theme.name}
-            </span>
+            <span className="hidden text-xs font-medium text-ink sm:inline">{theme.name}</span>
             <Palette className="h-3.5 w-3.5 text-ink-dim" />
           </>
         )}
       </button>
 
       {/* Escape the navbar's backdrop root so the glass samples the page. */}
-      {open && createPortal(
-        <div
-          ref={popoverRef}
-          role="dialog"
-          tabIndex={-1}
-          aria-label="选择皮肤主题"
-          className="theme-switcher-popover fixed z-[60] flex w-[min(310px,90vw)] max-w-[calc(100%-24px)] flex-col overflow-hidden border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
-        >
-          <div className="flex shrink-0 items-center justify-between border-b border-line px-3.5 py-2.5">
-            <div className="flex items-center gap-2 text-xs text-ink-dim">
-              <span>主题风格</span>
-              <span>·</span>
-              <span>{themes.length} 套皮肤</span>
+      {open &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="dialog"
+            tabIndex={-1}
+            aria-label="选择皮肤主题"
+            className="theme-switcher-popover fixed z-[60] flex w-[min(310px,90vw)] max-w-[calc(100%-24px)] flex-col overflow-hidden border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-3.5 py-2.5">
+              <div className="flex items-center gap-2 text-xs text-ink-dim">
+                <span>主题风格</span>
+                <span>·</span>
+                <span>{themes.length} 套皮肤</span>
+              </div>
+              <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
+                Alt+T
+              </span>
             </div>
-            <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
-              Alt+T
-            </span>
-          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {wormhole && <WormholeControls />}
-            <div className="grid grid-cols-2 gap-2 p-3">
-              {featuredFirst(themes).map((item) => {
-                const active = item.id === themeId;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTheme(item.id)}
-                    aria-pressed={active}
-                    className={`${isWormholeTheme(item.id) ? 'col-span-2' : ''} group flex min-w-0 flex-col border p-2.5 text-left transition-colors ${
-                      active
-                        ? 'border-accent bg-surface-2'
-                        : 'border-line bg-surface hover:border-line-strong hover:bg-surface-hover'
-                    }`}
-                  >
-                    <MiniPreview item={item} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {wormhole && <WormholeControls />}
+              <div className="grid grid-cols-2 gap-2 p-3">
+                {featuredFirst(themes).map((item) => {
+                  const active = item.id === themeId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setTheme(item.id)}
+                      aria-pressed={active}
+                      className={`${isWormholeTheme(item.id) ? 'col-span-2' : ''} group flex min-w-0 flex-col border p-2.5 text-left transition-colors ${
+                        active
+                          ? 'border-accent bg-surface-2'
+                          : 'border-line bg-surface hover:border-line-strong hover:bg-surface-hover'
+                      }`}
+                    >
+                      <MiniPreview item={item} />
 
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-semibold text-ink">
-                          {item.name}
-                        </span>
-                        {item.mode === 'light' ? (
-                          <Sun className="h-3 w-3 text-ink-faint" />
-                        ) : (
-                          <Moon className="h-3 w-3 text-ink-faint" />
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-ink">{item.name}</span>
+                          {item.mode === 'light' ? (
+                            <Sun className="h-3 w-3 text-ink-faint" />
+                          ) : (
+                            <Moon className="h-3 w-3 text-ink-faint" />
+                          )}
+                        </div>
+                        {active && (
+                          <span className="flex h-4 w-4 items-center justify-center bg-accent text-accent-ink">
+                            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                          </span>
                         )}
                       </div>
-                      {active && (
-                        <span className="flex h-4 w-4 items-center justify-center bg-accent text-accent-ink">
-                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                        </span>
-                      )}
-                    </div>
 
-                    <div className="mt-0.5 max-w-full truncate text-xs text-ink-dim">
-                      {item.tagline}
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="mt-0.5 max-w-full truncate text-xs text-ink-dim">
+                        {item.tagline}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -312,10 +309,7 @@ export function ThemeSwitcherMobile({ onSelected }: { onSelected?: () => void })
                   className="flex h-3.5 w-3.5 shrink-0 items-center justify-center border border-line-strong"
                   style={{ backgroundColor: item.swatches[0] }}
                 >
-                  <span
-                    className="h-1.5 w-1.5"
-                    style={{ backgroundColor: item.swatches[2] }}
-                  />
+                  <span className="h-1.5 w-1.5" style={{ backgroundColor: item.swatches[2] }} />
                 </span>
                 <span className="truncate">{item.name}</span>
               </span>

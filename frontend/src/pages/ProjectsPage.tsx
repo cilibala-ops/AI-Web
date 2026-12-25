@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Skeleton } from '../components/layout/MotionPrimitives';
+import { TiltProjectCard } from '../components/projects/TiltProjectCard';
 import { api, type ProjectMeta } from '../lib/api';
 import { projectDetailIntent } from '../lib/routePrefetch';
-import { TiltProjectCard } from '../components/projects/TiltProjectCard';
-import { Skeleton } from '../components/layout/MotionPrimitives';
 
 export function ProjectsPage() {
   const cached = api.readCachedProjects();
@@ -40,9 +40,7 @@ export function ProjectsPage() {
         <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
           作品集
         </h1>
-        <p className="mt-2 text-xs text-ink-muted">
-          独立构建的工具、监控终端与 Web 交互实验。
-        </p>
+        <p className="mt-2 text-xs text-ink-muted">独立构建的工具、监控终端与 Web 交互实验。</p>
 
         <div className="mt-6 flex flex-wrap gap-1">
           {tags.map((t) => (
@@ -65,10 +63,7 @@ export function ProjectsPage() {
       <div className="grid gap-5 p-6 sm:p-10 md:grid-cols-2 lg:grid-cols-3">
         {loading
           ? [0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="space-y-4 border border-line bg-surface p-6"
-              >
+              <div key={i} className="space-y-4 border border-line bg-surface p-6">
                 <Skeleton className="h-3 w-full" />
                 <Skeleton className="h-6 w-3/4" />
                 <Skeleton className="h-16 w-full" />

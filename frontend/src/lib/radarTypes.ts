@@ -1,11 +1,5 @@
 export type RadarModuleKey =
-  | 'regime'
-  | 'dual'
-  | 'ratio'
-  | 'div_channel'
-  | 'sg'
-  | 'fed'
-  | 'sentiment';
+  'regime' | 'dual' | 'ratio' | 'div_channel' | 'sg' | 'fed' | 'sentiment';
 
 export interface RadarMetaConfig {
   title: string;

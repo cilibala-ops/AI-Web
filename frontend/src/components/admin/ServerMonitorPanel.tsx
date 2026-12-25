@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Cpu,
@@ -10,6 +9,7 @@ import {
   RefreshCw,
   Server,
 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type ServerMetricsHistoryPoint, type ServerMetricsReport } from '../../lib/api';
 
 const GiB = 1024 * 1024 * 1024;
@@ -129,8 +129,7 @@ function TrendChart({
         {gridLevels.map((lvl) => {
           const y = padT + innerH * (1 - lvl);
           const val = safeMax * lvl;
-          const label =
-            safeMax >= 10 ? `${Math.round(val)}${unit}` : `${val.toFixed(1)}${unit}`;
+          const label = safeMax >= 10 ? `${Math.round(val)}${unit}` : `${val.toFixed(1)}${unit}`;
           return (
             <g key={lvl}>
               <line
@@ -259,18 +258,13 @@ export function ServerMonitorPanel() {
   const history: ServerMetricsHistoryPoint[] = report?.history ?? [];
 
   const bwLimit = cur?.network.bandwidthLimitMbps || 200;
-  const bwPct = cur?.network.available
-    ? clampPercent((cur.network.totalMbps / bwLimit) * 100)
-    : 0;
+  const bwPct = cur?.network.available ? clampPercent((cur.network.totalMbps / bwLimit) * 100) : 0;
   const cpuPct = cur?.cpu.available ? clampPercent(cur.cpu.usagePercent) : 0;
   const memPct = cur?.memory.available ? clampPercent(cur.memory.usagePercent) : 0;
   const diskPct = cur?.disk.available ? clampPercent(cur.disk.usagePercent) : 0;
 
   const timestamps = history.map((h) => h.timestamp);
-  const maxNetMbps = Math.max(
-    1,
-    ...history.map((h) => Math.max(h.rxMbps, h.txMbps) * 1.25)
-  );
+  const maxNetMbps = Math.max(1, ...history.map((h) => Math.max(h.rxMbps, h.txMbps) * 1.25));
 
   return (
     <div className="space-y-6 p-6 sm:p-8">
@@ -335,9 +329,7 @@ export function ServerMonitorPanel() {
                 <span className="text-2xl font-semibold tracking-tight text-ink">
                   {cur.network.available ? cur.network.totalMbps.toFixed(2) : '-'}
                 </span>
-                <span className="text-xs text-ink-dim">
-                  Mbps / {bwLimit.toFixed(0)} Mbps
-                </span>
+                <span className="text-xs text-ink-dim">Mbps / {bwLimit.toFixed(0)} Mbps</span>
               </div>
               <div className="admin-meter mt-3 h-1.5 w-full overflow-hidden bg-surface-2">
                 <div
@@ -472,9 +464,7 @@ export function ServerMonitorPanel() {
                   label: '内存',
                   color: '#10b981',
                   values: history.map((h) => h.memPercent),
-                  latestText: cur.memory.available
-                    ? `${cur.memory.usagePercent.toFixed(1)}%`
-                    : '-',
+                  latestText: cur.memory.available ? `${cur.memory.usagePercent.toFixed(1)}%` : '-',
                 },
               ]}
             />
@@ -538,7 +528,8 @@ export function ServerMonitorPanel() {
                   {formatBytesAuto(cur.network.txTotalBytes)}
                 </div>
                 <div className="truncate font-mono text-xs text-ink-muted">
-                  网卡：{cur.network.interfaces.length > 0 ? cur.network.interfaces.join(', ') : '--'}
+                  网卡：
+                  {cur.network.interfaces.length > 0 ? cur.network.interfaces.join(', ') : '--'}
                 </div>
               </div>
 
@@ -549,9 +540,7 @@ export function ServerMonitorPanel() {
                 <div className="font-mono text-xs text-ink">
                   Go 协程数：{cur.process.goroutines}
                 </div>
-                <div className="font-mono text-xs text-ink-muted">
-                  常驻服务内存上限 128 MiB
-                </div>
+                <div className="font-mono text-xs text-ink-muted">常驻服务内存上限 128 MiB</div>
               </div>
 
               <div className="space-y-1 border-line-subtle p-4 sm:border-t sm:border-r lg:border-t-0">
@@ -580,7 +569,8 @@ export function ServerMonitorPanel() {
 
           {!cur.cpu.available && (
             <div className="font-mono text-xs text-ink-dim">
-              提示：当前运行在非 Linux 本地环境（{cur.os}），CPU / 内存 / 网卡实时采集在部署到 Linux 服务器后自动生效。
+              提示：当前运行在非 Linux 本地环境（{cur.os}），CPU / 内存 / 网卡实时采集在部署到 Linux
+              服务器后自动生效。
             </div>
           )}
         </>

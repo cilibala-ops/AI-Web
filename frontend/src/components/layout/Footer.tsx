@@ -1,4 +1,4 @@
-import { isSafeInternalPath, sanitizeExternalUrl, type SiteConfig } from '../../lib/api';
+import { isSafeInternalPath, type SiteConfig, sanitizeExternalUrl } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 
 export function Footer({ site }: { site: SiteConfig | null }) {
@@ -9,9 +9,15 @@ export function Footer({ site }: { site: SiteConfig | null }) {
       <div className="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 py-8 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-ink-dim">
           <span className="text-ink">{site?.brand || 'YELLVEN'}</span>
-          <button type="button" aria-label="打开终端" title="Observatory Terminal (`)"
+          <button
+            type="button"
+            aria-label="打开终端"
+            title="Observatory Terminal (`)"
             onClick={() => window.dispatchEvent(new Event('observatory:toggle-terminal'))}
-            className="rounded border border-line px-2 py-1 hover:text-accent">&gt;_</button>
+            className="rounded border border-line px-2 py-1 hover:text-accent"
+          >
+            &gt;_
+          </button>
           <span>© {new Date().getFullYear()}</span>
           <span>{site?.footerNote || 'React + WebGL + Go + SQLite'}</span>
         </div>
@@ -28,14 +34,13 @@ export function Footer({ site }: { site: SiteConfig | null }) {
                   title={`${item.name} · ${item.tagline}`}
                   aria-label={`切换到${item.name}`}
                   className={`flex h-4 w-4 items-center justify-center border transition-transform hover:scale-110 ${
-                    active ? 'border-accent ring-1 ring-accent' : 'border-line-strong opacity-75 hover:opacity-100'
+                    active
+                      ? 'border-accent ring-1 ring-accent'
+                      : 'border-line-strong opacity-75 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: item.swatches[0] }}
                 >
-                  <span
-                    className="h-1.5 w-1.5"
-                    style={{ backgroundColor: item.swatches[2] }}
-                  />
+                  <span className="h-1.5 w-1.5" style={{ backgroundColor: item.swatches[2] }} />
                 </button>
               );
             })}

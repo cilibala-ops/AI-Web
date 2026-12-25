@@ -1,14 +1,8 @@
-import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { formatProjectStatus, type ProjectMeta } from '../../lib/api';
 
-export function TiltProjectCard({
-  project,
-  index,
-}: {
-  project: ProjectMeta;
-  index?: number;
-}) {
+export function TiltProjectCard({ project, index }: { project: ProjectMeta; index?: number }) {
   const num = index !== undefined ? String(index + 1).padStart(2, '0') : '01';
 
   return (
@@ -32,13 +26,9 @@ export function TiltProjectCard({
           <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-ink-dim transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
         </div>
 
-        {project.subtitle && (
-          <p className="mt-1.5 text-xs text-ink-muted">{project.subtitle}</p>
-        )}
+        {project.subtitle && <p className="mt-1.5 text-xs text-ink-muted">{project.subtitle}</p>}
 
-        <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-ink-body">
-          {project.summary}
-        </p>
+        <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-ink-body">{project.summary}</p>
 
         {project.highlights.length > 0 && (
           <ul className="mt-5 space-y-1.5 border-t border-line-subtle pt-4 text-xs text-ink-muted">

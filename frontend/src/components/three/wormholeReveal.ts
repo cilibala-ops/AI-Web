@@ -35,7 +35,9 @@ export function computeGenesisState(normalizedTime: number): GenesisState {
   // outside the viewport at every frame (no exposed tilted border on the right edge).
   const mRaw = clamp((norm - 0.05) / 0.77, 0, 1);
   const mistEase = 1 - Math.pow(1 - mRaw, 3);
-  const mistAlpha = smoothstep(clamp(mRaw / 0.35, 0, 1)) * (1 - 0.35 * smoothstep(clamp((norm - 0.45) / 0.55, 0, 1)));
+  const mistAlpha =
+    smoothstep(clamp(mRaw / 0.35, 0, 1)) *
+    (1 - 0.35 * smoothstep(clamp((norm - 0.45) / 0.55, 0, 1)));
   const mistScale = 1 + 0.14 * (1 - mistEase);
   const mistRotation = 0;
 
@@ -74,7 +76,7 @@ function getGaussianMaskSprite(): HTMLCanvasElement {
     grad.addColorStop(0, 'rgba(0,0,0,1)');
     grad.addColorStop(0.36, 'rgba(0,0,0,0.92)');
     grad.addColorStop(0.58, 'rgba(0,0,0,0.58)');
-    grad.addColorStop(0.80, 'rgba(0,0,0,0.18)');
+    grad.addColorStop(0.8, 'rgba(0,0,0,0.18)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);

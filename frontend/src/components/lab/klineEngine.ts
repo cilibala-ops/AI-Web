@@ -17,16 +17,31 @@ export function movingAverage(bars: BlindBar[], period: number): (number | null)
 // cash including commission. Sales remove a fraction of the cost basis.
 export function replay(bars: BlindBar[], warmupCount: number, actions: TradeAction[]) {
   const start = warmupCount - 1;
-  if (!Number.isInteger(start) || start < 0 || start >= bars.length) throw new RangeError('预热数据不足');
+  if (!Number.isInteger(start) || start < 0 || start >= bars.length)
+    throw new RangeError('预热数据不足');
   let previous = start - 1;
   for (const a of actions) {
-    if (!Number.isInteger(a.barIdx) || a.barIdx <= previous || a.barIdx >= bars.length ||
-        !(a.ratio > 0 && a.ratio <= 1) || !['buy', 'sell'].includes(a.type)) throw new RangeError('交易参数错误');
+    if (
+      !Number.isInteger(a.barIdx) ||
+      a.barIdx <= previous ||
+      a.barIdx >= bars.length ||
+      !(a.ratio > 0 && a.ratio <= 1) ||
+      !['buy', 'sell'].includes(a.type)
+    )
+      throw new RangeError('交易参数错误');
     previous = a.barIdx;
   }
-  let cash = initialCash, shares = 0, cost = 0, realized = 0, peak = cash, maxDrawdown = 0;
-  let sells = 0, wins = 0, next = 0;
-  const equityCurve: number[] = [], benchmark: number[] = [];
+  let cash = initialCash,
+    shares = 0,
+    cost = 0,
+    realized = 0,
+    peak = cash,
+    maxDrawdown = 0;
+  let sells = 0,
+    wins = 0,
+    next = 0;
+  const equityCurve: number[] = [],
+    benchmark: number[] = [];
   const markers: (TradeAction & { price: number })[] = [];
   for (let i = start; i < bars.length; i++) {
     const price = bars[i].close;
@@ -60,16 +75,28 @@ export function replay(bars: BlindBar[], warmupCount: number, actions: TradeActi
     peak = Math.max(peak, value);
     maxDrawdown = Math.max(maxDrawdown, 1 - value / peak);
     equityCurve.push(value);
-    benchmark.push(price / bars[start].close * initialCash);
+    benchmark.push((price / bars[start].close) * initialCash);
   }
   const equity = equityCurve[equityCurve.length - 1];
   const totalReturn = equity / initialCash - 1;
   const benchmarkReturn = bars[bars.length - 1].close / bars[start].close - 1;
   return {
-    cash, equity, shares, realized, floating: shares * bars[bars.length - 1].close - cost,
-    position: (equity - cash) / equity, avgCost: shares ? cost / shares : null,
-    totalReturn, benchmarkReturn, alpha: totalReturn - benchmarkReturn, maxDrawdown,
-    equityCurve, benchmark, markers, tradesCount: next, winRate: sells ? wins / sells : 0,
+    cash,
+    equity,
+    shares,
+    realized,
+    floating: shares * bars[bars.length - 1].close - cost,
+    position: (equity - cash) / equity,
+    avgCost: shares ? cost / shares : null,
+    totalReturn,
+    benchmarkReturn,
+    alpha: totalReturn - benchmarkReturn,
+    maxDrawdown,
+    equityCurve,
+    benchmark,
+    markers,
+    tradesCount: next,
+    winRate: sells ? wins / sells : 0,
   };
 }
 
@@ -78,8 +105,8 @@ export function curveScale(equity: number[], benchmark: number[], width: number,
   const low = Math.min(...equity, ...benchmark);
   const high = Math.max(...equity, ...benchmark);
   return {
-    x: (i: number) => i * width / Math.max(1, equity.length - 1),
-    y: (v: number) => high === low ? height / 2 : height * (high - v) / (high - low),
+    x: (i: number) => (i * width) / Math.max(1, equity.length - 1),
+    y: (v: number) => (high === low ? height / 2 : (height * (high - v)) / (high - low)),
   };
 }
 

@@ -1,6 +1,6 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import test from 'node:test';
 import ts from 'typescript';
 
 async function load(path) {
@@ -17,7 +17,7 @@ test('monthly NDX and reference rate coverage', () => {
   assert.equal(history.length, 204);
   assert.equal(history[0].month, '2010-01');
   assert.equal(history.at(-1).month, '2026-12');
-  assert.ok(history.every(p => p.price === p.close * p.rate && p.price > 0));
+  assert.ok(history.every((p) => p.price === p.close * p.rate && p.price > 0));
   const r = simulate(history.length - 61, 1000, 'dca');
   assert.equal(r.principal, 60000);
   assert.throws(() => simulate(203, 1000, 'lump'), RangeError);
@@ -47,19 +47,30 @@ test('mergeHistory revises a partial month and orders later months without chang
 test('mergeHistory ignores empty input, malformed months and invalid quotes', () => {
   assert.deepEqual(mergeHistory(history, []), history);
   const invalid = [
-    null, {}, { month: '2026-12', close: 0, rate: 7 },
+    null,
+    {},
+    { month: '2026-12', close: 0, rate: 7 },
     { month: '2026-12', close: 28000, rate: -7 },
     { month: '2026-12', close: '28000', rate: 7 },
     { month: '2027-01', close: NaN, rate: 7 },
     { month: '2027-01', close: 28000, rate: Infinity },
     { month: '2027-01', close: Number.MAX_VALUE, rate: 7 },
-    ...['2027-00', '2027-13', '2027-2', '2027-01-01', 'bad'].map(month => ({ month, close: 28000, rate: 7 })),
+    ...['2027-00', '2027-13', '2027-2', '2027-01-01', 'bad'].map((month) => ({
+      month,
+      close: 28000,
+      rate: 7,
+    })),
   ];
   assert.deepEqual(mergeHistory(history, invalid), history);
 });
 
 test('lump sum tracks CNY return, annual growth and matching deposit benchmark', () => {
-  const r = simulate(0, 1000, 'lump', Array.from({ length: 13 }, (_, i) => ({ price: 12 + i })));
+  const r = simulate(
+    0,
+    1000,
+    'lump',
+    Array.from({ length: 13 }, (_, i) => ({ price: 12 + i }))
+  );
   assert.equal(r.value, 2000);
   assert.equal(r.cagr, 1);
   assert.equal(r.totalReturn, 1);
@@ -68,21 +79,34 @@ test('lump sum tracks CNY return, annual growth and matching deposit benchmark',
 });
 
 test('monthly DCA excludes valuation date and drawdown ignores cash inflows', () => {
-  const r = simulate(0, 100, 'dca', [10, 5, 15].map(price => ({ price })));
+  const r = simulate(
+    0,
+    100,
+    'dca',
+    [10, 5, 15].map((price) => ({ price }))
+  );
   assert.equal(r.principal, 200);
   assert.equal(r.value, 450);
   assert.equal(r.totalReturn, 1.25);
-  assert.equal(r.drawdown, .5);
-  assert.ok(Math.abs(r.bank - 100 * (1.022 ** (2/12) + 1.022 ** (1/12))) < 1e-8);
+  assert.equal(r.drawdown, 0.5);
+  assert.ok(Math.abs(r.bank - 100 * (1.022 ** (2 / 12) + 1.022 ** (1 / 12))) < 1e-8);
 });
 
 test('parser accepts only known commands, internal routes and pet actions', () => {
-  for (const name of ['help','whoami','neofetch','ls','theme','ping','clear','exit']) {
+  for (const name of ['help', 'whoami', 'neofetch', 'ls', 'theme', 'ping', 'clear', 'exit']) {
     assert.deepEqual(parseCommand(name), { name, arg: '' });
   }
   assert.deepEqual(parseCommand(' OPEN  Lab '), { name: 'open', arg: 'lab' });
   assert.deepEqual(parseCommand('pet fly'), { name: 'pet', arg: 'fly' });
-  for (const invalid of ['open', 'open constructor', 'open //host', 'pet foo', 'ping x', 'theme x y', 'rm']) {
+  for (const invalid of [
+    'open',
+    'open constructor',
+    'open //host',
+    'pet foo',
+    'ping x',
+    'theme x y',
+    'rm',
+  ]) {
     assert.ok(parseCommand(invalid).error);
   }
   assert.deepEqual(completions('open l', []), ['open lab']);
@@ -97,40 +121,84 @@ test('great-circle flight stays above the globe and arrives at Shanghai', async 
   const path = arc(a, b);
   assert.deepEqual(path[0], a);
   path.at(-1).forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-8));
-  assert.ok(path.every(p => Math.hypot(...p) > .99999));
+  assert.ok(path.every((p) => Math.hypot(...p) > 0.99999));
   assert.ok(Math.hypot(...path[20]) > 1.1);
-  assert.ok(geometry().dots.every(group => group.length > 500));
+  assert.ok(geometry().dots.every((group) => group.length > 500));
 });
 
-test('report card inherits active site theme, draws a 2x PNG and initiates download', async t => {
+test('report card inherits active site theme, draws a 2x PNG and initiates download', async (t) => {
   const { downloadCard } = await load('components/lab/ndxCard.ts');
   const noop = () => {};
-  const scales = [], downloads = [], labels = [];
+  const scales = [],
+    downloads = [],
+    labels = [];
   const ctx = {
     scale: (...args) => scales.push(args),
     createRadialGradient: () => ({ addColorStop: noop }),
     createLinearGradient: () => ({ addColorStop: noop }),
-    fillText: text => labels.push(text), fillRect: noop, save: noop, restore: noop,
-    translate: noop, beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop,
-    quadraticCurveTo: noop, arc: noop, fill: noop, setLineDash: noop, stroke: noop,
+    fillText: (text) => labels.push(text),
+    fillRect: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    quadraticCurveTo: noop,
+    arc: noop,
+    fill: noop,
+    setLineDash: noop,
+    stroke: noop,
   };
-  const canvas = { getContext: () => ctx, toDataURL: type => 'data:' + type };
+  const canvas = { getContext: () => ctx, toDataURL: (type) => 'data:' + type };
   const old = globalThis.document;
-  t.after(() => { if (old) globalThis.document = old; else delete globalThis.document; });
+  t.after(() => {
+    if (old) globalThis.document = old;
+    else delete globalThis.document;
+  });
   globalThis.document = {
-    createElement: name => name === 'canvas' ? canvas : {
-      click() { assert.equal(this.href, 'data:image/png'); downloads.push(this.download); },
-    },
+    createElement: (name) =>
+      name === 'canvas'
+        ? canvas
+        : {
+            click() {
+              assert.equal(this.href, 'data:image/png');
+              downloads.push(this.download);
+            },
+          },
   };
-  downloadCard(simulate(0, 100, 'lump'), { themeId: 'paper', themeName: '宣纸白', mode: 'light' }, '一次投入 ¥100');
+  downloadCard(
+    simulate(0, 100, 'lump'),
+    { themeId: 'paper', themeName: '宣纸白', mode: 'light' },
+    '一次投入 ¥100'
+  );
   const series = mergeHistory(history, [{ month: '2027-01', close: 28000, rate: 6.8 }]);
   const cutoff = '截至 2027-01-04 收盘 · 每日自动同步';
-  downloadCard(simulate(0, 100, 'lump', series), { themeId: 'wormhole', themeName: '时空虫洞', mode: 'dark' }, '一次投入 ¥100', cutoff);
-  downloadCard(simulate(0, 100, 'lump', series), { themeId: 'wormhole-void', themeName: '虚空虫洞', mode: 'dark' }, '一次投入 ¥100', cutoff);
+  downloadCard(
+    simulate(0, 100, 'lump', series),
+    { themeId: 'wormhole', themeName: '时空虫洞', mode: 'dark' },
+    '一次投入 ¥100',
+    cutoff
+  );
+  downloadCard(
+    simulate(0, 100, 'lump', series),
+    { themeId: 'wormhole-void', themeName: '虚空虫洞', mode: 'dark' },
+    '一次投入 ¥100',
+    cutoff
+  );
   assert.deepEqual([canvas.width, canvas.height], [1440, 1120]);
-  assert.deepEqual(scales, [[2, 2], [2, 2], [2, 2]]);
-  assert.deepEqual(downloads, ['NDX-2010-01-paper.png', 'NDX-2010-01-wormhole.png', 'NDX-2010-01-wormhole-void.png']);
-  assert.ok(labels.some(label => label.includes('23 日指数')));
-  assert.ok(labels.some(label => label.includes('2010-01  →  2027-01')));
-  assert.ok(labels.some(label => label.includes(cutoff)));
+  assert.deepEqual(scales, [
+    [2, 2],
+    [2, 2],
+    [2, 2],
+  ]);
+  assert.deepEqual(downloads, [
+    'NDX-2010-01-paper.png',
+    'NDX-2010-01-wormhole.png',
+    'NDX-2010-01-wormhole-void.png',
+  ]);
+  assert.ok(labels.some((label) => label.includes('23 日指数')));
+  assert.ok(labels.some((label) => label.includes('2010-01  →  2027-01')));
+  assert.ok(labels.some((label) => label.includes(cutoff)));
 });

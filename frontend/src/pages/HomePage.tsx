@@ -1,14 +1,14 @@
+import { ArrowRight, ArrowUpRight, BookOpen, Expand, Pause, Play, Radar } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, BookOpen, Expand, Pause, Play, Radar } from 'lucide-react';
+import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
 import {
+  type BootstrapMilestone,
+  type BootstrapPayload,
   DEFAULT_HOME_SECTIONS,
   formatCurrencyCompact,
   formatLimitByStatus,
-  type BootstrapMilestone,
-  type BootstrapPayload,
 } from '../lib/api';
-import { isWormholeTheme, useTheme, useWormholeMotion } from '../lib/theme';
 import {
   changelogIntent,
   fundsIntent,
@@ -18,7 +18,7 @@ import {
   projectDetailIntent,
   projectsIntent,
 } from '../lib/routePrefetch';
-import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
+import { isWormholeTheme, useTheme, useWormholeMotion } from '../lib/theme';
 
 const MonochromeField = lazy(loadMonochromeField);
 if (
@@ -35,16 +35,28 @@ function WormholeTitle({ title }: { title: string }) {
   if (!parts) return <span className="wormhole-emphasis">{title}</span>;
   return (
     <>
-      {parts[1]}<br />
-      {parts[2]}<span className="wormhole-emphasis">{parts[3]}</span>
+      {parts[1]}
+      <br />
+      {parts[2]}
+      <span className="wormhole-emphasis">{parts[3]}</span>
       <span className="text-status-limited">{parts[4]}</span>
     </>
   );
 }
 
 const FALLBACK_ORBIT_MILESTONES: [BootstrapMilestone, BootstrapMilestone] = [
-  { id: 'fallback-latest', date: '2026-12-25', title: '上线实验室工作台与全站隐藏终端', level: 'milestone' },
-  { id: 'fallback-prev', date: '2026-12-24', title: '时空虫洞液态玻璃深度重构', level: 'milestone' },
+  {
+    id: 'fallback-latest',
+    date: '2026-12-25',
+    title: '上线实验室工作台与全站隐藏终端',
+    level: 'milestone',
+  },
+  {
+    id: 'fallback-prev',
+    date: '2026-12-24',
+    title: '时空虫洞液态玻璃深度重构',
+    level: 'milestone',
+  },
 ];
 
 function WormholeOrbit({ milestones }: { milestones?: BootstrapMilestone[] }) {
@@ -64,54 +76,109 @@ function WormholeOrbit({ milestones }: { milestones?: BootstrapMilestone[] }) {
       <div className="wormhole-reticle" aria-hidden="true" />
       <div className="wormhole-orbit" data-still={!playing}>
         <span data-wormhole-focus />
-        <svg className="path-map" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true">
+        <svg
+          className="path-map"
+          viewBox="0 0 1200 500"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
           <defs>
             <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
-              <stop stopColor="#84e9ff" stopOpacity="0"/>
-              <stop offset=".30" stopColor="#84e9ff" stopOpacity=".7"/>
-              <stop offset=".62" stopColor="#baf5ff"/>
-              <stop offset=".93" stopColor="#93eaff"/>
-              <stop offset="1" stopColor="#d8fbff" stopOpacity=".27"/>
+              <stop stopColor="#84e9ff" stopOpacity="0" />
+              <stop offset=".30" stopColor="#84e9ff" stopOpacity=".7" />
+              <stop offset=".62" stopColor="#baf5ff" />
+              <stop offset=".93" stopColor="#93eaff" />
+              <stop offset="1" stopColor="#d8fbff" stopOpacity=".27" />
             </linearGradient>
             <filter id="trailBlur" x="-35%" y="-70%" width="170%" height="240%">
-              <feGaussianBlur stdDeviation="4"/>
+              <feGaussianBlur stdDeviation="4" />
             </filter>
             <filter id="lineGlow" x="-20%" y="-50%" width="140%" height="200%">
-              <feGaussianBlur stdDeviation="1.25"/>
+              <feGaussianBlur stdDeviation="1.25" />
             </filter>
-            <path id="trajectory" pathLength="100" d="M321 514C499 458 600 423 766 395S1006 371 1058 337C1121 295 896 282 871 264C855 252 903 250 921 251"/>
+            <path
+              id="trajectory"
+              pathLength="100"
+              d="M321 514C499 458 600 423 766 395S1006 371 1058 337C1121 295 896 282 871 264C855 252 903 250 921 251"
+            />
           </defs>
-          <use href="#trajectory" className="orbit-track" stroke="url(#trail)" strokeWidth="7" opacity=".56" filter="url(#trailBlur)"/>
-          <use href="#trajectory" className="orbit-track" stroke="url(#trail)" strokeWidth="3" opacity=".85" filter="url(#lineGlow)"/>
-          <use href="#trajectory" className="orbit-track" stroke="url(#trail)" strokeWidth="1.15"/>
-          <use href="#trajectory" className="orbit-track flow" stroke="#ffffff" strokeWidth="2.4" opacity=".86" filter="url(#lineGlow)"/>
-          <use href="#trajectory" className="orbit-track flow" stroke="#e0fcff" strokeWidth="1.6"/>
-          <path id="leaderGold" d="M766 395 715 353" className="orbit-track" stroke="#ffdb8b" strokeWidth="1" opacity=".9"/>
-          <path id="leaderCyan" d="M1058 337 1114 212" className="orbit-track" stroke="#9beaff" strokeWidth="1" opacity=".85"/>
-          <circle cx="885" cy="264" r="2" fill="white" opacity=".9"/>
-          <circle cx="992" cy="286" r="1.9" fill="white"/>
-          <circle cx="922" cy="374" r="2.1" fill="#c3faff"/>
-          <circle cx="559" cy="439" r="1.5" fill="#fff8d5"/>
+          <use
+            href="#trajectory"
+            className="orbit-track"
+            stroke="url(#trail)"
+            strokeWidth="7"
+            opacity=".56"
+            filter="url(#trailBlur)"
+          />
+          <use
+            href="#trajectory"
+            className="orbit-track"
+            stroke="url(#trail)"
+            strokeWidth="3"
+            opacity=".85"
+            filter="url(#lineGlow)"
+          />
+          <use href="#trajectory" className="orbit-track" stroke="url(#trail)" strokeWidth="1.15" />
+          <use
+            href="#trajectory"
+            className="orbit-track flow"
+            stroke="#ffffff"
+            strokeWidth="2.4"
+            opacity=".86"
+            filter="url(#lineGlow)"
+          />
+          <use href="#trajectory" className="orbit-track flow" stroke="#e0fcff" strokeWidth="1.6" />
+          <path
+            id="leaderGold"
+            d="M766 395 715 353"
+            className="orbit-track"
+            stroke="#ffdb8b"
+            strokeWidth="1"
+            opacity=".9"
+          />
+          <path
+            id="leaderCyan"
+            d="M1058 337 1114 212"
+            className="orbit-track"
+            stroke="#9beaff"
+            strokeWidth="1"
+            opacity=".85"
+          />
+          <circle cx="885" cy="264" r="2" fill="white" opacity=".9" />
+          <circle cx="992" cy="286" r="1.9" fill="white" />
+          <circle cx="922" cy="374" r="2.1" fill="#c3faff" />
+          <circle cx="559" cy="439" r="1.5" fill="#fff8d5" />
         </svg>
         <span className="beacon one" aria-hidden="true"></span>
         <span className="beacon two" aria-hidden="true"></span>
         <span className="beacon far" aria-hidden="true"></span>
         <Link to="/changelog" {...changelogIntent} title={previous.title} className="log-node gold">
           <time dateTime={previous.date}>{previous.date}</time>
-          <span><span className="log-node-title">{previous.title}</span> <ArrowUpRight /></span>
+          <span>
+            <span className="log-node-title">{previous.title}</span> <ArrowUpRight />
+          </span>
         </Link>
         <Link to="/changelog" {...changelogIntent} title={latest.title} className="log-node cyan">
           <time dateTime={latest.date}>{latest.date}</time>
-          <span><span className="log-node-title">{latest.title}</span> <ArrowUpRight /></span>
+          <span>
+            <span className="log-node-title">{latest.title}</span> <ArrowUpRight />
+          </span>
         </Link>
       </div>
       <div className="wormhole-hud">
-        <span className="font-mono" data-wormhole-z aria-hidden="true">Z 00.00</span>
+        <span className="font-mono" data-wormhole-z aria-hidden="true">
+          Z 00.00
+        </span>
         <span className="wormhole-scale" aria-hidden="true" />
         <button type="button" title={label} aria-label={label} disabled={reduced} onClick={toggle}>
           {playing ? <Pause /> : <Play />}
         </button>
-        <Link to="/changelog" {...changelogIntent} title="沉浸浏览改动日志" aria-label="沉浸浏览改动日志">
+        <Link
+          to="/changelog"
+          {...changelogIntent}
+          title="沉浸浏览改动日志"
+          aria-label="沉浸浏览改动日志"
+        >
           <Expand />
         </Link>
       </div>
@@ -138,9 +205,17 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
   const loading = bootstrap === null;
 
   return (
-    <div className={wormhole ? 'wormhole-home' : 'mx-auto max-w-[1280px] border-x border-line-subtle'}>
+    <div
+      className={wormhole ? 'wormhole-home' : 'mx-auto max-w-[1280px] border-x border-line-subtle'}
+    >
       <section className={wormhole ? 'wormhole-hero' : 'grid border-b border-line lg:grid-cols-12'}>
-        <div className={wormhole ? 'wormhole-copy' : 'flex flex-col justify-between p-6 sm:p-10 lg:col-span-7 lg:border-r lg:border-line lg:p-14'}>
+        <div
+          className={
+            wormhole
+              ? 'wormhole-copy'
+              : 'flex flex-col justify-between p-6 sm:p-10 lg:col-span-7 lg:border-r lg:border-line lg:p-14'
+          }
+        >
           <div>
             <div className="animate-fade-up font-mono text-xs uppercase tracking-[0.2em] text-ink-dim">
               {site?.role || '软件工程师 · 独立开发者'}
@@ -217,7 +292,12 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                   <circle cx="12" cy="12" r="5.6" opacity=".55" />
                   <circle cx="12" cy="12" r="1.6" fill="currentColor" />
                   <g className="wormhole-radar-spin">
-                    <path d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z" fill="#7be8ff" fillOpacity=".18" stroke="none" />
+                    <path
+                      d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z"
+                      fill="#7be8ff"
+                      fillOpacity=".18"
+                      stroke="none"
+                    />
                     <path d="M12 12h9.5" strokeWidth="1.5" />
                   </g>
                   <circle cx="8" cy="17" r="1" fill="currentColor" />
@@ -227,10 +307,12 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-ink-dim">
                 {sections.fundsTitle}
               </span>
-              <span className={wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'} />
-              <span className="font-mono text-xs text-ink-muted">
-                {sections.fundsSubtitle}
-              </span>
+              <span
+                className={
+                  wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'
+                }
+              />
+              <span className="font-mono text-xs text-ink-muted">{sections.fundsSubtitle}</span>
             </div>
             <Link
               to="/funds"
@@ -375,9 +457,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                       <div className="text-lg font-medium tracking-tight text-ink transition-transform duration-200 group-hover:translate-x-1">
                         {p.title}
                       </div>
-                      {p.subtitle && (
-                        <div className="mt-1 text-xs text-ink-dim">{p.subtitle}</div>
-                      )}
+                      {p.subtitle && <div className="mt-1 text-xs text-ink-dim">{p.subtitle}</div>}
                     </div>
                     <div className="hidden text-xs leading-relaxed text-ink-muted md:col-span-4 md:block">
                       <p className="line-clamp-2">{p.summary}</p>
@@ -486,13 +566,9 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                           <span className="text-xs font-medium text-ink">
                             {item.role} · {item.org}
                           </span>
-                          <span className="text-xs font-medium text-ink-muted">
-                            {item.period}
-                          </span>
+                          <span className="text-xs font-medium text-ink-muted">{item.period}</span>
                         </div>
-                        <p className="text-xs leading-relaxed text-ink-dim">
-                          {item.description}
-                        </p>
+                        <p className="text-xs leading-relaxed text-ink-dim">{item.description}</p>
                       </div>
                     ))}
                   </div>

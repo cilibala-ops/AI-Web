@@ -1,11 +1,16 @@
 export type * from './radarTypes';
 export type * from './stocksTypes';
-import type { Stocks13F, StocksManager, StocksManagerDetail, StocksChains, StocksEarnings, StockMatch, StockXRayData } from './stocksTypes';
+
+import type { RadarAdminOverview, RadarConfig, RadarPublicDashboard } from './radarTypes';
 import type {
-  RadarAdminOverview,
-  RadarConfig,
-  RadarPublicDashboard,
-} from './radarTypes';
+  StockMatch,
+  Stocks13F,
+  StocksChains,
+  StocksEarnings,
+  StocksManager,
+  StocksManagerDetail,
+  StockXRayData,
+} from './stocksTypes';
 
 export interface SocialLink {
   label: string;
@@ -205,7 +210,9 @@ export interface AdminSubscribersPayload {
   smtpEnabled: boolean;
 }
 
-export type AdminUpdateSubscriberInput = Partial<Pick<FundSubscriber, 'scope' | 'fundCodes' | 'active'>>;
+export type AdminUpdateSubscriberInput = Partial<
+  Pick<FundSubscriber, 'scope' | 'fundCodes' | 'active'>
+>;
 
 export interface VisitorSummary {
   totalVisits: number;
@@ -469,7 +476,9 @@ const CACHE_PREFIX = 'yellven_swr_v2:';
 // Older public snapshots could include personal fund notes.
 try {
   for (const key of ['bootstrap', 'funds']) localStorage.removeItem('yellven_swr_v1:' + key);
-} catch { /* Storage is optional. */ }
+} catch {
+  /* Storage is optional. */
+}
 
 // Global in-flight request counter for the top progressive shimmer bar
 let inflightCount = 0;
@@ -559,7 +568,11 @@ async function request<T>(path: string, init?: RequestInit & { silent?: boolean 
   }
   const method = (fetchInit.method || 'GET').toUpperCase();
   const needsAdminSecret =
-    (method !== 'GET' && !path.startsWith('/api/kline/') && path !== '/api/stocks/chains/refresh') || path.startsWith('/api/admin/') || path.startsWith('/api/auth/');
+    (method !== 'GET' &&
+      !path.startsWith('/api/kline/') &&
+      path !== '/api/stocks/chains/refresh') ||
+    path.startsWith('/api/admin/') ||
+    path.startsWith('/api/auth/');
   const secret = needsAdminSecret ? getStoredAdminSecret() : '';
   if (secret) {
     headers.set('X-Admin-Secret', secret);
@@ -628,12 +641,24 @@ type ChangelogOptions = { silent?: boolean; force?: boolean };
 const CHANGELOG_FRESH_MS = 15_000;
 
 function validChangelog(data: ChangelogPayload | null): data is ChangelogPayload {
-  const strings = (items: unknown) => Array.isArray(items) && items.every(item => typeof item === 'string');
-  return Array.isArray(data?.entries) && data.summary?.total === data.entries.length &&
-    data.entries.every(e => e && typeof e.id === 'string' && typeof e.title === 'string' &&
-      typeof e.date === 'string' && ['milestone', 'major', 'minor'].includes(e.level) &&
-      typeof e.summary === 'string' && typeof e.commitRef === 'string' &&
-      strings(e.details) && strings(e.tags));
+  const strings = (items: unknown) =>
+    Array.isArray(items) && items.every((item) => typeof item === 'string');
+  return (
+    Array.isArray(data?.entries) &&
+    data.summary?.total === data.entries.length &&
+    data.entries.every(
+      (e) =>
+        e &&
+        typeof e.id === 'string' &&
+        typeof e.title === 'string' &&
+        typeof e.date === 'string' &&
+        ['milestone', 'major', 'minor'].includes(e.level) &&
+        typeof e.summary === 'string' &&
+        typeof e.commitRef === 'string' &&
+        strings(e.details) &&
+        strings(e.tags)
+    )
+  );
 }
 
 function createChangelogCache(path: string, storageKey?: string) {
@@ -656,7 +681,7 @@ function createChangelogCache(path: string, storageKey?: string) {
     }
     const current = ++generation;
     inFlight = request<ChangelogPayload>(path, { cache: 'no-store', silent })
-      .then(data => {
+      .then((data) => {
         if (generation === current && validChangelog(data)) {
           snapshot = data;
           fetchedAt = Date.now();
@@ -681,7 +706,13 @@ function createChangelogCache(path: string, storageKey?: string) {
     return snapshot !== null;
   }
 
-  return { read, hasSession, get, invalidate, prefetch: () => get({ silent: true }).catch(() => {}) };
+  return {
+    read,
+    hasSession,
+    get,
+    invalidate,
+    prefetch: () => get({ silent: true }).catch(() => {}),
+  };
 }
 
 const publicChangelog = createChangelogCache('/api/changelog', 'changelog');
@@ -880,31 +911,37 @@ const fundsCache = createReadCache<FundsDashboard>(
   'no-cache'
 );
 const stockXRay = createKeyedReadCache<StockXRayData>(
-  symbol => `/api/stocks/xray?symbol=${encodeURIComponent(symbol)}`,
-  (v): v is StockXRayData => Boolean(v?.reports?.length && v.quote && v.band && v.dcf && v.quarterly)
+  (symbol) => `/api/stocks/xray?symbol=${encodeURIComponent(symbol)}`,
+  (v): v is StockXRayData =>
+    Boolean(v?.reports?.length && v.quote && v.band && v.dcf && v.quarterly)
 );
 const stockComparisons = createKeyedReadCache<StockXRayData[]>(
-  symbols => `/api/stocks/compare?symbols=${encodeURIComponent(symbols)}`,
-  (v): v is StockXRayData[] => Array.isArray(v) && v.every(x => x?.reports?.length && Boolean(x.quarterly))
+  (symbols) => `/api/stocks/compare?symbols=${encodeURIComponent(symbols)}`,
+  (v): v is StockXRayData[] =>
+    Array.isArray(v) && v.every((x) => x?.reports?.length && Boolean(x.quarterly))
 );
 const stocks13F = createReadCache<Stocks13F>(
   '/api/stocks/13f',
   (v): v is Stocks13F => Boolean(v && Array.isArray(v.managers) && Array.isArray(v.consensus)),
-  'stocks_13f_v1', 'no-cache'
+  'stocks_13f_v1',
+  'no-cache'
 );
 const stocksManagers = createKeyedReadCache<StocksManagerDetail>(
-  cik => `/api/stocks/13f/${encodeURIComponent(cik)}`,
-  (v): v is StocksManagerDetail => Boolean(v && Array.isArray(v.holdings) && Array.isArray(v.exited))
+  (cik) => `/api/stocks/13f/${encodeURIComponent(cik)}`,
+  (v): v is StocksManagerDetail =>
+    Boolean(v && Array.isArray(v.holdings) && Array.isArray(v.exited))
 );
 const stocksChains = createReadCache<StocksChains>(
   '/api/stocks/chains',
   (v): v is StocksChains => Boolean(v && Array.isArray(v.chains)),
-  'stocks_chains_v1', 'no-cache'
+  'stocks_chains_v1',
+  'no-cache'
 );
 const stocksEarnings = createReadCache<StocksEarnings>(
   '/api/stocks/earnings',
   (v): v is StocksEarnings => Boolean(v && Array.isArray(v.items)),
-  'stocks_earnings_v1', 'no-cache'
+  'stocks_earnings_v1',
+  'no-cache'
 );
 
 const radarCache = createReadCache<RadarPublicDashboard>(
@@ -981,7 +1018,7 @@ function changelogMutation<T>(path: string, init: RequestInit) {
 }
 
 function adminLogout() {
-  return changelogMutation<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }).then(res => {
+  return changelogMutation<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }).then((res) => {
     clearSWRCache('auth_me');
     return res;
   });
@@ -1079,13 +1116,17 @@ export interface KlineReveal {
   rankTitle: string;
   equityCurve: number[];
 }
-export interface KlineEntry extends Pick<KlineReveal, 'market' | 'alpha' | 'totalReturn' | 'periodLabel' | 'rankTitle'> {
+export interface KlineEntry
+  extends Pick<KlineReveal, 'market' | 'alpha' | 'totalReturn' | 'periodLabel' | 'rankTitle'> {
   nickname: string;
   revealedName: string;
   rounds: number;
   rank: number;
 }
-export interface KlineStats { synced: number; total: number }
+export interface KlineStats {
+  synced: number;
+  total: number;
+}
 export type StocksSyncScope = 'all' | '13f' | 'chains';
 
 export interface AdminStocksOverview {
@@ -1127,25 +1168,43 @@ function invalidateStocks() {
   stockComparisons.invalidate();
 }
 
-const klineStatsCache = createReadCache<KlineStats>('/api/kline/stats',
-  (d): d is KlineStats => typeof d?.synced === 'number' && typeof d?.total === 'number');
+const klineStatsCache = createReadCache<KlineStats>(
+  '/api/kline/stats',
+  (d): d is KlineStats => typeof d?.synced === 'number' && typeof d?.total === 'number'
+);
 
 export const api = {
   createKlineSession: (marketFilter: KlineMarket, rounds: KlineRounds) =>
     request<KlineSession>('/api/kline/sessions', {
-      method: 'POST', body: JSON.stringify({ marketFilter, rounds }), silent: true,
+      method: 'POST',
+      body: JSON.stringify({ marketFilter, rounds }),
+      silent: true,
     }),
   stepKlineSession: (id: string, step: KlineStep) =>
     request<{ bars: BlindBar[] }>(`/api/kline/sessions/${encodeURIComponent(id)}/step`, {
-      method: 'POST', body: JSON.stringify(step), silent: true,
+      method: 'POST',
+      body: JSON.stringify(step),
+      silent: true,
     }),
-  revealKlineSession: (id: string, body: {
-    endIdx: number; actions: TradeAction[]; nickname?: string; submitLeaderboard?: boolean;
-  }) => request<KlineReveal>(`/api/kline/sessions/${encodeURIComponent(id)}/reveal`, {
-    method: 'POST', body: JSON.stringify(body), silent: true,
-  }),
+  revealKlineSession: (
+    id: string,
+    body: {
+      endIdx: number;
+      actions: TradeAction[];
+      nickname?: string;
+      submitLeaderboard?: boolean;
+    }
+  ) =>
+    request<KlineReveal>(`/api/kline/sessions/${encodeURIComponent(id)}/reveal`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      silent: true,
+    }),
   getKlineLeaderboard: (marketFilter: KlineMarket = 'all', limit = 10) =>
-    request<{ entries: KlineEntry[] }>(`/api/kline/leaderboard?marketFilter=${marketFilter}&limit=${limit}`, { silent: true }),
+    request<{ entries: KlineEntry[] }>(
+      `/api/kline/leaderboard?marketFilter=${marketFilter}&limit=${limit}`,
+      { silent: true }
+    ),
   getKlineStats: (force = false) => klineStatsCache.get({ silent: true, force }),
   prefetchKlineStats: klineStatsCache.prefetch,
   getNdxHistory: (options?: { silent?: boolean; force?: boolean }) =>
@@ -1156,9 +1215,12 @@ export const api = {
   prefetchVisitorGlobe: globeCache.prefetch,
   readCachedVisitorGlobe: globeCache.read,
   getSystemNeofetch: () => request<SystemNeofetch>('/api/system/neofetch', { silent: true }),
-  sendPresencePing: (x?: number, y?: number) => request<PingEvent>('/api/presence/ping', {
-    method: 'POST', body: JSON.stringify({ x, y }), silent: true,
-  }),
+  sendPresencePing: (x?: number, y?: number) =>
+    request<PingEvent>('/api/presence/ping', {
+      method: 'POST',
+      body: JSON.stringify({ x, y }),
+      silent: true,
+    }),
   invalidateBootstrap: () => {
     ++bootstrapReqSeq;
     bootstrapPromise = null;
@@ -1185,7 +1247,10 @@ export const api = {
       writeSWRCache('auth_me', me);
       return me;
     }),
-  getAuthStatus: () => request<{ protected: boolean; googleEnabled: boolean; secretEnabled: boolean }>('/api/auth/status'),
+  getAuthStatus: () =>
+    request<{ protected: boolean; googleEnabled: boolean; secretEnabled: boolean }>(
+      '/api/auth/status'
+    ),
   verifyAuth: (secret: string) =>
     request<{ ok: boolean }>('/api/auth/verify', {
       method: 'POST',
@@ -1223,10 +1288,13 @@ export const api = {
   },
   adminUpdateProject: (targetSlug: string, payload: SaveProjectPayload) => {
     invalidateProjectsAll();
-    return request<{ project: ProjectDetail }>(`/api/admin/projects/${encodeURIComponent(targetSlug)}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }).finally(invalidateProjectsAll);
+    return request<{ project: ProjectDetail }>(
+      `/api/admin/projects/${encodeURIComponent(targetSlug)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ).finally(invalidateProjectsAll);
   },
   adminDeleteProject: (slug: string) => {
     invalidateProjectsAll();
@@ -1243,13 +1311,19 @@ export const api = {
   prefetchAdminChangelog: adminChangelog.prefetch,
   readCachedAdminChangelog: adminChangelog.read,
   adminCreateChangelog: (payload: SaveChangelogPayload) =>
-    changelogMutation<ChangelogEntry>('/api/admin/changelog', { method: 'POST', body: JSON.stringify(payload) }),
+    changelogMutation<ChangelogEntry>('/api/admin/changelog', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   adminUpdateChangelog: (id: string, payload: SaveChangelogPayload) =>
     changelogMutation<ChangelogEntry>(`/api/admin/changelog/${encodeURIComponent(id)}`, {
-      method: 'PUT', body: JSON.stringify(payload),
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
   adminDeleteChangelog: (id: string) =>
-    changelogMutation<{ ok: boolean }>(`/api/admin/changelog/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    changelogMutation<{ ok: boolean }>(`/api/admin/changelog/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 
   adminGetServerMetrics: (silent = false) =>
     request<ServerMetricsReport>('/api/admin/server-metrics', {
@@ -1288,27 +1362,37 @@ export const api = {
     }).catch(() => {});
   },
 
-  adminListSubscribers: () => request<AdminSubscribersPayload>('/api/admin/subscribers', { cache: 'no-store' }),
+  adminListSubscribers: () =>
+    request<AdminSubscribersPayload>('/api/admin/subscribers', { cache: 'no-store' }),
   adminUpdateSubscriber: (id: number, payload: AdminUpdateSubscriberInput) =>
-    request<FundSubscriber>(`/api/admin/subscribers/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    request<FundSubscriber>(`/api/admin/subscribers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   adminDeleteSubscriber: (id: number) =>
     request<{ ok: boolean }>(`/api/admin/subscribers/${id}`, { method: 'DELETE' }),
   adminSendSubscriberTestEmail: (id: number) =>
     request<{ ok: boolean }>(`/api/admin/subscribers/${id}/test-email`, { method: 'POST' }),
 
   getFundSubscriptionConfig: () =>
-    request<{ enabled: boolean }>('/api/funds/subscriptions/config', { cache: 'no-store', silent: true }),
+    request<{ enabled: boolean }>('/api/funds/subscriptions/config', {
+      cache: 'no-store',
+      silent: true,
+    }),
   sendFundSubscriptionCode: (email: string) =>
     request<{ ok: boolean }>('/api/funds/subscriptions/send-code', {
-      method: 'POST', body: JSON.stringify({ email }),
+      method: 'POST',
+      body: JSON.stringify({ email }),
     }),
   verifyFundSubscription: (payload: FundSubscriptionInput) =>
     request<{ ok: boolean }>('/api/funds/subscriptions/verify', {
-      method: 'POST', body: JSON.stringify(payload),
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   unsubscribeFunds: (token: string) =>
     request<{ ok: boolean }>('/api/funds/subscriptions/unsubscribe', {
-      method: 'POST', body: JSON.stringify({ token }),
+      method: 'POST',
+      body: JSON.stringify({ token }),
     }),
 
   adminGetFunds: () => request<FundsDashboard>('/api/admin/funds', { cache: 'no-store' }),
@@ -1358,10 +1442,14 @@ export const api = {
   },
 
   searchStocks: (q: string, signal?: AbortSignal) =>
-    request<StockMatch[]>(`/api/stocks/search?q=${encodeURIComponent(q)}`, { silent: true, signal }),
+    request<StockMatch[]>(`/api/stocks/search?q=${encodeURIComponent(q)}`, {
+      silent: true,
+      signal,
+    }),
   getStockXRay: stockXRay.get,
   readCachedStockXRay: stockXRay.read,
-  compareStocks: (symbols: string[], options?: ReadCacheOptions) => stockComparisons.get(symbols.join(','), options),
+  compareStocks: (symbols: string[], options?: ReadCacheOptions) =>
+    stockComparisons.get(symbols.join(','), options),
   readCachedStockComparison: (symbols: string[]) => stockComparisons.read(symbols.join(',')),
   getStocks13F: stocks13F.get,
   prefetchStocks13F: stocks13F.prefetch,
@@ -1377,7 +1465,8 @@ export const api = {
     stocksChains.invalidate();
     const gen = stocksChains.generation();
     const res = await request<{ dashboard: StocksChains; executed: boolean; warning?: string }>(
-      '/api/stocks/chains/refresh', { method: 'POST' }
+      '/api/stocks/chains/refresh',
+      { method: 'POST' }
     );
     stocksChains.writeIfGeneration(gen, res.dashboard);
     return res;
@@ -1402,7 +1491,8 @@ export const api = {
   adminSyncStocks: (scope: StocksSyncScope = 'all') => {
     invalidateStocks();
     return request<{ scope: StocksSyncScope; status: 'ok' }>('/api/admin/stocks/sync', {
-      method: 'POST', body: JSON.stringify({ scope }),
+      method: 'POST',
+      body: JSON.stringify({ scope }),
     }).finally(invalidateStocks);
   },
   adminDeleteXRayCache: (symbol?: string) => {
@@ -1413,24 +1503,33 @@ export const api = {
     }).finally(invalidateStocks);
   },
   adminGetKlineOverview: (market: KlineMarket = 'all', limit = 100) =>
-    request<AdminKlineOverview>(`/api/admin/kline?market=${encodeURIComponent(market)}&limit=${limit}`, { cache: 'no-store' }),
+    request<AdminKlineOverview>(
+      `/api/admin/kline?market=${encodeURIComponent(market)}&limit=${limit}`,
+      { cache: 'no-store' }
+    ),
   adminSyncKline: () => {
     klineStatsCache.invalidate();
-    return request<{ status: 'ok' }>('/api/admin/kline/sync', { method: 'POST' })
-      .finally(() => klineStatsCache.invalidate());
+    return request<{ status: 'ok' }>('/api/admin/kline/sync', { method: 'POST' }).finally(() =>
+      klineStatsCache.invalidate()
+    );
   },
   adminDeleteKlineEntry: (id: number) =>
-    request<{ deleted: boolean }>(`/api/admin/kline/leaderboard/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    request<{ deleted: boolean }>(`/api/admin/kline/leaderboard/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   adminClearKlineBoard: () =>
     request<{ deleted: number }>('/api/admin/kline/leaderboard', { method: 'DELETE' }),
-  adminGetRadar: () =>
-    request<RadarAdminOverview>('/api/admin/radar', { cache: 'no-store' }),
+  adminGetRadar: () => request<RadarAdminOverview>('/api/admin/radar', { cache: 'no-store' }),
   adminSaveRadarConfig: (config: RadarConfig, syncModules: string[] = []) => {
     radarCache.invalidate();
-    return request<{ config: RadarConfig; syncResults: Record<string, string>; overview: RadarAdminOverview }>(
-      '/api/admin/radar/config',
-      { method: 'PUT', body: JSON.stringify({ config, syncModules }) }
-    ).finally(() => radarCache.invalidate());
+    return request<{
+      config: RadarConfig;
+      syncResults: Record<string, string>;
+      overview: RadarAdminOverview;
+    }>('/api/admin/radar/config', {
+      method: 'PUT',
+      body: JSON.stringify({ config, syncModules }),
+    }).finally(() => radarCache.invalidate());
   },
   adminSyncRadar: (module: string = 'all') => {
     radarCache.invalidate();
@@ -1457,7 +1556,8 @@ export const api = {
 
   getProjects: (options?: { silent?: boolean; force?: boolean }) => projectsListCache.get(options),
   prefetchProjects: projectsListCache.prefetch,
-  readCachedProjects: () => projectsListCache.read()?.projects ?? readSWRCache<ProjectMeta[]>('projects'),
+  readCachedProjects: () =>
+    projectsListCache.read()?.projects ?? readSWRCache<ProjectMeta[]>('projects'),
   getProject: (slug: string, options?: { silent?: boolean; force?: boolean }) =>
     projectDetailCache.get(slug, options),
   prefetchProject: projectDetailCache.prefetch,
@@ -1468,10 +1568,13 @@ export const api = {
   hasSessionChangelog: publicChangelog.hasSession,
 
   bumpView: (type: ContentType, slug: string) =>
-    request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`, {
-      method: 'POST',
-      silent: true,
-    }).then((res) => {
+    request<{ views: number; likes: number }>(
+      `/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/view`,
+      {
+        method: 'POST',
+        silent: true,
+      }
+    ).then((res) => {
       if (type === 'note') {
         notesListCache.invalidate();
         noteDetailCache.invalidate(slug);
@@ -1482,9 +1585,12 @@ export const api = {
       return res;
     }),
   bumpLike: (type: ContentType, slug: string) =>
-    request<{ views: number; likes: number }>(`/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/like`, {
-      method: 'POST',
-    }).then((res) => {
+    request<{ views: number; likes: number }>(
+      `/api/metrics/${encodeURIComponent(type)}/${encodeURIComponent(slug)}/like`,
+      {
+        method: 'POST',
+      }
+    ).then((res) => {
       if (type === 'note') {
         notesListCache.invalidate();
         noteDetailCache.invalidate(slug);
@@ -1520,7 +1626,9 @@ export async function recordViewOnce(type: ContentType, slug: string, metricId?:
 
 export function hasLiked(type: ContentType, slug: string, metricId?: string): boolean {
   try {
-    return Boolean(localStorage.getItem(`yellven_liked:${type}:${metricId ? 'id:' + metricId : slug}`));
+    return Boolean(
+      localStorage.getItem(`yellven_liked:${type}:${metricId ? 'id:' + metricId : slug}`)
+    );
   } catch {
     return false;
   }
@@ -1537,7 +1645,13 @@ export async function recordLike(type: ContentType, slug: string, metricId?: str
 }
 
 export function isSafeInternalPath(url: string): boolean {
-  return Boolean(url && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\') && !/[\r\n\t]/.test(url));
+  return Boolean(
+    url &&
+      url.startsWith('/') &&
+      !url.startsWith('//') &&
+      !url.startsWith('/\\') &&
+      !/[\r\n\t]/.test(url)
+  );
 }
 
 export function sanitizeExternalUrl(url: string): string | null {
@@ -1561,10 +1675,7 @@ export function formatCurrencyCompact(value: number | null | undefined): string 
   return `¥${value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`;
 }
 
-export function formatLimitByStatus(
-  status: string,
-  limit: number | null | undefined
-): string {
+export function formatLimitByStatus(status: string, limit: number | null | undefined): string {
   if (status === 'pending') return '等待同步';
   if (status === 'suspended') return '暂停申购';
   if (status === 'open') return '不限额';

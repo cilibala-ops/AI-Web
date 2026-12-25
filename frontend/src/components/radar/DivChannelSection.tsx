@@ -71,10 +71,14 @@ export function DivChannelSection({
       methodology={
         <>
           <p>
-            <b className="text-ink-2">线性回归通道</b>：基于{localizeRadarText(data.source)}，统计区间 {data.from} ~ {data.to}（共 {data.days} 个交易日）。中轨为指数点位的最小二乘线性拟合线（拟合年化 {data.channelCagr.toFixed(2)}%），上/下轨为中轨 ± {data.kSigma} 倍残差标准差（标准差 = {data.sigma.toFixed(1)}）。
+            <b className="text-ink-2">线性回归通道</b>：基于{localizeRadarText(data.source)}
+            ，统计区间 {data.from} ~ {data.to}（共 {data.days}{' '}
+            个交易日）。中轨为指数点位的最小二乘线性拟合线（拟合年化 {data.channelCagr.toFixed(2)}
+            %），上/下轨为中轨 ± {data.kSigma} 倍残差标准差（标准差 = {data.sigma.toFixed(1)}）。
           </p>
           <p>
-            <b className="text-ink-2">定位意义</b>：历史约 {data.insidePct.toFixed(1)}% 交易日位于通道内。通道刻画的是长期红利再投资的统计波动区间，而非确定性买卖信号。
+            <b className="text-ink-2">定位意义</b>：历史约 {data.insidePct.toFixed(1)}%
+            交易日位于通道内。通道刻画的是长期红利再投资的统计波动区间，而非确定性买卖信号。
           </p>
         </>
       }
@@ -94,17 +98,23 @@ export function DivChannelSection({
           </div>
           <div className="rounded-xl border border-line bg-surface/80 p-4">
             <div className="font-mono text-[11px] text-ink-dim">累计涨跌 / 实际年化</div>
-            <div className={`mt-1.5 font-mono text-base font-semibold tabular-nums ${chgTone(data.chg)}`}>
+            <div
+              className={`mt-1.5 font-mono text-base font-semibold tabular-nums ${chgTone(data.chg)}`}
+            >
               {fmtSigned(data.chg, 1)}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-ink-muted">年化 {data.cagr.toFixed(2)}%</div>
+            <div className="mt-0.5 font-mono text-[11px] text-ink-muted">
+              年化 {data.cagr.toFixed(2)}%
+            </div>
           </div>
           <div className="rounded-xl border border-line bg-surface/80 p-4">
             <div className="font-mono text-[11px] text-ink-dim">中轨年化 / 宽度</div>
             <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-status-limited">
               {data.channelCagr.toFixed(2)}%
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-ink-muted">±{data.kSigma} 倍标准差</div>
+            <div className="mt-0.5 font-mono text-[11px] text-ink-muted">
+              ±{data.kSigma} 倍标准差
+            </div>
           </div>
           <div className="rounded-xl border border-line bg-surface/80 p-4">
             <div className="font-mono text-[11px] text-ink-dim">区间最高 / 最低</div>
@@ -131,11 +141,7 @@ export function DivChannelSection({
 
         {/* Full-width Channel Chart */}
         <div className="rounded-xl border border-line bg-surface/80 p-5">
-          <InteractiveChannelChart
-            rows={data.rows}
-            kSigma={data.kSigma}
-            highAt={data.highAt}
-          />
+          <InteractiveChannelChart rows={data.rows} kSigma={data.kSigma} highAt={data.highAt} />
         </div>
       </div>
     </ModuleShell>

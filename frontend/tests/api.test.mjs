@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  api, hasLiked, isSafeInternalPath, recordLike, recordViewOnce, sanitizeExternalUrl,
+  api,
+  hasLiked,
+  isSafeInternalPath,
+  recordLike,
+  recordViewOnce,
+  sanitizeExternalUrl,
 } from '../src/lib/api.ts';
 
 function mockBrowser(t) {
@@ -26,7 +31,15 @@ function mockBrowser(t) {
 
 test('links accept site paths and explicit web or mail schemes only', () => {
   assert.ok(isSafeInternalPath('/funds?code=123456'));
-  for (const url of ['', '//host', '/\\host', '/\t/host', 'javascript:alert(1)', 'data:text/html,test', 'ftp://host']) {
+  for (const url of [
+    '',
+    '//host',
+    '/\\host',
+    '/\t/host',
+    'javascript:alert(1)',
+    'data:text/html,test',
+    'ftp://host',
+  ]) {
     assert.equal(isSafeInternalPath(url), false, url);
     assert.equal(sanitizeExternalUrl(url), null, url);
   }
@@ -52,22 +65,25 @@ test('dynamic segments are encoded and updates target the original slug', async 
   await api.adminUpdateNote(slug, payload);
   await api.adminCreateProject(payload);
   await api.adminUpdateProject(slug, payload);
-  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
-    assert.equal(init.credentials, 'include');
-    if (url.startsWith('/api/admin/')) assert.deepEqual(JSON.parse(init.body), payload);
-    return [init.method ?? 'GET', url];
-  }), [
-    ['GET', `/api/notes/${segment}`],
-    ['GET', `/api/projects/${segment}`],
-    ['PATCH', `/api/funds/${segment}`],
-    ['DELETE', `/api/funds/${segment}`],
-    ['POST', `/api/metrics/note/${segment}/view`],
-    ['POST', `/api/metrics/project/${segment}/like`],
-    ['POST', '/api/admin/notes'],
-    ['PUT', `/api/admin/notes/${segment}`],
-    ['POST', '/api/admin/projects'],
-    ['PUT', `/api/admin/projects/${segment}`],
-  ]);
+  assert.deepEqual(
+    fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
+      assert.equal(init.credentials, 'include');
+      if (url.startsWith('/api/admin/')) assert.deepEqual(JSON.parse(init.body), payload);
+      return [init.method ?? 'GET', url];
+    }),
+    [
+      ['GET', `/api/notes/${segment}`],
+      ['GET', `/api/projects/${segment}`],
+      ['PATCH', `/api/funds/${segment}`],
+      ['DELETE', `/api/funds/${segment}`],
+      ['POST', `/api/metrics/note/${segment}/view`],
+      ['POST', `/api/metrics/project/${segment}/like`],
+      ['POST', '/api/admin/notes'],
+      ['PUT', `/api/admin/notes/${segment}`],
+      ['POST', '/api/admin/projects'],
+      ['PUT', `/api/admin/projects/${segment}`],
+    ]
+  );
 });
 
 test('views deduplicate in flight and during a tab session, likes persist by type and slug', async (t) => {
@@ -109,50 +125,76 @@ test('fund subscription requests preserve leading zeroes and use the protected m
   await api.adminUpdateSubscriber(12, { ...scope, active: false });
   await api.adminSendSubscriberTestEmail(12);
   await api.adminDeleteSubscriber(12);
-  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
-    assert.equal(init.credentials, 'include');
-    if (init.body) assert.equal(init.headers.get('Content-Type'), 'application/json');
-    return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
-  }), [
-    ['GET', '/api/funds/subscriptions/config', undefined],
-    ['POST', '/api/funds/subscriptions/send-code', { email }],
-    ['POST', '/api/funds/subscriptions/verify', verification],
-    ['POST', '/api/funds/subscriptions/unsubscribe', { token: 'test-token' }],
-    ['GET', '/api/admin/subscribers', undefined],
-    ['PATCH', '/api/admin/subscribers/12', { ...scope, active: false }],
-    ['POST', '/api/admin/subscribers/12/test-email', undefined],
-    ['DELETE', '/api/admin/subscribers/12', undefined],
-  ]);
+  assert.deepEqual(
+    fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
+      assert.equal(init.credentials, 'include');
+      if (init.body) assert.equal(init.headers.get('Content-Type'), 'application/json');
+      return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
+    }),
+    [
+      ['GET', '/api/funds/subscriptions/config', undefined],
+      ['POST', '/api/funds/subscriptions/send-code', { email }],
+      ['POST', '/api/funds/subscriptions/verify', verification],
+      ['POST', '/api/funds/subscriptions/unsubscribe', { token: 'test-token' }],
+      ['GET', '/api/admin/subscribers', undefined],
+      ['PATCH', '/api/admin/subscribers/12', { ...scope, active: false }],
+      ['POST', '/api/admin/subscribers/12/test-email', undefined],
+      ['DELETE', '/api/admin/subscribers/12', undefined],
+    ]
+  );
 });
 
 test('changelog CRUD uses the private routes, uncached reads and encoded entry IDs', async (t) => {
   const fetchMock = mockBrowser(t);
-  const entry = { title: '新改动', level: 'major', date: '2026-12-23', sortOrder: 20, details: ['说明'], tags: [] };
+  const entry = {
+    title: '新改动',
+    level: 'major',
+    date: '2026-12-23',
+    sortOrder: 20,
+    details: ['说明'],
+    tags: [],
+  };
   const update = { ...entry, title: '已编辑' };
   await api.getChangelog();
   await api.adminGetChangelog();
   await api.adminCreateChangelog(entry);
   await api.adminUpdateChangelog('id ?#', update);
   await api.adminDeleteChangelog('id ?#');
-  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
-    assert.equal(init.credentials, 'include');
-    if (!init.method) assert.equal(init.cache, 'no-store');
-    return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
-  }), [
-    ['GET', '/api/changelog', undefined],
-    ['GET', '/api/admin/changelog', undefined],
-    ['POST', '/api/admin/changelog', entry],
-    ['PUT', '/api/admin/changelog/id%20%3F%23', update],
-    ['DELETE', '/api/admin/changelog/id%20%3F%23', undefined],
-  ]);
+  assert.deepEqual(
+    fetchMock.mock.calls.map(({ arguments: [url, init] }) => {
+      assert.equal(init.credentials, 'include');
+      if (!init.method) assert.equal(init.cache, 'no-store');
+      return [init.method ?? 'GET', url, init.body && JSON.parse(init.body)];
+    }),
+    [
+      ['GET', '/api/changelog', undefined],
+      ['GET', '/api/admin/changelog', undefined],
+      ['POST', '/api/admin/changelog', entry],
+      ['PUT', '/api/admin/changelog/id%20%3F%23', update],
+      ['DELETE', '/api/admin/changelog/id%20%3F%23', undefined],
+    ]
+  );
 });
 
 function changelogPayload(id) {
   return {
-    entries: [{
-      id, title: id, level: 'major', date: '2026-12-23', sortOrder: 10, details: ['detail'], tags: [],
-      version: '', summary: '', commitRef: '', createdAt: '', updatedAt: '', source: 'manual',
-    }],
+    entries: [
+      {
+        id,
+        title: id,
+        level: 'major',
+        date: '2026-12-23',
+        sortOrder: 10,
+        details: ['detail'],
+        tags: [],
+        version: '',
+        summary: '',
+        commitRef: '',
+        createdAt: '',
+        updatedAt: '',
+        source: 'manual',
+      },
+    ],
     summary: { total: 1, majorCount: 1, minorCount: 0, milestoneCount: 0 },
   };
 }
@@ -162,14 +204,17 @@ test('changelog intent and navigation share silent GETs, with separate fresh sna
   const { api, subscribeLoading, readSWRCache } = await import('../src/lib/api.ts?dedup');
   const writes = t.mock.method(localStorage, 'setItem');
   const loading = [];
-  t.after(subscribeLoading(n => loading.push(n)));
+  t.after(subscribeLoading((n) => loading.push(n)));
   const clock = t.mock.method(Date, 'now', () => 1_000_000);
   fetchMock.mock.mockImplementation(async (path, init) => {
     assert.equal(init.cache, 'no-store');
     return Response.json(changelogPayload(path));
   });
   const [, , pub, admin] = await Promise.all([
-    api.prefetchChangelog(), api.prefetchAdminChangelog(), api.getChangelog(), api.adminGetChangelog(),
+    api.prefetchChangelog(),
+    api.prefetchAdminChangelog(),
+    api.getChangelog(),
+    api.adminGetChangelog(),
   ]);
   assert.deepEqual(loading, [0]);
   assert.equal(fetchMock.mock.callCount(), 2);
@@ -233,7 +278,10 @@ test('changelog writes and logout invalidate both snapshots and supersede pendin
     const stale = Promise.withResolvers();
     const first = fetchMock.mock.callCount();
     for (const index of [first, first + 1]) {
-      fetchMock.mock.mockImplementationOnce(() => stale.promise.then(() => Response.json(payload)), index);
+      fetchMock.mock.mockImplementationOnce(
+        () => stale.promise.then(() => Response.json(payload)),
+        index
+      );
     }
     const reads = [api.getChangelog({ force: true }), api.adminGetChangelog({ force: true })];
     const write = mutate();

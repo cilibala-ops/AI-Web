@@ -1,7 +1,13 @@
+import { ArrowRightLeft, Ban, CheckCircle2, Shield, Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { ArrowRightLeft, CheckCircle2, Shield, Sparkles, Ban } from 'lucide-react';
 import type { RadarDualSnapshot, RadarModuleHealth } from '../../lib/api';
-import { chgTone, fmtNum, fmtSigned, InteractiveAreaChart, ModuleShell } from './RadarChartPrimitives';
+import {
+  chgTone,
+  fmtNum,
+  fmtSigned,
+  InteractiveAreaChart,
+  ModuleShell,
+} from './RadarChartPrimitives';
 import { localizeRadarText, radarAdviceMeta } from './radarLocale';
 
 export function DualMomentumSection({
@@ -83,13 +89,25 @@ export function DualMomentumSection({
       methodology={
         <>
           <p>
-            <b className="text-ink-2">双动量低波规则</b>：后复权收盘 &gt; {data.params.maFast}日均线 且 &gt; {data.params.maSlow}日均线 且 {data.params.maFast}日均线近 {data.params.slopeDays} 日斜率 &gt; 0 视为达标；达标标的按斜率降序取前 {data.params.topN} 名，再择近 {data.params.volWin} 日年化波动率最低者；持仓仍达标时需新标的波动降幅 ≥ {(data.params.switchThr * 100).toFixed(0)}% 才切换。
+            <b className="text-ink-2">双动量低波规则</b>：后复权收盘 &gt; {data.params.maFast}日均线
+            且 &gt; {data.params.maSlow}日均线 且 {data.params.maFast}日均线近{' '}
+            {data.params.slopeDays} 日斜率 &gt; 0 视为达标；达标标的按斜率降序取前{' '}
+            {data.params.topN} 名，再择近 {data.params.volWin}{' '}
+            日年化波动率最低者；持仓仍达标时需新标的波动降幅 ≥{' '}
+            {(data.params.switchThr * 100).toFixed(0)}% 才切换。
           </p>
           <p>
-            <b className="text-ink-2">执行与风控</b>：当日收盘生成信号、次日开盘成交（单边成本 {(data.params.cost * 100).toFixed(2)}%）；动态最小持仓期（策略净值在 {data.params.minHoldMa}日均线上方 {data.params.minHoldBull} 日 / 下方 {data.params.minHoldBear} 日，防守腿豁免）；跨境标的按场内真实成交价 ÷ 最新已公布净值计算溢价，超过 {premCapPct.toFixed(0)}% 禁买或禁切换。
+            <b className="text-ink-2">执行与风控</b>：当日收盘生成信号、次日开盘成交（单边成本{' '}
+            {(data.params.cost * 100).toFixed(2)}%）；动态最小持仓期（策略净值在{' '}
+            {data.params.minHoldMa}日均线上方 {data.params.minHoldBull} 日 / 下方{' '}
+            {data.params.minHoldBear} 日，防守腿豁免）；跨境标的按场内真实成交价 ÷
+            最新已公布净值计算溢价，超过 {premCapPct.toFixed(0)}% 禁买或禁切换。
           </p>
           <p>
-            <b className="text-ink-2">波动率目标仓位</b>：按策略腿近 {data.blend.volWin} 日已实现波动动态缩放仓位（目标 {(data.blend.volTarget * 100).toFixed(0)}%，下限 {(data.blend.volFloor * 100).toFixed(0)}%），剩余资金配置 {cashDisplayName}（{data.blend.cashCode}）日度再平衡。
+            <b className="text-ink-2">波动率目标仓位</b>：按策略腿近 {data.blend.volWin}{' '}
+            日已实现波动动态缩放仓位（目标 {(data.blend.volTarget * 100).toFixed(0)}%，下限{' '}
+            {(data.blend.volFloor * 100).toFixed(0)}%），剩余资金配置 {cashDisplayName}（
+            {data.blend.cashCode}）日度再平衡。
           </p>
         </>
       }
@@ -131,7 +149,10 @@ export function DualMomentumSection({
                   </span>
                 </div>
                 <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-accent transition-all duration-700" style={{ width: `${curWeightPct}%` }} />
+                  <div
+                    className="h-full rounded-full bg-accent transition-all duration-700"
+                    style={{ width: `${curWeightPct}%` }}
+                  />
                 </div>
                 <div className="font-mono text-[11px] text-ink-dim">
                   历史平均仓位 {avgWeightPct}%（目标波动 {Math.round(data.blend.volTarget * 100)}%）
@@ -143,7 +164,9 @@ export function DualMomentumSection({
                   <span className="text-ink-dim">跨境溢价风控</span>
                   <span
                     className={`font-semibold tabular-nums ${
-                      premRow && (premRow.prem ?? 0) > premCapPct ? 'text-status-limited' : 'text-ink'
+                      premRow && (premRow.prem ?? 0) > premCapPct
+                        ? 'text-status-limited'
+                        : 'text-ink'
                     }`}
                   >
                     {premRow?.prem !== null && premRow?.prem !== undefined
@@ -172,7 +195,9 @@ export function DualMomentumSection({
           {/* Qualification Table */}
           <div className="overflow-hidden rounded-xl border border-line bg-surface/80">
             <div className="flex items-center justify-between border-b border-line-subtle bg-surface-2/60 px-4 py-3">
-              <span className="font-mono text-xs font-semibold text-ink">候选池趋势体检（后复权）</span>
+              <span className="font-mono text-xs font-semibold text-ink">
+                候选池趋势体检（后复权）
+              </span>
               <span className="font-mono text-xs tabular-nums text-ink-dim">
                 达标 {data.rows.filter((r) => r.pass).length}/{data.rows.length}
               </span>
@@ -183,8 +208,12 @@ export function DualMomentumSection({
                   <tr className="border-b border-line-subtle bg-bg/40 text-xs text-ink-dim">
                     <th className="px-3.5 py-2.5 text-left font-normal">标的</th>
                     <th className="px-2.5 py-2.5 text-right font-normal">收盘</th>
-                    <th className="px-2.5 py-2.5 text-right font-normal">{data.params.maFast}日线</th>
-                    <th className="px-2.5 py-2.5 text-right font-normal">{data.params.maSlow}日线</th>
+                    <th className="px-2.5 py-2.5 text-right font-normal">
+                      {data.params.maFast}日线
+                    </th>
+                    <th className="px-2.5 py-2.5 text-right font-normal">
+                      {data.params.maSlow}日线
+                    </th>
                     <th className="px-2.5 py-2.5 text-right font-normal">斜率</th>
                     <th className="px-2.5 py-2.5 text-right font-normal">波动</th>
                     <th className="px-3.5 py-2.5 text-right font-normal">状态</th>
@@ -205,13 +234,19 @@ export function DualMomentumSection({
                           </div>
                           <div className="font-mono text-[11px] text-ink-dim">{r.code}</div>
                         </td>
-                        <td className={`px-2.5 py-2.5 text-right ${overFast ? 'text-gain' : 'text-loss'}`}>
+                        <td
+                          className={`px-2.5 py-2.5 text-right ${overFast ? 'text-gain' : 'text-loss'}`}
+                        >
                           {fmtNum(r.close, 3)}
                         </td>
-                        <td className={`px-2.5 py-2.5 text-right ${overFast ? 'text-gain' : 'text-loss'}`}>
+                        <td
+                          className={`px-2.5 py-2.5 text-right ${overFast ? 'text-gain' : 'text-loss'}`}
+                        >
                           {fmtNum(r.ma20, 3)}
                         </td>
-                        <td className={`px-2.5 py-2.5 text-right ${overSlow ? 'text-gain' : 'text-loss'}`}>
+                        <td
+                          className={`px-2.5 py-2.5 text-right ${overSlow ? 'text-gain' : 'text-loss'}`}
+                        >
                           {fmtNum(r.ma60, 3)}
                         </td>
                         <td className={`px-2.5 py-2.5 text-right ${chgTone(r.slope)}`}>
@@ -252,10 +287,14 @@ export function DualMomentumSection({
                 </div>
                 {data.liveLeg && (
                   <div className="mt-1.5 flex flex-wrap items-baseline gap-2.5">
-                    <span className={`font-mono text-2xl font-semibold tabular-nums ${chgTone(data.liveLeg.ret)}`}>
+                    <span
+                      className={`font-mono text-2xl font-semibold tabular-nums ${chgTone(data.liveLeg.ret)}`}
+                    >
                       {fmtSigned(data.liveLeg.ret, 2)}
                     </span>
-                    <span className={`rounded-full border border-line-subtle bg-bg/60 px-2.5 py-0.5 font-mono text-xs ${chgTone(data.liveLeg.dayRet)}`}>
+                    <span
+                      className={`rounded-full border border-line-subtle bg-bg/60 px-2.5 py-0.5 font-mono text-xs ${chgTone(data.liveLeg.dayRet)}`}
+                    >
                       当日 {fmtSigned(data.liveLeg.dayRet, 2)}
                     </span>
                   </div>
@@ -277,13 +316,17 @@ export function DualMomentumSection({
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
                 <div className="font-mono text-[11px] text-ink-dim">全期累计</div>
-                <div className={`mt-1 font-mono text-base font-semibold tabular-nums ${chgTone(activeMetrics.total)}`}>
+                <div
+                  className={`mt-1 font-mono text-base font-semibold tabular-nums ${chgTone(activeMetrics.total)}`}
+                >
                   {fmtSigned(activeMetrics.total, 1)}
                 </div>
               </div>
               <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
                 <div className="font-mono text-[11px] text-ink-dim">年化收益</div>
-                <div className={`mt-1 font-mono text-base font-semibold tabular-nums ${chgTone(activeMetrics.ann)}`}>
+                <div
+                  className={`mt-1 font-mono text-base font-semibold tabular-nums ${chgTone(activeMetrics.ann)}`}
+                >
                   {fmtSigned(activeMetrics.ann, 1)}
                 </div>
               </div>
@@ -351,11 +394,16 @@ export function DualMomentumSection({
               {ledgerTab === 'legs' ? (
                 data.legs.length > 0 ? (
                   [...data.legs].reverse().map((lg, i) => (
-                    <div key={`${lg.buyDate}-${lg.code}-${i}`} className="flex items-center justify-between gap-2 py-2.5">
+                    <div
+                      key={`${lg.buyDate}-${lg.code}-${i}`}
+                      className="flex items-center justify-between gap-2 py-2.5"
+                    >
                       <span className="w-20 shrink-0 text-ink-dim">{lg.buyDate.slice(2)}</span>
                       <span className="min-w-0 flex-1 truncate font-sans text-ink-2">
                         {localizeRadarText(lg.name)}
-                        <span className="ml-1.5 font-mono text-[11px] text-ink-dim">{lg.holdDays}日</span>
+                        <span className="ml-1.5 font-mono text-[11px] text-ink-dim">
+                          {lg.holdDays}日
+                        </span>
                       </span>
                       <span className="hidden text-ink-dim sm:inline">
                         {fmtNum(lg.buyPx, 3)} → {fmtNum(lg.sellPx, 3)}
@@ -370,10 +418,14 @@ export function DualMomentumSection({
                 )
               ) : data.trades.length > 0 ? (
                 [...data.trades].reverse().map((tr, i) => (
-                  <div key={`${tr.date}-${i}`} className="flex items-center justify-between gap-2 py-2.5">
+                  <div
+                    key={`${tr.date}-${i}`}
+                    className="flex items-center justify-between gap-2 py-2.5"
+                  >
                     <span className="w-24 shrink-0 text-ink-dim">{tr.date}</span>
                     <span className="min-w-0 flex-1 truncate font-sans text-ink-2">
-                      {localizeRadarText(tr.from)} → <b className="text-ink">{localizeRadarText(tr.to)}</b>
+                      {localizeRadarText(tr.from)} →{' '}
+                      <b className="text-ink">{localizeRadarText(tr.to)}</b>
                     </span>
                     <span className="w-12 text-right text-ink-dim">{tr.holdDays}日</span>
                   </div>

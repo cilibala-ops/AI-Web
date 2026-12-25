@@ -47,7 +47,10 @@ function fb(x: number, y: number): number {
 
 // Inverse of the light projection. Sample six octaves of noise in
 // log-polar coordinates so the dust follows the spiral into the throat.
-export function computeWormholeFieldPixels(scene: Scene, scale: number): {
+export function computeWormholeFieldPixels(
+  scene: Scene,
+  scale: number
+): {
   width: number;
   height: number;
   data: Uint8ClampedArray;
@@ -86,7 +89,8 @@ export function computeWormholeFieldPixels(scene: Scene, scale: number): {
       const fog = 1 / (1 + fogArg * fogArg);
       const depthRaw = (r - 0.202) * 10;
       const depth = depthRaw < 0 ? 0 : depthRaw > 1 ? 1 : depthRaw;
-      const cloudBase = 0.5 + f * 0.84 + n * 0.63 + d * 0.52 + warp * 0.78 + smoke * 1.06 + mist * 0.55;
+      const cloudBase =
+        0.5 + f * 0.84 + n * 0.63 + d * 0.52 + warp * 0.78 + smoke * 1.06 + mist * 0.55;
       const cloud = cloudBase * cloudBase;
       const cosA = cos(a);
       const sinA = sin(a);
@@ -169,9 +173,11 @@ export function computeWormholeFieldPixels(scene: Scene, scale: number): {
       let fade = (0.114 + 0.886 * left) * (0.5 + 0.5 * (1 / (1 + fadeArg * fadeArg)));
       if (scene.mobile) fade *= 0.92;
       const spillSmoke = 0.63 + warp + smoke * 0.5;
-      const spill = (0.38 + 0.62 * depth) * (0.65 + sin(1.8 * y - x) * 0.43) * (spillSmoke * spillSmoke);
+      const spill =
+        (0.38 + 0.62 * depth) * (0.65 + sin(1.8 * y - x) * 0.43) * (spillSmoke * spillSmoke);
       const red = 0.1 * spill + (0.135 + 0.32 * hue) * base + 0.15 * cold + warm + white;
-      const green = 0.2 * spill + (0.23 + 0.13 * (1 - hue)) * base + 0.72 * cold + 0.47 * warm + white;
+      const green =
+        0.2 * spill + (0.23 + 0.13 * (1 - hue)) * base + 0.72 * cold + 0.47 * warm + white;
       const blue = 0.58 * spill + (0.88 + 0.3 * hue) * base + 1.7 * cold + 0.195 * warm + white;
 
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -191,7 +197,11 @@ export function computeWormholeFieldPixels(scene: Scene, scale: number): {
 
 function render(scene: Scene, scale: number) {
   const { width, height, data } = computeWormholeFieldPixels(scene, scale);
-  const image = new ImageData(new Uint8ClampedArray(data.buffer) as Uint8ClampedArray<ArrayBuffer>, width, height);
+  const image = new ImageData(
+    new Uint8ClampedArray(data.buffer) as Uint8ClampedArray<ArrayBuffer>,
+    width,
+    height
+  );
   self.postMessage(image, {
     transfer: [image.data.buffer],
   });

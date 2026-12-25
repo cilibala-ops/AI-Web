@@ -64,10 +64,15 @@ export function RatioThermometerSection({
       methodology={
         <>
           <p>
-            <b className="text-ink-2">比值口径</b>：{data.legAName}（{data.legACode}）÷ {data.legBName}（{data.legBCode}），均为不复权价格指数。分位为近 {data.years} 年窗口（{data.from} ~ {data.at}，共 {data.n} 个交易日）中比值 ≤ 当前值的天数占比，分位越高说明红利相对成长越便宜。
+            <b className="text-ink-2">比值口径</b>：{data.legAName}（{data.legACode}）÷{' '}
+            {data.legBName}（{data.legBCode}），均为不复权价格指数。分位为近 {data.years} 年窗口（
+            {data.from} ~ {data.at}，共 {data.n} 个交易日）中比值 ≤
+            当前值的天数占比，分位越高说明红利相对成长越便宜。
           </p>
           <p>
-            <b className="text-ink-2">参考分位线</b>：买入参考线 = {data.buyPct}% 分位（≥ {fmtNum(data.buyLine, 4)}），卖出参考线 = {data.sellPct}% 分位（≤ {fmtNum(data.sellLine, 4)}），仅作风格相对强弱背景参考。
+            <b className="text-ink-2">参考分位线</b>：买入参考线 = {data.buyPct}% 分位（≥{' '}
+            {fmtNum(data.buyLine, 4)}），卖出参考线 = {data.sellPct}% 分位（≤{' '}
+            {fmtNum(data.sellLine, 4)}），仅作风格相对强弱背景参考。
           </p>
         </>
       }
@@ -123,8 +128,12 @@ export function RatioThermometerSection({
               invertGradient
             />
             <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px] tabular-nums text-ink-dim">
-              <span>买线 ≥ {fmtNum(data.buyLine, 4)}（{data.buyPct}%）</span>
-              <span>卖线 ≤ {fmtNum(data.sellLine, 4)}（{data.sellPct}%）</span>
+              <span>
+                买线 ≥ {fmtNum(data.buyLine, 4)}（{data.buyPct}%）
+              </span>
+              <span>
+                卖线 ≤ {fmtNum(data.sellLine, 4)}（{data.sellPct}%）
+              </span>
             </div>
             <p className="text-xs leading-relaxed text-ink-2">{data.verdict}</p>
           </div>
@@ -135,7 +144,8 @@ export function RatioThermometerSection({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-ink-dim">
             <span>近 {data.years} 年比值走势（悬停查看每日比值）</span>
             <span className="tabular-nums">
-              低 {fmtNum(data.low, 4)}（{data.lowDate}）· 高 {fmtNum(data.high, 4)}（{data.highDate}）
+              低 {fmtNum(data.low, 4)}（{data.lowDate}）· 高 {fmtNum(data.high, 4)}（{data.highDate}
+              ）
             </span>
           </div>
           <InteractiveAreaChart
@@ -144,8 +154,16 @@ export function RatioThermometerSection({
             height={216}
             valueDigits={4}
             referenceLines={[
-              { value: data.buyLine, label: `买线 ${data.buyLine.toFixed(3)}`, color: 'var(--loss)' },
-              { value: data.sellLine, label: `卖线 ${data.sellLine.toFixed(3)}`, color: 'var(--gain)' },
+              {
+                value: data.buyLine,
+                label: `买线 ${data.buyLine.toFixed(3)}`,
+                color: 'var(--loss)',
+              },
+              {
+                value: data.sellLine,
+                label: `卖线 ${data.sellLine.toFixed(3)}`,
+                color: 'var(--gain)',
+              },
             ]}
             ariaLabel="红利比价历史走势"
           />

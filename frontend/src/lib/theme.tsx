@@ -1,12 +1,12 @@
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from 'react';
 
 export type ThemeId =
@@ -52,7 +52,10 @@ function readWormholePrefs(): WormholePreferences {
     return {
       mode,
       brightness: clampBrightness(prefs?.brightness),
-      glassTransparency: clampGlassTransparency(prefs?.glassTransparency, mode === 'reading' ? 20 : 78),
+      glassTransparency: clampGlassTransparency(
+        prefs?.glassTransparency,
+        mode === 'reading' ? 20 : 78
+      ),
       paused: prefs?.paused === true,
     };
   } catch {
@@ -289,14 +292,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState(readWormholePrefs);
   const setWormholeMode = useCallback((mode: WormholeMode) => {
     // Mode buttons apply the mockup's presets. Reselecting keeps custom slider values.
-    setPrefs((current) => current.mode === mode
-      ? current
-      : {
-          mode,
-          brightness: mode === 'reading' ? 30 : 100,
-          glassTransparency: mode === 'reading' ? 20 : 78,
-          paused: false,
-        }
+    setPrefs((current) =>
+      current.mode === mode
+        ? current
+        : {
+            mode,
+            brightness: mode === 'reading' ? 30 : 100,
+            glassTransparency: mode === 'reading' ? 20 : 78,
+            paused: false,
+          }
     );
   }, []);
   const setWormholeBrightness = useCallback((value: number) => {
@@ -373,16 +377,30 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ThemeContextValue>(
     () => ({
-      themeId, theme, themes: THEMES, setTheme, cycleTheme,
+      themeId,
+      theme,
+      themes: THEMES,
+      setTheme,
+      cycleTheme,
       wormholeMode: prefs.mode,
       wormholeBrightness: prefs.brightness,
       wormholeGlassTransparency: prefs.glassTransparency,
       wormholePaused: prefs.paused,
-      setWormholeMode, setWormholeBrightness, setWormholeGlassTransparency, setWormholePaused,
+      setWormholeMode,
+      setWormholeBrightness,
+      setWormholeGlassTransparency,
+      setWormholePaused,
     }),
     [
-      themeId, theme, setTheme, cycleTheme, prefs,
-      setWormholeMode, setWormholeBrightness, setWormholeGlassTransparency, setWormholePaused,
+      themeId,
+      theme,
+      setTheme,
+      cycleTheme,
+      prefs,
+      setWormholeMode,
+      setWormholeBrightness,
+      setWormholeGlassTransparency,
+      setWormholePaused,
     ]
   );
 
@@ -401,7 +419,8 @@ export function useTheme(): ThemeContextValue {
 export function useWormholeMotion() {
   const { wormholeMode, wormholePaused } = useTheme();
   const [reduced, setReduced] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    () =>
+      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useTheme, type ThemeShaderPalette } from '../../lib/theme';
+import { type ThemeShaderPalette, useTheme } from '../../lib/theme';
 
 const VERTEX_SHADER = `
 attribute vec2 a_pos;
@@ -244,9 +244,19 @@ export function MonochromeField() {
       gl.uniform2f(uMouse, currentMouse.x, currentMouse.y);
       gl.uniform1f(uHover, currentHover);
       gl.uniform3f(uBg, currentPalette.bg[0], currentPalette.bg[1], currentPalette.bg[2]);
-      gl.uniform3f(uShade, currentPalette.shade[0], currentPalette.shade[1], currentPalette.shade[2]);
+      gl.uniform3f(
+        uShade,
+        currentPalette.shade[0],
+        currentPalette.shade[1],
+        currentPalette.shade[2]
+      );
       gl.uniform3f(uLine, currentPalette.line[0], currentPalette.line[1], currentPalette.line[2]);
-      gl.uniform3f(uAccent, currentPalette.accent[0], currentPalette.accent[1], currentPalette.accent[2]);
+      gl.uniform3f(
+        uAccent,
+        currentPalette.accent[0],
+        currentPalette.accent[1],
+        currentPalette.accent[2]
+      );
       gl.uniform1f(uIsLight, currentPalette.isLight);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -292,10 +302,5 @@ export function MonochromeField() {
     };
   }, []);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      className="block h-full w-full cursor-crosshair bg-bg"
-    />
-  );
+  return <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair bg-bg" />;
 }

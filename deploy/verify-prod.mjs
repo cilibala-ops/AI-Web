@@ -102,10 +102,66 @@ async function main() {
     );
   }
 
+  // 5. Core public read-only APIs (Radar, Stocks, K-line, NDX, Changelog, Visitors Globe)
+  const [radarRes, stocks13fRes, stocksChainsRes, klineStatsRes, klineBoardRes, ndxRes, changelogRes, globeRes, adminGuardRes] =
+    await Promise.all([
+      fetchWithTimeout(`${siteUrl}/api/radar`),
+      fetchWithTimeout(`${siteUrl}/api/stocks/13f`),
+      fetchWithTimeout(`${siteUrl}/api/stocks/chains`),
+      fetchWithTimeout(`${siteUrl}/api/kline/stats`),
+      fetchWithTimeout(`${siteUrl}/api/kline/leaderboard`),
+      fetchWithTimeout(`${siteUrl}/api/ndx/history`),
+      fetchWithTimeout(`${siteUrl}/api/changelog`),
+      fetchWithTimeout(`${siteUrl}/api/visitors/globe`),
+      fetchWithTimeout(`${siteUrl}/api/admin/server-metrics`),
+    ]);
+
+  assert.equal(radarRes.status, 200, `/api/radar returned HTTP ${radarRes.status}`);
+  const radar = await radarRes.json();
+  assert.ok(Array.isArray(radar?.modules) && radar.modules.length > 0, '/api/radar modules missing');
+  assert.ok(radar?.health && typeof radar.health === 'object', '/api/radar health missing');
+
+  assert.equal(stocks13fRes.status, 200, `/api/stocks/13f returned HTTP ${stocks13fRes.status}`);
+  const stocks13f = await stocks13fRes.json();
+  assert.ok(Array.isArray(stocks13f?.managers), '/api/stocks/13f managers missing');
+
+  assert.equal(stocksChainsRes.status, 200, `/api/stocks/chains returned HTTP ${stocksChainsRes.status}`);
+  const stocksChains = await stocksChainsRes.json();
+  assert.ok(Array.isArray(stocksChains?.chains) && stocksChains.chains.length > 0, '/api/stocks/chains missing chains');
+
+  assert.equal(klineStatsRes.status, 200, `/api/kline/stats returned HTTP ${klineStatsRes.status}`);
+  const klineStats = await klineStatsRes.json();
+  assert.equal(typeof klineStats?.synced, 'number', '/api/kline/stats synced missing');
+  assert.ok(typeof klineStats?.total === 'number' && klineStats.total > 0, '/api/kline/stats total invalid');
+
+  assert.equal(klineBoardRes.status, 200, `/api/kline/leaderboard returned HTTP ${klineBoardRes.status}`);
+  const klineBoard = await klineBoardRes.json();
+  assert.ok(Array.isArray(klineBoard?.entries), '/api/kline/leaderboard entries missing');
+
+  assert.equal(ndxRes.status, 200, `/api/ndx/history returned HTTP ${ndxRes.status}`);
+  const ndx = await ndxRes.json();
+  assert.ok(Array.isArray(ndx?.points), '/api/ndx/history points missing');
+
+  assert.equal(changelogRes.status, 200, `/api/changelog returned HTTP ${changelogRes.status}`);
+  const changelog = await changelogRes.json();
+  assert.ok(Array.isArray(changelog?.entries) && changelog.entries.length > 0, '/api/changelog entries empty');
+  assert.equal(changelog?.summary?.total, changelog.entries.length, '/api/changelog summary total mismatch');
+
+  assert.equal(globeRes.status, 200, `/api/visitors/globe returned HTTP ${globeRes.status}`);
+  const globeText = await globeRes.text();
+  const globe = JSON.parse(globeText);
+  assert.ok(globe && typeof globe === 'object', '/api/visitors/globe invalid payload');
+  assert.equal(/"ip"\s*:/.test(globeText), false, '/api/visitors/globe leaked private ip field');
+
+  assert.equal(adminGuardRes.status, 401, `/api/admin/server-metrics expected 401 without auth, got ${adminGuardRes.status}`);
+
   console.log(`HTTPS /           -> 200 (title: ${title}, assets verified: ${new Set(assetMatches).size})`);
   console.log(`HTTPS /api/health -> ${JSON.stringify(health)}`);
   console.log(
     `HTTPS /api/boot   -> ${boot.site.brand} | funds ${summary.purchasableCount}/${summary.totalFunds} | notes ${boot.notes.length} | projects ${boot.projects.length}`
+  );
+  console.log(
+    `HTTPS domains     -> radar ${radar.modules.length} mods | 13f ${stocks13f.managers.length} mgrs | chains ${stocksChains.chains.length} | kline ${klineStats.synced}/${klineStats.total} | changelog ${changelog.entries.length} | admin 401`
   );
   if (preDeployTotal !== null) {
     console.log(`Invariant check   -> totalFunds ${preDeployTotal} -> ${summary.totalFunds} (OK)`);

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api, type PingEvent } from './api';
 
@@ -8,11 +8,13 @@ interface Snapshot {
 }
 
 const empty: Snapshot = { onlineCount: 0, locations: [] };
-const Presence = createContext<Snapshot & {
-  connected: boolean;
-  lastPing: PingEvent | null;
-  sendPing: typeof api.sendPresencePing;
-}>({ ...empty, connected: false, lastPing: null, sendPing: api.sendPresencePing });
+const Presence = createContext<
+  Snapshot & {
+    connected: boolean;
+    lastPing: PingEvent | null;
+    sendPing: typeof api.sendPresencePing;
+  }
+>({ ...empty, connected: false, lastPing: null, sendPing: api.sendPresencePing });
 
 export const usePresence = () => useContext(Presence);
 
@@ -42,13 +44,13 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       clearTimeout(retry);
       const source = new EventSource('/api/presence/stream');
       stream = source;
-      source.addEventListener('presence', event => {
+      source.addEventListener('presence', (event) => {
         if (source !== stream) return;
         setSnapshot(JSON.parse(event.data));
         setConnected(true);
         delay = 1000;
       });
-      source.addEventListener('ping', event => {
+      source.addEventListener('ping', (event) => {
         if (source === stream && !document.hidden) setLastPing(JSON.parse(event.data));
       });
       source.onerror = () => {
@@ -85,9 +87,15 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     <Presence.Provider value={{ ...snapshot, connected, lastPing, sendPing: api.sendPresencePing }}>
       {children}
       {!admin && lastPing && (
-        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[45] overflow-hidden motion-reduce:hidden">
-          <span key={lastPing.id} className="starlight-wave absolute rounded-full border border-accent"
-            style={{ left: lastPing.x * 100 + '%', top: lastPing.y * 100 + '%' }} />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[45] overflow-hidden motion-reduce:hidden"
+        >
+          <span
+            key={lastPing.id}
+            className="starlight-wave absolute rounded-full border border-accent"
+            style={{ left: lastPing.x * 100 + '%', top: lastPing.y * 100 + '%' }}
+          />
         </div>
       )}
     </Presence.Provider>

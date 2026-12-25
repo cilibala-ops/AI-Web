@@ -1,5 +1,12 @@
+import {
+  AlertTriangle,
+  BellRing,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import { useState } from 'react';
-import { BellRing, CalendarClock, CheckCircle2, ChevronDown, ChevronUp, AlertTriangle } from 'lucide-react';
 import type { RadarFedSnapshot, RadarModuleHealth } from '../../lib/api';
 import { FedStepTimelineChart, ModuleShell } from './RadarChartPrimitives';
 
@@ -65,10 +72,14 @@ export function FedCycleSection({
       methodology={
         <>
           <p>
-            <b className="text-ink-2">周期切分口径</b>：基于美联储圣路易斯分行公开的联邦基金利率目标区间下限日频序列（生效日口径，通常晚于议息决议日 1 天）。连续同向调整（≥25 基点）归为同一周期，反向调整自动切换周期。
+            <b className="text-ink-2">周期切分口径</b>
+            ：基于美联储圣路易斯分行公开的联邦基金利率目标区间下限日频序列（生效日口径，通常晚于议息决议日
+            1 天）。连续同向调整（≥25 基点）归为同一周期，反向调整自动切换周期。
           </p>
           <p>
-            <b className="text-ink-2">有效利率旁证校验</b>：直连纽约联储官方接口获取最新有效联邦基金利率，允许 ±5 基点边缘容差，用于交叉验证目标区间是否已发生新变动。数据截止 {data.at}。
+            <b className="text-ink-2">有效利率旁证校验</b>
+            ：直连纽约联储官方接口获取最新有效联邦基金利率，允许 ±5
+            基点边缘容差，用于交叉验证目标区间是否已发生新变动。数据截止 {data.at}。
           </p>
         </>
       }
@@ -195,7 +206,10 @@ export function FedCycleSection({
                   const up = m.bp > 0;
                   const seq = data.recentMoves.length - idx;
                   return (
-                    <tr key={`${m.date}-${seq}`} className="transition-colors hover:bg-surface-hover/80">
+                    <tr
+                      key={`${m.date}-${seq}`}
+                      className="transition-colors hover:bg-surface-hover/80"
+                    >
                       <td className="px-4 py-2.5 text-ink-dim">{seq}</td>
                       <td className="px-3 py-2.5 text-ink-2">{m.date}</td>
                       <td className="px-3 py-2.5">
@@ -206,11 +220,15 @@ export function FedCycleSection({
                               : 'border-loss/40 bg-loss/10 text-loss'
                           }`}
                         >
-                          <span className={`h-1.5 w-1.5 rounded-full ${up ? 'bg-gain' : 'bg-loss'}`} />
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${up ? 'bg-gain' : 'bg-loss'}`}
+                          />
                           {up ? '加息' : '降息'}
                         </span>
                       </td>
-                      <td className={`px-3 py-2.5 text-right font-semibold ${up ? 'text-gain' : 'text-loss'}`}>
+                      <td
+                        className={`px-3 py-2.5 text-right font-semibold ${up ? 'text-gain' : 'text-loss'}`}
+                      >
                         {up ? `+${m.bp} 基点` : `${m.bp} 基点`}
                       </td>
                       <td className="px-4 py-2.5 text-right text-ink">

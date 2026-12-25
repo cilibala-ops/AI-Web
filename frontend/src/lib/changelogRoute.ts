@@ -1,7 +1,7 @@
 import { api } from './api';
 
 export function loadChangelogPage() {
-  return import('../pages/ChangelogPage').then(m => ({ default: m.ChangelogPage }));
+  return import('../pages/ChangelogPage').then((m) => ({ default: m.ChangelogPage }));
 }
 
 function saveData() {

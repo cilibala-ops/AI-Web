@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   Activity,
   Briefcase,
@@ -7,6 +6,7 @@ import {
   FileText,
   FolderKanban,
   LineChart,
+  type LucideIcon,
   Mail,
   Orbit,
   PanelLeftClose,
@@ -14,8 +14,8 @@ import {
   Radar,
   UserCircle,
   X,
-  type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { prefetchAdminChangelog } from '../../lib/changelogRoute';
 
@@ -220,10 +220,7 @@ export function AdminSidebar({
                   <span className="flex items-center gap-2">
                     <span>{group.label}</span>
                     {!isOpen && hasActiveItem && (
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 rounded-full bg-accent"
-                      />
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
                     )}
                   </span>
                   <ChevronDown
@@ -251,9 +248,15 @@ export function AdminSidebar({
                           key={item.id}
                           type="button"
                           tabIndex={isOpen ? 0 : -1}
-                          title={isCollapsed ? `${item.label}${count !== undefined ? ` (${count})` : ''}` : undefined}
+                          title={
+                            isCollapsed
+                              ? `${item.label}${count !== undefined ? ` (${count})` : ''}`
+                              : undefined
+                          }
                           aria-current={active ? 'page' : undefined}
-                          onPointerEnter={item.id === 'changelog' ? prefetchAdminChangelog : undefined}
+                          onPointerEnter={
+                            item.id === 'changelog' ? prefetchAdminChangelog : undefined
+                          }
                           onFocus={item.id === 'changelog' ? prefetchAdminChangelog : undefined}
                           onClick={() => {
                             onSelectTab(item.id);
@@ -337,9 +340,7 @@ export function AdminSidebar({
                 <div className="truncate text-sm font-semibold tracking-[0.08em] text-ink">
                   {brand}
                 </div>
-                <div className="text-xs text-ink-dim">
-                  管理后台
-                </div>
+                <div className="text-xs text-ink-dim">管理后台</div>
               </div>
             )}
           </Link>
@@ -371,7 +372,12 @@ export function AdminSidebar({
 
       {/* Mobile / Tablet Slide-over Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="后台菜单">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="后台菜单"
+        >
           <div
             className="fixed inset-0 bg-overlay backdrop-blur-[1px]"
             onClick={onCloseMobile}
@@ -387,9 +393,7 @@ export function AdminSidebar({
                   <div className="truncate text-sm font-semibold tracking-[0.08em] text-ink">
                     {brand}
                   </div>
-                  <div className="text-xs text-ink-dim">
-                    管理后台
-                  </div>
+                  <div className="text-xs text-ink-dim">管理后台</div>
                 </div>
               </div>
               <button

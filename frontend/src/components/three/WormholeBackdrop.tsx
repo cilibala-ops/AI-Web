@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useWormholeMotion } from '../../lib/theme';
-import { createLights, type Scene } from './wormholeScene';
 import { createGenesisRenderer, type GenesisRenderer, REVEAL_DURATION_MS } from './wormholeReveal';
+import { createLights, type Scene } from './wormholeScene';
 
 const NEBULA_CACHE_NAME = 'yellven-wormhole-nebula-v1';
 const MAX_CACHED_NEBULAS = 3;
@@ -52,11 +52,7 @@ function measureScene(bounds: DOMRect): Scene {
   const height = Math.round(bounds.height);
   const vw = window.innerWidth;
   const mobile = vw <= 670;
-  const wrapWidth = mobile
-    ? vw * 0.905
-    : vw <= 1050
-      ? vw * 0.92
-      : Math.min(vw * 0.874, 1240);
+  const wrapWidth = mobile ? vw * 0.905 : vw <= 1050 ? vw * 0.92 : Math.min(vw * 0.874, 1240);
   const wrapLeft = (vw - wrapWidth) * 0.5;
   const heroTop = vw <= 860 ? 69 : 82;
   const heroHeight = vw <= 860 ? 442 : Math.min(540, Math.max(456, vw * 0.365));
@@ -68,7 +64,10 @@ function measureScene(bounds: DOMRect): Scene {
       : Math.min(vw * 0.25, heroHeight * 0.715);
 
   return {
-    width, height, mobile, unit,
+    width,
+    height,
+    mobile,
+    unit,
     cx: wrapLeft + wrapWidth * (mobile ? 0.56 : 0.765) - bounds.left,
     cy: heroTop + (mobile ? orbitHeight * 0.43 : heroHeight * 0.445) - bounds.top,
     ratio: Math.min(window.devicePixelRatio || 1, 1.65, Math.sqrt(2_400_000 / (width * height))),
@@ -141,8 +140,12 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     let enabled = playingRef.current;
     let previous = 0;
     let time = 0;
-    let mouseX = 0, mouseY = 0, parallaxX = 0, parallaxY = 0;
-    let flight = 0, lastScroll = window.scrollY;
+    let mouseX = 0,
+      mouseY = 0,
+      parallaxX = 0,
+      parallaxY = 0;
+    let flight = 0,
+      lastScroll = window.scrollY;
     let lastSceneKey = '';
 
     const releaseFinalBitmap = () => {
@@ -163,7 +166,13 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       window.clearTimeout(cacheSaveTimer);
       cacheSaveTimer = window.setTimeout(() => {
         if (disposed || token !== renderToken || genesisActive) return;
-        nebula.toBlob((blob) => { void writeCachedNebula(key, blob); }, 'image/webp', 0.92);
+        nebula.toBlob(
+          (blob) => {
+            void writeCachedNebula(key, blob);
+          },
+          'image/webp',
+          0.92
+        );
       }, 280);
     };
 
@@ -342,11 +351,13 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
         void (async () => {
           const cached = await readCachedNebula(sceneKey);
           if (disposed || token !== renderToken) return;
-          if (cached && await paintNebula(cached, scene, fullW, fullH, token)) {
+          if (cached && (await paintNebula(cached, scene, fullW, fullH, token))) {
             return;
           }
           if (disposed || token !== renderToken) return;
-          worker = new Worker(new URL('./wormholeField.worker.ts', import.meta.url), { type: 'module' });
+          worker = new Worker(new URL('./wormholeField.worker.ts', import.meta.url), {
+            type: 'module',
+          });
           worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
             if (disposed || token !== renderToken) return;
             const isFull = data.width >= fullW - 1 && data.height >= fullH - 1;
@@ -378,9 +389,9 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       drawLights(time, parallaxX, parallaxY, flight, showNebula ? genesisProgress : 1);
       const { telemetryText, scale } = hudRef.current;
       if (telemetryText) {
-        const value = 'Z ' + (time * 0.018 % 100).toFixed(2).padStart(5, '0');
+        const value = 'Z ' + ((time * 0.018) % 100).toFixed(2).padStart(5, '0');
         if (telemetryText.nodeValue !== value) telemetryText.nodeValue = value;
-        scale?.style.setProperty('--progress', (11 + (time * 0.009 % 1) * 78) + '%');
+        scale?.style.setProperty('--progress', 11 + ((time * 0.009) % 1) * 78 + '%');
       }
     };
 
@@ -420,7 +431,9 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
       mouseX = (event.clientX / window.innerWidth - 0.5) * 15;
       mouseY = (event.clientY / window.innerHeight - 0.5) * 12;
     };
-    const onPointerLeave = () => { mouseX = mouseY = 0; };
+    const onPointerLeave = () => {
+      mouseX = mouseY = 0;
+    };
     const onScroll = () => {
       const y = window.scrollY;
       if (enabled) flight = Math.min(1.6, flight + Math.abs(y - lastScroll) * 0.0013);
@@ -457,14 +470,22 @@ export default function WormholeBackdrop({ showNebula = true }: { showNebula?: b
     };
   }, [showNebula]);
 
-  useEffect(() => { playback.current?.(playing); }, [playing]);
+  useEffect(() => {
+    playback.current?.(playing);
+  }, [playing]);
 
   return (
-    <div aria-hidden="true" className="wormhole-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div
+      aria-hidden="true"
+      className="wormhole-backdrop pointer-events-none fixed inset-0 z-0 overflow-hidden"
+    >
       <div ref={cosmosRef} className="wormhole-cosmos">
         <div ref={universeRef} className="wormhole-universe absolute inset-0">
           {showNebula && <canvas ref={nebulaRef} className="wormhole-nebula" />}
-          <canvas ref={lightsRef} className={`wormhole-lights${showNebula ? ' mix-blend-screen' : ''}`} />
+          <canvas
+            ref={lightsRef}
+            className={`wormhole-lights${showNebula ? ' mix-blend-screen' : ''}`}
+          />
         </div>
       </div>
       <div className="wormhole-shade" />

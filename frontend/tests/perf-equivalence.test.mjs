@@ -117,7 +117,8 @@ function referenceWormholeFieldPixels(scene, scale, gates, isWarm, pseudo) {
       const mist = fb(12 * x + warp * 5 + smoke * 2, 12 * y + warp * 6 + smoke * 2);
       const fog = G((r - 0.72) / 0.66),
         depth = sat((r - 0.202) * 10);
-      const cloud = (0.5 + f * 0.84 + n * 0.63 + d * 0.52 + warp * 0.78 + smoke * 1.06 + mist * 0.55) ** 2;
+      const cloud =
+        (0.5 + f * 0.84 + n * 0.63 + d * 0.52 + warp * 0.78 + smoke * 1.06 + mist * 0.55) ** 2;
       const dust = fb(r * 52 + f * 2 + n * 0.6, cos(a) * 1.7 + sin(a) * 2.9 + r * 6);
       const streak = fb(100 * r + f * 2, 4 * sin(a) + cos(a) * 3 + r * 8);
       const base = (0.17 + cloud * (1 + dust * 0.93) + dust * 0.46 + streak * 0.43) * fog * depth;
@@ -174,7 +175,8 @@ function referenceWormholeFieldPixels(scene, scale, gates, isWarm, pseudo) {
       const spill =
         (0.38 + 0.62 * depth) * (0.65 + sin(1.8 * y - x) * 0.43) * (0.63 + warp + smoke * 0.5) ** 2;
       const red = 0.1 * spill + (0.135 + 0.32 * hue) * base + 0.15 * cold + warm + white;
-      const green = 0.2 * spill + (0.23 + 0.13 * (1 - hue)) * base + 0.72 * cold + 0.47 * warm + white;
+      const green =
+        0.2 * spill + (0.23 + 0.13 * (1 - hue)) * base + 0.72 * cold + 0.47 * warm + white;
       const blue = 0.58 * spill + (0.88 + 0.3 * hue) * base + 1.7 * cold + 0.195 * warm + white;
       const s = rnd(),
         grain = (s > 0.996 ? (s - 0.996) * 210 : 0) * 148 + (rnd() - 0.5) * 5;
@@ -190,25 +192,37 @@ function referenceWormholeFieldPixels(scene, scale, gates, isWarm, pseudo) {
 test('fillLiquidDisplacementPixels matches original pixel-by-pixel across all bevel/radius geometries', async () => {
   const { fillLiquidDisplacementPixels } = await loadTsModule('components/lab/liquidGlassMath.ts');
   const cases = [
-    [1240, 64, 32, 16],   // Wormhole desktop navbar
-    [350, 152, 76, 24],   // Studio iOS 27 pill
-    [351, 153, 26, 16],   // Odd dimensions
-    [220, 96, 12, 36],    // Wide bevel > radius reaching into rectangular core
-    [48, 48, 24, 24],     // Full circle / full bevel
-    [33, 19, 6, 4],       // Small odd widget
+    [1240, 64, 32, 16], // Wormhole desktop navbar
+    [350, 152, 76, 24], // Studio iOS 27 pill
+    [351, 153, 26, 16], // Odd dimensions
+    [220, 96, 12, 36], // Wide bevel > radius reaching into rectangular core
+    [48, 48, 24, 24], // Full circle / full bevel
+    [33, 19, 6, 4], // Small odd widget
   ];
   for (const [w, h, radius, bevel] of cases) {
     const expected = referenceLiquidDisplacementPixels(w, h, radius, bevel);
-    const actual = fillLiquidDisplacementPixels(new Uint8ClampedArray(w * h * 4), w, h, radius, bevel);
-    assert.equal(Buffer.compare(Buffer.from(actual.buffer), Buffer.from(expected.buffer)), 0,
-      `pixel mismatch for ${w}x${h} r=${radius} bevel=${bevel}`);
+    const actual = fillLiquidDisplacementPixels(
+      new Uint8ClampedArray(w * h * 4),
+      w,
+      h,
+      radius,
+      bevel
+    );
+    assert.equal(
+      Buffer.compare(Buffer.from(actual.buffer), Buffer.from(expected.buffer)),
+      0,
+      `pixel mismatch for ${w}x${h} r=${radius} bevel=${bevel}`
+    );
   }
 });
 
 test('computeWormholeFieldPixels matches original worker RGBA buffer byte-for-byte on desktop & mobile', async () => {
   const sceneMod = await loadTsModule('components/three/wormholeScene.ts');
   const workerSrc = fs
-    .readFileSync(new URL('../src/components/three/wormholeField.worker.ts', import.meta.url), 'utf8')
+    .readFileSync(
+      new URL('../src/components/three/wormholeField.worker.ts', import.meta.url),
+      'utf8'
+    )
     .replace("import { gates, isWarm, type Scene } from './wormholeScene';", '');
   const { outputText } = ts.transpileModule(workerSrc, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -249,8 +263,14 @@ test('computeGenesisState leads with soft cosmic mist before focusing sharp nebu
   assert.equal(start.sharpAlpha, 0);
 
   const mid = computeGenesisState(0.35);
-  assert.ok(mid.mistEase > mid.sharpEase, `expected leading mist (${mid.mistEase}) ahead of sharp focus (${mid.sharpEase})`);
-  assert.ok(mid.mistScale >= 1 && mid.sharpScale >= 1, 'scales must stay >= 1 so viewport edges never expose borders');
+  assert.ok(
+    mid.mistEase > mid.sharpEase,
+    `expected leading mist (${mid.mistEase}) ahead of sharp focus (${mid.sharpEase})`
+  );
+  assert.ok(
+    mid.mistScale >= 1 && mid.sharpScale >= 1,
+    'scales must stay >= 1 so viewport edges never expose borders'
+  );
   assert.equal(mid.mistRotation, 0);
   assert.equal(mid.sharpRotation, 0);
 
@@ -283,13 +303,22 @@ test('bootstrap preload request stays header-clean and public caches deduplicate
   const fetchMock = t.mock.method(globalThis, 'fetch', async (url, init) => {
     calls.push({ url, init });
     if (url === '/api/bootstrap') {
-      return Response.json({ site: { brand: '靠谱档案' }, summary: {}, topPurchasable: [], notes: [], projects: [] });
+      return Response.json({
+        site: { brand: '靠谱档案' },
+        summary: {},
+        topPurchasable: [],
+        notes: [],
+        projects: [],
+      });
     }
     if (url === '/api/funds') {
       return Response.json({ funds: [{ code: '000001' }], summary: { totalFunds: 1 }, events: [] });
     }
     if (url.startsWith('/api/notes/')) {
-      return Response.json({ note: { slug: 'hello', title: 'Hello', content: '', toc: [], tags: [] }, related: [] });
+      return Response.json({
+        note: { slug: 'hello', title: 'Hello', content: '', toc: [], tags: [] },
+        related: [],
+      });
     }
     return Response.json({ ok: true });
   });
@@ -361,7 +390,9 @@ test('cache coherence guards: force no-store, slow-prefetch ordering, 404 evicti
     calls.push({ url, init });
     if (url === '/api/notes/race') {
       if (note404) {
-        return Promise.resolve(new Response(JSON.stringify({ error: 'not found' }), { status: 404 }));
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'not found' }), { status: 404 })
+        );
       }
       return new Promise((resolve) => pendingNotes.push(resolve));
     }
@@ -395,11 +426,21 @@ test('cache coherence guards: force no-store, slow-prefetch ordering, 404 evicti
   assert.equal(calls[0].init.cache, undefined);
   assert.equal(calls[1].init.cache, 'no-store');
 
-  pendingNotes[1](Response.json({ note: { slug: 'race', title: 'Fresh Forced', content: 'v2', toc: [], tags: [] }, related: [] }));
+  pendingNotes[1](
+    Response.json({
+      note: { slug: 'race', title: 'Fresh Forced', content: 'v2', toc: [], tags: [] },
+      related: [],
+    })
+  );
   await forcedLoad;
   assert.equal(api.readCachedNote('race')?.note.title, 'Fresh Forced');
 
-  pendingNotes[0](Response.json({ note: { slug: 'race', title: 'Stale Prefetch', content: 'v1', toc: [], tags: [] }, related: [] }));
+  pendingNotes[0](
+    Response.json({
+      note: { slug: 'race', title: 'Stale Prefetch', content: 'v1', toc: [], tags: [] },
+      related: [],
+    })
+  );
   await slowPrefetch;
   assert.equal(api.readCachedNote('race')?.note.title, 'Fresh Forced');
 
@@ -414,7 +455,10 @@ test('cache coherence guards: force no-store, slow-prefetch ordering, 404 evicti
   pendingLiveRefresh(
     Response.json({
       executed: true,
-      dashboard: { modules: [{ key: 'stale', title: 'Stale', subtitle: '', enabled: true }], cooldownRemaining: 60 },
+      dashboard: {
+        modules: [{ key: 'stale', title: 'Stale', subtitle: '', enabled: true }],
+        cooldownRemaining: 60,
+      },
     })
   );
   await livePromise;
@@ -433,7 +477,14 @@ test('cache coherence guards: force no-store, slow-prefetch ordering, 404 evicti
   assert.equal(loadingCounts[loadingCounts.length - 1], 0);
   const foregroundGlobe = api.getVisitorGlobe({ silent: false });
   assert.equal(loadingCounts[loadingCounts.length - 1], 1);
-  pendingGlobe(Response.json({ home: { city: '上海', country: '中国', lat: 31.2, lon: 121.4, visits: 0, uniqueIps: 0 }, points: [{ city: '北京', country: '中国', lat: 39.9, lon: 116.4, visits: 1, uniqueIps: 1 }], totalVisits: 1, uniqueIps: 1 }));
+  pendingGlobe(
+    Response.json({
+      home: { city: '上海', country: '中国', lat: 31.2, lon: 121.4, visits: 0, uniqueIps: 0 },
+      points: [{ city: '北京', country: '中国', lat: 39.9, lon: 116.4, visits: 1, uniqueIps: 1 }],
+      totalVisits: 1,
+      uniqueIps: 1,
+    })
+  );
   await Promise.all([silentGlobe, foregroundGlobe]);
   unsub();
   assert.equal(loadingCounts[loadingCounts.length - 1], 0);

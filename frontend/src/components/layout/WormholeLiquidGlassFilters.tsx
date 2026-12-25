@@ -1,5 +1,5 @@
-import { buildLiquidDisplacementMap } from '../lab/liquidGlassMath';
 import { useEffect, useState } from 'react';
+import { buildLiquidDisplacementMap } from '../lab/liquidGlassMath';
 
 const SURFACES = [
   { id: 'nav', selector: '.site-navbar' },
@@ -27,10 +27,12 @@ const BEVEL = 16;
 
 function detectChromiumOpticalBackdrop() {
   const ua = navigator.userAgent;
-  return /(?:Chrome|Chromium|Edg)\//i.test(ua)
-    && !/Firefox|FxiOS|iPhone|iPad|iPod|CriOS|EdgiOS/i.test(ua)
-    && typeof ResizeObserver !== 'undefined'
-    && CSS.supports('backdrop-filter', 'blur(1px) url(#glass)');
+  return (
+    /(?:Chrome|Chromium|Edg)\//i.test(ua) &&
+    !/Firefox|FxiOS|iPhone|iPad|iPod|CriOS|EdgiOS/i.test(ua) &&
+    typeof ResizeObserver !== 'undefined' &&
+    CSS.supports('backdrop-filter', 'blur(1px) url(#glass)')
+  );
 }
 
 // Fragment URLs must resolve against the document after Vite extracts the CSS.
@@ -55,7 +57,11 @@ function OpticalFilters() {
       const { width, height } = element.getBoundingClientRect();
       const w = Math.round(width / 8) * 8;
       const h = Math.round(height / 2) * 2;
-      const radius = Math.min(parseFloat(getComputedStyle(element).borderTopLeftRadius), w / 2, h / 2);
+      const radius = Math.min(
+        parseFloat(getComputedStyle(element).borderTopLeftRadius),
+        w / 2,
+        h / 2
+      );
       if (!Number.isFinite(radius) || radius < BEVEL) return;
       const key = `${w}x${h}:${radius}`;
       if (sizes.get(id) === key) return;
@@ -73,7 +79,10 @@ function OpticalFilters() {
         window.clearTimeout(pending.get(target));
         // Coalesce live window resizes and the sidebar's width transition.
         if (sizes.has(surface.id)) {
-          pending.set(target, window.setTimeout(() => measure(target, surface.id), 90));
+          pending.set(
+            target,
+            window.setTimeout(() => measure(target, surface.id), 90)
+          );
         } else {
           measure(target, surface.id);
         }
@@ -136,13 +145,32 @@ function OpticalFilters() {
   return (
     <>
       <style>{ready.map(({ id, selector }) => opticalInlineCSS(id, selector)).join('\n')}</style>
-      <svg width="0" height="0" style={{ position: 'fixed', pointerEvents: 'none' }} aria-hidden="true">
+      <svg
+        width="0"
+        height="0"
+        style={{ position: 'fixed', pointerEvents: 'none' }}
+        aria-hidden="true"
+      >
         <defs>
           {ready.map(({ id }) => (
-            <filter key={id} id={`wormhole-lg-${id}`} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <filter
+              key={id}
+              id={`wormhole-lg-${id}`}
+              x="0%"
+              y="0%"
+              width="100%"
+              height="100%"
+              colorInterpolationFilters="sRGB"
+            >
               <feImage href={maps[id]} result="dispMap" preserveAspectRatio="none" />
               {/* SVG shifts by scale * (channel - 0.5). */}
-              <feDisplacementMap in="SourceGraphic" in2="dispMap" scale={2 * MAX_SHIFT} xChannelSelector="R" yChannelSelector="G" />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="dispMap"
+                scale={2 * MAX_SHIFT}
+                xChannelSelector="R"
+                yChannelSelector="G"
+              />
             </filter>
           ))}
         </defs>
@@ -178,7 +206,8 @@ export function WormholeLiquidGlassFilters() {
 
     const onMove = (event: PointerEvent) => {
       if (reduced.matches || event.pointerType === 'touch') return;
-      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(SHEEN_SELECTOR) : null;
+      const target =
+        event.target instanceof Element ? event.target.closest<HTMLElement>(SHEEN_SELECTOR) : null;
       if (active && active !== target) {
         active.style.removeProperty('--lg-sheen');
       }

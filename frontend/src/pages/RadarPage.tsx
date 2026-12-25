@@ -1,26 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass, RefreshCw } from 'lucide-react';
-import {
-  api,
-  readSWRCache,
-  type RadarModuleConfig,
-  type RadarPublicDashboard,
-} from '../lib/api';
-import { pillButton } from '../components/layout/pillButton';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Skeleton } from '../components/layout/MotionPrimitives';
-import { isWormholeTheme, useTheme } from '../lib/theme';
+import { pillButton } from '../components/layout/pillButton';
+import { DivChannelSection } from '../components/radar/DivChannelSection';
+import { DualMomentumSection } from '../components/radar/DualMomentumSection';
+import { EquityBondSpreadSection } from '../components/radar/EquityBondSpreadSection';
+import { FedCycleSection } from '../components/radar/FedCycleSection';
+import { MarketSentimentSection } from '../components/radar/MarketSentimentSection';
+import { RatioThermometerSection } from '../components/radar/RatioThermometerSection';
+import { RegimeMatrixSection } from '../components/radar/RegimeMatrixSection';
 import {
   localizeRadarText,
   RADAR_MODULE_EYEBROW,
   radarAdviceMeta,
 } from '../components/radar/radarLocale';
-import { RegimeMatrixSection } from '../components/radar/RegimeMatrixSection';
-import { DualMomentumSection } from '../components/radar/DualMomentumSection';
-import { RatioThermometerSection } from '../components/radar/RatioThermometerSection';
-import { EquityBondSpreadSection } from '../components/radar/EquityBondSpreadSection';
-import { DivChannelSection } from '../components/radar/DivChannelSection';
-import { MarketSentimentSection } from '../components/radar/MarketSentimentSection';
-import { FedCycleSection } from '../components/radar/FedCycleSection';
+import { api, type RadarModuleConfig, type RadarPublicDashboard, readSWRCache } from '../lib/api';
+import { isWormholeTheme, useTheme } from '../lib/theme';
 
 const RADAR_CACHE_KEY = 'radar_dashboard_v1';
 
@@ -227,7 +222,8 @@ export function RadarPage() {
   }
 
   const modules = data?.modules ?? [];
-  const regimeTotal = (data?.regime?.bull ?? 0) + (data?.regime?.range ?? 0) + (data?.regime?.bear ?? 0);
+  const regimeTotal =
+    (data?.regime?.bull ?? 0) + (data?.regime?.range ?? 0) + (data?.regime?.bear ?? 0);
   const bullPct = regimeTotal > 0 ? ((data?.regime?.bull ?? 0) / regimeTotal) * 100 : 0;
   const rangePct = regimeTotal > 0 ? ((data?.regime?.range ?? 0) / regimeTotal) * 100 : 0;
   const bearPct = regimeTotal > 0 ? ((data?.regime?.bear ?? 0) / regimeTotal) * 100 : 0;
@@ -253,7 +249,11 @@ export function RadarPage() {
         <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-xs tracking-[0.18em] text-ink-muted">
-              <span className={wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'} />
+              <span
+                className={
+                  wormhole ? 'wormhole-live-dot' : 'h-1.5 w-1.5 rounded-full bg-status-open'
+                }
+              />
               跨市场宏观量化观测台 · 自动定时巡检
             </div>
             <h1 className="mt-4 flex items-center gap-3 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
@@ -270,7 +270,12 @@ export function RadarPage() {
                   <circle cx="12" cy="12" r="5.6" opacity=".55" />
                   <circle cx="12" cy="12" r="1.6" fill="currentColor" />
                   <g className="wormhole-radar-spin">
-                    <path d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z" fill="#7be8ff" fillOpacity=".18" stroke="none" />
+                    <path
+                      d="M12 12V2.5A9.5 9.5 0 0 1 21.5 12Z"
+                      fill="#7be8ff"
+                      fillOpacity=".18"
+                      stroke="none"
+                    />
                     <path d="M12 12h9.5" strokeWidth="1.5" />
                   </g>
                   <circle cx="8" cy="17" r="1" fill="currentColor" />
@@ -353,9 +358,18 @@ export function RadarPage() {
             )}
           </div>
           <div className="mt-4 flex h-1 w-full overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full bg-gain transition-all duration-700" style={{ width: `${bullPct}%` }} />
-            <div className="h-full bg-status-limited transition-all duration-700" style={{ width: `${rangePct}%` }} />
-            <div className="h-full bg-loss transition-all duration-700" style={{ width: `${bearPct}%` }} />
+            <div
+              className="h-full bg-gain transition-all duration-700"
+              style={{ width: `${bullPct}%` }}
+            />
+            <div
+              className="h-full bg-status-limited transition-all duration-700"
+              style={{ width: `${rangePct}%` }}
+            />
+            <div
+              className="h-full bg-loss transition-all duration-700"
+              style={{ width: `${bearPct}%` }}
+            />
           </div>
         </div>
 
@@ -481,7 +495,9 @@ export function RadarPage() {
                 onClick={() => scrollToModule(m.key)}
                 className={pillButton(active)}
               >
-                <span className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}>
+                <span
+                  className={`font-mono text-xs tabular-nums ${active ? 'opacity-80' : 'text-ink-dim'}`}
+                >
                   {String(idx + 1).padStart(2, '0')}
                 </span>
                 <span>{localizeRadarText(m.title)}</span>

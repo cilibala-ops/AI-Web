@@ -1,5 +1,5 @@
+import { Activity, ShieldAlert, ShieldCheck, TrendingDown, TrendingUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { ShieldAlert, ShieldCheck, TrendingDown, TrendingUp, Activity } from 'lucide-react';
 import type { RadarModuleHealth, RadarRegimeMarketItem, RadarRegimeSnapshot } from '../../lib/api';
 import { chgTone, fmtNum, fmtSigned, ModuleShell } from './RadarChartPrimitives';
 import { formatNumericCode, localizeRadarText } from './radarLocale';
@@ -39,8 +39,10 @@ function phaseStyle(phase: string) {
 
 function RangeBar52W({ item }: { item: RadarRegimeMarketItem }) {
   const span = item.hi52 - item.lo52;
-  const posPct = span > 0 ? Math.max(0, Math.min(100, ((item.close - item.lo52) / span) * 100)) : 50;
-  const maPosPct = span > 0 ? Math.max(0, Math.min(100, ((item.ma250 - item.lo52) / span) * 100)) : 50;
+  const posPct =
+    span > 0 ? Math.max(0, Math.min(100, ((item.close - item.lo52) / span) * 100)) : 50;
+  const maPosPct =
+    span > 0 ? Math.max(0, Math.min(100, ((item.ma250 - item.lo52) / span) * 100)) : 50;
 
   return (
     <div className="space-y-1.5">
@@ -52,10 +54,7 @@ function RangeBar52W({ item }: { item: RadarRegimeMarketItem }) {
         <span>52周高 {fmtNum(item.hi52, item.hi52 >= 1000 ? 0 : 2)}</span>
       </div>
       <div className="relative h-2 w-full rounded-full bg-surface-2">
-        <div
-          className="h-full rounded-full bg-ink-dim/30"
-          style={{ width: `${posPct}%` }}
-        />
+        <div className="h-full rounded-full bg-ink-dim/30" style={{ width: `${posPct}%` }} />
         {/* 年线刻度 */}
         <span
           title={`年线 ${fmtNum(item.ma250, 2)}`}
@@ -156,13 +155,21 @@ export function RegimeMatrixSection({
       methodology={
         <>
           <p>
-            <b className="text-ink-2">牛熊三因子判定</b>：牛市 = 收盘 &gt; 年线（{R.maLong}日）且 {R.midMa}日线 &gt; 年线 且 收盘 &gt; {R.midMa}日线 且 年线{R.slopeDays}日斜率 &gt; {R.slopeUp}% 且 52周回撤 &gt; {R.bullDd}%；熊市 = 空头排列且（年线斜率 &lt; {R.slopeDn}% 或 52周回撤 &lt; {R.bearDeepDd}%）；其余为震荡市。
+            <b className="text-ink-2">牛熊三因子判定</b>：牛市 = 收盘 &gt; 年线（{R.maLong}日）且{' '}
+            {R.midMa}日线 &gt; 年线 且 收盘 &gt; {R.midMa}日线 且 年线{R.slopeDays}日斜率 &gt;{' '}
+            {R.slopeUp}% 且 52周回撤 &gt; {R.bullDd}%；熊市 = 空头排列且（年线斜率 &lt; {R.slopeDn}%
+            或 52周回撤 &lt; {R.bearDeepDd}%）；其余为震荡市。
           </p>
           <p>
-            <b className="text-ink-2">四项价格压力体检（0~4 级）</b>：跌破年线、近 {R.momDays} 日涨跌 &lt; {R.momBear}%、距 52 周高点回撤 &lt; {R.deepDd}%、{R.volShort}日波动÷{R.volLong}日波动 &gt; {R.volRatio}。盘中实时行情仅覆盖最新价与当日涨跌，不扰动收盘趋势结论。
+            <b className="text-ink-2">四项价格压力体检（0~4 级）</b>：跌破年线、近 {R.momDays}{' '}
+            日涨跌 &lt; {R.momBear}%、距 52 周高点回撤 &lt; {R.deepDd}%、{R.volShort}日波动÷
+            {R.volLong}日波动 &gt; {R.volRatio}
+            。盘中实时行情仅覆盖最新价与当日涨跌，不扰动收盘趋势结论。
           </p>
           <p>
-            <b className="text-ink-2">口径边界</b>：纯价格衍生代理指标，不代表含信用利差或流动性在内的五维金融危机判定。快照时间：{data.snapAt}。
+            <b className="text-ink-2">口径边界</b>
+            ：纯价格衍生代理指标，不代表含信用利差或流动性在内的五维金融危机判定。快照时间：
+            {data.snapAt}。
           </p>
         </>
       }
@@ -179,9 +186,7 @@ export function RegimeMatrixSection({
         <span className="inline-flex items-center gap-1.5 text-loss">
           <span className="h-1.5 w-1.5 rounded-full bg-loss" /> 熊市 {data.bear}
         </span>
-        <span className="ml-auto text-xs text-ink-dim">
-          最新收盘 {data.at} · 红涨绿跌
-        </span>
+        <span className="ml-auto text-xs text-ink-dim">最新收盘 {data.at} · 红涨绿跌</span>
       </div>
 
       {data.missing && data.missing.length > 0 && (
@@ -244,7 +249,9 @@ export function RegimeMatrixSection({
 
                 {/* Price & Daily Change */}
                 <div className="mt-4 flex items-baseline justify-between gap-2 border-b border-line-subtle pb-3.5">
-                  <div className={`font-mono text-2xl font-semibold tabular-nums tracking-tight ${chgTone(item.chg1)}`}>
+                  <div
+                    className={`font-mono text-2xl font-semibold tabular-nums tracking-tight ${chgTone(item.chg1)}`}
+                  >
                     {fmtSigned(item.chg1, 2)}
                   </div>
                   <div className="text-right font-mono text-xs tabular-nums text-ink-muted">
@@ -274,7 +281,13 @@ export function RegimeMatrixSection({
                   </div>
                   <div>
                     <div className="text-[11px] text-ink-dim">波动比</div>
-                    <div className={item.volRatio > R.volRatio ? 'font-semibold text-status-limited' : 'text-ink-2'}>
+                    <div
+                      className={
+                        item.volRatio > R.volRatio
+                          ? 'font-semibold text-status-limited'
+                          : 'text-ink-2'
+                      }
+                    >
                       {fmtNum(item.volRatio, 2)}×
                     </div>
                   </div>
@@ -299,7 +312,10 @@ export function RegimeMatrixSection({
                       压力 {STRESS_LABELS[item.stressLevel] ?? '—'} {item.stressLevel}/4
                     </span>
                   </div>
-                  <div className="flex items-center gap-1" aria-label={`价格压力 ${item.stressLevel}/4`}>
+                  <div
+                    className="flex items-center gap-1"
+                    aria-label={`价格压力 ${item.stressLevel}/4`}
+                  >
                     {[0, 1, 2, 3].map((dot) => (
                       <span
                         key={dot}

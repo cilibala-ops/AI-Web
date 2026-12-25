@@ -1,14 +1,10 @@
+import { ArrowUpRight, Search, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Search, X } from 'lucide-react';
-import {
-  api,
-  type KnowledgeGraph as GraphData,
-  type NoteMeta,
-} from '../lib/api';
-import { noteDetailIntent } from '../lib/routePrefetch';
-import { KnowledgeGraph } from '../components/notes/KnowledgeGraph';
 import { Skeleton } from '../components/layout/MotionPrimitives';
+import { KnowledgeGraph } from '../components/notes/KnowledgeGraph';
+import { api, type KnowledgeGraph as GraphData, type NoteMeta } from '../lib/api';
+import { noteDetailIntent } from '../lib/routePrefetch';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 
 export function NotesPage() {
@@ -69,9 +65,7 @@ export function NotesPage() {
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
-    notes.forEach((n) =>
-      n.tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1))
-    );
+    notes.forEach((n) => n.tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)));
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   }, [notes]);
 
@@ -104,7 +98,10 @@ export function NotesPage() {
           </p>
         </div>
 
-        <div ref={segRef} className="wormhole-segmented relative inline-flex border border-line text-xs">
+        <div
+          ref={segRef}
+          className="wormhole-segmented relative inline-flex border border-line text-xs"
+        >
           {isWormholeTheme(themeId) && (
             <span
               aria-hidden="true"
@@ -224,10 +221,7 @@ export function NotesPage() {
           <div className="divide-y divide-line-subtle">
             {loading
               ? [0, 1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="grid gap-4 px-6 py-6 sm:px-10 md:grid-cols-12"
-                  >
+                  <div key={i} className="grid gap-4 px-6 py-6 sm:px-10 md:grid-cols-12">
                     <Skeleton className="h-4 w-24 md:col-span-2" />
                     <div className="space-y-2 md:col-span-7">
                       <Skeleton className="h-5 w-3/4" />
