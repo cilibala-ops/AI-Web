@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Orbit, Upload } from 'lucide-react';
+import { LabRange } from './LabRange';
 import { buildLiquidDisplacementMap } from './liquidGlassMath';
 
 const presets = [
@@ -97,11 +98,12 @@ export function LiquidGlassStudio() {
 
   return (
     <section className="lab-split">
-      <div className="min-w-0">
-        <div className="relative h-[clamp(320px,52vh,540px)] overflow-hidden rounded-2xl bg-slate-950 text-white"
-          style={{ background: backdrop === 3 ? `#090f21 url("${photo}") center / cover` : backgrounds[backdrop][1] }}>
+      <div className="flex min-w-0 flex-col">
+        <div className="lab-panel relative min-h-[clamp(320px,min(52vh,100vw),540px)] flex-1 overflow-hidden border border-line bg-surface text-white">
+          <div className="absolute inset-0"
+            style={{ background: backdrop === 3 ? `url("${photo}") center / cover` : backgrounds[backdrop][1] }} />
           {backdrop === 0 && <Orbits />}
-          <div className="absolute inset-x-5 top-5 flex justify-between font-mono text-[11px] tracking-widest [text-shadow:0_1px_5px_black]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between bg-linear-to-b from-black/65 to-transparent p-4 font-mono text-[11px] tracking-wider sm:p-6">
             <span>03 / OPTICS</span><span>{width} × 152</span>
           </div>
           <svg width="0" height="0" aria-hidden="true">
@@ -137,7 +139,7 @@ export function LiquidGlassStudio() {
             <div><div className="text-xl font-semibold tracking-tight">Liquid Glass</div>
               <div className="mt-1 font-mono text-[10px] tracking-[.22em]">OBSERVATORY</div></div>
           </div>
-          <span className="absolute bottom-4 left-5 rounded-full bg-black/40 px-3 py-1 text-xs">拖动镜片 · 移动光标查看高光</span>
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 to-transparent p-4 text-xs sm:p-6">拖动镜片 · 移动光标查看高光</span>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           {backgrounds.map(([name], i) => <button key={name} className="choice" aria-pressed={backdrop === i} onClick={() => choose(i)}>{name}</button>)}
@@ -150,20 +152,20 @@ export function LiquidGlassStudio() {
         </div>
         <p className="mt-3 text-xs leading-5 text-ink-dim">图片仅在本机预览。建议使用 Chromium 浏览器查看 SVG 折射效果。</p>
       </div>
-      <div>
-        <div className="caption">01 &nbsp; / &nbsp; LIQUID GLASS STUDIO</div>
-        <h2 className="mt-2">iOS 27 液态玻璃</h2>
+      <div className="lab-panel flex min-w-0 flex-col border border-line bg-surface p-4 sm:p-6">
+        <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">03 / LIQUID GLASS STUDIO</div>
+        <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink">iOS 27 液态玻璃</h2>
         <div className="my-5 flex flex-wrap gap-2">
           {presets.map(p => <button key={p.name} className="choice" aria-pressed={settings.name === p.name} onClick={() => set(p)}>{p.name}</button>)}
         </div>
         {controls.map(([key, label, min, max, unit]) => (
-          <label key={key} className="mb-4 block text-xs">
-            <span className="flex justify-between">{label}<span className="font-mono text-ink-muted">{settings[key]} {unit}</span></span>
-            <input type="range" min={min} max={max} value={settings[key]} className="mt-1 block h-4 w-full"
-              onChange={e => set({ ...settings, [key]: +e.target.value, name: '' })} />
+          <label key={key} className="mb-3 flex flex-col gap-1 text-xs">
+            <span className="flex justify-between">{label}<span className="font-mono text-accent">{settings[key]} {unit}</span></span>
+            <LabRange min={min} max={max} value={settings[key]} valueText={`${settings[key]} ${unit}`}
+              onChange={value => set({ ...settings, [key]: value, name: '' })} />
           </label>
         ))}
-        <button className="primary mt-2 w-full" onClick={copy}><Copy size={15} />{status || '复制 CSS + SVG Filter'}</button>
+        <button className="primary mt-auto w-full bg-accent text-accent-ink" onClick={copy}><Copy size={15} />{status || '复制 CSS + SVG Filter'}</button>
       </div>
     </section>
   );

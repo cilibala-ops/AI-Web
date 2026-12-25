@@ -1,33 +1,145 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { subscribeLoading } from '../../lib/api';
 
+type ProgressPhase = 'idle' | 'loading' | 'finishing' | 'fading';
+
 /**
- * Whisper-thin 1px accent progress beam sitting seamlessly along the navbar bottom border
- * whenever route chunks or API requests are in flight.
+ * Luminous left-to-right progress glow along the bottom rim of the navbar
+ * (or fixed at the viewport top on admin routes) whenever API requests are in flight.
  */
-export function TopProgressBar() {
-  const [active, setActive] = useState(false);
+export function TopProgressBar({ variant = 'fixed' }: { variant?: 'navbar' | 'fixed' }) {
+  const [phase, setPhase] = useState<ProgressPhase>('idle');
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    let hideTimer: ReturnType<typeof setTimeout> | null = null;
-    return subscribeLoading((pendingCount) => {
+    let currentPhase: ProgressPhase = 'idle';
+    let trickleTimer: ReturnType<typeof setInterval> | null = null;
+    let fadeTimer: ReturnType<typeof setTimeout> | null = null;
+    let resetTimer: ReturnType<typeof setTimeout> | null = null;
+    let rafA: number | null = null;
+    let rafB: number | null = null;
+
+    const clearTimers = () => {
+      if (trickleTimer) {
+        clearInterval(trickleTimer);
+        trickleTimer = null;
+      }
+      if (fadeTimer) {
+        clearTimeout(fadeTimer);
+        fadeTimer = null;
+      }
+      if (resetTimer) {
+        clearTimeout(resetTimer);
+        resetTimer = null;
+      }
+      if (rafA !== null) {
+        cancelAnimationFrame(rafA);
+        rafA = null;
+      }
+      if (rafB !== null) {
+        cancelAnimationFrame(rafB);
+        rafB = null;
+      }
+    };
+
+    const startTrickle = () => {
+      if (trickleTimer) clearInterval(trickleTimer);
+      trickleTimer = setInterval(() => {
+        setProgress((prev) => {
+          if (prev >= 90) return prev;
+          return Math.min(90, prev + Math.max(1.2, (90 - prev) * 0.2));
+        });
+      }, 240);
+    };
+
+    const unsubscribe = subscribeLoading((pendingCount) => {
       if (pendingCount > 0) {
-        if (hideTimer) clearTimeout(hideTimer);
-        setActive(true);
-      } else {
-        hideTimer = setTimeout(() => setActive(false), 180);
+        if (fadeTimer) {
+          clearTimeout(fadeTimer);
+          fadeTimer = null;
+        }
+        if (resetTimer) {
+          clearTimeout(resetTimer);
+          resetTimer = null;
+        }
+        if (currentPhase === 'loading') return;
+
+        const fromIdle = currentPhase === 'idle' || currentPhase === 'fading';
+        currentPhase = 'loading';
+        setPhase('loading');
+
+        if (fromIdle) {
+          setProgress(0);
+          rafA = requestAnimationFrame(() => {
+            rafA = null;
+            rafB = requestAnimationFrame(() => {
+              rafB = null;
+              if (currentPhase === 'loading') setProgress(28);
+            });
+          });
+        }
+        startTrickle();
+      } else if (currentPhase === 'loading') {
+        if (trickleTimer) {
+          clearInterval(trickleTimer);
+          trickleTimer = null;
+        }
+        if (rafA !== null) {
+          cancelAnimationFrame(rafA);
+          rafA = null;
+        }
+        if (rafB !== null) {
+          cancelAnimationFrame(rafB);
+          rafB = null;
+        }
+
+        currentPhase = 'finishing';
+        setPhase('finishing');
+        rafA = requestAnimationFrame(() => {
+          rafA = null;
+          setProgress(100);
+        });
+
+        fadeTimer = setTimeout(() => {
+          fadeTimer = null;
+          currentPhase = 'fading';
+          setPhase('fading');
+          resetTimer = setTimeout(() => {
+            resetTimer = null;
+            currentPhase = 'idle';
+            setPhase('idle');
+            setProgress(0);
+          }, 380);
+        }, 380);
       }
     });
+
+    return () => {
+      clearTimers();
+      unsubscribe();
+    };
   }, []);
+
+  const visible = phase === 'loading' || phase === 'finishing';
+  const containerClass =
+    variant === 'navbar'
+      ? 'nav-loading-glow pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]'
+      : 'nav-loading-glow nav-loading-glow--fixed pointer-events-none fixed inset-x-0 top-0 z-50 h-3 overflow-hidden';
 
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-x-0 top-14 z-50 h-[1px] overflow-hidden transition-opacity duration-300 ${
-        active ? 'opacity-100' : 'opacity-0'
-      }`}
+      data-phase={phase}
+      className={`${containerClass} ${visible ? 'opacity-100' : 'opacity-0'}`}
     >
-      <div className="apple-progress-bar h-full w-1/3 bg-gradient-to-r from-transparent via-accent to-transparent" />
+      <div
+        className="nav-loading-beam"
+        style={{ transform: `translate3d(${progress - 100}%, 0, 0)` }}
+      >
+        <span className="nav-loading-bloom" />
+        <span className="nav-loading-edge" />
+        <span className="nav-loading-spark" />
+      </div>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useTheme } from '../../lib/theme';
 import type { SiteConfig } from '../../lib/api';
 import { changelogIntent } from '../../lib/changelogRoute';
 import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
+import { TopProgressBar } from './MotionPrimitives';
 
 const navItems = [
   { to: '/', label: '首页' },
@@ -290,6 +291,8 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           {mobileItems}
         </div>
       ))}
+
+      <TopProgressBar variant="navbar" />
     </header>
   );
 }

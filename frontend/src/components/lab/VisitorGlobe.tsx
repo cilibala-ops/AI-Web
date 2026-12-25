@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Radio, RotateCcw } from 'lucide-react';
 import { api, type GlobePoint, type VisitorGlobeData } from '../../lib/api';
+import { useTheme } from '../../lib/theme';
 import { usePresence } from '../../lib/presence';
 import { arc, geometry, vector, type Vector } from './globeGeometry';
 
@@ -18,6 +19,16 @@ function buildSceneData(data: VisitorGlobeData | null) {
   return { base, origin, cities, arcs };
 }
 
+function globePalette() {
+  const style = getComputedStyle(document.documentElement);
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    ocean: token('--bg'), grid: token('--line'), dots: token('--ink-dim'),
+    accent: token('--accent'), glow: token('--accent-soft'), ink: token('--ink'),
+    home: token('--gold') || token('--accent'), live: token('--status-open'),
+  };
+}
+
 function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
@@ -26,8 +37,15 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
   const seenPing = useRef(lastPing?.id);
   const pulse = useRef({ label: '', start: -5000 });
   const reset = useRef(() => {});
+  const { themeId } = useTheme();
+  const palette = useRef<ReturnType<typeof globePalette> | null>(null);
   const scene = useRef(buildSceneData(data));
   const repaint = useRef(() => {});
+  // Switching skins only repaints the current view, preserving the drag and animation loop.
+  useLayoutEffect(() => {
+    palette.current = globePalette();
+    repaint.current();
+  }, [themeId]);
   useEffect(() => {
     scene.current = buildSceneData(data);
     repaint.current();
@@ -52,7 +70,8 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
     reset.current = () => { yaw = 1.76; pitch = .45; vx = vy = 0; render(performance.now()); };
 
     function render(now: number, advance = false) {
-      if (!radius) return;
+      if (!radius || !palette.current) return;
+      const colors = palette.current;
       const { base, origin, cities, arcs } = scene.current;
       if (advance) {
         const dt = previous ? Math.min(2, (now - previous) / 33) : 1;
@@ -77,14 +96,16 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         else { ctx.fillStyle = color; ctx.fill(); }
       }
       ctx.clearRect(-width / 2, -height / 2, width, height);
-      ctx.shadowColor = '#339cff77'; ctx.shadowBlur = 34;
-      circle(0, 0, radius, '#0b1a34');
+      ctx.shadowColor = colors.glow; ctx.shadowBlur = 34;
+      circle(0, 0, radius, colors.ocean);
       ctx.shadowBlur = 0;
-      circle(0, 0, radius, '#8adfff77', true);
+      ctx.globalAlpha = .5;
+      circle(0, 0, radius, colors.accent, true);
+      ctx.globalAlpha = 1;
       const age = now - pulse.current.start;
       if (!reduced.matches && age < 1800) {
         ctx.globalAlpha = 1 - age / 1800;
-        circle(0, 0, radius * (1 + age / 8500), '#77efff', true);
+        circle(0, 0, radius * (1 + age / 8500), colors.accent, true);
         ctx.globalAlpha = 1;
       }
       for (const [i, paths] of [grid, arcs].entries()) {
@@ -98,23 +119,27 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
           }
         }
         ctx.shadowBlur = i ? 6 : 0;
-        ctx.strokeStyle = i ? '#78ecffaf' : '#5cb8ff21';
+        ctx.globalAlpha = i ? .75 : .65;
+        ctx.strokeStyle = i ? colors.accent : colors.grid;
         ctx.stroke();
         ctx.shadowBlur = 0;
       }
       dots.forEach((group, i) => {
-        ctx.fillStyle = i ? '#85c8f3ab' : '#6285b374';
+        ctx.globalAlpha = i ? .62 : .42;
+        ctx.fillStyle = i ? colors.accent : colors.dots;
         const d = Math.min(2.6, radius / 85) * (i ? 1 : .62);
         for (const point of group) if (project(point)) ctx.fillRect(u - d/2, v - d/2, d, d);
       });
+      ctx.globalAlpha = 1;
       let nearest = 15;
       hover = false;
       function marker(point: GlobePoint, label: string, baseMarker = false) {
         const ping = age < 2000 && pulse.current.label === label;
         const online = live.current.has(label);
-        const color = baseMarker ? '#ffc57e' : online || ping ? '#79ffe2' : '#edf6ff';
+        const color = baseMarker ? colors.home : online || ping ? colors.live : colors.ink;
         const r = baseMarker ? 4.4 : Math.min(5, 2 + Math.log10(point.visits + 1));
-        ctx.shadowBlur = 10; ctx.shadowColor = color;
+        circle(u, v, r + 1.5, colors.ocean);
+        ctx.shadowBlur = 6; ctx.shadowColor = colors.glow;
         circle(u, v, r, color);
         ctx.shadowBlur = 0;
         if (baseMarker || online || ping) {
@@ -125,7 +150,13 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         }
         if (baseMarker) {
           ctx.fillStyle = color; ctx.font = '11px monospace';
-          ctx.fillText(`${point.city} · HOME`, u - 36, v - 15);
+          const text = `${point.city} · HOME`;
+          const left = Math.max(8 - width / 2, Math.min(u - 36, width / 2 - ctx.measureText(text).width - 8));
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = colors.ocean;
+          ctx.strokeText(text, left, v - 15);
+          ctx.lineWidth = 1;
+          ctx.fillText(text, left, v - 15);
         }
         const distance = Math.hypot(x - width / 2 - u, y - height / 2 - v);
         if (distance < nearest && !drag) {
@@ -204,12 +235,12 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
 
   const activeHome = data?.home ?? home;
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_center,#102649,#040917_75%)] text-white">
-      <canvas ref={canvas} aria-label="三维访客星球，可拖动旋转" className="block h-[clamp(360px,58vh,600px)] w-full touch-none cursor-grab active:cursor-grabbing" />
-      <div className="pointer-events-none absolute left-5 top-5 font-mono text-[11px] tracking-widest text-cyan-200">{formatCoord(activeHome.lat, 'N', 'S')} &nbsp; {formatCoord(activeHome.lon, 'E', 'W')}</div>
-      <button className="absolute right-4 top-4 rounded-full border border-white/25 p-2" aria-label="复位星球" onClick={() => reset.current()}><RotateCcw size={15} /></button>
-      <span className="pointer-events-none absolute bottom-4 left-5 text-xs text-slate-300">拖动旋转 · 悬停或轻触查看城市</span>
-      <div hidden ref={tooltip} className="pointer-events-none absolute w-44 whitespace-pre-line rounded-lg border border-white/20 bg-slate-950/90 p-2 text-xs" />
+    <div className="lab-panel relative min-h-[clamp(320px,min(58vh,100vw),600px)] overflow-hidden border border-line bg-surface bg-[radial-gradient(ellipse_at_center,var(--accent-soft),transparent_75%)]">
+      <canvas ref={canvas} aria-label="三维访客星球，可拖动旋转" className="absolute inset-0 h-full w-full touch-none cursor-grab active:cursor-grabbing" />
+      <div className="pointer-events-none absolute left-4 top-6 font-mono text-[11px] tracking-wider text-ink-muted sm:left-6">{formatCoord(activeHome.lat, 'N', 'S')} &nbsp; {formatCoord(activeHome.lon, 'E', 'W')}</div>
+      <button className="choice absolute right-4 top-4" aria-label="复位星球" onClick={() => reset.current()}><RotateCcw size={15} /></button>
+      <span className="pointer-events-none absolute bottom-4 left-4 text-xs text-ink-muted sm:bottom-6 sm:left-6">拖动旋转 · 悬停或轻触查看城市</span>
+      <div hidden ref={tooltip} className="lab-tooltip pointer-events-none absolute w-44 whitespace-pre-line border border-line-strong bg-bg p-2 text-xs text-ink" />
     </div>
   );
 }
@@ -238,20 +269,26 @@ export function VisitorGlobe() {
   return (
     <section className="lab-split">
       <GlobeCanvas data={data} />
-      <div className="flex flex-col gap-5">
-        <div><div className="caption">01 &nbsp; / &nbsp; VISITOR RADAR</div><h2 className="mt-2">访客星球</h2></div>
-        <div className="grid grid-cols-3 border-y border-line py-5">
+      <div className="lab-panel flex min-w-0 flex-col gap-5 border border-line bg-surface p-4 sm:p-6">
+        <div>
+          <div className="font-mono text-xs tracking-[0.14em] text-ink-dim">01 / VISITOR RADAR</div>
+          <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink">访客星球</h2>
+        </div>
+        <div className="flex justify-between gap-2 border-y border-line py-4">
           {[[data?.points.length, '城市'], [data?.uniqueIps, '访客数量'], [data?.totalVisits, '访问次数']].map(([n, label]) => (
-            <div key={label}><strong className="block font-mono text-xl">{n?.toLocaleString() ?? '—'}</strong><span className="text-xs text-ink-muted">{label}</span></div>
+            <div key={label} className="min-w-0">
+              <strong className="block break-words font-mono text-base text-ink sm:text-lg">{n?.toLocaleString() ?? '—'}</strong>
+              <span className="text-xs text-ink-muted">{label}</span>
+            </div>
           ))}
         </div>
         <p className="text-xs leading-5 text-ink-muted">{failed ? '分布读取失败，稍后自动重试。' : !data?.points.length && data ? '暂时没有可定位的公开访问。' : `仅统计可定位的公网访问，位置按城市或地区聚合。亮线连接访问最频繁的 64 个城市与${data?.home?.city || home.city}。`}</p>
         <div className="flex items-center gap-2 text-sm"><Radio size={17} className={connected ? 'text-status-open' : 'text-ink-dim'} />{connected ? `${onlineCount} 人同频` : '正在连接观测站…'}</div>
-        <div className="flex max-h-32 flex-wrap gap-2 overflow-auto">
-          {locations.map(({ label, count }) => <span key={label} className="rounded-lg bg-surface-2 px-3 py-1.5 text-xs">{label} · {count}</span>)}
+        <div className="flex max-h-32 flex-wrap gap-2 overflow-auto empty:hidden">
+          {locations.map(({ label, count }) => <span key={label} className="lab-chip border border-line bg-surface-2 px-2 py-1 text-xs text-ink-body">{label} · {count}</span>)}
         </div>
         <div className="mt-auto text-xs text-ink-muted" aria-live="polite">{lastPing ? '✦ 最近的脉冲来自 ' + lastPing.label : '等待第一束星光…'}</div>
-        <button className="primary" disabled={!!status} onClick={async () => {
+        <button className="primary bg-accent text-accent-ink" disabled={!!status} onClick={async () => {
           setStatus('正在发送…');
           try { await sendPing(.15 + Math.random() * .7, .2 + Math.random() * .6); setStatus('✦ 脉冲已发送'); }
           catch (e) { setStatus(e instanceof Error ? e.message : '发送失败'); }

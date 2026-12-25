@@ -99,12 +99,6 @@ export function downloadCard(
       const sr = i % 7 === 0 ? 1.5 : 1;
       ctx.fillRect(sx, sy, sr, sr);
     }
-  } else if (!light) {
-    const glow = ctx.createRadialGradient(580, 60, 0, 580, 60, 320);
-    glow.addColorStop(0, 'rgba(125, 195, 255, 0.10)');
-    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, 720, 560);
   }
 
   function text(value: string, x: number, y: number, size = 14, color = ink, bold = false, align: CanvasTextAlign = 'left', limit = 640) {
@@ -127,7 +121,7 @@ export function downloadCard(
 
   // 3. Inner Glass / Surface Card mirroring the live UI
   const cardX = 36, cardY = 122, cardW = 648, cardH = 362;
-  roundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+  roundedRect(ctx, cardX, cardY, cardW, cardH, wormhole ? 16 : 0);
   ctx.fillStyle = surface;
   ctx.fill();
   ctx.strokeStyle = line;
@@ -180,15 +174,17 @@ export function downloadCard(
 
   // Gradient area fill under NDX curve
   const area = ctx.createLinearGradient(0, 0, 0, plotH);
-  area.addColorStop(0, light ? 'rgba(198, 62, 33, 0.22)' : 'rgba(121, 236, 255, 0.24)');
-  area.addColorStop(1, light ? 'rgba(198, 62, 33, 0.0)' : 'rgba(121, 236, 255, 0.0)');
+  area.addColorStop(0, accent);
+  area.addColorStop(1, 'transparent');
   ctx.beginPath();
   ctx.moveTo(0, plotH);
   r.points.forEach((p, i) => ctx.lineTo(x(i), y(p.value)));
   ctx.lineTo(plotW, plotH);
   ctx.closePath();
   ctx.fillStyle = area;
+  ctx.globalAlpha = .24;
   ctx.fill();
+  ctx.globalAlpha = 1;
 
   // Principal dashed line
   ctx.beginPath();

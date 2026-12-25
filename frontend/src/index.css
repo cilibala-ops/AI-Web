@@ -595,8 +595,103 @@ html.theme-switching * {
   animation: appleShimmer 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-.apple-progress-bar {
-  animation: progressSweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+.nav-loading-glow {
+  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-loading-glow[data-phase="loading"] {
+  transition: opacity 0.16s ease-out;
+}
+
+.nav-loading-beam {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 14px;
+  will-change: transform;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-loading-glow[data-phase="idle"] .nav-loading-beam {
+  transition: none;
+}
+
+.nav-loading-glow[data-phase="finishing"] .nav-loading-beam {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-loading-bloom {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--accent) 26%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 8%, transparent) 46%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.18) 0%, rgb(0 0 0 / 0.72) 68%, #000 100%);
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.18) 0%, rgb(0 0 0 / 0.72) 68%, #000 100%);
+}
+
+.nav-loading-edge {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 16%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 72%, transparent) 66%,
+    var(--accent) 92%,
+    color-mix(in srgb, #ffffff 82%, var(--accent)) 100%
+  );
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 3px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+.nav-loading-spark {
+  position: absolute;
+  right: -12px;
+  bottom: -2px;
+  width: 96px;
+  height: 16px;
+  background: radial-gradient(
+    ellipse at 86% 100%,
+    color-mix(in srgb, #ffffff 60%, var(--accent)) 0%,
+    color-mix(in srgb, var(--accent) 34%, transparent) 42%,
+    transparent 74%
+  );
+}
+
+.nav-loading-glow--fixed .nav-loading-beam {
+  top: 0;
+  bottom: auto;
+  height: 10px;
+}
+
+.nav-loading-glow--fixed .nav-loading-bloom {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--accent) 22%, transparent) 0%,
+    transparent 100%
+  );
+}
+
+.nav-loading-glow--fixed .nav-loading-edge {
+  top: 0;
+  bottom: auto;
+}
+
+.nav-loading-glow--fixed .nav-loading-spark {
+  top: -2px;
+  bottom: auto;
+  background: radial-gradient(
+    ellipse at 86% 0%,
+    color-mix(in srgb, #ffffff 60%, var(--accent)) 0%,
+    color-mix(in srgb, var(--accent) 34%, transparent) 42%,
+    transparent 74%
+  );
 }
 
 /* Smooth Apple-style scroll / data reveal */
@@ -620,9 +715,11 @@ html.theme-switching * {
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-page-enter,
-  .apple-shimmer,
-  .apple-progress-bar {
+  .apple-shimmer {
     animation: none !important;
+  }
+  .nav-loading-beam {
+    transition-duration: 0.12s !important;
   }
   .reveal-hidden {
     opacity: 1;
@@ -1409,6 +1506,7 @@ html.theme-switching * {
     :is(
       .site-navbar,
       .wormhole-copy a,
+      .lab .primary:enabled,
       .wormhole-orbit .log-node,
       .theme-switcher-popover,
       dialog[aria-labelledby="subscription-title"],
@@ -1585,7 +1683,22 @@ html.theme-switching * {
   .wormhole-mobile-menu button { border-radius: 10px; }
   .wormhole-mobile-menu .bg-bg { background: rgb(255 255 255 / 0.05); }
   .wormhole-mobile-menu a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-  .site-navbar + .fixed, .wormhole-content .fixed.top-14 { top: 80px; width: var(--wormhole-width); margin-inline: auto; }
+  .wormhole-content .fixed.top-14 { top: 80px; width: var(--wormhole-width); margin-inline: auto; }
+  .site-navbar .nav-loading-beam { height: 18px; }
+  .site-navbar .nav-loading-bloom {
+    background: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--accent) 34%, transparent) 0%,
+      color-mix(in srgb, var(--accent) 12%, transparent) 44%,
+      transparent 100%
+    );
+  }
+  .site-navbar .nav-loading-edge {
+    height: 2px;
+    box-shadow:
+      0 0 12px color-mix(in srgb, var(--accent) 72%, transparent),
+      0 0 4px color-mix(in srgb, #ffffff 55%, var(--accent));
+  }
 
   .wormhole-hero {
     position: relative;
@@ -1876,7 +1989,7 @@ html.theme-switching * {
     .wormhole-top-scrim { height: 84px; }
     .site-navbar { top: 10px; margin-top: 13px; }
     .site-navbar > div:first-child { height: 56px; }
-    .site-navbar + .fixed, .wormhole-content .fixed.top-14 { top: 67px; }
+    .wormhole-content .fixed.top-14 { top: 67px; }
     .wormhole-hero { min-height: 442px; }
     .wormhole-copy { width: 48%; padding-left: 6px; }
     .wormhole-copy p { font-size: 13px; line-height: 1.9; margin-top: 18px; }

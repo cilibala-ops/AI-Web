@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 import { embeddedLatestDate, history, mergeHistory, milestones, simulate, type Mode, type Result } from '../../lib/ndxHistory';
+import { LabRange } from './LabRange';
 import { chart, cutoff, downloadCard, metrics, money } from './ndxCard';
 
 function Curve({ result }: { result: Result }) {
@@ -15,14 +16,14 @@ function Curve({ result }: { result: Result }) {
   const path = (key: 'value' | 'principal') => points.map((p, i) => x(i) + ',' + y(p[key])).join(' ');
   const events = milestones.map(([date, label]) => ({ date, label, i: points.findIndex(p => p.month === date) })).filter(m => m.i >= 0);
   return (
-    <div>
-      <div className="my-5 flex flex-wrap justify-between gap-2 font-mono text-xs">
+    <div className="@container">
+      <div className="my-5 grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] gap-1 break-words font-mono text-[11px] @[240px]:text-xs @lg:grid-cols-3">
         <strong>{active.month}</strong>
-        <span className="text-ink-muted">┄ 本金 {money(active.principal)}</span>
-        <span className="text-accent">● 纳指 100 {money(active.value)}</span>
+        <span className="text-center text-ink-muted">┄ 本金 <span className="block @lg:inline">{money(active.principal)}</span></span>
+        <span className="text-right text-accent">● 纳指 100 <span className="block @lg:inline">{money(active.value)}</span></span>
       </div>
       <svg viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label="人民币市值与累计本金比较"
-        className="h-[clamp(180px,27vh,300px)] w-full touch-pan-y overflow-visible"
+        className="h-[clamp(180px,min(27vh,60vw),300px)] w-full touch-pan-y overflow-visible"
         onPointerLeave={() => highlight(null)} onPointerMove={e => {
           const rect = e.currentTarget.getBoundingClientRect();
           highlight(Math.max(0, Math.min(end, Math.round((e.clientX - rect.left) / rect.width * end))));
@@ -45,7 +46,7 @@ function Curve({ result }: { result: Result }) {
         <circle cx={x(current)} cy={y(active.value)} r="6" fill="var(--accent)" />
       </svg>
       <div className="mt-2 flex justify-between font-mono text-xs text-ink-dim"><span>{points[0].month}</span><span>{points[end].month} *</span></div>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 grid gap-2 @[340px]:flex @[340px]:flex-wrap">
         {events.map(({ i, date, label }) => <button key={date} className="choice" aria-pressed={current === i}
           onClick={() => highlight(current === i ? null : i)}>{date} · {label}</button>)}
       </div>
@@ -87,16 +88,16 @@ export function NdxTimeMachine() {
   const strategy = (mode === 'dca' ? '每月定投 ' : '一次投入 ') + money(Number(amount));
   return (
     <section>
-      <div className="caption">02 &nbsp; / &nbsp; NASDAQ-100 TIME MACHINE</div>
-      <h2 className="mt-2">{headline}</h2>
-      <div className="my-5 flex flex-wrap gap-2">
+      <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">02 / NASDAQ-100 TIME MACHINE</div>
+      <h2 className="mt-2 text-balance text-lg font-semibold tracking-tight text-ink sm:text-xl">{headline}</h2>
+      <div className="my-5 grid gap-2 min-[460px]:grid-cols-2 lg:flex lg:flex-wrap">
         {presets.map(([title, from, sum, type]) => (
           <button key={title} className="choice" aria-pressed={start === from && mode === type && +amount === sum}
             onClick={() => { setStart(from); setAmount(String(sum)); setMode(type); }}>{title}</button>
         ))}
       </div>
       <div className="lab-split">
-        <div className="min-w-0 rounded-2xl border border-line p-4 sm:p-6">
+        <div className="lab-panel min-w-0 border border-line bg-surface p-4 sm:p-6">
           {r ? <>
             <div className="grid grid-cols-2 gap-4 border-b border-line pb-5 xl:grid-cols-4">
               {metrics(r).map(([label, value], i) => <div key={label}>
@@ -105,18 +106,19 @@ export function NdxTimeMachine() {
               </div>)}
             </div>
             <Curve key={start} result={r} />
-          </> : <p role="alert">请输入 1 至 100,000,000 元的金额。</p>}
+          </> : <p role="alert" className="text-sm text-danger">请输入 1 至 100,000,000 元的金额。</p>}
         </div>
-        <div className="flex flex-col gap-4 text-sm">
+        <div className="lab-panel flex min-w-0 flex-col gap-5 border border-line bg-surface p-4 text-xs sm:p-6">
           <div className="grid grid-cols-2 gap-2">
             <button className="choice" aria-pressed={mode === 'lump'} onClick={() => setMode('lump')}>一次投入</button>
             <button className="choice" aria-pressed={mode === 'dca'} onClick={() => setMode('dca')}>每月定投</button>
           </div>
-          <label className="flex flex-col gap-2">起始月份 · {series[start].month}
-            <input type="range" min={0} max={series.length - 2} value={start} onChange={e => setStart(+e.target.value)} />
+          <label className="flex flex-col gap-1">
+            <span className="flex justify-between">起始月份<span className="font-mono text-accent">{series[start].month}</span></span>
+            <LabRange min={0} max={series.length - 2} value={start} valueText={series[start].month} onChange={setStart} />
           </label>
           <label className="flex flex-col gap-2">{mode === 'dca' ? '每月投入' : '投入金额'}（人民币）
-            <input type="number" min={1} max={1e8} value={amount} onChange={e => setAmount(e.target.value)} />
+            <input type="number" className="min-w-0 border border-line bg-surface-2 px-3 py-2 font-mono text-sm text-ink" min={1} max={1e8} value={amount} onChange={e => setAmount(e.target.value)} />
           </label>
           {r && <dl className="space-y-2 border-y border-line py-4 text-xs text-ink-muted">
             {[
@@ -124,9 +126,9 @@ export function NdxTimeMachine() {
               ['期末市值', money(r.value)],
               ['累计收益', (r.value >= r.principal ? '+' : '') + money(r.value - r.principal)],
             ].map(([label, value]) =>
-              <div key={label} className="flex justify-between"><dt>{label}</dt><dd className="font-mono text-ink">{value}</dd></div>)}
+              <div key={label} className="flex flex-wrap justify-between gap-x-2"><dt>{label}</dt><dd className="font-mono text-ink">{value}</dd></div>)}
           </dl>}
-          <button className="primary mt-auto" disabled={!r} onClick={() => {
+          <button className="primary mt-auto bg-accent text-accent-ink" disabled={!r} onClick={() => {
             if (!r) return;
             try {
               downloadCard(

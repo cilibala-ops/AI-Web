@@ -13,6 +13,7 @@ const SURFACE_SELECTOR = SURFACES.map(({ selector }) => selector).join(', ');
 const SHEEN_SELECTOR = [
   '.site-navbar',
   '.wormhole-copy a',
+  '.lab .primary:enabled',
   '.wormhole-orbit .log-node',
   '.theme-switcher-popover',
   'dialog[aria-labelledby="subscription-title"]',
