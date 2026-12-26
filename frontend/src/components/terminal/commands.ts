@@ -9,7 +9,20 @@ export const routes = {
   lab: '/lab',
   changelog: '/changelog',
 };
-const pets = ['fly', 'jetpack', 'wave', 'walk', 'evolve', 'transform', 'sleep', 'wake'];
+const pets = [
+  'fly',
+  'jetpack',
+  'wave',
+  'walk',
+  'skill',
+  'evolve',
+  'transform',
+  'luffy',
+  'astro',
+  'switch',
+  'sleep',
+  'wake',
+];
 const commands = [
   'help',
   'whoami',
@@ -49,7 +62,7 @@ export const help = [
   'whoami    当前身份       neofetch    观测站状态',
   'ls        站点目录       open <站点>  跳转页面',
   'theme [id]              查看或切换主题',
-  'pet <fly|wave|walk|evolve|sleep|wake> 呼叫 Astro-Bot',
+  'pet <luffy|astro|switch|skill|fly|wave|walk|evolve|sleep|wake> 操控桌宠',
   'ping      发送星光脉冲    clear       清屏',
   'exit      退出终端       help        命令列表',
 ].join('\n');

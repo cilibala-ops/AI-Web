@@ -18,13 +18,20 @@ const { outputText } = ts.transpileModule(source('components/pet/petEngine.ts'),
 // Deliberately provide no require, React, window, or storage.
 vm.runInNewContext(outputText, { exports: engine });
 const {
+  LUFFY_CHARACTER_ID,
+  LUFFY_FORM_META,
+  LUFFY_SKILLS_BY_FORM,
   PET_FORM_META,
   advancePetFormImmediate,
   clampPetPosition,
   createInitialPetState,
+  getPetFormMeta,
+  getPetSkillMeta,
+  getPetSkills,
   nextPetForm,
   pickJetpackVariant,
   pickNextAutonomousAction,
+  pickPetSkill,
   readPetPrefs,
   resolvePetSpeech,
   scheduleNextFormCheck,
@@ -206,7 +213,7 @@ const sitePetCode = ts.transpileModule(source('components/pet/SitePet.tsx'), {
   },
 }).outputText;
 
-function petButton(state) {
+function petButton(state, character = { id: 'astro-bot', name: 'Astro-Bot' }) {
   const changes = [];
   let button;
   function jsx(tag, props) {
@@ -226,7 +233,8 @@ function petButton(state) {
     'react-router-dom': { useLocation: () => context },
     '../../lib/theme': { useTheme: () => context },
     './pet.css': {},
-    './characters/registry': { getPetCharacter: () => ({ name: 'Astro-Bot' }) },
+    './characters/LuffyStageVfx': { LuffyStageVfx: () => null },
+    './characters/registry': { getPetCharacter: () => character },
     './petEngine': { ...engine, createInitialPetState: () => state },
   };
   const exports = {};
@@ -1029,4 +1037,536 @@ test('AstroBotSvg renders Proposal A articulated forms, mid-transform rigs, walk
   const petCss = source('components/pet/pet.css');
   assert.match(petCss, /\.site-pet-chassis[\s\S]*filter:\s*none;/);
   assert.doesNotMatch(petCss, /drop-shadow\(/);
+});
+
+function loadLuffyRenderer() {
+  const baseRequire = createRequire(import.meta.url);
+  const spritesCode = ts.transpileModule(source('components/pet/characters/luffySprites.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const spritesMod = {};
+  vm.runInNewContext(spritesCode, {
+    exports: spritesMod,
+    require: (id) =>
+      id.endsWith('.png')
+        ? { __esModule: true, default: '/mock/' + id.split('/').pop() }
+        : baseRequire(id),
+  });
+
+  const { outputText } = ts.transpileModule(source('components/pet/characters/LuffySvg.tsx'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2020,
+    },
+  });
+  const components = {};
+  vm.runInNewContext(outputText, {
+    exports: components,
+    require: (id) => (id === './luffySprites' ? spritesMod : baseRequire(id)),
+  });
+  const vfxCode = ts.transpileModule(source('components/pet/characters/LuffyStageVfx.tsx'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText;
+  const vfxMod = {};
+  vm.runInNewContext(vfxCode, { exports: vfxMod, require: baseRequire });
+
+  return {
+    sprites: spritesMod.LUFFY_SPRITES,
+    render: (action, direction, options = {}) =>
+      renderToStaticMarkup(
+        createElement(components.LuffySvg, {
+          action,
+          direction,
+          y: 0,
+          petHeight: 78,
+          progress: 0.5,
+          distance: 0,
+          thrusterActive: false,
+          ...options,
+        })
+      ),
+    renderVfx: (options = {}) =>
+      renderToStaticMarkup(
+        createElement(vfxMod.LuffyStageVfx, {
+          action: 'skill',
+          form: 3,
+          direction: 'right',
+          x: 420,
+          y: 20,
+          progress: 0.5,
+          viewport: desktop,
+          ...options,
+        })
+      ),
+  };
+}
+const {
+  sprites: luffySprites,
+  render: renderLuffy,
+  renderVfx: renderLuffyVfx,
+} = loadLuffyRenderer();
+
+test('Luffy catalog exposes three anime forms and 14 non-repeating skills across Gears 1-5', () => {
+  assert.equal(LUFFY_CHARACTER_ID, 'luffy');
+  assert.deepEqual(
+    [LUFFY_FORM_META[1].code, LUFFY_FORM_META[2].code, LUFFY_FORM_META[3].code],
+    ['草帽小子', '四档·弹力人', '五档·尼卡']
+  );
+  assert.equal(getPetFormMeta('luffy', 2).code, '四档·弹力人');
+  assert.equal(getPetFormMeta('astro-bot', 2).code, 'Astro-02');
+  assert.equal(getPetSkills('astro-bot', 1).length, 0);
+  assert.equal(LUFFY_SKILLS_BY_FORM[1].length, 5);
+  assert.equal(LUFFY_SKILLS_BY_FORM[2].length, 4);
+  assert.equal(LUFFY_SKILLS_BY_FORM[3].length, 5);
+  for (const form of [1, 2, 3]) {
+    const skills = getPetSkills('luffy', form);
+    for (const skill of skills) {
+      assert.equal(getPetSkillMeta(skill.id)?.id, skill.id);
+      assert.ok(skill.durationMs >= 2400 && skill.durationMs <= 3600);
+      assert.notEqual(pickPetSkill('luffy', form, skill.id, fixed(0))?.id, skill.id);
+    }
+  }
+});
+
+test('Luffy skills face inward near screen edges, execute lift physics and soft-land if triggered mid-flight', () => {
+  // Near right edge -> directional punch faces left into open viewport.
+  const rightEdge = start(
+    { ...initial(), x: desktop.width - desktop.petWidth - 16, direction: 'right', form: 2 },
+    'skill',
+    desktop,
+    fixed(0.5),
+    { characterId: 'luffy', skillId: 'luffy-g4-kong-gun' }
+  );
+  assert.equal(rightEdge.action, 'skill');
+  assert.equal(rightEdge.skillId, 'luffy-g4-kong-gun');
+  assert.equal(rightEdge.direction, 'left');
+
+  // Near left edge -> directional punch faces right into open viewport.
+  const leftEdge = start(
+    { ...initial(), x: 16, direction: 'left', form: 1 },
+    'skill',
+    desktop,
+    fixed(0.5),
+    { characterId: 'luffy', skillId: 'luffy-g3-gigant-pistol' }
+  );
+  assert.equal(leftEdge.direction, 'right');
+
+  // Verify lift physics for float, lightning-leap and trampoline skills.
+  for (const [form, skillId, minPeak] of [
+    [1, 'luffy-g3-balloon', 18],
+    [3, 'luffy-g5-lightning', 32],
+    [3, 'luffy-g5-jump-rope', 45],
+  ]) {
+    let pet = start({ ...initial(), form }, 'skill', desktop, fixed(0.5), {
+      characterId: 'luffy',
+      skillId,
+    });
+    const dur = pet.actionEndsAt;
+    let peak = 0;
+    for (let t = 50; t < dur; t += 50) {
+      pet = stepPetState(
+        pet,
+        50,
+        t,
+        desktop,
+        { ...context, characterId: 'luffy' },
+        false,
+        fixed(0.5)
+      );
+      peak = Math.max(peak, pet.y);
+    }
+    assert.ok(peak >= minPeak, `expected ${skillId} peak ${peak} >= ${minPeak}`);
+    const done = stepPetState(
+      pet,
+      50,
+      dur,
+      desktop,
+      { ...context, characterId: 'luffy' },
+      false,
+      fixed(0.5)
+    );
+    assert.equal(done.y, 0);
+    assert.notEqual(done.action, 'skill');
+  }
+
+  // Mid-flight skill soft-lands before starting its skill duration.
+  const flight = start(initial(), 'jetpack', desktop, fixed(), {
+    variant: 'cruise',
+    characterId: 'luffy',
+  });
+  const airborne = step(flight, flight.actionEndsAt * 0.575);
+  let skillState = start(airborne, 'skill', desktop, fixed(), {
+    characterId: 'luffy',
+    skillId: 'luffy-eat-meat',
+  });
+  assert.equal(skillState.action, 'skill');
+  assert.ok(skillState.falling && skillState.y > 0);
+  const dur = skillState.actionEndsAt;
+  let now = 0;
+  while (skillState.falling && now < 2500) {
+    now += 16;
+    skillState = stepPetState(
+      skillState,
+      16,
+      now,
+      desktop,
+      { ...context, characterId: 'luffy' },
+      false,
+      fixed()
+    );
+  }
+  assert.equal(skillState.y, 0);
+  assert.equal(skillState.actionEndsAt, now + dur);
+
+  // Interrupted transform past commit must never execute the previous form's skill (Codex audit regression)
+  const lateTx = startPetAction(
+    start({ ...initial(), form: 2 }, 'transform'),
+    'skill',
+    desktop.width,
+    desktop.petWidth,
+    2600 * 0.75,
+    fixed(0.5),
+    { characterId: 'luffy', skillId: 'luffy-g4-kong-gun' }
+  );
+  assert.equal(lateTx.form, 3);
+  assert.equal(lateTx.skillId, 'luffy-g5-lightning');
+
+  // Hop skill snaps floating-point sin(pi) residue to exact 0 after landing so right-click works immediately
+  const kong = start({ ...initial(), form: 2 }, 'skill', desktop, fixed(0.5), {
+    characterId: 'luffy',
+    skillId: 'luffy-g4-kong-gun',
+  });
+  const afterHop = stepPetState(
+    kong,
+    16,
+    kong.actionEndsAt * 0.72,
+    desktop,
+    { ...context, characterId: 'luffy' },
+    false,
+    fixed(0.5)
+  );
+  assert.equal(afterHop.y, 0);
+
+  // Right-click stops a grounded skill cleanly and opens menu; airborne skill stays uninterrupted.
+  const groundedSkill = start({ ...initial(), form: 1 }, 'skill', desktop, fixed(), {
+    characterId: 'luffy',
+    skillId: 'luffy-eat-meat',
+  });
+  const { changes: groundChanges, contextMenu: openGrounded } = petButton(groundedSkill);
+  openGrounded();
+  assert.equal(groundChanges[0].action, 'idle');
+  assert.equal(groundChanges[1], true);
+
+  const flyingSkill = { ...groundedSkill, y: 24 };
+  const { changes: airChanges, contextMenu: openAir } = petButton(flyingSkill);
+  openAir();
+  assert.deepEqual(airChanges, []);
+});
+
+test('Luffy autonomous loop uses exclusive One Piece actions (zero robot wave/jetpack) and cycles 1 -> 2 -> 3 -> 1', () => {
+  const counts = { walk: 0, skill: 0, idle: 0, wave: 0, jetpack: 0 };
+  for (let i = 0; i < 100; i++) {
+    const rng = fixed((i + 0.5) / 100);
+    counts[pickNextAutonomousAction('idle', rng, 'luffy')]++;
+    const afterSkill = pickNextAutonomousAction('skill', rng, 'luffy');
+    assert.ok(afterSkill === 'walk' || afterSkill === 'idle');
+  }
+  assert.deepEqual(counts, { walk: 36, skill: 42, idle: 22, wave: 0, jetpack: 0 });
+
+  // Single tap on Luffy triggers a Luffy skill (never robot wave); double tap triggers flagship finisher (never robot jetpack)
+  const { button: luffyBtn, changes: luffyClicks } = petButton(initial(), {
+    id: 'luffy',
+    name: '路飞',
+  });
+  const tap = (timeStamp) => {
+    const ev = {
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      buttons: 1,
+      clientX: 100,
+      clientY: 100,
+      timeStamp,
+      type: 'pointerup',
+      currentTarget: { setPointerCapture() {} },
+    };
+    luffyBtn.onPointerDown(ev);
+    luffyBtn.onPointerUp(ev);
+  };
+  tap(1000);
+  assert.equal(luffyClicks.at(-1).action, 'skill');
+  tap(1200);
+  assert.equal(luffyClicks.at(-1).action, 'skill');
+  assert.equal(luffyClicks.at(-1).skillId, 'luffy-g3-gigant-pistol');
+
+  let seed = 29;
+  const rng = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  let pet = createInitialPetState(desktop.width, desktop.petWidth, 0, rng);
+  const formsSeen = [pet.form];
+  const skillsByForm = { 1: new Set(), 2: new Set(), 3: new Set() };
+  const actionsSeen = new Set();
+  let now = 0;
+  while (now < 180_000 && formsSeen.length < 4) {
+    now += 100;
+    const prevForm = pet.form;
+    pet = stepPetState(pet, 100, now, desktop, { ...context, characterId: 'luffy' }, false, rng);
+    actionsSeen.add(pet.action);
+    if (pet.action === 'skill' && pet.skillId) skillsByForm[pet.form].add(pet.skillId);
+    if (pet.form !== prevForm) formsSeen.push(pet.form);
+  }
+  assert.deepEqual(formsSeen, [1, 2, 3, 1]);
+  assert.equal(actionsSeen.has('wave'), false);
+  assert.equal(actionsSeen.has('jetpack'), false);
+  for (const form of [1, 2, 3]) {
+    assert.ok(skillsByForm[form].size >= 1, `expected autonomous Luffy skills in form ${form}`);
+  }
+});
+
+test('Luffy speech resolves Chinese lines for routes, themes, forms, transforms, switches and all 14 skills', () => {
+  const luffyCtx = { ...context, characterId: 'luffy' };
+  for (const [pathname, pattern] of Object.entries({
+    '/': /靠谱号|路飞/,
+    '/funds': /娜美|限购/,
+    '/radar': /记录指针|雷达/,
+    '/etf': /汪汪队|宽基/,
+    '/stocks': /乔巴|财报/,
+    '/notes': /航海日志|罗宾/,
+    '/projects': /弗兰奇|船舱/,
+    '/lab': /乌索普|冒险/,
+    '/changelog': /航程|航海/,
+    '/admin': /船长室|甲板/,
+  })) {
+    const line = resolvePetSpeech({ ...luffyCtx, pathname }, undefined, fixed(0), 'route');
+    assert.match(line, pattern);
+  }
+  for (const [to, pattern] of [
+    [2, /四档|弹力/],
+    [3, /五档|尼卡|解放之鼓/],
+    [1, /草帽|老头|初始/],
+  ]) {
+    assert.match(
+      resolvePetSpeech(
+        { ...luffyCtx, action: 'transform', transformTo: to },
+        undefined,
+        fixed(0),
+        'transform'
+      ),
+      pattern
+    );
+  }
+  assert.match(resolvePetSpeech(luffyCtx, undefined, fixed(0), 'switch'), /路飞|草帽/);
+  assert.match(resolvePetSpeech(context, undefined, fixed(0), 'switch'), /Astro-Bot|机甲/);
+  assert.match(resolvePetSpeech(luffyCtx, undefined, fixed(0), 'wake'), /睡饱|鼻涕泡|草帽/);
+
+  for (const form of [1, 2, 3]) {
+    for (const skill of getPetSkills('luffy', form)) {
+      const line = resolvePetSpeech(
+        { ...luffyCtx, form, action: 'skill', skillId: skill.id },
+        undefined,
+        fixed(0),
+        'action'
+      );
+      assert.ok(line.trim().length > 4);
+      const nextLine = resolvePetSpeech(
+        { ...luffyCtx, form, action: 'skill', skillId: skill.id },
+        line,
+        fixed(0),
+        'action'
+      );
+      assert.notEqual(nextLine, line);
+    }
+  }
+});
+
+test('LuffySvg renders all 25 multi-frame strips, distance-locked running, 14 skills, 3 transforms and full-stage weather VFX', () => {
+  // Verify every declared Luffy multi-frame strip exists, has exact dimensions, and stays strictly < 200 KB
+  const assetDir = new URL('../src/assets/pet/luffy/', import.meta.url);
+  assert.equal(Object.keys(luffySprites).length, 25);
+  for (const [key, spec] of Object.entries(luffySprites)) {
+    const fileUrl = new URL(`${key}.png`, assetDir);
+    const stat = fs.statSync(fileUrl);
+    assert.ok(
+      stat.size > 10_000 && stat.size < 200_000,
+      `${key}.png size ${stat.size} out of range`
+    );
+    const header = fs.readFileSync(fileUrl).subarray(16, 24);
+    const pngW = header.readUInt32BE(0);
+    const pngH = header.readUInt32BE(4);
+    assert.equal(pngW, spec.frameW * spec.frames, `${key}.png width mismatch`);
+    assert.equal(pngH, spec.frameH, `${key}.png height mismatch`);
+  }
+
+  // Form 1, 2, 3 animated 4-frame idle loops & distance-locked 6-frame locomotion (NO static sliding!)
+  for (const [form, idleKey, runKey] of [
+    [1, 'f1-idle', 'f1-run'],
+    [2, 'f2-idle', 'f2-bound'],
+    [3, 'f3-idle', 'f3-run'],
+  ]) {
+    const idle = renderLuffy('idle', 'right', { form });
+    assert.ok(idle.includes('data-character="luffy"'));
+    assert.ok(idle.includes(`data-sprite="${idleKey}"`));
+    assert.ok(idle.includes('data-frames="4"'));
+    assert.ok(idle.includes(`href="/mock/${idleKey}.png"`));
+    assert.ok(idle.includes('site-pet-luffy-canvas'));
+
+    // Verify distance advances frames 0..5 smoothly during running/bounding/whirlwind
+    const seenFrames = new Set();
+    for (let dist = 0; dist < 100; dist += 9.5) {
+      const run = renderLuffy('walk', 'left', { form, distance: dist });
+      assert.ok(run.includes(`data-sprite="${runKey}"`));
+      assert.ok(run.includes('data-frames="6"'));
+      assert.ok(run.includes(`href="/mock/${runKey}.png"`));
+      assert.match(run, /translate\(68 0\) scale\(-1 1\)/);
+      const frame = run.match(/data-frame="(\d+)"/)?.[1];
+      seenFrames.add(frame);
+    }
+    assert.ok(seenFrames.size >= 5, `expected multi-frame run progression for form ${form}`);
+  }
+
+  // Sleep & compact sleep dock
+  assert.ok(renderLuffy('sleep', 'right', { form: 1 }).includes('data-sprite="f1-sleep"'));
+  assert.match(renderLuffy('sleep', 'right', { form: 3, petHeight: 32 }), /height="68"/);
+
+  // Render every single one of the 14 skills across progress and verify frame progression
+  const expectedSprites = {
+    'luffy-eat-meat': 'f1-eat-meat',
+    'luffy-g2-steam': 'f1-g2-steam',
+    'luffy-g2-jet-pistol': 'f1-g2-jet-pistol',
+    'luffy-g3-gigant-pistol': 'f1-g3-gigant-pistol',
+    'luffy-g3-balloon': 'f1-g3-balloon',
+    'luffy-g4-kong-gun': 'f2-kong-gun',
+    'luffy-g4-kong-organ': 'f2-kong-organ',
+    'luffy-g4-culverin': 'f2-culverin',
+    'luffy-g4-leo-bazooka': 'f2-leo-bazooka',
+    'luffy-g5-drums': 'f3-drums',
+    'luffy-g5-lightning': 'f3-lightning',
+    'luffy-g5-bajrang': 'f3-bajrang',
+    'luffy-g5-jump-rope': 'f3-jump-rope',
+    'luffy-g5-toon-pop': 'f3-toon-pop',
+  };
+  for (const form of [1, 2, 3]) {
+    for (const skill of getPetSkills('luffy', form)) {
+      const frames = new Set();
+      for (const progress of [0.05, 0.18, 0.31, 0.44, 0.57, 0.7, 0.83, 0.96]) {
+        const markup = renderLuffy('skill', 'right', { form, skillId: skill.id, progress });
+        assert.ok(markup.includes(`data-skill="${skill.id}"`));
+        assert.ok(markup.includes(`data-sprite="${expectedSprites[skill.id]}"`));
+        assert.ok(markup.includes(`href="/mock/${expectedSprites[skill.id]}.png"`));
+        assert.ok(markup.includes('data-frames="6"'));
+        frames.add(markup.match(/data-frame="(\d+)"/)?.[1]);
+      }
+      assert.ok(frames.size >= 5, `expected animated frame progression for ${skill.id}`);
+    }
+  }
+
+  // All 3 continuous 6-frame transform cinematics advance cleanly across frames 0..5
+  for (const [from, to, expectedKey] of [
+    [1, 2, 'tx-1to2'],
+    [2, 3, 'tx-2to3'],
+    [3, 1, 'tx-3to1'],
+  ]) {
+    const startTx = renderLuffy('transform', 'right', {
+      form: from,
+      transformFrom: from,
+      transformTo: to,
+      progress: 0.08,
+    });
+    const endTx = renderLuffy('transform', 'right', {
+      form: from,
+      transformFrom: from,
+      transformTo: to,
+      progress: 0.94,
+    });
+    assert.ok(startTx.includes(`data-transform="${from}-${to}"`));
+    assert.ok(startTx.includes(`data-sprite="${expectedKey}"`));
+    assert.ok(startTx.includes(`href="/mock/${expectedKey}.png"`));
+    assert.ok(startTx.includes('data-frame="0"'));
+    assert.ok(endTx.includes('data-frame="5"'));
+  }
+
+  // Full-stage weather & skill VFX: Gear 5 lightning gathers storm clouds -> catches sky bolt -> hurls into floor blast!
+  const skyCatchVfx = renderLuffyVfx({
+    action: 'skill',
+    form: 3,
+    skillId: 'luffy-g5-lightning',
+    progress: 0.34,
+  });
+  assert.ok(skyCatchVfx.includes('data-vfx="luffy-g5-lightning"'));
+  assert.ok(skyCatchVfx.includes('data-weather="thunderstorm"'));
+  assert.ok(skyCatchVfx.includes('data-vfx-part="sky-bolt"'));
+
+  const hurlBlastVfx = renderLuffyVfx({
+    action: 'skill',
+    form: 3,
+    skillId: 'luffy-g5-lightning',
+    progress: 0.78,
+  });
+  assert.ok(hurlBlastVfx.includes('data-vfx-part="hurled-bolt"'));
+  assert.ok(hurlBlastVfx.includes('data-vfx-part="ground-blast"'));
+
+  // Drums of Liberation & Bajrang Gun & Transform stage VFX all render cleanly
+  assert.ok(renderLuffyVfx({ skillId: 'luffy-g5-drums', progress: 0.5 }).includes('咚'));
+  assert.ok(
+    renderLuffyVfx({ skillId: 'luffy-g5-bajrang', progress: 0.72 }).includes(
+      'data-vfx="luffy-g5-bajrang"'
+    )
+  );
+  assert.ok(
+    renderLuffyVfx({ action: 'transform', form: 2, transformTo: 3, progress: 0.5 }).includes(
+      'data-vfx="transform-3"'
+    )
+  );
+
+  // Ensure Luffy chassis disables filter so overflowing anime sprites never clip
+  const petCss = source('components/pet/pet.css');
+  assert.match(petCss, /\[data-character="luffy"\][\s\S]*filter:\s*none;/);
+
+  // Speech bubble clamps safely below top edge even when Luffy is dragged to max altitude
+  const bubbleCode = ts.transpileModule(source('components/pet/PetSpeechBubble.tsx'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText;
+  const bubbleMod = {};
+  vm.runInNewContext(bubbleCode, {
+    exports: bubbleMod,
+    require: (id) => (id === './petEngine' ? engine : createRequire(import.meta.url)(id)),
+  });
+  const maxY = clampPetPosition(
+    200,
+    9999,
+    desktop.width,
+    desktop.height,
+    desktop.petWidth,
+    desktop.petHeight
+  ).y;
+  for (const form of [1, 2, 3]) {
+    const html = renderToStaticMarkup(
+      createElement(bubbleMod.PetSpeechBubble, {
+        text: '测试台词',
+        characterId: 'luffy',
+        form,
+        x: 200,
+        y: maxY,
+        viewport: desktop,
+        onDismiss: () => {},
+      })
+    );
+    const bottom = Number(html.match(/bottom:(\d+(?:\.\d+)?)px/)?.[1]);
+    assert.ok(
+      bottom <= desktop.height - 76,
+      `expected clamped bottom ${bottom} <= ${desktop.height - 76}`
+    );
+  }
 });

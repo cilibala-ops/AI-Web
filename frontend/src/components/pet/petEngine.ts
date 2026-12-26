@@ -6,6 +6,8 @@ import type {
   PetFormMeta,
   PetJetpackVariant,
   PetPrefs,
+  PetSkillId,
+  PetSkillMeta,
   PetSpeechContext,
   PetState,
   PetViewport,
@@ -13,6 +15,7 @@ import type {
 
 export const PET_PREFS_STORAGE_KEY = 'yellven_pet_prefs';
 export const DEFAULT_PET_CHARACTER_ID = 'astro-bot';
+export const LUFFY_CHARACTER_ID = 'luffy';
 export const DESKTOP_PET_SIZE = { petWidth: 68, petHeight: 78 };
 export const MOBILE_PET_SIZE = { petWidth: 56, petHeight: 64 };
 export const PET_MARGIN = 16;
@@ -37,6 +40,202 @@ export const PET_FORM_META: Record<PetFormId, PetFormMeta> = {
     nextActionLabel: '翼舱收纳 · 初始形态',
   },
 };
+
+export const LUFFY_FORM_META: Record<PetFormId, PetFormMeta> = {
+  1: {
+    id: 1,
+    code: '草帽小子',
+    name: '初始形态',
+    nextActionLabel: '开启四档 · 弹力人',
+  },
+  2: {
+    id: 2,
+    code: '四档·弹力人',
+    name: '四档形态',
+    nextActionLabel: '觉醒五档 · 尼卡形态',
+  },
+  3: {
+    id: 3,
+    code: '五档·尼卡',
+    name: '太阳神形态',
+    nextActionLabel: '解除五档 · 回归初始',
+  },
+};
+
+export const LUFFY_SKILLS_BY_FORM: Record<PetFormId, readonly PetSkillMeta[]> = {
+  1: [
+    {
+      id: 'luffy-eat-meat',
+      form: 1,
+      label: '大口啃肉',
+      shortTag: '日常',
+      durationMs: 2500,
+      lift: 'none',
+    },
+    {
+      id: 'luffy-g2-steam',
+      form: 1,
+      label: '蒸汽蓄力',
+      shortTag: '二档',
+      durationMs: 2400,
+      lift: 'none',
+    },
+    {
+      id: 'luffy-g2-jet-pistol',
+      form: 1,
+      label: '橡胶喷气乱打',
+      shortTag: '二档',
+      durationMs: 2400,
+      lift: 'hop',
+      directional: true,
+    },
+    {
+      id: 'luffy-g3-gigant-pistol',
+      form: 1,
+      label: '橡胶象枪',
+      shortTag: '三档',
+      durationMs: 2500,
+      lift: 'hop',
+      directional: true,
+    },
+    {
+      id: 'luffy-g3-balloon',
+      form: 1,
+      label: '橡胶大气球',
+      shortTag: '三档',
+      durationMs: 2400,
+      lift: 'float',
+    },
+  ],
+  2: [
+    {
+      id: 'luffy-g4-kong-gun',
+      form: 2,
+      label: '猿王枪',
+      shortTag: '四档',
+      durationMs: 2400,
+      lift: 'hop',
+      directional: true,
+    },
+    {
+      id: 'luffy-g4-kong-organ',
+      form: 2,
+      label: '猿王群鸦炮',
+      shortTag: '四档',
+      durationMs: 2500,
+      lift: 'hop',
+      directional: true,
+    },
+    {
+      id: 'luffy-g4-culverin',
+      form: 2,
+      label: '大蛇炮',
+      shortTag: '四档',
+      durationMs: 2400,
+      lift: 'hop',
+      directional: true,
+    },
+    {
+      id: 'luffy-g4-leo-bazooka',
+      form: 2,
+      label: '狮子火箭炮',
+      shortTag: '四档',
+      durationMs: 2400,
+      lift: 'hop',
+      directional: true,
+    },
+  ],
+  3: [
+    {
+      id: 'luffy-g5-drums',
+      form: 3,
+      label: '解放之鼓',
+      shortTag: '五档',
+      durationMs: 2600,
+      lift: 'float',
+    },
+    {
+      id: 'luffy-g5-lightning',
+      form: 3,
+      label: '手抓雷电',
+      shortTag: '五档',
+      durationMs: 2800,
+      lift: 'lightning-leap',
+      directional: true,
+    },
+    {
+      id: 'luffy-g5-bajrang',
+      form: 3,
+      label: '猿神枪',
+      shortTag: '五档',
+      durationMs: 2800,
+      lift: 'float',
+      directional: true,
+    },
+    {
+      id: 'luffy-g5-jump-rope',
+      form: 3,
+      label: '橡胶蹦床',
+      shortTag: '五档',
+      durationMs: 2500,
+      lift: 'trampoline',
+    },
+    {
+      id: 'luffy-g5-toon-pop',
+      form: 3,
+      label: '卡通惊吓',
+      shortTag: '五档',
+      durationMs: 2400,
+      lift: 'hop',
+    },
+  ],
+};
+
+const ALL_LUFFY_SKILLS: readonly PetSkillMeta[] = [
+  ...LUFFY_SKILLS_BY_FORM[1],
+  ...LUFFY_SKILLS_BY_FORM[2],
+  ...LUFFY_SKILLS_BY_FORM[3],
+];
+
+export const LUFFY_LOCOMOTION_LABEL: Record<PetFormId, string> = {
+  1: '全速奔跑',
+  2: '弹力跳行',
+  3: '风火轮狂奔',
+};
+
+export const LUFFY_FLAGSHIP_SKILL: Record<PetFormId, PetSkillId> = {
+  1: 'luffy-g3-gigant-pistol',
+  2: 'luffy-g4-kong-gun',
+  3: 'luffy-g5-lightning',
+};
+
+export function getPetFormMeta(characterId: string | undefined, form: PetFormId): PetFormMeta {
+  return characterId === LUFFY_CHARACTER_ID ? LUFFY_FORM_META[form] : PET_FORM_META[form];
+}
+
+export function getPetSkills(
+  characterId: string | undefined,
+  form: PetFormId
+): readonly PetSkillMeta[] {
+  return characterId === LUFFY_CHARACTER_ID ? LUFFY_SKILLS_BY_FORM[form] : [];
+}
+
+export function getPetSkillMeta(skillId?: PetSkillId): PetSkillMeta | undefined {
+  if (!skillId) return undefined;
+  return ALL_LUFFY_SKILLS.find((skill) => skill.id === skillId);
+}
+
+export function pickPetSkill(
+  characterId: string | undefined,
+  form: PetFormId,
+  lastSkillId?: PetSkillId,
+  rng: Random = Math.random
+): PetSkillMeta | undefined {
+  const pool = getPetSkills(characterId, form);
+  if (!pool.length) return undefined;
+  const choices = pool.length > 1 ? pool.filter((item) => item.id !== lastSkillId) : pool;
+  return choices[Math.floor(rng() * choices.length)] ?? choices[0];
+}
 
 export function nextPetForm(form: PetFormId): PetFormId {
   return form === 1 ? 2 : form === 2 ? 3 : 1;
@@ -189,8 +388,20 @@ export function createInitialPetState(
 
 export function pickNextAutonomousAction(
   prevAction: PetActionId,
-  rng: Random = Math.random
+  rng: Random = Math.random,
+  characterId?: string
 ): PetActionId {
+  if (characterId === LUFFY_CHARACTER_ID) {
+    // Luffy exclusively runs his own One Piece action loop (running/bounding/whirlwind,
+    // 14 form-specific skills, and anime idle) — never reusing Astro-Bot's wave/jetpack.
+    if (prevAction === 'skill') {
+      return rng() < 0.56 ? 'walk' : 'idle';
+    }
+    const roll = rng();
+    if (roll < 0.36) return 'walk';
+    if (roll < 0.78) return 'skill';
+    return 'idle';
+  }
   const roll = rng() * (prevAction === 'jetpack' ? 0.88 : 1);
   if (roll < 0.45) return 'walk';
   if (roll < 0.7) return 'idle';
@@ -231,6 +442,7 @@ const actions: Record<PetActionId, string[]> = {
   walk: ['开始巡逻，左、右、左！', '去屏幕那头看看。'],
   wave: ['嗨，收到你的信号啦！', '你好呀，击个掌！', '看见我挥手了吗？'],
   jetpack: ['三、二、一，点火！', '双引擎启动，起飞！', '借一点星光，飞喽！'],
+  skill: ['核心模组展开，全功率运转！', '星轨能量同步完毕！'],
   transform: ['装甲同步中，准备变形！', '星核能源接入，形态切换！'],
   dizzy: ['天旋地转…好多小星星…', '推力开太猛了，让我坐着缓一缓…', '陀螺仪彻底晕菜了…'],
   dragged: ['哇，失重了！', '轻一点，我的天线怕痒。', '抓稳啦，要去哪儿？'],
@@ -275,8 +487,133 @@ const flightLines: Record<PetJetpackVariant, string[]> = {
   overdrive: ['糟糕，油门卡住啦！', '推力超限！刹车在哪儿？', '啊啊啊，快让开！'],
 };
 const wake = ['伸个懒腰，满电归队！', '早安，休眠舱已解锁！', '我醒啦，继续陪你逛。'];
+const astroSwitch = ['Astro-Bot 归队，星轨观测继续！', '机甲伙伴已上线，随时待命！'];
 
-type SpeechCue = 'wake' | 'route' | 'action' | 'transform';
+const luffyRoutes: Record<string, string[]> = {
+  '/': ['欢迎登上靠谱号！下一座岛去哪儿？', '我是蒙奇·D·路飞，陪你一起逛主页！'],
+  '/funds': ['这里在看基金限额？听起来像娜美管账的宝库！', '限购情报记好啦，别错过补给窗口！'],
+  '/radar': ['跨市场风向标？就像记录指针一样靠谱！', '看着宏观雷达，大海的风向一清二楚！'],
+  '/etf': ['汪汪队出动了吗？大资金的动静真热闹！', '宽基成交额对齐啦，盯紧放量信号！'],
+  '/stocks': ['个股体检舱？比乔巴的听诊器还细呢！', '这么多财报和产业链，慢慢探索吧！'],
+  '/notes': ['这页笔记写得真棒，借我当航海日志！', '罗宾肯定喜欢这些慢慢沉淀的笔记。'],
+  '/projects': ['哇！弗兰奇看到这些新作品肯定要喊超厉害！', '快来看看船舱里藏了什么好玩的！'],
+  '/lab': ['实验室！乌索普的新发明也放这儿了吗？', '动手调调参数，来场刺激的冒险吧！'],
+  '/changelog': ['日志里记满了航程里的每次进化！', '看看一路走来的航海大事件吧！'],
+  '/admin': ['船长室值班中，记得保存修改哦！', '后台甲板风平浪静，我在旁边守着！'],
+};
+const luffyThemes: Record<string, string[]> = {
+  wormhole: ['哇，这片星云像空岛上面的星空！', '穿过时空虫洞，去新世界冒险喽！'],
+  'wormhole-void': ['纯黑虚空里的流光，酷得让人眼睛发亮！', '虚空航道全速前进，嘻哈哈！'],
+  porcelain: ['青瓷晨雾真清爽，像刚起航的晴朗海面！', '这片晴蓝让我好想出海吃烤肉！'],
+  obsidian: ['曜石黑夜里，草帽和海贼精神照样耀眼！', '黑夜航行也不怕，出发！'],
+};
+const luffyActions: Record<PetActionId, string[]> = {
+  idle: ['肚子有点饿了，等会儿有大肉吃吗？', '嘻嘻，戴好草帽随时准备冒险！'],
+  walk: ['出发喽！去屏幕那头探探路！', '大步向前，草帽一伙从不停下！'],
+  wave: ['哟！我是要成为海贼王的男人！', '嘻嘻嘻，一起去伟大航路吧！', '压好草帽，向你打个招呼！'],
+  jetpack: ['橡胶橡胶——火箭发射！！', '抓住云朵飞过去啦——嘻哈哈！'],
+  skill: ['看我这招橡胶绝技！', '接招吧，嘻嘻嘻！'],
+  transform: ['感觉热血沸腾起来了——变档！', '力量涌上来了，准备换形态！'],
+  dizzy: ['呜哇…转得眼睛变成蚊香圈了…', '橡胶弹得太猛了，让我坐着缓一缓…'],
+  dragged: ['喂喂！别拉我，脖子要拉长啦！', '哇啊，悬在半空啦，小心我的草帽！'],
+  sleep: ['呼——鼻涕泡吹起来，先睡一觉…', '吃饱就犯困，晚安喽…'],
+};
+const luffyForm2Actions: Partial<Record<PetActionId, string[]>> = {
+  idle: ['四档弹力人待命，砰砰砰根本停不下来！', '武装色蒸汽全开，弹性拉满！'],
+  walk: ['弹力人跳着前进，每一步都自带回弹！', '砰！砰！弹力巡逻速度加倍！'],
+  wave: ['四档重拳致意，这身肌肉够霸气吧！', '放心，击掌的时候我会收住霸气的！'],
+  jetpack: ['压缩脚底空气——四档喷射升空！！', '靠弹力踩着空气也能在天上飞！'],
+  dizzy: ['弹力球撞得晕头转向啦…砰…', '武装色有点过载，先坐下喘口气…'],
+  dragged: ['喂！四档弹力人被拎起来太没威严啦！', '别晃别晃，弹性太好会乱弹的！'],
+};
+const luffyForm3Actions: Partial<Record<PetActionId, string[]>> = {
+  idle: ['嘻哈哈哈哈！解放之鼓响个不停！', '五档模式下连空气都软绵绵的好自由！'],
+  walk: ['风火轮双腿全速狂奔——嘻哈哈！', '踏着白云在屏幕底边溜达真开心！'],
+  wave: ['嘻哈哈！太阳神尼卡向你挥挥手！', '笑起来吧，自由的鼓点就在耳边！'],
+  jetpack: ['踏着白雾和雷光起飞喽——嘻哈哈！', '五档腾云，想去哪儿就能飞去哪儿！'],
+  dizzy: ['呜哈哈，连头晕都冒出卡通小星星啦！', '转得像陀螺一样，休息三秒继续笑！'],
+  dragged: ['嘻哈哈！随便拉，五档想变多长就变多长！', '羽衣都被拎歪啦，轻点放我下来！'],
+};
+const luffyTransformLines: Record<PetFormId, string[]> = {
+  1: [
+    '呼哈…五档用完差点变老头，缓口气戴回草帽！',
+    '解放之鼓暂歇，回归轻装草帽路飞！',
+    '嘿嘿，充完电又精神满满，继续逛站！',
+  ],
+  2: [
+    '四档——弹力人！！武装色肌肉气球展开！',
+    '咬臂吹气完成，红黑霸气与蒸汽全面爆发！',
+    '砰砰砰！四档弹力形态上线，准备出击！',
+  ],
+  3: [
+    '嘻哈哈哈哈！！这就是我的最高峰——五档！！',
+    '咚咚哒哒——解放之鼓敲响，太阳神尼卡觉醒！',
+    '白发燃起、羽衣环绕，全凭想象力的五档降临！',
+  ],
+};
+const luffyFlightLines: Record<PetJetpackVariant, string[]> = {
+  misfire: ['哎呀，橡胶弹回来了，刚才那下不算！', '手滑没抓稳，噗通摔回地板啦…'],
+  cruise: ['橡胶火箭顺风滑翔——风景真好！', '一路飞过屏幕，嘻嘻嘻！'],
+  overdrive: ['哇啊，橡胶弹力失控啦！到处乱撞！', '停不下来啦，像弹球一样飞来飞去！'],
+};
+const luffySkillLines: Record<PetSkillId, string[]> = {
+  'luffy-eat-meat': [
+    '肉！！大口吃肉才有劲继续冒险！',
+    '哇哈哈，香喷喷的带骨大肉最棒啦！',
+    '嚼嚼嚼——吃饱喝足，体力瞬间回满！',
+  ],
+  'luffy-g2-steam': [
+    '二档！全身血液加速，跟得上我的速度吗？',
+    '噗咻——白色蒸汽升腾，二档蓄力完成！',
+  ],
+  'luffy-g2-jet-pistol': ['橡胶橡胶——喷气枪乱打！！', '二档全速连击！漫天拳影接招吧！'],
+  'luffy-g3-gigant-pistol': ['三档·骨气球——橡胶橡胶·象枪！！', '吹大武装色巨拳，一击轰碎一切！'],
+  'luffy-g3-balloon': ['橡胶橡胶——大气球！什么攻击都能弹飞！', '深吸一口气，变得圆滚滚飘起来啦！'],
+  'luffy-g4-kong-gun': [
+    '橡胶橡胶——猿王枪！！压缩蓄力爆裂出击！',
+    '武装色重拳缩回蓄势——接我一记猿王枪！',
+  ],
+  'luffy-g4-kong-organ': [
+    '橡胶橡胶——猿王群鸦炮！！双臂残影连打！',
+    '密集的巨大重拳铺天盖地轰过去！',
+  ],
+  'luffy-g4-culverin': ['橡胶橡胶——大蛇炮！拐弯追踪绝不落空！', '看我武装色铁拳在空中折线追击！'],
+  'luffy-g4-leo-bazooka': [
+    '橡胶橡胶——狮子火箭炮！！双掌齐发轰飞！',
+    '双臂压到底——四档狮子火箭炮全开！',
+  ],
+  'luffy-g5-drums': [
+    '咚咚哒哒！听见解放之鼓的心跳了吗？嘻哈哈！',
+    '嘻哈哈哈哈！心里好自由，笑得停不下来！',
+  ],
+  'luffy-g5-lightning': [
+    '橡胶橡胶——雷！！连闪电都能抓在手里扔！',
+    '抓到一道亮晶晶的大闪电，看招——嘻哈哈！',
+  ],
+  'luffy-g5-bajrang': [
+    '橡胶橡胶——猿神枪！！霸缠神拳从天而降！',
+    '五档超巨大巨拳蓄满雷光——轰然砸下！',
+  ],
+  'luffy-g5-jump-rope': [
+    '连地板也变成橡胶啦！蹦蹦跳跳真好玩！',
+    '嘻哈哈，把大地当成蹦床高高弹起！',
+  ],
+  'luffy-g5-toon-pop': [
+    '呜哇——！！眼珠子都弹出来啦！！',
+    '吓我一跳！五档模式连吃惊都是卡通特效，嘻哈哈！',
+  ],
+};
+const luffyWake = [
+  '哈欠——睡饱啦！今天的冒险从哪里开始？',
+  '鼻涕泡破啦！我醒了，快开饭吧！',
+  '戴正草帽，元气满满继续启航！',
+];
+const luffySwitch = [
+  '哟！我是蒙奇·D·路飞，接下来换我陪你逛站！',
+  '草帽小子报到！试试右键看我的二三四五档招式！',
+];
+
+type SpeechCue = 'wake' | 'route' | 'action' | 'transform' | 'switch';
 
 export function resolvePetSpeech(
   context: PetSpeechContext,
@@ -284,35 +621,63 @@ export function resolvePetSpeech(
   rng: Random = Math.random,
   cue?: SpeechCue
 ): string {
-  const { pathname, themeId, hour, action, form = 1 } = context;
-  const route = routes['/' + pathname.split('/')[1]] ?? routes['/'];
-  const time =
-    hour < 5 || hour >= 23
+  const { pathname, themeId, hour, action, form = 1, characterId, skillId } = context;
+  const isLuffy = characterId === LUFFY_CHARACTER_ID;
+  const routeTable = isLuffy ? luffyRoutes : routes;
+  const themeTable = isLuffy ? luffyThemes : themes;
+  const route = routeTable['/' + pathname.split('/')[1]] ?? routeTable['/'];
+  const time = isLuffy
+    ? hour < 5 || hour >= 23
+      ? ['夜深了，连海贼也要在甲板上歇一歇哦。', '这么晚还在航行，别熬太久啦！']
+      : hour < 12
+        ? ['早安！迎着朝阳起航，元气满满！', '早上好，先吃顿丰盛的早饭吧！']
+        : hour < 18
+          ? ['下午好！伸个橡胶懒腰活动活动吧！', '午后顺风，来点点心和大肉吗？']
+          : ['晚上好！今晚的星空和海风真舒服！', '忙了一天辛苦啦，歇会儿开宴会吧！']
+    : hour < 5 || hour >= 23
       ? ['夜深了，记得休息哦。', '深夜巡航，我把灯调暗一点。']
       : hour < 12
         ? ['早上好，新的一天开始了！', '早安，先喝一口水吧。']
         : hour < 18
           ? ['午后好，起来活动一下吧。', '下午茶时间，给自己充点电。']
           : ['晚上好，今天辛苦啦。', '夜幕降临，导航灯亮起来了。'];
-  const theme = Array.isArray(themes[themeId]) ? themes[themeId] : [];
+  const theme = Array.isArray(themeTable[themeId]) ? themeTable[themeId] : [];
+  const baseActions = isLuffy ? luffyActions : actions;
+  const f2Actions = isLuffy ? luffyForm2Actions : form2Actions;
+  const f3Actions = isLuffy ? luffyForm3Actions : form3Actions;
   const formActionPool =
     form === 3
-      ? (form3Actions[action] ?? actions[action])
+      ? (f3Actions[action] ?? baseActions[action])
       : form === 2
-        ? (form2Actions[action] ?? actions[action])
-        : actions[action];
+        ? (f2Actions[action] ?? baseActions[action])
+        : baseActions[action];
+  const txLines = isLuffy ? luffyTransformLines : transformLines;
+  const flyLines = isLuffy ? luffyFlightLines : flightLines;
+  const skillPool = skillId ? luffySkillLines[skillId] : undefined;
   const pool =
-    cue === 'wake'
-      ? wake
-      : cue === 'route'
-        ? route
-        : cue === 'transform' || action === 'transform'
-          ? transformLines[context.transformTo ?? form]
-          : action === 'jetpack' && context.jetpackVariant
-            ? flightLines[context.jetpackVariant]
-            : cue === 'action' || action === 'jetpack' || action === 'dragged' || action === 'dizzy'
-              ? formActionPool
-              : [...formActionPool, ...route, ...time, ...theme];
+    cue === 'switch'
+      ? isLuffy
+        ? luffySwitch
+        : astroSwitch
+      : cue === 'wake'
+        ? isLuffy
+          ? luffyWake
+          : wake
+        : cue === 'route'
+          ? route
+          : cue === 'transform' || action === 'transform'
+            ? txLines[context.transformTo ?? form]
+            : action === 'skill' && skillPool
+              ? skillPool
+              : action === 'jetpack' && context.jetpackVariant
+                ? flyLines[context.jetpackVariant]
+                : cue === 'action' ||
+                    action === 'jetpack' ||
+                    action === 'dragged' ||
+                    action === 'dizzy' ||
+                    action === 'skill'
+                  ? formActionPool
+                  : [...formActionPool, ...route, ...time, ...theme];
   const choices = pool.filter((line) => line !== lastSpeech);
   return choices[Math.floor(rng() * choices.length)] ?? choices[0];
 }
@@ -334,6 +699,7 @@ export function speak(
       ...context,
       action: state.action,
       form: state.form,
+      skillId: state.skillId,
       transformFrom: state.transformFrom,
       transformTo: state.transformTo,
       jetpackVariant,
@@ -368,7 +734,13 @@ export function startPetAction(
   petWidth: number,
   nowMs: number,
   rng: Random = Math.random,
-  options: { release?: boolean; variant?: PetJetpackVariant; viewport?: PetViewport } = {}
+  options: {
+    release?: boolean;
+    variant?: PetJetpackVariant;
+    viewport?: PetViewport;
+    skillId?: PetSkillId;
+    characterId?: string;
+  } = {}
 ): PetState {
   if (action === 'transform' && state.action === 'transform') return state;
   // If an in-progress transformation is interrupted (e.g. drag/sleep), settle
@@ -385,8 +757,21 @@ export function startPetAction(
       nextFormCheckAt = scheduleNextFormCheck(form, nowMs, rng);
     }
   }
+  const characterId = options.characterId;
+  const requestedSkill = getPetSkillMeta(options.skillId);
+  // Ensure an interrupted transform that already committed a new form never runs the previous form's skill.
+  const validRequestedSkill =
+    requestedSkill && requestedSkill.form === form ? requestedSkill : undefined;
+  const resolvedSkill =
+    action === 'skill'
+      ? (validRequestedSkill ??
+        (requestedSkill
+          ? getPetSkillMeta(LUFFY_FLAGSHIP_SKILL[form])
+          : pickPetSkill(characterId ?? LUFFY_CHARACTER_ID, form, state.lastSkillId, rng)))
+      : undefined;
+  const resolvedAction: PetActionId = action === 'skill' && !resolvedSkill ? 'wave' : action;
   const jetpackVariant =
-    action === 'jetpack'
+    resolvedAction === 'jetpack'
       ? (options.variant ?? pickJetpackVariant(state.lastJetpackVariant, rng))
       : undefined;
   const x =
@@ -394,10 +779,14 @@ export function startPetAction(
       ? cruiseX(state.x, viewportWidth, petWidth)
       : clampX(state.x, viewportWidth, petWidth);
   const release =
-    (action === 'idle' && (options.release || state.action === 'dragged')) ||
+    (resolvedAction === 'idle' && (options.release || state.action === 'dragged')) ||
     (state.y > 0 &&
-      (action === 'idle' || action === 'wave' || action === 'walk' || action === 'transform'));
-  const y = action === 'dragged' || release ? state.y : 0;
+      (resolvedAction === 'idle' ||
+        resolvedAction === 'wave' ||
+        resolvedAction === 'walk' ||
+        resolvedAction === 'skill' ||
+        resolvedAction === 'transform'));
+  const y = resolvedAction === 'dragged' || release ? state.y : 0;
   let targetX = x;
   let duration = Infinity;
   let peakHeight = 0;
@@ -405,16 +794,36 @@ export function startPetAction(
   let vx = 0;
   let transformFrom: PetFormId | undefined;
   let transformTo: PetFormId | undefined;
-  if (action === 'walk') {
+  let direction = state.direction;
+  if (resolvedAction === 'walk') {
     const left = x - PET_MARGIN;
     const right = clampX(viewportWidth, viewportWidth, petWidth) - x;
     const min = Math.min(90, Math.max(left, right));
     const sign = left < min ? 1 : right < min ? -1 : rng() < 0.5 ? -1 : 1;
     const distance = min + rng() * ((sign < 0 ? left : right) - min);
-    const speedScale = form === 3 ? 1.32 : form === 2 ? 1.18 : 1;
+    const isLuffy = characterId === LUFFY_CHARACTER_ID;
+    const baseSpeed = isLuffy ? 120 + 28 * rng() : 65 + 30 * rng();
+    const speedScale = isLuffy
+      ? form === 3
+        ? 1.44
+        : form === 2
+          ? 1.24
+          : 1
+      : form === 3
+        ? 1.32
+        : form === 2
+          ? 1.18
+          : 1;
     targetX = x + sign * distance;
-    duration = Math.max(250, (distance * 1000) / ((65 + 30 * rng()) * speedScale));
-  } else if (action === 'transform') {
+    duration = Math.max(250, (distance * 1000) / (baseSpeed * speedScale));
+  } else if (resolvedAction === 'skill' && resolvedSkill) {
+    duration = resolvedSkill.durationMs;
+    if (resolvedSkill.directional) {
+      const centerRatio = (x + petWidth / 2) / Math.max(1, viewportWidth);
+      if (centerRatio > 0.72) direction = 'left';
+      else if (centerRatio < 0.28) direction = 'right';
+    }
+  } else if (resolvedAction === 'transform') {
     transformFrom = form;
     transformTo = nextPetForm(form);
     duration = transformDuration(transformFrom, transformTo);
@@ -444,13 +853,14 @@ export function startPetAction(
     const reachWall = (1.04 * Math.abs(targetX - x)) / seconds;
     const speed = Math.min(460, (2.55 * span) / seconds, Math.max(340 + rng() * 120, reachWall));
     vx = Math.sign(targetX - x) * speed;
-  } else if (action === 'dizzy') {
+  } else if (resolvedAction === 'dizzy') {
     duration = 2800 + rng() * 800;
-  } else if (action === 'wave') {
+  } else if (resolvedAction === 'wave') {
     duration = 2200 + rng() * 800;
-  } else if (action === 'idle') {
+  } else if (resolvedAction === 'idle') {
     duration = 2600 + rng() * 2600;
   }
+  if (targetX !== x) direction = targetX < x ? 'left' : 'right';
   return {
     ...state,
     x,
@@ -460,9 +870,11 @@ export function startPetAction(
     nextFormCheckAt,
     transformFrom,
     transformTo,
-    transformSpoke: action === 'transform' ? false : undefined,
-    action,
+    transformSpoke: resolvedAction === 'transform' ? false : undefined,
+    action: resolvedAction,
     previousAction: state.action,
+    skillId: resolvedAction === 'skill' ? resolvedSkill?.id : undefined,
+    lastSkillId: resolvedSkill?.id ?? state.lastSkillId,
     startX: x,
     targetX,
     peakHeight,
@@ -476,15 +888,17 @@ export function startPetAction(
     vx,
     vy: 0,
     flameIntensity: 'none',
-    bounces: action === 'dizzy' ? state.bounces : 0,
-    direction: targetX === x ? state.direction : targetX < x ? 'left' : 'right',
+    bounces: resolvedAction === 'dizzy' ? state.bounces : 0,
+    direction,
     actionStartedAt: nowMs,
     actionEndsAt: nowMs + duration,
-    isDragging: action === 'dragged',
+    isDragging: resolvedAction === 'dragged',
     falling: release && y > 0,
     fallSpeed: 0,
     thrusterActive: false,
-    ...((action === 'sleep' || action === 'dizzy' || action === 'transform') && {
+    ...((resolvedAction === 'sleep' ||
+      resolvedAction === 'dizzy' ||
+      resolvedAction === 'transform') && {
       speech: null,
       speechEndsAt: 0,
     }),
@@ -739,6 +1153,41 @@ function stepTransform(state: PetState, p: number, view: PetViewport): PetState 
   };
 }
 
+function stepSkill(state: PetState, p: number, view: PetViewport): PetState {
+  const skill = getPetSkillMeta(state.skillId);
+  if (!skill || skill.lift === 'none') return { ...state, y: 0, falling: false, ...thrust('none') };
+  const scale = view.petHeight / 78;
+  const seg = (a: number, b: number) => Math.max(0, Math.min(1, (p - a) / (b - a)));
+  let liftUnits = 0;
+  if (skill.lift === 'hop') {
+    liftUnits = 14 * Math.sin(Math.PI * smooth(seg(0.32, 0.68)));
+  } else if (skill.lift === 'float') {
+    const rise = smooth(seg(0.14, 0.34));
+    const drop = smooth(seg(0.76, 0.96));
+    const bob = 4 * Math.sin(p * Math.PI * 6);
+    liftUnits = Math.max(0, (26 + bob) * Math.max(0, rise - drop));
+  } else if (skill.lift === 'lightning-leap') {
+    // Leap up right as thunderclouds gather (0.16..0.44), stay aloft holding & hurling bolt (0.44..0.82), land smoothly (0.82..0.96)
+    const rise = smooth(seg(0.14, 0.34));
+    const drop = smooth(seg(0.8, 0.96));
+    const hover = 4 * Math.sin(p * Math.PI * 6);
+    liftUnits = Math.max(0, (46 + hover) * Math.max(0, rise - drop));
+  } else if (skill.lift === 'trampoline') {
+    const b1 = Math.sin(Math.PI * seg(0.16, 0.5)) * 46;
+    const b2 = Math.sin(Math.PI * seg(0.56, 0.94)) * 58;
+    liftUnits = Math.max(0, b1, b2);
+  }
+  const ceiling = Math.max(0, view.height - view.petHeight - 80);
+  // Snap tiny floating-point sin(pi) residue to exact 0 so grounded skills allow right-click immediately.
+  const y = p >= 0.98 || liftUnits < 0.05 ? 0 : Math.min(ceiling, liftUnits * scale);
+  return {
+    ...state,
+    y,
+    falling: false,
+    ...thrust('none'),
+  };
+}
+
 export function stepPetState(
   state: PetState,
   dtMs: number,
@@ -758,13 +1207,16 @@ export function stepPetState(
   }
   if (state.isDragging) return state;
   if (state.action === 'dragged') {
-    state = startPetAction(state, 'idle', width, petWidth, nowMs, rng, { release: true });
+    state = startPetAction(state, 'idle', width, petWidth, nowMs, rng, {
+      release: true,
+      characterId: speechContext.characterId,
+    });
   }
 
   if (
     state.y > 0 &&
     state.action !== 'jetpack' &&
-    (state.action !== 'transform' || state.falling)
+    ((state.action !== 'transform' && state.action !== 'skill') || state.falling)
   ) {
     // Short substeps keep a dropped frame from skipping the braking zone.
     let { y, fallSpeed } = state;
@@ -774,8 +1226,11 @@ export function stepPetState(
       if (y <= 44) fallSpeed = Math.min(fallSpeed, 28 + 6 * y);
       y = Math.max(0, y - fallSpeed * dt);
     }
-    // An interrupted flight lands before the walk or transform clock starts.
-    const delay = state.action === 'walk' || state.action === 'transform' ? dtMs : 0;
+    // An interrupted flight lands before the walk, skill or transform clock starts.
+    const delay =
+      state.action === 'walk' || state.action === 'transform' || state.action === 'skill'
+        ? dtMs
+        : 0;
     return {
       ...state,
       y,
@@ -792,6 +1247,8 @@ export function stepPetState(
     const travel = walkProgress(p, state.actionEndsAt - state.actionStartedAt);
     const x = p === 1 ? state.targetX : state.startX + (state.targetX - state.startX) * travel;
     state = { ...state, x: clampX(x, width, petWidth) };
+  } else if (state.action === 'skill') {
+    state = stepSkill(state, p, viewport);
   } else if (state.action === 'transform') {
     state = stepTransform(state, p, viewport);
     if (p >= 0.6 && !state.transformSpoke) {
@@ -810,7 +1267,10 @@ export function stepPetState(
       transformTo: undefined,
       transformSpoke: undefined,
     };
-    return startPetAction(committed, 'idle', width, petWidth, nowMs, rng, { viewport });
+    return startPetAction(committed, 'idle', width, petWidth, nowMs, rng, {
+      viewport,
+      characterId: speechContext.characterId,
+    });
   } else if (state.jetpackVariant === 'misfire') {
     if (p < 0.16 && state.tilt) return { ...state, tilt: settleTilt(state.tilt, dtMs) };
     const touchdown =
@@ -825,16 +1285,28 @@ export function stepPetState(
   } else if (state.jetpackVariant === 'overdrive') {
     const flight = stepOverdrive(state, dtMs, nowMs, viewport, rng);
     if (!flight.falling || flight.y > 0) return flight;
-    const dizzy = startPetAction(flight, 'dizzy', width, petWidth, nowMs, rng);
+    const dizzy = startPetAction(flight, 'dizzy', width, petWidth, nowMs, rng, {
+      characterId: speechContext.characterId,
+    });
     return muted ? dizzy : speak(dizzy, speechContext, nowMs, rng);
   }
   if (nowMs < state.actionEndsAt) return state;
   if (shouldTriggerAutoTransform(state, nowMs, rng)) {
-    return startPetAction(state, 'transform', width, petWidth, nowMs, rng, { viewport });
+    return startPetAction(state, 'transform', width, petWidth, nowMs, rng, {
+      viewport,
+      characterId: speechContext.characterId,
+    });
   }
-  const action = state.action === 'dizzy' ? 'idle' : pickNextAutonomousAction(state.action, rng);
-  const next = startPetAction(state, action, width, petWidth, nowMs, rng, { viewport });
-  return !muted && !next.speech && action !== 'idle' && rng() < 0.25
+  const action =
+    state.action === 'dizzy'
+      ? 'idle'
+      : pickNextAutonomousAction(state.action, rng, speechContext.characterId);
+  const next = startPetAction(state, action, width, petWidth, nowMs, rng, {
+    viewport,
+    characterId: speechContext.characterId,
+  });
+  const speakChance = action === 'skill' ? 0.55 : 0.25;
+  return !muted && !next.speech && action !== 'idle' && rng() < speakChance
     ? speak(next, speechContext, nowMs, rng)
     : next;
 }

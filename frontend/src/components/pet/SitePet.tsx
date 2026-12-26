@@ -9,7 +9,8 @@ import {
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../lib/theme';
 import './pet.css';
-import { getPetCharacter } from './characters/registry';
+import { LuffyStageVfx } from './characters/LuffyStageVfx';
+import { getPetCharacter, PET_CHARACTERS } from './characters/registry';
 import { PetActionMenu } from './PetActionMenu';
 import { PetSpeechBubble } from './PetSpeechBubble';
 import {
@@ -17,17 +18,21 @@ import {
   advancePetFormImmediate,
   clampPetPosition,
   createInitialPetState,
+  DEFAULT_PET_CHARACTER_ID,
   DESKTOP_PET_SIZE,
+  getPetFormMeta,
+  LUFFY_CHARACTER_ID,
+  LUFFY_FLAGSHIP_SKILL,
   MOBILE_PET_SIZE,
-  PET_FORM_META,
   PET_MARGIN,
   readPetPrefs,
+  scheduleNextFormCheck,
   speak,
   startPetAction,
   stepPetState,
   writePetPrefs,
 } from './petEngine';
-import type { PetActionId, PetSpeechContext, PetState, PetViewport } from './types';
+import type { PetActionId, PetSkillId, PetSpeechContext, PetState, PetViewport } from './types';
 
 function measure(): PetViewport {
   const width = document.documentElement.clientWidth;
@@ -63,6 +68,8 @@ export default function SitePet() {
   const lastRouteGreeting = useRef(-Infinity);
   const previousPath = useRef(pathname);
   const character = getPetCharacter(prefs.characterId);
+  const activeCharacterId = character.id ?? prefs.characterId;
+  const isLuffy = activeCharacterId === LUFFY_CHARACTER_ID;
   const { Renderer } = character;
 
   // Simulation time only runs while visible and interactive. A background tab,
@@ -82,13 +89,14 @@ export default function SitePet() {
     scheduleLoop.current?.();
   }, []);
   const context = useCallback(
-    (action: PetActionId): PetSpeechContext => ({
+    (action: PetActionId, overrideCharacterId?: string): PetSpeechContext => ({
       pathname,
       themeId,
       hour: new Date().getHours(),
       action,
+      characterId: overrideCharacterId ?? activeCharacterId,
     }),
-    [pathname, themeId]
+    [pathname, themeId, activeCharacterId]
   );
   const closeMenu = useCallback(() => setMenu(false), []);
 
@@ -160,6 +168,7 @@ export default function SitePet() {
           s.tilt !== 0 ||
           s.action === 'walk' ||
           s.action === 'jetpack' ||
+          s.action === 'skill' ||
           s.action === 'transform' ||
           s.isDragging;
 
@@ -201,6 +210,7 @@ export default function SitePet() {
           state.tilt !== 0 ||
           state.action === 'walk' ||
           state.action === 'jetpack' ||
+          state.action === 'skill' ||
           state.action === 'transform' ||
           clock.current >= state.actionEndsAt ||
           (state.speech && clock.current >= state.speechEndsAt)
@@ -311,7 +321,16 @@ export default function SitePet() {
       update({ ...idle, speech: null, speechEndsAt: 0 });
     }, 3200);
     return () => window.clearTimeout(timer);
-  }, [pet.action, pet.speech, prefs.sleeping, reduced, width, petWidth, update]);
+  }, [
+    pet.action,
+    pet.actionStartedAt,
+    pet.speech,
+    prefs.sleeping,
+    reduced,
+    width,
+    petWidth,
+    update,
+  ]);
 
   useEffect(() => {
     if (previousPath.current === pathname) return;
@@ -336,35 +355,128 @@ export default function SitePet() {
     writePetPrefs(next);
   }
 
-  function perform(action: PetActionId, cue?: 'action' | 'wake' | 'transform') {
+  function perform(
+    action: PetActionId,
+    cue?: 'action' | 'wake' | 'transform' | 'switch',
+    options: { skillId?: PetSkillId; characterId?: string } = {}
+  ) {
     syncClock.current?.();
     closeMenu();
+    const targetCharacterId = options.characterId ?? activeCharacterId;
     if (action === 'sleep' || cue === 'wake') save({ sleeping: action === 'sleep' });
     // Wake from the upright dock pose, even when sleep interrupted a spin.
     const state = cue === 'wake' ? { ...current.current, tilt: 0 } : current.current;
     if (action === 'transform') {
       if (reduced) {
         const evolved = advancePetFormImmediate(state, clock.current);
+        const settled =
+          evolved.action === 'sleep' || evolved.action === 'skill'
+            ? startPetAction(
+                { ...evolved, y: 0, tilt: 0 },
+                'idle',
+                width,
+                petWidth,
+                clock.current,
+                Math.random,
+                { viewport, characterId: targetCharacterId }
+              )
+            : evolved;
         update(
           prefs.muted
-            ? evolved
-            : speak(evolved, context('transform'), clock.current, Math.random, 'transform')
+            ? settled
+            : speak(
+                settled,
+                context('transform', targetCharacterId),
+                clock.current,
+                Math.random,
+                'transform'
+              )
         );
         return;
       }
       const next = startPetAction(state, 'transform', width, petWidth, clock.current, Math.random, {
         viewport,
+        characterId: targetCharacterId,
       });
       update(next);
       return;
     }
+    if (action === 'skill' && reduced) {
+      const staticSkill = startPetAction(
+        { ...state, y: 0, tilt: 0 },
+        'skill',
+        width,
+        petWidth,
+        clock.current,
+        Math.random,
+        { viewport, skillId: options.skillId, characterId: targetCharacterId }
+      );
+      update(
+        prefs.muted
+          ? staticSkill
+          : speak(
+              staticSkill,
+              context('skill', targetCharacterId),
+              clock.current,
+              Math.random,
+              'action'
+            )
+      );
+      return;
+    }
     const next = startPetAction(state, action, width, petWidth, clock.current, Math.random, {
       viewport,
+      skillId: options.skillId,
+      characterId: targetCharacterId,
     });
     update(
       prefs.muted || action === 'sleep'
         ? next
-        : speak(next, context(action), clock.current, Math.random, cue)
+        : speak(next, context(action, targetCharacterId), clock.current, Math.random, cue)
+    );
+  }
+
+  function switchCharacter(nextCharacterId: string) {
+    const target = getPetCharacter(nextCharacterId);
+    const resolvedId = target.id ?? nextCharacterId;
+    if (resolvedId === activeCharacterId && !prefs.sleeping) {
+      closeMenu();
+      return;
+    }
+    syncClock.current?.();
+    closeMenu();
+    save({ characterId: resolvedId, sleeping: false });
+    const baseState: PetState = {
+      ...current.current,
+      y: reduced ? 0 : current.current.y,
+      form: 1,
+      formChangedAt: clock.current,
+      nextFormCheckAt: scheduleNextFormCheck(1, clock.current),
+      transformFrom: undefined,
+      transformTo: undefined,
+      transformSpoke: undefined,
+      skillId: undefined,
+      lastSkillId: undefined,
+      tilt: 0,
+    };
+    // Luffy enters straight into his animated anime idle loop (never Astro-Bot's robot wave).
+    const nextAction: PetActionId = reduced || resolvedId === LUFFY_CHARACTER_ID ? 'idle' : 'wave';
+    const next = startPetAction(
+      baseState,
+      nextAction,
+      width,
+      petWidth,
+      clock.current,
+      Math.random,
+      {
+        viewport,
+        characterId: resolvedId,
+      }
+    );
+    update(
+      prefs.muted
+        ? next
+        : speak(next, context(nextAction, resolvedId), clock.current, Math.random, 'switch')
     );
   }
 
@@ -372,18 +484,46 @@ export default function SitePet() {
     function command(event: Event) {
       const detail = (event as CustomEvent).detail;
       const name = typeof detail === 'string' ? detail : detail?.action;
+      if (name === 'luffy') {
+        switchCharacter(LUFFY_CHARACTER_ID);
+        return;
+      }
+      if (name === 'astro' || name === 'bot' || name === 'astro-bot') {
+        switchCharacter(DEFAULT_PET_CHARACTER_ID);
+        return;
+      }
+      if (name === 'switch') {
+        switchCharacter(
+          activeCharacterId === LUFFY_CHARACTER_ID ? DEFAULT_PET_CHARACTER_ID : LUFFY_CHARACTER_ID
+        );
+        return;
+      }
+      if (name === 'skill') {
+        perform('skill', prefs.sleeping ? 'wake' : 'action');
+        return;
+      }
       const action = name === 'fly' ? 'jetpack' : name === 'evolve' ? 'transform' : name;
-      if (action === 'wake') perform('wave', 'wake');
-      else if (action === 'sleep') perform('sleep');
-      else if (action === 'transform') {
+      if (action === 'wake') {
+        perform(isLuffy ? 'idle' : 'wave', 'wake');
+      } else if (action === 'sleep') {
+        perform('sleep');
+      } else if (action === 'transform') {
         perform('transform', prefs.sleeping ? 'wake' : 'transform');
-      } else if (action === 'jetpack' || action === 'wave' || action === 'walk') {
-        perform(action, prefs.sleeping ? 'wake' : 'action');
+      } else if (action === 'jetpack' || action === 'wave') {
+        if (isLuffy) {
+          perform('skill', prefs.sleeping ? 'wake' : 'action', {
+            skillId: action === 'jetpack' ? LUFFY_FLAGSHIP_SKILL[current.current.form] : undefined,
+          });
+        } else {
+          perform(action, prefs.sleeping ? 'wake' : 'action');
+        }
+      } else if (action === 'walk') {
+        perform('walk', prefs.sleeping ? 'wake' : 'action');
       }
     }
     window.addEventListener('observatory:pet-command', command);
     return () => window.removeEventListener('observatory:pet-command', command);
-  }, [prefs, viewport, context, reduced]);
+  }, [prefs, viewport, context, reduced, activeCharacterId]);
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary || event.button !== 0 || (event.pointerType === 'mouse' && event.ctrlKey))
@@ -439,12 +579,25 @@ export default function SitePet() {
       // Pointer timestamps work for touch browsers that do not dispatch dblclick.
       const doubleTap = event.timeStamp - lastTap.current <= 350;
       lastTap.current = doubleTap ? -Infinity : event.timeStamp;
-      perform(doubleTap ? 'jetpack' : 'wave');
+      if (isLuffy) {
+        perform('skill', 'action', {
+          skillId: doubleTap ? LUFFY_FLAGSHIP_SKILL[current.current.form] : undefined,
+        });
+      } else {
+        perform(doubleTap ? 'jetpack' : 'wave');
+      }
     } else {
       scheduleLoop.current?.();
     }
   }
 
+  const walkDistance = pet.action === 'walk' ? Math.abs(pet.x - pet.startX) : 0;
+  const activeProgress =
+    pet.action === 'skill' && reduced
+      ? 0.55
+      : pet.action === 'jetpack' || pet.action === 'transform' || pet.action === 'skill'
+        ? actionProgress(pet, clock.current)
+        : 0;
   const bodyStyle: CSSProperties & { '--site-pet-distance'?: number } = {
     width: petWidth,
     height: petHeight,
@@ -453,7 +606,7 @@ export default function SitePet() {
   // Scrub a paused gait by distance so the planted boot tracks the ground
   // during acceleration, braking and menu pauses.
   if (pet.action === 'walk') {
-    bodyStyle['--site-pet-distance'] = Math.abs(pet.x - pet.startX) / petWidth;
+    bodyStyle['--site-pet-distance'] = walkDistance / petWidth;
   }
 
   return (
@@ -464,7 +617,7 @@ export default function SitePet() {
           title={`唤醒 ${character.name}`}
           aria-label={`唤醒 ${character.name}`}
           className={`site-pet-glass pointer-events-auto absolute bottom-3 flex cursor-pointer items-center rounded-full border border-line-strong bg-surface px-3 py-1 shadow-md ${pathname.startsWith('/admin') ? 'left-4' : 'right-4'}`}
-          onClick={() => perform('wave', 'wake')}
+          onClick={() => perform(isLuffy ? 'idle' : 'wave', 'wake')}
         >
           <span className="block h-8 w-7">
             <Renderer
@@ -474,6 +627,7 @@ export default function SitePet() {
               y={0}
               petHeight={32}
               progress={0}
+              distance={0}
               thrusterActive={false}
               flameIntensity="none"
               tilt={0}
@@ -486,16 +640,23 @@ export default function SitePet() {
             ref={trigger}
             type="button"
             aria-expanded={menu}
+            data-character={activeCharacterId}
             className="site-pet-body pointer-events-auto absolute bottom-0 left-0 touch-none rounded-full cursor-grab active:cursor-grabbing"
             style={bodyStyle}
-            aria-label={`${character.name}（${PET_FORM_META[pet.form].name}）打招呼，双击起飞，右键打开快捷菜单`}
+            aria-label={
+              isLuffy
+                ? `${character.name}（${getPetFormMeta(activeCharacterId, pet.form).name}）单击施展招牌招式，双击释放必杀技，右键切换形态与动作`
+                : `${character.name}（${getPetFormMeta(activeCharacterId, pet.form).name}）单击打招呼，双击起飞，右键切换形象与招式`
+            }
             onPointerDown={pointerDown}
             onPointerMove={pointerMove}
             onPointerUp={pointerEnd}
             onPointerCancel={pointerEnd}
             onLostPointerCapture={pointerEnd}
             onClick={(event) => {
-              if (event.detail === 0 && current.current.action !== 'transform') perform('wave');
+              if (event.detail === 0 && current.current.action !== 'transform') {
+                perform(isLuffy ? 'skill' : 'wave', 'action');
+              }
             }}
             onContextMenu={(event) => {
               event.preventDefault();
@@ -508,13 +669,14 @@ export default function SitePet() {
                 state.action === 'jetpack' ||
                 state.action === 'transform' ||
                 state.falling ||
-                state.y > 0
+                state.y > 0.5
               )
                 return;
-              if (state.action === 'walk') {
+              if (state.action === 'walk' || state.action === 'skill') {
                 update(
                   startPetAction(state, 'idle', width, petWidth, clock.current, Math.random, {
                     viewport,
+                    characterId: activeCharacterId,
                   })
                 );
               }
@@ -526,15 +688,14 @@ export default function SitePet() {
               previousAction={pet.previousAction}
               direction={pet.direction}
               form={pet.form}
+              skillId={pet.skillId}
               transformFrom={pet.transformFrom}
               transformTo={pet.transformTo}
               y={pet.y}
               petHeight={petHeight}
-              progress={
-                pet.action === 'jetpack' || pet.action === 'transform'
-                  ? actionProgress(pet, clock.current)
-                  : 0
-              }
+              progress={activeProgress}
+              distance={walkDistance}
+              reduced={reduced}
               bounceX={pet.bounceX?.elapsed}
               bounceY={pet.bounceY?.elapsed}
               tilt={pet.tilt}
@@ -543,10 +704,25 @@ export default function SitePet() {
               thrusterActive={pet.thrusterActive}
             />
           </button>
+          {isLuffy && !reduced && (pet.action === 'skill' || pet.action === 'transform') && (
+            <LuffyStageVfx
+              action={pet.action}
+              form={pet.form}
+              skillId={pet.skillId}
+              transformFrom={pet.transformFrom}
+              transformTo={pet.transformTo}
+              direction={pet.direction}
+              x={pet.x}
+              y={pet.y}
+              progress={activeProgress}
+              viewport={viewport}
+            />
+          )}
           {menu ? (
             <PetActionMenu
               showTerminal={!pathname.startsWith('/admin')}
               character={character}
+              characters={PET_CHARACTERS ?? [character]}
               form={pet.form}
               muted={prefs.muted}
               viewport={viewport}
@@ -556,6 +732,8 @@ export default function SitePet() {
               onAction={(action) =>
                 perform(action, action === 'transform' ? 'transform' : 'action')
               }
+              onSkill={(skillId) => perform('skill', 'action', { skillId })}
+              onSelectCharacter={switchCharacter}
               onClose={closeMenu}
               onToggleMute={() => {
                 save({ muted: !prefs.muted });
@@ -567,7 +745,9 @@ export default function SitePet() {
             !prefs.muted && (
               <PetSpeechBubble
                 text={pet.speech}
+                characterId={activeCharacterId}
                 form={pet.action === 'transform' ? (pet.transformTo ?? pet.form) : pet.form}
+                skillId={pet.skillId}
                 x={pet.x}
                 y={pet.y}
                 viewport={viewport}

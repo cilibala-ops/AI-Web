@@ -81,7 +81,7 @@ export default function GeekTerminal({ onClose }: { onClose: () => void }) {
         }
         case 'pet':
           window.dispatchEvent(new CustomEvent('observatory:pet-command', { detail: cmd.arg }));
-          return print('Astro-Bot › ' + cmd.arg);
+          return print('桌宠 › ' + cmd.arg);
         case 'ping': {
           const start = performance.now();
           await sendPing(0.25 + Math.random() * 0.5, 0.65 + Math.random() * 0.25);
@@ -102,7 +102,7 @@ export default function GeekTerminal({ onClose }: { onClose: () => void }) {
   return (
     <dialog
       ref={modal}
-      aria-label="Observatory Terminal"
+      aria-label="观测站终端"
       onCancel={onClose}
       onPointerDown={(e) => {
         backdropPress.current = e.target === modal.current;
@@ -114,7 +114,7 @@ export default function GeekTerminal({ onClose }: { onClose: () => void }) {
       className="mx-auto mt-[12dvh] w-[min(92vw,660px)] overflow-hidden rounded-2xl border border-white/20 bg-[#08131cf5] font-mono text-sm text-slate-100 shadow-2xl backdrop:bg-black/25"
     >
       <header className="flex items-center gap-3 border-b border-white/10 px-5 py-3">
-        <Terminal size={17} className="text-teal-300" /> Observatory Terminal
+        <Terminal size={17} className="text-teal-300" /> 观测站终端
         <button type="button" aria-label="关闭终端" className="ml-auto p-1" onClick={onClose}>
           <X size={18} />
         </button>

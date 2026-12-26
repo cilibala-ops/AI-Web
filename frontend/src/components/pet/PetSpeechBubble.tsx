@@ -1,15 +1,27 @@
-import type { PetFormId, PetViewport } from './types';
+import { LUFFY_CHARACTER_ID } from './petEngine';
+import type { PetFormId, PetSkillId, PetViewport } from './types';
 
 interface Props {
   text: string;
+  characterId?: string;
   form?: PetFormId;
+  skillId?: PetSkillId;
   x: number;
   y: number;
   viewport: PetViewport;
   onDismiss: () => void;
 }
 
-export function PetSpeechBubble({ text, form = 1, x, y, viewport, onDismiss }: Props) {
+export function PetSpeechBubble({
+  text,
+  characterId,
+  form = 1,
+  skillId,
+  x,
+  y,
+  viewport,
+  onDismiss,
+}: Props) {
   const { width, petWidth, petHeight } = viewport;
   const center = x + petWidth / 2;
   const align = center < width / 3 ? 'left' : center > (2 * width) / 3 ? 'right' : 'center';
@@ -17,7 +29,27 @@ export function PetSpeechBubble({ text, form = 1, x, y, viewport, onDismiss }: P
   const offset =
     align === 'left' ? petWidth / 2 : align === 'right' ? span - petWidth / 2 : span / 2;
   const left = Math.max(12, Math.min(center - offset, width - span - 12));
-  const crownOffset = form === 3 ? 16 : form === 2 ? 8 : 0;
+  const isLuffy = characterId === LUFFY_CHARACTER_ID;
+  const tallSkill =
+    skillId === 'luffy-g5-bajrang' ||
+    skillId === 'luffy-g5-lightning' ||
+    skillId === 'luffy-g5-toon-pop';
+  const crownOffset = isLuffy
+    ? tallSkill
+      ? 56
+      : form === 3
+        ? 46
+        : form === 2
+          ? 48
+          : 34
+    : form === 3
+      ? 16
+      : form === 2
+        ? 8
+        : 0;
+
+  const preferredBottom = y + petHeight + 10 + crownOffset;
+  const bottom = Math.min(preferredBottom, Math.max(12, viewport.height - 76));
 
   return (
     <div
@@ -26,7 +58,7 @@ export function PetSpeechBubble({ text, form = 1, x, y, viewport, onDismiss }: P
       style={{
         left,
         width: span,
-        bottom: y + petHeight + 10 + crownOffset,
+        bottom,
         justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
       }}
     >

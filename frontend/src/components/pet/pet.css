@@ -1,4 +1,4 @@
-/* Astro-Bot 3-form mecha evolution styles (Proposal A: 星蓝裂甲高达线)
+/* Site pet multi-character styles (Astro-Bot mecha forms + One Piece Luffy Gears 1-5)
  * Kept isolated inside components/pet/ so frontend/src/index.css does not grow.
  */
 
@@ -11,10 +11,20 @@
   --pet-mecha-gold-hi: #fff5ae;
   --pet-mecha-outline: #1b2538;
   --pet-mecha-glow: rgba(68, 250, 255, 0.42);
+
+  /* Luffy theme-adaptive ink & aura tokens (dark default) */
+  --pet-luffy-outline: #1f1412;
+  --pet-luffy-g5-outline: #3f2b68;
+  --pet-luffy-crimson: #f43f5e;
+  --pet-luffy-cloud-stroke: #94a3b8;
+  --pet-luffy-nika-gold: #fde047;
+  --pet-luffy-nika-violet: #c084fc;
+  --pet-luffy-nika-eye: #f43f5e;
+  --pet-luffy-g5-contrast-halo: 0;
 }
 
 [data-theme="porcelain"] .site-pet-stage {
-  /* Deepen cyan & blue contrast on light porcelain surfaces */
+  /* Deepen contrast on light porcelain surfaces */
   --pet-mecha-cyan: #0891b2;
   --pet-mecha-plasma: #0284c7;
   --pet-mecha-blue: #1d4ed8;
@@ -23,18 +33,38 @@
   --pet-mecha-gold-hi: #fef08a;
   --pet-mecha-outline: #0f172a;
   --pet-mecha-glow: rgba(2, 132, 199, 0.28);
+
+  --pet-luffy-outline: #1c1311;
+  --pet-luffy-g5-outline: #2b1a4d;
+  --pet-luffy-crimson: #e11d48;
+  --pet-luffy-cloud-stroke: #475569;
+  --pet-luffy-nika-gold: #d97706;
+  --pet-luffy-nika-violet: #7c3aed;
+  --pet-luffy-nika-eye: #be123c;
+  --pet-luffy-g5-contrast-halo: 0.24;
 }
 
 [data-theme="obsidian"] .site-pet-stage {
   --pet-mecha-glow: rgba(68, 250, 255, 0.34);
 }
 
-/* Disable CSS filter on SVG inner <g class="site-pet-chassis"> for mecha forms
- * and active transforms so Chromium/WebKit never clip tall V-Fins or wide wings
- * to the 68x78 SVG viewport filter buffer. */
-.site-pet-robot:is([data-form="2"], [data-form="3"], [data-action="transform"]) .site-pet-chassis,
+/* Disable CSS filter on SVG inner <g class="site-pet-chassis"> for mecha forms,
+ * active transforms, and Luffy so Chromium/WebKit never clip tall V-Fins,
+ * wide wings, giant Gear 3/4/5 fists, or lightning to the 68x78 SVG filter buffer. */
+.site-pet-robot:is(
+    [data-form="2"],
+    [data-form="3"],
+    [data-action="transform"],
+    [data-character="luffy"]
+  )
+  .site-pet-chassis,
 :is([data-theme="wormhole"], [data-theme="wormhole-void"])
-  .site-pet-robot:is([data-form="2"], [data-form="3"], [data-action="transform"])
+  .site-pet-robot:is(
+    [data-form="2"],
+    [data-form="3"],
+    [data-action="transform"],
+    [data-character="luffy"]
+  )
   .site-pet-chassis {
   filter: none;
 }
@@ -74,6 +104,126 @@
 
 .site-pet-mecha-plasma {
   animation: site-pet-mecha-plasma 1.8s ease-in-out infinite alternate;
+}
+
+/* Keep moving pet container promoted to its own GPU layer for silky 60fps running */
+.site-pet-body {
+  will-change: transform;
+}
+
+/* Extend clickable/right-clickable hit area upward for taller 1:1 anime Luffy sprites
+ * without intercepting clicks beside the character or altering viewport clamping. */
+.site-pet-body[data-character="luffy"]::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: -32px;
+  bottom: 0;
+}
+
+/* Luffy 60fps pre-decoded canvas & ambient steam styles */
+.site-pet-luffy-sprite,
+.site-pet-luffy-canvas {
+  image-rendering: auto;
+}
+
+.site-pet-luffy-steam {
+  animation: site-pet-luffy-steam-rise 1.4s ease-out infinite;
+}
+
+/* Menu: character switcher, compact base row & signature skill list */
+.site-pet-char-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.site-pet-char-switch button {
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.site-pet-char-switch button svg {
+  width: 13px;
+  height: 13px;
+  color: currentColor;
+}
+
+.site-pet-char-switch button[data-active="true"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.site-pet-char-switch button[data-active="true"] svg {
+  color: var(--accent);
+}
+
+.site-pet-section-label {
+  padding: 3px 8px 2px;
+  font-size: 10px;
+  color: var(--ink-dim);
+  letter-spacing: 0.04em;
+}
+
+.site-pet-skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 3px;
+}
+
+.site-pet-menu button.site-pet-skill-btn {
+  padding: 6px 8px;
+  gap: 7px;
+  border-radius: 9px;
+}
+
+.site-pet-menu button.site-pet-skill-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.site-pet-skill-tag {
+  margin-left: auto;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+
+.site-pet-skill-tag[data-form="2"] {
+  border-color: color-mix(in srgb, var(--pet-luffy-crimson, #f43f5e) 45%, transparent);
+}
+
+.site-pet-skill-tag[data-form="3"] {
+  border-color: color-mix(in srgb, var(--pet-luffy-nika-violet, #c084fc) 50%, transparent);
+}
+
+.site-pet-menu button.site-pet-transform-btn {
+  margin-top: 2px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 65%, transparent);
+  font-weight: 500;
 }
 
 .site-pet-form-badge {
@@ -137,12 +287,27 @@
   }
 }
 
+@keyframes site-pet-luffy-steam-rise {
+  0% {
+    transform: translateY(4px) scale(0.55);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-18px) scale(1.32);
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-pet-mecha-core,
   .site-pet-mecha-vein,
   .site-pet-mecha-ring-spin,
   .site-pet-mecha-wing-group,
-  .site-pet-mecha-plasma {
+  .site-pet-mecha-plasma,
+  .site-pet-luffy-steam {
     animation: none !important;
     transition: none !important;
   }

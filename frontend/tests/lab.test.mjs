@@ -126,6 +126,10 @@ test('parser accepts only known commands, internal routes and pet actions', () =
   assert.deepEqual(parseCommand('pet fly'), { name: 'pet', arg: 'fly' });
   assert.deepEqual(parseCommand('pet evolve'), { name: 'pet', arg: 'evolve' });
   assert.deepEqual(parseCommand('pet transform'), { name: 'pet', arg: 'transform' });
+  assert.deepEqual(parseCommand('pet luffy'), { name: 'pet', arg: 'luffy' });
+  assert.deepEqual(parseCommand('pet astro'), { name: 'pet', arg: 'astro' });
+  assert.deepEqual(parseCommand('pet switch'), { name: 'pet', arg: 'switch' });
+  assert.deepEqual(parseCommand('pet skill'), { name: 'pet', arg: 'skill' });
   for (const invalid of [
     'open',
     'open constructor',
@@ -140,6 +144,8 @@ test('parser accepts only known commands, internal routes and pet actions', () =
   assert.deepEqual(completions('open l', []), ['open lab']);
   assert.deepEqual(completions('pet e', []), ['pet evolve']);
   assert.deepEqual(completions('pet tr', []), ['pet transform']);
+  assert.deepEqual(completions('pet lu', []), ['pet luffy']);
+  assert.deepEqual(completions('pet sk', []), ['pet skill']);
   assert.deepEqual(completions('theme wo', ['wormhole']), ['theme wormhole']);
   assert.deepEqual(completions('neo', []), ['neofetch']);
 });
