@@ -998,12 +998,19 @@ test('AstroBotSvg renders Proposal A articulated forms, mid-transform rigs, walk
   assert.equal(tx23.match(/site-pet-mecha-wing"/g)?.length, 6);
   assert.match(tx23, /site-pet-mecha-plasma/);
 
-  // Form 2 & Form 3 normal poses keep exact flame counts, walking hover-glide, dizzy & compact sleep.
+  // Form 2 & Form 3 normal poses keep exact flame counts, centered eye blinks, grounded gait, dizzy & compact sleep.
   for (const form of [2, 3]) {
+    const front = render('idle', 'right', { form });
+    assert.match(front, /translate\(26 30\)"><g class="site-pet-blink"/);
+    assert.match(front, /translate\(42 30\) scale\(-1 1\)"><g class="site-pet-blink"/);
+    assert.doesNotMatch(front, /class="site-pet-blink"[^>]*><circle cx="26" cy="30"/);
+
     const walk = render('walk', 'left', { form });
     assert.ok(walk.includes(`data-form="${form}"`));
     assert.match(walk, /translate\(68 0\) scale\(-1 1\)/);
-    assert.match(walk, /site-pet-hover-glide/);
+    assert.match(walk, /translate\(39\.5 0\)"><g class="site-pet-blink"/);
+    assert.match(walk, /translate\(52 0\)"><g class="site-pet-blink"/);
+    assert.equal(walk.match(/site-pet-blink/g)?.length, 2);
 
     const ignition = render('jetpack', 'right', { form, progress: 0.13 });
     const airborne = render('jetpack', 'right', { form, y: 78 });
@@ -1017,4 +1024,9 @@ test('AstroBotSvg renders Proposal A articulated forms, mid-transform rigs, walk
     const sleepDock = render('sleep', 'right', { form, petHeight: 32 });
     assert.doesNotMatch(sleepDock, /site-pet-mecha-railgun|site-pet-mecha-plasma/);
   }
+
+  // Prevent browser SVG filter buffer clipping on overflowing mecha V-Fins and wings.
+  const petCss = source('components/pet/pet.css');
+  assert.match(petCss, /\.site-pet-chassis[\s\S]*filter:\s*none;/);
+  assert.doesNotMatch(petCss, /drop-shadow\(/);
 });

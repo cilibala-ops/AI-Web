@@ -1105,15 +1105,15 @@ function MechaHelmet({
                   )}
                 </g>
               ))
-            : [0, 1].map((side) => (
-                <g key={side} transform={side ? 'translate(68 0) scale(-1 1)' : undefined}>
+            : [26, 42].map((ex, side) => (
+                <g key={ex} transform={`translate(${ex} 30)${side ? ' scale(-1 1)' : ''}`}>
                   {1 - rig.eye2P > 0.02 && (
                     <rect
                       className="site-pet-blink"
                       opacity={n2(1 - rig.eye2P)}
                       fill="var(--site-pet-led)"
-                      x="23.4"
-                      y="25.4"
+                      x="-2.6"
+                      y="-4.6"
                       width="5.2"
                       height="9.2"
                       rx="2.6"
@@ -1125,21 +1125,14 @@ function MechaHelmet({
                       opacity={n2(rig.eye2P)}
                       fill="var(--pet-mecha-cyan, #44faff)"
                     >
-                      <circle cx="26" cy="30" r="7" opacity={n2(0.13 + 0.08 * rig.eye3P)} />
-                      <path d="M19 26L32 30L30 33H24L21 31Z" />
-                      <path
-                        fill="white"
-                        d="M22 28L30 30L25 31Z"
-                        opacity={n2(1 - rig.eye3P * 0.55)}
-                      />
+                      <circle r="7" opacity={n2(0.13 + 0.08 * rig.eye3P)} />
+                      <path d="M-7 -4L6 0L4 3H-2L-5 1Z" />
+                      <path fill="white" d="M-4 -2L4 0L-1 1Z" opacity={n2(1 - rig.eye3P * 0.55)} />
                       {(rig.eye3P > 0.05 || action === 'jetpack') && (
                         <g
-                          transform={`translate(26 30) scale(${n2(action === 'jetpack' ? 1 : lerp(0.15, 1, rig.eye3P))}) translate(-26 -30)`}
+                          transform={`scale(${n2(action === 'jetpack' ? 1 : lerp(0.15, 1, rig.eye3P))})`}
                         >
-                          <path
-                            fill="white"
-                            d="M26 24L27 29L33 30L27 31L26 36L25 31L19 30L25 29Z"
-                          />
+                          <path fill="white" d="M0 -6L1 -1L7 0L1 1L0 6L-1 1L-7 0L-1 -1Z" />
                         </g>
                       )}
                     </g>
@@ -1259,146 +1252,178 @@ function MechaHelmet({
 function MechaWalkingPose({ paint, form }: { paint: Paint; form: PetFormId }) {
   const isF3 = form === 3;
   return (
-    <g className="site-pet-hover-glide">
-      <g className="site-pet-gait">
-        <g className="site-pet-far">
-          <MechaWalkingArm paint={paint} near={false} isF3={isF3} />
-          <MechaWalkingLeg paint={paint} near={false} isF3={isF3} />
-        </g>
+    <g className="site-pet-gait">
+      <g className="site-pet-far">
+        <MechaWalkingArm paint={paint} near={false} isF3={isF3} />
+        <MechaWalkingLeg paint={paint} near={false} isF3={isF3} />
+      </g>
 
-        <g transform="rotate(6 34 58)">
-          {/* Swept-back mechanical thruster pack / Form 3 layered wings + railgun */}
-          {isF3 ? (
-            <g className="site-pet-mecha-wing-group">
-              <path
-                className="site-pet-mecha-plasma"
-                stroke="none"
-                fill="var(--pet-mecha-plasma, #19e5ff)"
-                opacity=".72"
-                d="M18 46L-20 12L6 44L-24 44L6 54L-16 66Z"
-              />
-              <path
-                fill="var(--pet-mecha-blue-deep, #21478b)"
-                d="M20 46L-12 20L-18 14L4 40Z M18 50L-18 40L-22 33L6 45Z M18 54L-14 63L-18 57L6 52Z"
-              />
-              <path
-                fill={paint('shell')}
-                d="M14 42L-10 21L-14 17L4 38Z M10 47L-16 39L-19 35L4 44Z"
-              />
-              <path
-                className="site-pet-mecha-vein"
-                stroke="var(--pet-mecha-cyan, #44faff)"
-                fill="none"
-                d="M8 42L-10 24M6 48L-14 40"
-              />
-              {/* Elevated side railgun barrel */}
-              <path fill={paint('visor')} d="M22 45L6 20L11 18L26 43Z" />
-              <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.6" d="M11 24L20 39" />
-            </g>
-          ) : (
-            <g>
-              <path fill="var(--pet-mecha-blue, #2655a0)" d="M18 44L6 30L10 27L24 46Z" />
-              <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.8" d="M10 33L16 40" />
-            </g>
-          )}
-
-          {/* Armored mecha torso */}
-          <rect x="17" y="44" width="11" height="16" rx="3" fill={paint('visor')} />
-          <path d="M18 49V54" stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="2" />
-          <path d="M21 47L34 42L47 47L46 60L41 64H28L20 59Z" fill={paint('shell')} />
-          <path fill="var(--pet-mecha-blue, #2655a0)" d="M25 46L46 47L45 57L27 56Z" />
-          <path stroke="var(--pet-mecha-gold, #ffcb42)" d="M30 50L36 51M30 53L36 54" />
-          {isF3 && (
+      <g transform="rotate(6 34 58)">
+        {/* Back thruster pod (Form 2) or tightly anchored 3-blade swept wing pack + railgun (Form 3) */}
+        {isF3 ? (
+          <g className="site-pet-mecha-wing-group">
+            <path
+              className="site-pet-mecha-plasma"
+              stroke="none"
+              fill="var(--pet-mecha-plasma, #19e5ff)"
+              opacity=".62"
+              d="M19 49L-10 14L8 42L-20 30L8 49L-15 58Z"
+            />
+            <path
+              fill="var(--pet-mecha-blue-deep, #21478b)"
+              d="M20 48L-5 21L-10 12L10 33Z M19 51L-15 38L-20 29L7 41Z M20 54L-11 58L-16 53L8 49Z"
+            />
+            <path
+              fill={paint('shell')}
+              d="M15 43L-4 21L-8 14L7 31Z M12 48L-13 37L-17 31L5 40Z M12 53L-9 56L-13 53L7 50Z"
+            />
             <path
               className="site-pet-mecha-vein"
               stroke="var(--pet-mecha-cyan, #44faff)"
               fill="none"
-              d="M24 58L38 60"
+              d="M11 39L-3 23M9 46L-11 38M9 52L-7 54"
             />
-          )}
-          <g className="site-pet-mecha-core" transform="translate(41 54.5) scale(.78 1)">
-            <circle r={isF3 ? 6.2 : 5.3} fill={paint('visor')} />
-            <path
-              d="M0 -4.5L1.2 -1.2L4.5 0L1.2 1.2L0 4.5L-1.2 1.2L-4.5 0L-1.2 -1.2Z"
-              fill="var(--pet-mecha-cyan, #44faff)"
-              stroke="none"
-            />
-            {isF3 && (
-              <path
-                d="M0 -2.2L.6 -.6L2.2 0L.6 .6L0 2.2L-.6 .6L-2.2 0L-.6 -.6Z"
-                fill="white"
-                stroke="none"
-              />
-            )}
+            <path fill={paint('visor')} d="M21 48L10 24L15 22L25 46Z" />
+            <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.6" d="M14 27L21 42" />
           </g>
-        </g>
+        ) : (
+          <g>
+            <path fill="var(--pet-mecha-blue, #2655a0)" d="M20 49L9 34L14 31L24 47Z" />
+            <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.8" d="M13 36L18 44" />
+          </g>
+        )}
 
-        <MechaWalkingLeg paint={paint} near isF3={isF3} />
-        <MechaWalkingArm paint={paint} near isF3={isF3} />
-
-        {/* Side-view chamfered Gundam helmet + swept V-Fin */}
-        <g transform="rotate(6 34 58)">
-          {/* Swept V-Fin projecting cleanly forward & up */}
+        {/* Armored backpack mount + mecha torso */}
+        <path fill={paint('visor')} d="M16 45L24 44L23 59L15 57Z" />
+        <path d="M18 49V54" stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.8" />
+        <path d="M21 47L34 42L47 47L46 60L41 64H28L20 59Z" fill={paint('shell')} />
+        <path fill="var(--pet-mecha-blue, #2655a0)" d="M26 46L46 47L45 57L28 56Z" />
+        <path stroke="var(--pet-mecha-gold, #ffcb42)" d="M31 50L36 51M31 53L36 54" />
+        {isF3 && (
           <path
-            className="site-pet-mecha-vfin"
-            fill="var(--pet-mecha-gold, #ffcb42)"
-            d="M42 15L62 -3L54 12L42 19Z"
-          />
-          <path stroke="var(--pet-mecha-gold-hi, #fff5ae)" d="M56 3L44 15" />
-          {isF3 && (
-            <path
-              className="site-pet-mecha-vfin-upper"
-              fill="var(--pet-mecha-gold, #ffcb42)"
-              d="M40 13L53 -13L47 3L40 16Z"
-            />
-          )}
-          {/* Chamfered helmet */}
-          <path d="M10 30L14 14L33 10L53 14L58 29L55 44L42 48H26L13 42Z" fill={paint('shell')} />
-          <path fill="var(--pet-mecha-blue, #2655a0)" d="M22 13L45 13L55 19L44 21L26 17Z" />
-          <path
-            d="M25 32Q25 18 42 18L50 19Q58 20 58 31Q58 43 48 44H39Q25 44 25 32Z"
-            fill={paint('visor')}
-            stroke="#617895"
-          />
-          <path d="M28 30Q29 19 46 20Q38 21 28 30" fill={paint('shine')} stroke="none" />
-          <path
-            d="M36 41Q47 44 53 40"
+            className="site-pet-mecha-vein"
             stroke="var(--pet-mecha-cyan, #44faff)"
-            strokeOpacity=".5"
             fill="none"
+            d="M25 58L38 60"
           />
-          {/* Sharp side-view mecha eyes */}
-          <g
-            className="site-pet-eyes"
+        )}
+        <g className="site-pet-mecha-core" transform="translate(41 54.5) scale(.78 1)">
+          <circle r={isF3 ? 6.1 : 5.3} fill={paint('visor')} />
+          <path
+            d="M0 -4.5L1.2 -1.2L4.5 0L1.2 1.2L0 4.5L-1.2 1.2L-4.5 0L-1.2 -1.2Z"
             fill="var(--pet-mecha-cyan, #44faff)"
             stroke="none"
-            transform="translate(0 30)"
-          >
-            <path className="site-pet-blink" d="M35 -4L44 -1L42 2.5H37L35 0Z" />
-            <path className="site-pet-blink" d="M50 -3.5L55 -1.5L54 2H50Z" />
-            {isF3 && <path fill="white" d="M40 -5L40.8 -1L44 0L40.8 1L40 5L39.2 1L36 0L39.2 -1Z" />}
-            <path
-              d="M44 5Q46.5 7 48.5 5"
-              fill="none"
-              stroke="var(--pet-mecha-cyan, #44faff)"
-              strokeWidth="1.4"
-            />
-          </g>
-          {/* Cheek guard & glowing vein */}
-          <path fill={paint('shell')} d="M23 33L31 38L36 44L25 45L19 40Z" />
+          />
           {isF3 && (
             <path
-              className="site-pet-mecha-vein"
-              stroke="var(--pet-mecha-cyan, #44faff)"
-              fill="none"
-              d="M17 20L32 16M18 39L29 43"
+              d="M0 -2.2L.6 -.6L2.2 0L.6 .6L0 2.2L-.6 .6L-2.2 0L-.6 -.6Z"
+              fill="white"
+              stroke="none"
             />
           )}
-          {/* Armored ear pod + Form 3 swept ear fin */}
-          <path fill={paint('visor')} d="M11 23L20 24L22 39L12 40L9 33Z" />
-          <path fill="var(--pet-mecha-cyan, #44faff)" stroke="none" d="M14 27H17V36H14Z" />
-          {isF3 && <path fill="#285691" d="M12 26L1 14L14 19Z" />}
         </g>
+      </g>
+
+      <MechaWalkingLeg paint={paint} near isF3={isF3} />
+      <MechaWalkingArm paint={paint} near isF3={isF3} />
+
+      {/* Side-view 3/4 chamfered Gundam helmet + proper 3/4 swept V-Fin */}
+      <g transform="rotate(6 34 58)">
+        {/* Far V-Fin blade (peeking cleanly upward-forward from brow crest) */}
+        <path fill="var(--pet-mecha-gold, #ffcb42)" d="M46 14L57 -1L52 11L46 17Z" />
+        {isF3 && <path fill="var(--pet-mecha-gold, #ffcb42)" d="M46 12L55 -8L51 5L46 15Z" />}
+
+        {/* Chamfered helmet */}
+        <path d="M10 30L14 14L33 10L53 14L58 29L56 44L43 48H27L13 43Z" fill={paint('shell')} />
+        <path d="M17 18Q23 12 36 12" fill="none" stroke="white" strokeWidth="1.8" />
+        <path fill="var(--pet-mecha-blue, #2655a0)" d="M21 14L44 13L56 20L46 21L26 18Z" />
+        <path
+          d="M25 32Q25 18 42 18L50 19Q58 20 58 31Q58 43 48 44H39Q25 44 25 32Z"
+          fill={paint('visor')}
+          stroke="#617895"
+        />
+        <path d="M28 30Q29 19 46 20Q38 21 28 30" fill={paint('shine')} stroke="none" />
+        <path
+          d="M36 41Q47 44 53 40"
+          stroke="var(--pet-mecha-cyan, #44faff)"
+          strokeOpacity=".5"
+          fill="none"
+        />
+
+        {/* Properly angled 3/4 mecha eyes centered at y=0 so blink scales around each pupil */}
+        <g
+          className="site-pet-eyes"
+          fill="var(--pet-mecha-cyan, #44faff)"
+          stroke="none"
+          transform="translate(0 30)"
+        >
+          {/* Near eye (left of nose bridge, slopes down-right toward bridge) */}
+          <g transform="translate(39.5 0)">
+            <g className="site-pet-blink">
+              <path d="M-4.6 -3.8L4.6 -1L3 2.6H-2.4L-4.6 0.4Z" />
+              <path fill="white" d="M-2.8 -2L3 -0.4L-1 0.8Z" opacity={isF3 ? 0.45 : 1} />
+              {isF3 && (
+                <path
+                  fill="white"
+                  d="M0 -4.8L0.9 -0.9L4.6 0L0.9 0.9L0 4.8L-0.9 0.9L-4.6 0L-0.9 -0.9Z"
+                />
+              )}
+            </g>
+          </g>
+          {/* Far eye (right of nose bridge, slopes down-left toward bridge) */}
+          <g transform="translate(52 0)">
+            <g className="site-pet-blink">
+              <path d="M3.5 -3.6L-3.2 -1L-2 2.5H2.1L3.5 0.3Z" />
+              <path fill="white" d="M2 -1.8L-2 -0.4L0.8 0.8Z" opacity={isF3 ? 0.45 : 1} />
+              {isF3 && (
+                <path
+                  fill="white"
+                  d="M0 -4.2L0.7 -0.8L3.4 0L0.7 0.8L0 4.2L-0.7 0.8L-3.4 0L-0.7 -0.8Z"
+                />
+              )}
+            </g>
+          </g>
+          <path
+            d="M44.5 5Q46.8 7 49 5"
+            fill="none"
+            stroke="var(--pet-mecha-cyan, #44faff)"
+            strokeWidth="1.4"
+          />
+        </g>
+
+        {/* Sleek cheek guard + glowing Psycho-Frame helmet veins */}
+        <path fill={paint('shell')} d="M21 35L28 40L34 45L24 46L17 41Z" />
+        {isF3 && (
+          <path
+            className="site-pet-mecha-vein"
+            stroke="var(--pet-mecha-cyan, #44faff)"
+            fill="none"
+            d="M17 20L32 16M18 39L29 43"
+          />
+        )}
+
+        {/* Armored ear pod + Form 3 swept ear fin */}
+        {isF3 && <path fill="#285691" d="M12 26L2 14L15 20Z" />}
+        <path fill={paint('visor')} d="M10 24L20 25L21 39L12 40L9 33Z" />
+        <path fill="var(--pet-mecha-cyan, #44faff)" stroke="none" d="M13.5 28H16.5V36H13.5Z" />
+
+        {/* Near V-Fin blade (sweeping boldly back-up from forehead crest in 3/4 view) */}
+        <path
+          className="site-pet-mecha-vfin"
+          fill="var(--pet-mecha-gold, #ffcb42)"
+          d="M45 15L24 -3L31 11L45 19Z"
+        />
+        <path stroke="var(--pet-mecha-gold-hi, #fff5ae)" d="M29 3L43 15" />
+        {isF3 && (
+          <path
+            className="site-pet-mecha-vfin-upper"
+            fill="var(--pet-mecha-gold, #ffcb42)"
+            d="M44 13L30 -12L35 3L44 16Z"
+          />
+        )}
+        {/* Forehead crest jewel */}
+        <path fill="var(--pet-mecha-blue, #2655a0)" d="M42 12L46 9L50 13L48 18L45 20L42 17Z" />
+        <path fill="var(--pet-mecha-cyan, #44faff)" d="M46 11.5L47.5 14.5L46 17.5L44.5 14.5Z" />
       </g>
     </g>
   );
@@ -1409,18 +1434,15 @@ function MechaWalkingArm({ paint, near, isF3 }: { paint: Paint; near: boolean; i
     <g transform={near ? 'translate(24 50)' : 'translate(44 49)'}>
       <g className={near ? 'site-pet-swing site-pet-opposite' : 'site-pet-swing'}>
         <circle r="4.5" fill="#374965" />
-        <path fill="var(--pet-mecha-blue, #2655a0)" d="M-7 -4L2 -6L7 0L3 5H-6Z" />
-        <path fill={paint('shell')} d="M-6 -2L2 -4L6 1H-5Z" />
+        <path fill="var(--pet-mecha-blue, #2655a0)" d="M-5.5 -2.5L0 -5L5.5 -1.5L4.5 3.5H-5Z" />
+        <path fill={paint('shell')} d="M-4.5 -1L0 -3.2L4.5 -0.2L3.5 2H-4Z" />
         <circle cy="14" r="3.8" fill={paint('visor')} />
-        <path fill={paint('shell')} d="M-5 3H5L4 13H-4Z" />
+        <path fill={paint('shell')} d="M-4.8 3H4.8L4 12.5H-4Z" />
         <path
           stroke={isF3 ? 'var(--pet-mecha-cyan, #44faff)' : 'var(--pet-mecha-blue, #2655a0)'}
           strokeWidth="2"
-          d="M-4 8H4"
+          d="M-3.8 8H3.8"
         />
-        {isF3 && near && (
-          <path fill="var(--pet-mecha-blue, #2655a0)" d="M-5 5L-9 10L-6 18L-2 13Z" />
-        )}
       </g>
     </g>
   );
@@ -1433,23 +1455,21 @@ function MechaWalkingLeg({ paint, near, isF3 }: { paint: Paint; near: boolean; i
       className={near ? undefined : 'site-pet-opposite'}
     >
       <g className="site-pet-stride">
-        <rect x="-3.5" y="-1" width="7" height="16" rx="2.5" fill="#233651" />
-        <path fill={paint('shell')} d="M-4 3H4L5 11H-4Z" />
-        <path fill="var(--pet-mecha-blue, #2655a0)" d="M-2 5H4V9H-2Z" />
+        <rect x="-3.5" y="-1" width="7" height="16" rx="3" fill="#233651" />
+        <circle r="3.5" fill={paint('visor')} />
+        <path fill={paint('shell')} d="M-3.8 3.5H3.8L4.4 11H-3.8Z" />
+        <path fill="var(--pet-mecha-blue, #2655a0)" d="M-1.5 5.5H3.6V9.2H-1.5Z" />
         <g transform="translate(0 14)">
           <g className="site-pet-sole">
-            <rect x="-5.5" y="1" width="14" height="3" rx="1.2" fill="#102440" />
-            <path d="M-6 2V-2L-2 -6H2L6 -3L9 2Z" fill={paint('shell')} />
+            <rect x="-5.5" y="1" width="14" height="3" rx="1.4" fill="#102440" />
+            <path d="M-6 2V-1.5Q-6 -6 -1 -6H1.5Q4.5 -6 5.5 -3L9 2Z" fill={paint('shell')} />
             <path d="M-3 1H4" stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.7" />
             {isF3 && (
-              <ellipse
-                cx="1"
-                cy="5"
-                rx="6"
-                ry="1.6"
-                fill="var(--pet-mecha-cyan, #44faff)"
-                stroke="none"
-                opacity=".42"
+              <path
+                d="M-4.5 3.6H7.5"
+                stroke="var(--pet-mecha-cyan, #44faff)"
+                strokeWidth="1.1"
+                opacity=".65"
               />
             )}
           </g>

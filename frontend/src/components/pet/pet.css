@@ -29,30 +29,23 @@
   --pet-mecha-glow: rgba(68, 250, 255, 0.34);
 }
 
-.site-pet-robot[data-form="2"] .site-pet-chassis {
-  filter: drop-shadow(0 2px 3px rgba(4, 12, 32, 0.36)) drop-shadow(0 0 3px var(--pet-mecha-glow));
+/* Disable CSS filter on SVG inner <g class="site-pet-chassis"> for mecha forms
+ * and active transforms so Chromium/WebKit never clip tall V-Fins or wide wings
+ * to the 68x78 SVG viewport filter buffer. */
+.site-pet-robot:is([data-form="2"], [data-form="3"], [data-action="transform"]) .site-pet-chassis,
+:is([data-theme="wormhole"], [data-theme="wormhole-void"])
+  .site-pet-robot:is([data-form="2"], [data-form="3"], [data-action="transform"])
+  .site-pet-chassis {
+  filter: none;
 }
 
-.site-pet-robot[data-form="3"] .site-pet-chassis {
-  filter: drop-shadow(0 2px 4px rgba(4, 12, 32, 0.4)) drop-shadow(0 0 6px var(--pet-mecha-glow));
-}
-
-[data-theme="porcelain"] .site-pet-robot[data-form="2"] .site-pet-chassis,
-[data-theme="porcelain"] .site-pet-robot[data-form="3"] .site-pet-chassis {
-  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.22));
-}
-
-/* Psycho-Frame glowing veins & reactor breathing */
+/* Psycho-Frame glowing veins & reactor breathing (opacity-only to prevent SVG filter clipping) */
 .site-pet-mecha-core {
   animation: site-pet-mecha-reactor 2.6s ease-in-out infinite;
 }
 
 .site-pet-mecha-vein {
   animation: site-pet-mecha-conduction 2.1s ease-in-out infinite;
-}
-
-[data-theme="porcelain"] .site-pet-mecha-vein {
-  filter: drop-shadow(0 0 0.65px #0f172a);
 }
 
 .site-pet-mecha-ring-spin {
@@ -83,11 +76,6 @@
   animation: site-pet-mecha-plasma 1.8s ease-in-out infinite alternate;
 }
 
-/* Form 3 hover-glide lift during walk patrol */
-.site-pet-robot[data-form="3"][data-action="walk"] .site-pet-hover-glide {
-  animation: site-pet-mecha-hover 1.6s ease-in-out infinite alternate;
-}
-
 .site-pet-form-badge {
   display: inline-flex;
   align-items: center;
@@ -114,21 +102,20 @@
 @keyframes site-pet-mecha-reactor {
   0%,
   100% {
-    filter: drop-shadow(0 0 0.5px var(--pet-mecha-cyan));
+    opacity: 0.9;
   }
   50% {
-    filter: drop-shadow(0 0 2.2px var(--pet-mecha-cyan)) brightness(1.15);
+    opacity: 1;
   }
 }
 
 @keyframes site-pet-mecha-conduction {
   0%,
   100% {
-    opacity: 0.84;
+    opacity: 0.78;
   }
   50% {
     opacity: 1;
-    filter: drop-shadow(0 0 1px var(--pet-mecha-cyan));
   }
 }
 
@@ -150,22 +137,12 @@
   }
 }
 
-@keyframes site-pet-mecha-hover {
-  from {
-    transform: translateY(-1.5px);
-  }
-  to {
-    transform: translateY(-3.8px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .site-pet-mecha-core,
   .site-pet-mecha-vein,
   .site-pet-mecha-ring-spin,
   .site-pet-mecha-wing-group,
-  .site-pet-mecha-plasma,
-  .site-pet-hover-glide {
+  .site-pet-mecha-plasma {
     animation: none !important;
     transition: none !important;
   }
