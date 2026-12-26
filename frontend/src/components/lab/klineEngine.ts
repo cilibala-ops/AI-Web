@@ -111,3 +111,11 @@ export function curveScale(equity: number[], benchmark: number[], width: number,
 }
 
 export const pct = (v: number) => (v > 0 ? '+' : '') + (v * 100).toFixed(2) + '%';
+
+export function sessionBars(bars: BlindBar[], futureBars?: BlindBar[]): BlindBar[] {
+  return futureBars?.length ? [...bars, ...futureBars] : bars;
+}
+
+export function nextVisibleCount(current: number, total: number, days: 1 | 5): number {
+  return Math.min(total, Math.max(current, current + days));
+}

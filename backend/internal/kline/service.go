@@ -60,6 +60,7 @@ type Session struct {
 	WarmupCount int        `json:"warmupCount"`
 	Rounds      int        `json:"rounds"`
 	Bars        []BlindBar `json:"bars"`
+	FutureBars  []BlindBar `json:"futureBars,omitempty"`
 	Fallback    bool       `json:"fallback"`
 }
 
@@ -72,6 +73,7 @@ type game struct {
 	bars     []BlindBar
 	dates    []string
 	cursor   int
+	stepped  bool
 	actions  []TradeAction
 	lastStep StepRequest
 	reveal   *Reveal
@@ -213,7 +215,14 @@ func (s *Service) CreateSession(ctx context.Context, market string, rounds int, 
 		g.dates = append(g.dates, b.Date)
 	}
 	s.remember(g)
-	return Session{g.id, warmup, rounds, slices.Clone(g.bars[:warmup]), fallback}, nil
+	return Session{
+		SessionID:   g.id,
+		WarmupCount: warmup,
+		Rounds:      rounds,
+		Bars:        slices.Clone(g.bars[:warmup]),
+		FutureBars:  slices.Clone(g.bars[warmup:]),
+		Fallback:    fallback,
+	}, nil
 }
 
 type StepRequest struct {
@@ -258,6 +267,7 @@ func (s *Service) Step(id string, req StepRequest) ([]BlindBar, error) {
 		req.Action = &action
 	}
 	g.lastStep = req
+	g.stepped = true
 	g.cursor = min(g.cursor+req.Days, len(g.bars)-1)
 	return slices.Clone(g.bars[req.BarIdx+1 : g.cursor+1]), nil
 }
@@ -283,6 +293,22 @@ type Reveal struct {
 	Submitted   bool     `json:"submitted"`
 }
 
+func buildReveal(g *game, result EvalResult) *Reveal {
+	start, end := g.dates[warmup-1], g.dates[g.cursor]
+	return &Reveal{
+		EvalResult:  result,
+		Symbol:      g.stock.symbol,
+		DisplayCode: g.stock.code(),
+		Name:        g.stock.name,
+		Market:      g.stock.market,
+		Fallback:    g.fallback,
+		StartDate:   start,
+		EndDate:     end,
+		PeriodLabel: start + " — " + end,
+		Dates:       slices.Clone(g.dates[:g.cursor+1]),
+	}
+}
+
 func (s *Service) RevealSession(ctx context.Context, id string, req RevealRequest, ip string) (Reveal, error) {
 	g, err := s.lookup(id)
 	if err != nil {
@@ -290,24 +316,37 @@ func (s *Service) RevealSession(ctx context.Context, id string, req RevealReques
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if (req.EndIdx != nil && *req.EndIdx != g.cursor) || (req.Actions != nil && !slices.Equal(req.Actions, g.actions)) {
-		return Reveal{}, ErrConflict
-	}
-	if g.cursor < warmup+9 {
-		return Reveal{}, ErrInvalid
-	}
-	if g.reveal == nil {
+	if g.reveal != nil {
+		if (req.EndIdx != nil && *req.EndIdx != g.cursor) || (req.Actions != nil && !slices.Equal(req.Actions, g.actions)) {
+			return Reveal{}, ErrConflict
+		}
+	} else if g.stepped {
+		if (req.EndIdx != nil && *req.EndIdx != g.cursor) || (req.Actions != nil && !slices.Equal(req.Actions, g.actions)) {
+			return Reveal{}, ErrConflict
+		}
+		if g.cursor < warmup+9 {
+			return Reveal{}, ErrInvalid
+		}
 		result, err := EvaluateActions(g.bars[:g.cursor+1], warmup, g.actions)
 		if err != nil {
 			return Reveal{}, err
 		}
-		start, end := g.dates[warmup-1], g.dates[g.cursor]
-		g.reveal = &Reveal{
-			EvalResult: result, Symbol: g.stock.symbol, DisplayCode: g.stock.code(),
-			Name: g.stock.name, Market: g.stock.market, Fallback: g.fallback,
-			StartDate: start, EndDate: end, PeriodLabel: start + " — " + end,
-			Dates: slices.Clone(g.dates[:g.cursor+1]),
+		g.reveal = buildReveal(g, result)
+	} else {
+		if req.EndIdx == nil {
+			return Reveal{}, ErrInvalid
 		}
+		endIdx := *req.EndIdx
+		if endIdx < warmup+9 || endIdx >= len(g.bars) {
+			return Reveal{}, ErrInvalid
+		}
+		result, err := EvaluateActions(g.bars[:endIdx+1], warmup, req.Actions)
+		if err != nil {
+			return Reveal{}, err
+		}
+		g.cursor = endIdx
+		g.actions = slices.Clone(req.Actions)
+		g.reveal = buildReveal(g, result)
 	}
 	r := g.reveal
 	if nickname := sanitize(req.Nickname); req.SubmitLeaderboard && nickname != "" && !r.Submitted {

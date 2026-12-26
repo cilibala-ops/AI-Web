@@ -1149,6 +1149,7 @@ export interface KlineSession {
   rounds: KlineRounds;
   warmupCount: number;
   bars: BlindBar[];
+  futureBars?: BlindBar[];
   fallback: boolean;
 }
 export interface KlineStep {

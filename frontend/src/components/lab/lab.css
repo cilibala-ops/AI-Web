@@ -97,8 +97,8 @@
   }
   .lab-tooltip {
     border-radius: 12px;
-    background: var(--glass-content-fill);
-    backdrop-filter: blur(var(--glass-content-blur));
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
   }
   .choice,
   .lab-chip,

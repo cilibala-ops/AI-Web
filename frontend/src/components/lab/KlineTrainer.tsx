@@ -1,7 +1,8 @@
 import { Download, RefreshCw, Trophy } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   api,
+  type BlindBar,
   type KlineEntry,
   type KlineMarket,
   type KlineReveal,
@@ -14,7 +15,7 @@ import {
 import { useTheme } from '../../lib/theme';
 import { KlineChart } from './KlineChart';
 import { downloadKlineCard } from './klineCard';
-import { curveScale, pct, replay } from './klineEngine';
+import { curveScale, nextVisibleCount, pct, replay, sessionBars } from './klineEngine';
 
 const markets = { all: '随机全市场', cn: 'A股', us: '美股', hk: '港股' };
 const shortcuts: Record<string, 'buy' | 'sell' | 'wait' | 'skip'> = {
@@ -48,7 +49,7 @@ function Metric({
   );
 }
 
-function Leaderboard({ revision }: { revision: number }) {
+const Leaderboard = memo(function Leaderboard({ revision }: { revision: number }) {
   const [market, setMarket] = useState<KlineMarket>('all');
   const [entries, setEntries] = useState<KlineEntry[] | undefined>(
     () => api.readCachedKlineLeaderboard(market)?.entries
@@ -135,7 +136,7 @@ function Leaderboard({ revision }: { revision: number }) {
       )}
     </section>
   );
-}
+});
 
 function Report({
   result: r,
@@ -280,6 +281,8 @@ export function KlineTrainer() {
   const [rounds, setRounds] = useState<KlineRounds>(60);
   const [stats, setStats] = useState<KlineStats>();
   const [game, setGame] = useState<KlineSession>();
+  const [allBars, setAllBars] = useState<BlindBar[]>([]);
+  const [visibleCount, setVisibleCount] = useState(0);
   const [ratio, setRatio] = useState(1);
   const [actions, setActions] = useState<TradeAction[]>([]);
   const [result, setResult] = useState<KlineReveal>();
@@ -290,21 +293,28 @@ export function KlineTrainer() {
   const started = useRef(false);
   const locked = useRef(false);
   const mountedRef = useRef(true);
+  const lastRepeatAtRef = useRef(0);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };
   }, []);
-  const account = useMemo(
-    () => game && replay(game.bars, game.warmupCount, actions),
-    [game, actions]
+
+  const visibleBars = useMemo(
+    () => (visibleCount > 0 ? allBars.slice(0, visibleCount) : []),
+    [allBars, visibleCount]
   );
-  const day = game ? game.bars.length - game.warmupCount : 0;
-  const finished = game && day === game.rounds;
+  const account = useMemo(
+    () => (game && visibleBars.length ? replay(visibleBars, game.warmupCount, actions) : undefined),
+    [game, visibleBars, actions]
+  );
+  const day = game ? visibleCount - game.warmupCount : 0;
+  const finished = !!game && day >= game.rounds;
   const blocked = busy || !!retry || finished || !!result;
-  const canBuy = !blocked && account && account.cash > 0;
-  const canSell = !blocked && account && account.shares > 0;
+  const canBuy = !blocked && !!account && account.cash > 0;
+  const canSell = !blocked && !!account && account.shares > 0;
 
   async function perform(task: () => Promise<void>) {
     if (locked.current) return;
@@ -331,7 +341,10 @@ export function KlineTrainer() {
     void perform(async () => {
       const next = await api.createKlineSession(market, rounds);
       if (!mountedRef.current) return;
+      const combined = sessionBars(next.bars, next.futureBars);
       setGame(next);
+      setAllBars(combined);
+      setVisibleCount(next.bars.length);
       setActions([]);
       setRetry(undefined);
       setResult(undefined);
@@ -344,19 +357,20 @@ export function KlineTrainer() {
     start();
   }, []);
 
-  function advance(step: KlineStep) {
+  function advanceRemote(step: KlineStep) {
     if (!game) return;
+    const prevActions = actions;
     void perform(async () => {
-      // Show the fill immediately. Only the server can advance the clock.
-      if (step.action) setActions([...actions, step.action]);
+      if (step.action) setActions([...prevActions, step.action]);
       try {
         const { bars } = await api.stepKlineSession(game.sessionId, step);
         if (!mountedRef.current) return;
-        setGame({ ...game, bars: [...game.bars, ...bars] });
+        setAllBars((prev) => [...prev, ...bars]);
+        setVisibleCount((prev) => prev + bars.length);
         setRetry(undefined);
       } catch (err) {
         if (mountedRef.current) {
-          setActions(actions);
+          setActions(prevActions);
           setRetry(step);
         }
         throw err;
@@ -367,10 +381,24 @@ export function KlineTrainer() {
   function trade(command: 'buy' | 'sell' | 'wait' | 'skip') {
     if (!game || blocked || (command === 'buy' && !canBuy) || (command === 'sell' && !canSell))
       return;
-    const barIdx = game.bars.length - 1;
-    const action =
+    const barIdx = visibleCount - 1;
+    const days: 1 | 5 = command === 'skip' ? 5 : 1;
+    const action: TradeAction | undefined =
       command === 'buy' || command === 'sell' ? { barIdx, type: command, ratio } : undefined;
-    advance({ barIdx, action, days: command === 'skip' ? 5 : 1 });
+
+    // Fast path: full blind series already loaded locally -> instant 0ms step.
+    if (visibleCount < allBars.length) {
+      if (action) {
+        setActions((prev) =>
+          prev[prev.length - 1]?.barIdx === action.barIdx ? prev : [...prev, action]
+        );
+      }
+      setVisibleCount((prev) => nextVisibleCount(prev, allBars.length, days));
+      return;
+    }
+
+    // Legacy fallback if server response did not include futureBars.
+    advanceRemote({ barIdx, action, days });
   }
 
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>();
@@ -393,7 +421,17 @@ export function KlineTrainer() {
     const command = shortcuts[e.key.toLowerCase()];
     if (!command) return;
     e.preventDefault();
-    if (!e.repeat) trade(command);
+    if (e.repeat) {
+      // Never repeat buy/sell orders; allow smooth throttled hold for wait/skip.
+      if (command === 'buy' || command === 'sell') return;
+      const now = performance.now();
+      const gap = command === 'skip' ? 130 : 75;
+      if (now - lastRepeatAtRef.current < gap) return;
+      lastRepeatAtRef.current = now;
+    } else {
+      lastRepeatAtRef.current = performance.now();
+    }
+    trade(command);
   };
 
   useEffect(() => {
@@ -407,7 +445,7 @@ export function KlineTrainer() {
     void perform(async () => {
       const response = await api.revealKlineSession(game.sessionId, {
         actions,
-        endIdx: game.bars.length - 1,
+        endIdx: visibleCount - 1,
         nickname,
         submitLeaderboard: !!nickname,
       });
@@ -416,6 +454,8 @@ export function KlineTrainer() {
       if (response.submitted) refresh((n) => n + 1);
     });
   }
+
+  const latestClose = visibleCount > 0 ? allBars[visibleCount - 1]?.close : undefined;
 
   return (
     <section className="kline grid min-w-0 gap-5 text-ink">
@@ -472,14 +512,14 @@ export function KlineTrainer() {
         <div role="alert" className="flex items-center gap-3 text-sm text-danger">
           {error}
           {retry && (
-            <button className="choice" disabled={busy} onClick={() => advance(retry)}>
+            <button className="choice" disabled={busy} onClick={() => advanceRemote(retry)}>
               重试本步
             </button>
           )}
         </div>
       )}
       {!game && busy && <p role="status">正在抽取行情…</p>}
-      {game && account && (
+      {game && account && latestClose !== undefined && (
         <>
           {result && (
             <Report result={result} benchmark={account.benchmark} busy={busy} submit={reveal} />
@@ -487,9 +527,7 @@ export function KlineTrainer() {
           <div className="lab-panel min-w-0 border border-line bg-surface p-3 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <strong className="font-mono text-lg">
-                  {game.bars[game.bars.length - 1].close.toFixed(2)}
-                </strong>
+                <strong className="font-mono text-lg">{latestClose.toFixed(2)}</strong>
                 <span className={tone(account.benchmarkReturn)}>
                   {pct(account.benchmarkReturn)}
                 </span>
@@ -501,10 +539,10 @@ export function KlineTrainer() {
                 第 {day} / {game.rounds} 天
               </span>
             </div>
-            <div className="mb-5 h-0.5 bg-line">
+            <div className="mb-5 h-0.5 overflow-hidden bg-line">
               <div
-                className="h-full bg-accent"
-                style={{ width: (day / game.rounds) * 100 + '%' }}
+                className="h-full origin-left bg-accent will-change-transform"
+                style={{ transform: `scaleX(${Math.min(1, day / game.rounds)})` }}
               />
             </div>
             <dl className="mb-5 grid grid-cols-2 gap-3 border-b border-line pb-4 min-[480px]:grid-cols-3 lg:grid-cols-6">
@@ -531,7 +569,14 @@ export function KlineTrainer() {
                 color={tone(-account.maxDrawdown)}
               />
             </dl>
-            <KlineChart key={game.sessionId} game={game} account={account} dates={result?.dates} />
+            <KlineChart
+              key={game.sessionId}
+              allBars={allBars}
+              visibleCount={visibleCount}
+              warmupCount={game.warmupCount}
+              account={account}
+              dates={result?.dates}
+            />
             {!result && (
               <div className="mt-4 grid gap-3 border-t border-line pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">

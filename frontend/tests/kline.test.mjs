@@ -14,7 +14,9 @@ function compiledUrl(file, imports = {}) {
 }
 
 const engine = compiledUrl('klineEngine.ts');
-const { movingAverage, replay, curveScale, pct } = await import(engine);
+const { movingAverage, replay, curveScale, pct, sessionBars, nextVisibleCount } = await import(
+  engine
+);
 const { downloadKlineCard } = await import(
   compiledUrl('klineCard.ts', { './klineEngine': engine })
 );
@@ -237,4 +239,27 @@ test('K-line API prefetch is read-only, advances by decision and submits no clie
     ['/api/kline/sessions/a%2Fb/reveal', 'POST', submit],
     ['/api/kline/leaderboard?marketFilter=cn&limit=10', 'GET', undefined],
   ]);
+});
+
+test('local stepping combines warmup + futureBars, clamps bounds, and keeps trailing MA identical', () => {
+  const warmup = bars(100, 102, 104, 106, 108);
+  const future = bars(110, 112, 114, 116, 118, 120);
+  const combined = sessionBars(warmup, future);
+  assert.equal(combined.length, 11);
+  assert.equal(sessionBars(warmup).length, 5);
+
+  let count = warmup.length;
+  count = nextVisibleCount(count, combined.length, 1);
+  assert.equal(count, 6);
+  count = nextVisibleCount(count, combined.length, 5);
+  assert.equal(count, 11);
+  count = nextVisibleCount(count, combined.length, 5);
+  assert.equal(count, 11);
+
+  // Precomputed MA over full series must exactly match incremental MA on any visible prefix.
+  const fullMa5 = movingAverage(combined, 5);
+  for (let visible = 5; visible <= combined.length; visible++) {
+    const prefixMa5 = movingAverage(combined.slice(0, visible), 5);
+    assert.deepEqual(fullMa5.slice(0, visible), prefixMa5);
+  }
 });

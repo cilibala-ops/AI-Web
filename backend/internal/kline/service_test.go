@@ -541,3 +541,80 @@ func TestCreateSessionIPBudget(t *testing.T) {
 	now = now.Add(5 * time.Minute)
 	create(t, s, "all", 60)
 }
+
+func TestLocalStepSessionReveal(t *testing.T) {
+	s := testService(t)
+	ctx := t.Context()
+	game := create(t, s, "us", 60)
+	if len(game.Bars) != warmup || len(game.FutureBars) != 60 {
+		t.Fatalf("unexpected bars=%d futureBars=%d", len(game.Bars), len(game.FutureBars))
+	}
+	allBars := append(append([]BlindBar(nil), game.Bars...), game.FutureBars...)
+
+	// Too early (< 10 days) and out-of-range endIdx must be rejected.
+	for _, badEnd := range []int{warmup - 1, warmup + 8, len(allBars)} {
+		end := badEnd
+		if _, err := s.RevealSession(ctx, game.SessionID, RevealRequest{EndIdx: &end}, "ip"); err != ErrInvalid {
+			t.Fatalf("endIdx=%d: got %v, want ErrInvalid", badEnd, err)
+		}
+	}
+
+	// Invalid trade actions (e.g. selling before buying) must be rejected server-side.
+	earlyEnd := warmup + 9
+	if _, err := s.RevealSession(ctx, game.SessionID, RevealRequest{
+		EndIdx:  &earlyEnd,
+		Actions: []TradeAction{{BarIdx: warmup - 1, Type: "sell", Ratio: 1}},
+	}, "ip"); err != ErrInvalid {
+		t.Fatalf("invalid action: got %v, want ErrInvalid", err)
+	}
+
+	// Valid local play reveal computes authoritative score server-side.
+	fullEnd := len(allBars) - 1
+	actions := []TradeAction{
+		{BarIdx: warmup - 1, Type: "buy", Ratio: 0.5},
+		{BarIdx: warmup + 10, Type: "sell", Ratio: 0.5},
+	}
+	res, err := s.RevealSession(ctx, game.SessionID, RevealRequest{
+		EndIdx:  &fullEnd,
+		Actions: actions,
+	}, "ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := EvaluateActions(allBars, warmup, actions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, res.TotalReturn, expected.TotalReturn)
+	near(t, res.Alpha, expected.Alpha)
+	near(t, res.MaxDrawdown, expected.MaxDrawdown)
+	if res.Submitted || len(res.Dates) != len(allBars) || res.TradesCount != 2 {
+		t.Fatal(res)
+	}
+
+	// Tampering actions or endIdx after reveal must return ErrConflict.
+	otherEnd := fullEnd - 1
+	if _, err := s.RevealSession(ctx, game.SessionID, RevealRequest{EndIdx: &otherEnd, Actions: actions}, "ip"); err != ErrConflict {
+		t.Fatalf("tampered endIdx after reveal: got %v", err)
+	}
+	if _, err := s.RevealSession(ctx, game.SessionID, RevealRequest{EndIdx: &fullEnd, Actions: []TradeAction{}}, "ip"); err != ErrConflict {
+		t.Fatalf("tampered empty actions after reveal: got %v", err)
+	}
+	if _, err := s.RevealSession(ctx, game.SessionID, RevealRequest{EndIdx: &fullEnd, Actions: []TradeAction{{BarIdx: warmup - 1, Type: "buy", Ratio: 1}}}, "ip"); err != ErrConflict {
+		t.Fatalf("tampered actions after reveal: got %v", err)
+	}
+	if _, err := s.Step(game.SessionID, StepRequest{BarIdx: fullEnd, Days: 1}); err != ErrConflict {
+		t.Fatalf("step after reveal: got %v", err)
+	}
+
+	// Submitting leaderboard with matching endIdx & actions succeeds once.
+	sub, err := s.RevealSession(ctx, game.SessionID, RevealRequest{
+		EndIdx:            &fullEnd,
+		Actions:           actions,
+		Nickname:          "极速操盘手",
+		SubmitLeaderboard: true,
+	}, "ip")
+	if err != nil || !sub.Submitted {
+		t.Fatalf("leaderboard submit after reveal: %v %+v", err, sub)
+	}
+}
