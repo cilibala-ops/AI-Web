@@ -1259,37 +1259,55 @@ function MechaWalkingPose({ paint, form }: { paint: Paint; form: PetFormId }) {
       </g>
 
       <g transform="rotate(6 34 58)">
-        {/* Back thruster pod (Form 2) or tightly anchored 3-blade swept wing pack + railgun (Form 3) */}
+        {/* Back thruster pod (Form 2) or full-scale 3/4 swept wing-binders + railgun (Form 3) */}
         {isF3 ? (
           <g className="site-pet-mecha-wing-group">
+            {/* Far-side wing-binder depth peek (matching 6-blade silhouette in 3/4 view) */}
+            <g className="site-pet-far" opacity=".82">
+              <path
+                fill="var(--pet-mecha-blue-deep, #21478b)"
+                d="M22 48L2 11L-3 -15L14 11Z M21 50L-15 27L-21 9L9 29Z"
+              />
+              <path
+                fill={paint('shell')}
+                d="M16 37L3 10L-1 -12L10 9Z M11 43L-12 25L-18 11L-3 26Z"
+              />
+            </g>
+            {/* Full-scale plasma Wings of Light (matching front pose span -34..22, -22..65) */}
             <path
               className="site-pet-mecha-plasma"
               stroke="none"
               fill="var(--pet-mecha-plasma, #19e5ff)"
-              opacity=".62"
-              d="M19 49L-10 14L8 42L-20 30L8 49L-15 58Z"
+              opacity=".78"
+              d="M18 50L-18 -22L14 40L-34 6L12 49L-32 65L-10 53Z"
             />
+            {/* Near-side 3-blade mechanical wing-binders firmly rooted in backpack mount */}
             <path
               fill="var(--pet-mecha-blue-deep, #21478b)"
-              d="M20 48L-5 21L-10 12L10 33Z M19 51L-15 38L-20 29L7 41Z M20 54L-11 58L-16 53L8 49Z"
+              d="M19 50L-10 15L-15 -19L8 9Z M18 52L-24 30L-31 9L6 32Z M19 52L-20 65L-28 56L-6 44Z"
             />
             <path
               fill={paint('shell')}
-              d="M15 43L-4 21L-8 14L7 31Z M12 48L-13 37L-17 31L5 40Z M12 53L-9 56L-13 53L7 50Z"
+              d="M13 38L-7 10L-13 -16L3 7L2 14Z M6 44L-21 28L-29 12L-10 29L-4 28Z M8 51L-19 62L-25 56L-8 51Z"
             />
             <path
               className="site-pet-mecha-vein"
               stroke="var(--pet-mecha-cyan, #44faff)"
               fill="none"
-              d="M11 39L-3 23M9 46L-11 38M9 52L-7 54"
+              d="M8 38L-8 15L-10 4M0 43L-20 31M-6 48L-20 55"
             />
-            <path fill={paint('visor')} d="M21 48L10 24L15 22L25 46Z" />
-            <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.6" d="M14 27L21 42" />
+            {/* Full-scale shoulder railgun matching front pose */}
+            <path fill={paint('visor')} d="M22 50L4 19L-2 20L0 30L16 52Z" />
+            <path fill={paint('shell')} d="M-2 21L4 18L7 24L0 27Z M6 40L10 39L13 45L9 46Z" />
+            <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="2" d="M3 28L13 44" />
           </g>
         ) : (
           <g>
-            <path fill="var(--pet-mecha-blue, #2655a0)" d="M20 49L9 34L14 31L24 47Z" />
-            <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="1.8" d="M13 36L18 44" />
+            <g className="site-pet-far" opacity=".8">
+              <path fill="var(--pet-mecha-blue, #2655a0)" d="M22 50L11 30L16 28L25 46Z" />
+            </g>
+            <path fill="var(--pet-mecha-blue, #2655a0)" d="M20 53L7 50L1 27L8 29L22 47Z" />
+            <path stroke="var(--pet-mecha-cyan, #44faff)" strokeWidth="2" d="M6 33L11 45" />
           </g>
         )}
 

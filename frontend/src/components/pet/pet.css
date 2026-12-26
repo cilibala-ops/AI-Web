@@ -57,7 +57,7 @@
 /* Subtle mechanical wing breathing & flight flare */
 .site-pet-mecha-wing-group {
   transform-box: fill-box;
-  transform-origin: 100% 62%;
+  transform-origin: 96% 80%;
   transition: transform 0.28s var(--settle);
   animation: site-pet-mecha-wing-breathe 3.2s ease-in-out infinite alternate;
 }
