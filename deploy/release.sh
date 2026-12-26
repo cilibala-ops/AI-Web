@@ -119,7 +119,7 @@ echo "  4/5 Streaming release bundle over SSH (zero-compile atomic swap)"
 echo "========================================"
 PRE_DEPLOY_TOTAL_FUNDS=$(curl -fsS --max-time 8 "${SITE_URL}/api/funds" 2>/dev/null | node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(Number.isFinite(d?.summary?.totalFunds)) console.log(d.summary.totalFunds);}catch{}" || true)
 chmod +x "${ROOT_DIR}/deploy/update-server.sh"
-COPYFILE_DISABLE=1 tar -czf - -C "${ROOT_DIR}/release" observatory-server frontend deploy | \
+COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "${ROOT_DIR}/release" observatory-server frontend deploy | \
   ssh -o BatchMode=yes -o ConnectTimeout=10 "${SSH_HOST}" '
     set -euo pipefail
     STAGE=$(mktemp -d /tmp/observatory-release.XXXXXX)

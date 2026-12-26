@@ -40,7 +40,7 @@ systemctl daemon-reload
 systemctl restart observatory
 
 for _ in {1..16}; do
-  if curl -fsS --max-time 2 http://127.0.0.1:8080/api/health; then
+  if curl -fsS --max-time 2 http://127.0.0.1:8080/api/health 2>/dev/null; then
     echo ""
     echo "Updated binary & frontend atomically (preserved data/, content/, .env & 7d assets)!"
     exit 0
