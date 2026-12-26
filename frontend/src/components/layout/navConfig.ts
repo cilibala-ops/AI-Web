@@ -90,7 +90,7 @@ export const INVEST_GROUP: NavGroupDef = {
     {
       to: '/etf',
       icon: 'etf',
-      label: '汪汪队 ETF',
+      label: '汪汪队 ETF 跟踪器',
       shortDesc: '资金动向',
       desc: '宽基 ETF 同时点放量倍数、主动净买入与场内份额追踪',
     },

@@ -105,8 +105,8 @@ export const ADMIN_TABS: readonly AdminTabMeta[] = [
   },
   {
     id: 'etf',
-    label: '汪汪队 ETF',
-    title: '汪汪队 ETF 管理',
+    label: '汪汪队 ETF 跟踪器',
+    title: '汪汪队 ETF 跟踪器管理',
     group: 'operations',
     groupLabel: '数据与监控',
     icon: BarChart3,
