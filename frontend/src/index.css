@@ -1761,7 +1761,7 @@ html.theme-switching * {
     gap: clamp(4px, 0.8vw, 10px);
     align-items: center;
   }
-  .site-navbar nav a {
+  .site-navbar nav :is(a, .site-nav-item) {
     position: relative;
     z-index: 1;
     height: 38px;
@@ -1775,19 +1775,19 @@ html.theme-switching * {
       background-color 0.22s ease,
       transform 0.18s ease;
   }
-  .site-navbar nav a:hover:not([aria-current]) {
+  .site-navbar nav :is(a, .site-nav-item):hover:not([aria-current], [data-nav-active="true"]) {
     color: #ffffff;
     background: rgba(255, 255, 255, 0.08);
   }
-  .site-navbar nav a:active {
+  .site-navbar nav :is(a, .site-nav-item):active {
     transform: scale(0.97);
   }
-  .site-navbar nav [aria-current] {
+  .site-navbar nav :is([aria-current], [data-nav-active="true"]) {
     color: #ffffff;
     font-weight: 600;
     background: transparent;
   }
-  .site-navbar nav [aria-current] > .bg-accent {
+  .site-navbar nav :is([aria-current], [data-nav-active="true"]) > .bg-accent {
     display: none;
   }
 
@@ -1930,7 +1930,7 @@ html.theme-switching * {
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
   }
-  .site-navbar button[aria-expanded] {
+  .site-navbar button[aria-expanded]:not(.site-nav-item) {
     border-radius: 22px;
     border-color: var(--line);
     color: var(--ink-body);
@@ -1940,7 +1940,7 @@ html.theme-switching * {
     white-space: nowrap;
     padding-inline: 13px;
   }
-  .site-navbar button[aria-expanded]:is(:hover, [aria-expanded="true"]) {
+  .site-navbar button[aria-expanded]:not(.site-nav-item):is(:hover, [aria-expanded="true"]) {
     border-color: var(--line-strong);
     background: var(--surface-hover);
   }
@@ -2423,9 +2423,6 @@ html.theme-switching * {
     .wormhole-orbit .log-node span {
       font-size: 12px;
     }
-    .site-navbar nav {
-      gap: 19px;
-    }
     .site-navbar > div:first-child {
       padding-inline: 16px;
     }
@@ -2441,7 +2438,7 @@ html.theme-switching * {
     .wormhole-copy a:first-child svg:last-child {
       display: none;
     }
-    .site-navbar nav a {
+    .site-navbar nav :is(a, .site-nav-item) {
       font-size: 13px;
     }
     .site-brand {
@@ -2781,7 +2778,10 @@ html.theme-switching * {
     scroll-behavior: auto;
   }
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-copy a,
-  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-navbar nav a,
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"])
+    .site-navbar
+    nav
+    :is(a, .site-nav-item),
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-segmented > button,
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .wormhole-orbit .log-node {
     transition: none;
@@ -3445,7 +3445,10 @@ html.theme-switching * {
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-navbar nav {
     gap: 2px;
   }
-  :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-navbar nav a {
-    padding-inline: 9px;
+  :is([data-theme="wormhole"], [data-theme="wormhole-void"])
+    .site-navbar
+    nav
+    :is(a, .site-nav-item) {
+    padding-inline: 11px;
   }
 }

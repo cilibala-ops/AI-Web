@@ -1,8 +1,11 @@
+import { Link, useInRouterContext } from 'react-router-dom';
 import { isSafeInternalPath, type SiteConfig, sanitizeExternalUrl } from '../../lib/api';
+import { changelogIntent } from '../../lib/routePrefetch';
 import { useTheme } from '../../lib/theme';
 
 export function Footer({ site }: { site: SiteConfig | null }) {
   const { theme, themes, setTheme } = useTheme();
+  const inRouter = useInRouterContext();
 
   return (
     <footer className="site-footer border-t border-line bg-bg">
@@ -18,6 +21,15 @@ export function Footer({ site }: { site: SiteConfig | null }) {
           >
             &gt;_
           </button>
+          {inRouter && (
+            <Link
+              to="/changelog"
+              {...changelogIntent}
+              className="text-ink-muted transition-colors hover:text-ink"
+            >
+              改动日志
+            </Link>
+          )}
           <span>© {new Date().getFullYear()}</span>
           <span>{site?.footerNote || 'React + WebGL + Go + SQLite'}</span>
         </div>

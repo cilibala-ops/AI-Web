@@ -207,11 +207,16 @@ export const homeIntent = makeIntent(() => {
 });
 export const fundsIntent = makeIntent(prefetchFundsRoute);
 export const stocksIntent = makeIntent(() => prefetchStocksRoute('13f'));
+export const stocksChainIntent = makeIntent(() => prefetchStocksRoute('chain'));
+export const stocksXRayDefaultIntent = makeIntent(() => prefetchStocksRoute('xray'));
 export const radarIntent = makeIntent(prefetchRadarRoute);
 export const notesIntent = makeIntent(prefetchNotesRoute);
 export const projectsIntent = makeIntent(prefetchProjectsRoute);
 export const labIntent = makeIntent(() => prefetchLabRoute());
 export const labGlobeIntent = makeIntent(() => prefetchLabRoute('globe'));
+export const labNdxIntent = makeIntent(() => prefetchLabRoute('ndx'));
+export const labGlassIntent = makeIntent(() => prefetchLabRoute('glass'));
+export const labKlineIntent = makeIntent(() => prefetchLabRoute('kline'));
 
 export function stockXRayIntent(symbol: string) {
   const trigger = () => prefetchStocksRoute('xray', { symbol });
@@ -235,7 +240,12 @@ export function navRouteIntent(to: string) {
     case '/funds':
       return fundsIntent;
     case '/stocks':
+    case '/stocks?tab=13f':
       return stocksIntent;
+    case '/stocks?tab=chain':
+      return stocksChainIntent;
+    case '/stocks?tab=xray':
+      return stocksXRayDefaultIntent;
     case '/radar':
       return radarIntent;
     case '/notes':
@@ -244,8 +254,14 @@ export function navRouteIntent(to: string) {
       return projectsIntent;
     case '/lab':
       return labIntent;
+    case '/lab?tab=globe':
+      return labGlobeIntent;
+    case '/lab?tab=ndx':
+      return labNdxIntent;
+    case '/lab?tab=glass':
+      return labGlassIntent;
     case '/lab?tab=kline':
-      return makeIntent(() => prefetchLabRoute('kline'));
+      return labKlineIntent;
     case '/changelog':
       return changelogIntent;
     default:
