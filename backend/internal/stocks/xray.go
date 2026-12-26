@@ -66,7 +66,10 @@ type QuarterlyOverview struct {
 	Reports     []QuarterlyReport `json:"reports"`
 }
 
+const xraySchemaVersion = 2
+
 type XRay struct {
+	SchemaVersion     int    `json:"schemaVersion,omitempty"`
 	HealthBaseScore   int    `json:"healthBaseScore"`
 	HealthPenalty     int    `json:"healthPenalty"`
 	HealthPenaltyNote string `json:"healthPenaltyNote,omitempty"`

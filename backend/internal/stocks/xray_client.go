@@ -101,6 +101,8 @@ type QuarterlyReport struct {
 	Date        string   `json:"date"`
 	Label       string   `json:"label"`
 	ReportName  string   `json:"reportName"`
+	FiscalLabel string   `json:"fiscalLabel,omitempty"`
+	IsAnnual    bool     `json:"isAnnual,omitempty"`
 	PeriodType  string   `json:"periodType"`
 	Revenue     *float64 `json:"revenue"`
 	RevenueYoY  *float64 `json:"revenueYoY"`
@@ -476,12 +478,18 @@ func (u *HTTPXRayUpstream) FetchQuarterly(ctx context.Context, market, code stri
 		if err != nil {
 			continue
 		}
-		r := QuarterlyReport{Date: date, NoticeDate: row.noticeDate(date, 95, 40)}
+		r := QuarterlyReport{
+			Date:       date,
+			Label:      date[2:7],
+			ReportName: date[:7],
+			NoticeDate: row.noticeDate(date, 95, 40),
+		}
 		num := row.number
 		year, kind, name := date[:4], row.text("DATE_TYPE_CODE"), row.text("REPORT_TYPE")
+		calQuarter := fmt.Sprintf("Q%d", (end.Month()-1)/3+1)
 		if market == "sh" || market == "sz" {
-			q := fmt.Sprintf("Q%d", (end.Month()-1)/3+1)
-			r.Label, r.ReportName = year[2:]+q, year+" "+q
+			r.FiscalLabel = year + " " + calQuarter
+			r.IsAnnual = end.Month() == 12
 			r.Revenue, r.RevenueYoY = num("TOTALOPERATEREVE"), num("TOTALOPERATEREVETZ")
 			r.Profit, r.ProfitYoY = num("PARENTNETPROFIT"), num("PARENTNETPROFITTZ")
 			r.GrossMargin, r.NetMargin = num("GROSS_PROFIT_RATIO", "XSMLL"), num("NET_PROFIT_RATIO", "XSJLL")
@@ -496,21 +504,31 @@ func (u *HTTPXRayUpstream) FetchQuarterly(ctx context.Context, market, code stri
 				if (kind == "003" || kind == "004") && len(data.History) < 8 {
 					data.Basis = "cumulative"
 				}
-				r.ReportName = year + "年" + period
+				r.IsAnnual = kind == "001"
+				fiscalYear := year
 				if parts := hkReportType.FindStringSubmatch(name); parts != nil {
-					year, period, r.ReportName = parts[1], parts[2], name
+					fiscalYear, period = parts[1], parts[2]
 				}
-				r.Label = year[2:] + strings.Replace(period, "季报", "季", 1)
+				if fiscalYear != year {
+					r.FiscalLabel = fiscalYear + "财年" + period
+				} else {
+					r.FiscalLabel = fiscalYear + "年" + period
+				}
 				r.Profit, r.ProfitYoY = num("HOLDER_PROFIT"), num("HOLDER_PROFIT_YOY")
 			} else {
 				q := usQuarter[kind]
 				if q == "" {
 					continue
 				}
+				fiscalYear := year
 				if parts := usReportType.FindStringSubmatch(name); parts != nil {
-					year, q = parts[1], parts[2]
+					fiscalYear, q = parts[1], parts[2]
 				}
-				r.Label, r.ReportName = year[2:]+q, year+" "+q
+				if fiscalYear != year || q != calQuarter {
+					r.FiscalLabel = fiscalYear + "财年 " + q
+				} else {
+					r.FiscalLabel = fiscalYear + " " + q
+				}
 				r.Profit, r.ProfitYoY = num("PARENT_HOLDER_NETPROFIT"), num("PARENT_HOLDER_NETPROFIT_YOY")
 			}
 		}

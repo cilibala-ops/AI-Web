@@ -1,7 +1,17 @@
 import { useState } from 'react';
-import type { AnnualReport, QuarterlyOverview, ValuationBand } from '../../lib/stocksTypes';
+import type {
+  AnnualReport,
+  QuarterlyOverview,
+  QuarterlyReport,
+  ValuationBand,
+} from '../../lib/stocksTypes';
 import { pillButton } from '../layout/pillButton';
 import { percent } from './shared';
+
+function quarterPeriodTitle(report: QuarterlyReport) {
+  const base = report.date ? `截至 ${report.date}` : report.reportName;
+  return report.fiscalLabel ? `${base}（${report.fiscalLabel}）` : base;
+}
 
 const accent = 'var(--accent)',
   loss = 'var(--loss)',
@@ -118,7 +128,7 @@ export function AnnualCharts({ reports, currency }: { reports: AnnualReport[]; c
                         y={bars.y(Math.max(0, v))}
                         height={Math.abs(bars.y(v) - bars.y(0))}
                       >
-                        <title>{`${r.date} · ${label} ${v.toFixed(2)} ${unit} · 同比 ${percent(rate)}`}</title>
+                        <title>{`截至 ${r.date} · ${label} ${v.toFixed(2)} ${unit} · 同比 ${percent(rate)}`}</title>
                       </rect>
                     )}
                     <text x={x(i)} y={224 + k * 21} fontSize="12">
@@ -164,7 +174,7 @@ export function AnnualCharts({ reports, currency }: { reports: AnnualReport[]; c
               {reports.map((r, i) =>
                 r[key] == null ? null : (
                   <circle key={r.date} cx={x(i)} cy={ratios.y(r[key])} r="4" fill={color}>
-                    <title>{`${r.date} · ${label} ${percent(r[key], false)}`}</title>
+                    <title>{`截至 ${r.date} · ${label} ${percent(r[key], false)}`}</title>
                   </circle>
                 )
               )}
@@ -259,7 +269,7 @@ export function QuarterlyCharts({
                           y={bars.y(Math.max(0, v))}
                           height={Math.abs(bars.y(v) - bars.y(0))}
                         >
-                          <title>{`${r.reportName} · ${label} ${v.toFixed(2)} ${unit} · 同比 ${percent(rate)}`}</title>
+                          <title>{`${quarterPeriodTitle(r)} · ${label} ${v.toFixed(2)} ${unit} · 同比 ${percent(rate)}`}</title>
                         </rect>
                       )}
                       <text
@@ -269,7 +279,7 @@ export function QuarterlyCharts({
                         fill={!rate ? 'var(--ink-muted)' : rate > 0 ? 'var(--gain)' : loss}
                       >
                         {rateText}
-                        <title>{`${r.reportName} · ${label}同比 ${percent(rate)}`}</title>
+                        <title>{`${quarterPeriodTitle(r)} · ${label}同比 ${percent(rate)}`}</title>
                       </text>
                     </g>
                   );
@@ -351,7 +361,7 @@ export function QuarterlyCharts({
                     {reports.map((r, i) =>
                       r[key] == null ? null : (
                         <circle key={r.date} cx={x(i)} cy={ratios.y(r[key])} r="4" fill={color}>
-                          <title>{`${r.reportName} · ${label} ${percent(r[key], !efficiency)}`}</title>
+                          <title>{`${quarterPeriodTitle(r)} · ${label} ${percent(r[key], !efficiency)}`}</title>
                         </circle>
                       )
                     )}

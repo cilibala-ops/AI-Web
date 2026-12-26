@@ -409,12 +409,16 @@ function QuarterlySection({
         <p className="stock-note">暂无该标的的近期季报数据，可参考下方多年年报趋势。</p>
       </section>
     );
+  const latest = q.reports[q.reports.length - 1];
+  const latestTip = latest?.fiscalLabel
+    ? `报告期末 ${q.latestDate} · 公司口径 ${latest.fiscalLabel}`
+    : q.latestDate;
   return (
     <section id="xray-quarterly" className="scroll-mt-20 space-y-3">
       <h3 className="flex flex-wrap items-baseline gap-y-1">
         近期业绩追踪
-        <small title={q.latestDate}>
-          最新披露：{q.latestLabel} · {q.basisLabel}
+        <small title={latestTip}>
+          最新截至 {q.latestDate || q.latestLabel} · {q.basisLabel}
         </small>
       </h3>
       <div
@@ -438,7 +442,7 @@ function QuarterlySection({
         ))}
       </div>
       <p className="text-xs leading-5 text-ink-muted">
-        同比是与去年同期相比，有助于避开淡旺季干扰。当近期季报出现亏损或连续明显下滑时，上方体检总分会自动下调预警。
+        横轴按报告期末自然年月统一展示（悬停可查公司原财年口径）。同比是与去年同期相比，有助于避开淡旺季干扰。当近期季报出现亏损或连续明显下滑时，上方体检总分会自动下调预警。
       </p>
       {q.reports.length >= 2 ? (
         <QuarterlyCharts quarterly={q} currency={currency} />
@@ -488,7 +492,9 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
       </section>
       <QuarterlySection quarterly={stock.quarterly} currency={currency} />
       <section id="xray-annual" className="scroll-mt-20">
-        <h3 className="mb-4">多年财报趋势</h3>
+        <h3 className="mb-4">
+          多年财报趋势 <small>按报告期末自然年 · 最新截至 {latest.date}</small>
+        </h3>
         <AnnualCharts reports={stock.reports} currency={currency} />
       </section>
       <RiverChart band={stock.band} />
@@ -502,7 +508,7 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
   );
 }
 
-const metrics = [
+const annualMetrics = [
   ['ROE', 'roe'],
   ['毛利率', 'grossMargin'],
   ['净利率', 'netMargin'],
@@ -513,6 +519,21 @@ const metrics = [
   ['体检得分', 'healthScore'],
 ] as const;
 
+const quarterlyMetrics = [
+  ['最新季营收同比', 'revenueYoY'],
+  ['最新季利润同比', 'profitYoY'],
+] as const;
+
+interface PeerRow {
+  id: string;
+  title: string;
+  lower: boolean;
+  values: (number | null)[];
+  format: (v: number | null) => string | number;
+  metas?: ({ label: string; title: string } | null)[];
+  divider?: boolean;
+}
+
 function PeerComparison({
   stocks,
   inspect,
@@ -520,6 +541,46 @@ function PeerComparison({
   stocks: StockXRayData[];
   inspect: (symbol: string) => void;
 }) {
+  const rows: PeerRow[] = [
+    ...annualMetrics.map(([title, key]) => ({
+      id: key,
+      title,
+      lower: key === 'debtRatio' || key === 'peTtm',
+      values: stocks.map((s) => {
+        if (key === 'healthScore') return s.healthScore;
+        if (key === 'peTtm') return (s.quote.peTtm ?? 0) > 0 ? s.quote.peTtm : null;
+        return s.reports[s.reports.length - 1][key];
+      }),
+      format: (v: number | null) =>
+        key === 'peTtm' ? decimal(v) : key === 'healthScore' ? (v ?? '—') : percent(v, false),
+    })),
+    ...quarterlyMetrics.map(([title, key], index) => {
+      const latestEntries = stocks.map((s) => {
+        const q = s.quarterly;
+        const latest = q?.reports[q.reports.length - 1];
+        return { q, latest };
+      });
+      return {
+        id: `quarterly-${key}`,
+        title,
+        lower: false,
+        values: latestEntries.map(({ latest }) => latest?.[key] ?? null),
+        format: (v: number | null) => percent(v),
+        metas: latestEntries.map(({ q, latest }) =>
+          latest
+            ? {
+                label: `${latest.reportName} · ${q?.basisLabel}`,
+                title: latest.fiscalLabel
+                  ? `截至 ${latest.date}（${latest.fiscalLabel}）`
+                  : `截至 ${latest.date}`,
+              }
+            : null
+        ),
+        divider: index === 0,
+      };
+    }),
+  ];
+
   return (
     <section>
       <h3>
@@ -541,79 +602,77 @@ function PeerComparison({
             </tr>
           </thead>
           <tbody className="divide-y divide-line-subtle text-xs">
-            {metrics.map(([title, key]) => {
-              const lower = key === 'debtRatio' || key === 'peTtm';
-              const values = stocks.map((s) => {
-                if (key === 'healthScore') return s.healthScore;
-                if (key === 'peTtm') return (s.quote.peTtm ?? 0) > 0 ? s.quote.peTtm : null;
-                return s.reports[s.reports.length - 1][key];
-              });
+            {rows.map(({ id, title, lower, values, format, metas, divider }) => {
               const valid = values.filter((v): v is number => v != null);
-              const best = lower ? Math.min(...valid) : Math.max(...valid);
-              const max = Math.max(...valid, 0),
-                min = Math.min(...valid, 0);
-              const position = (v: number) => (100 * (v - min)) / (max - min || 1);
+              const best =
+                valid.length > 0 ? (lower ? Math.min(...valid) : Math.max(...valid)) : null;
+              const max = Math.max(...valid, 0);
+              const min = Math.min(...valid, 0);
+              const span = max - min || 1;
+              const position = (v: number) => (100 * (v - min)) / span;
+              const zero = position(0);
+              const hasBothSigns = min < 0 && max > 0;
               return (
-                <tr key={key} className="hover:bg-surface-hover/70">
+                <tr
+                  key={id}
+                  className={`hover:bg-surface-hover/50${divider ? ' xr-peer-divider' : ''}`}
+                >
                   <td>
-                    {title} {lower ? '↓' : '↑'}
+                    {title}
+                    <span className="xr-dir" aria-hidden>
+                      {lower ? '↓' : '↑'}
+                    </span>
                   </td>
-                  {values.map((v, i) => (
-                    <td
-                      key={stocks[i].symbol}
-                      className="font-mono tabular-nums"
-                      data-best={valid.length > 1 && best === v}
-                    >
-                      {key === 'peTtm' ? decimal(v) : key === 'healthScore' ? v : percent(v, false)}
-                      {v != null && (
-                        <svg aria-hidden viewBox="0 0 100 4" className="mt-1 ml-auto w-20">
-                          <rect width="100" height="4" rx="2" fill="var(--line)" />
-                          <rect
-                            x={position(Math.min(v, 0))}
-                            width={Math.abs(position(v) - position(0))}
-                            height="4"
-                            rx="2"
-                            fill="currentColor"
-                          />
-                        </svg>
-                      )}
-                    </td>
-                  ))}
+                  {values.map((v, i) => {
+                    const isBest = valid.length > 1 && best === v;
+                    const meta = metas?.[i];
+                    return (
+                      <td
+                        key={stocks[i].symbol}
+                        className="font-mono tabular-nums"
+                        data-best={isBest}
+                      >
+                        <span className="xr-peer-val">{format(v)}</span>
+                        {v != null && (
+                          <svg
+                            aria-hidden
+                            viewBox="0 0 100 4"
+                            className="xr-peer-bar mt-1.5 ml-auto w-20 sm:w-24"
+                          >
+                            <rect width="100" height="4" rx="2" className="xr-peer-track" />
+                            <rect
+                              x={position(Math.min(v, 0))}
+                              width={Math.abs(position(v) - zero)}
+                              height="4"
+                              rx="2"
+                              className="xr-peer-fill"
+                            />
+                            {hasBothSigns && (
+                              <rect
+                                x={Math.max(0, Math.min(99, zero - 0.5))}
+                                width="1"
+                                height="4"
+                                className="xr-peer-zero"
+                              />
+                            )}
+                          </svg>
+                        )}
+                        {meta && (
+                          <div className="xr-peer-meta" title={meta.title}>
+                            {meta.label}
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
-            {(
-              [
-                ['最新季营收同比', 'revenueYoY'],
-                ['最新季利润同比', 'profitYoY'],
-              ] as const
-            ).map(([title, key]) => (
-              <tr key={key} className="hover:bg-surface-hover/70">
-                <td>{title}</td>
-                {stocks.map((s) => {
-                  const q = s.quarterly;
-                  const latest = q?.reports[q.reports.length - 1];
-                  const value = latest?.[key] ?? null;
-                  return (
-                    <td key={s.symbol}>
-                      <span className={`font-mono tabular-nums ${tone(value)}`}>
-                        {percent(value)}
-                      </span>
-                      {latest && (
-                        <div className="mt-1 text-xs text-ink-muted" title={latest.date}>
-                          {latest.reportName} · {q?.basisLabel}
-                        </div>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
           </tbody>
         </table>
       </div>
       <p className="mt-3 text-xs leading-5 text-ink-muted">
-        箭头表示比较方向，高亮为组内最优值。各行按独立尺度绘制，非正市盈率不参与排名。财年截止日与行业口径可能不同。
+        箭头表示比较方向，圆点与高亮条标示组内最优值。各行按独立尺度绘制，非正市盈率不参与排名。财年截止日、最新季报期数与统计口径可能不同。
       </p>
     </section>
   );

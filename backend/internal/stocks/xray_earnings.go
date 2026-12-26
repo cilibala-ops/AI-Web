@@ -111,7 +111,7 @@ func profitHistory(market string, annual []AnnualReport, quarterly QuarterlyData
 				continue
 			}
 		default:
-			if strings.HasSuffix(q.ReportName, "年报") {
+			if q.IsAnnual || strings.HasSuffix(q.ReportName, "年报") || strings.HasSuffix(q.FiscalLabel, "年报") {
 				continue
 			}
 			j := sort.Search(len(annual), func(j int) bool { return annual[j].Date >= q.Date })

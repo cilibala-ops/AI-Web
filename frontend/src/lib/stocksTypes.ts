@@ -97,6 +97,7 @@ export interface StocksEarnings {
     symbol: string;
     name: string;
     quarter: string;
+    fiscalQuarter?: string;
     windowStart: string;
     windowEnd: string;
     daysUntil: number;
@@ -146,6 +147,7 @@ export interface QuarterlyReport {
   date: string;
   label: string;
   reportName: string;
+  fiscalLabel?: string;
   periodType: 'single' | 'cumulative' | 'semiannual';
   revenue: number | null;
   revenueYoY: number | null;

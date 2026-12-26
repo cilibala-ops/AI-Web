@@ -72,7 +72,8 @@ const earnings = {
   items: [
     {
       ...node,
-      quarter: 'FY2027 Q4',
+      quarter: '2027-01 期',
+      fiscalQuarter: '2027财年 Q4',
       windowStart: '2027-02-18',
       windowEnd: '2027-03-03',
       daysUntil: 54,
@@ -216,7 +217,8 @@ test('chain renders paths, node detail and historical earnings metrics', () => {
     '核心财报日历',
     '54 天后',
     '4.50%',
-    'FY2027 Q4',
+    '2027-01 期',
+    '公司原财年口径：2027财年 Q4',
     'sh688041'.slice(2),
   ])
     assert.ok(html.includes(text), text);
@@ -285,7 +287,7 @@ test('reverse DCF discounts earnings plus terminal value and handles losses', ()
 const quarterly = {
   basis: 'single',
   basisLabel: '单季口径',
-  latestLabel: '2027 Q3',
+  latestLabel: '2026-10',
   latestDate: '2026-10-25',
   tag: '企稳回暖',
   status: 'green',
@@ -300,8 +302,9 @@ const quarterly = {
   reports: [
     {
       date: '2026-07-26',
-      label: '27Q2',
-      reportName: '2027 Q2',
+      label: '26-07',
+      reportName: '2026-07',
+      fiscalLabel: '2027财年 Q2',
       periodType: 'single',
       revenue: 2e9,
       profit: -1e8,
@@ -312,8 +315,9 @@ const quarterly = {
     },
     {
       date: '2026-10-25',
-      label: '27Q3',
-      reportName: '2027 Q3',
+      label: '26-10',
+      reportName: '2026-10',
+      fiscalLabel: '2027财年 Q3',
       periodType: 'single',
       revenue: 3e9,
       profit: 6e8,
@@ -423,12 +427,15 @@ test('quarterly tracker renders between annual sections, with signed growth and 
   assert.match(html, /10 项财务排雷.*近期业绩追踪.*多年财报趋势/s);
   assert.equal(html.match(/class="xr-light xr-qcard"/g).length, 4);
   for (const text of [
-    '最新披露：2027 Q3 · 单季口径',
+    '最新截至 2026-10-25 · 单季口径',
+    '公司口径 2027财年 Q3',
     '企稳回暖',
+    '横轴按报告期末自然年月统一展示',
     '上方体检总分会自动下调预警',
-    '27Q2',
-    '27Q3',
-    '2027 Q3 · 营收 30.00 亿 USD',
+    '26-07',
+    '26-10',
+    '截至 2026-10-25（2027财年 Q3） · 营收 30.00 亿 USD',
+    '按报告期末自然年 · 最新截至',
     'var(--loss)">-8.0%',
     'var(--gain)">+3.8%',
     'aria-pressed="true">增速走势',
@@ -456,9 +463,20 @@ test('efficiency view hides missing gross margins and shows latest net margin', 
 });
 
 test('peer SSR shows ordered peers, presets and direction-aware highlights', () => {
+  const first = { ...xray, quarterly };
   const other = {
     ...xray,
-    quarterly,
+    quarterly: {
+      ...quarterly,
+      reports: [
+        ...quarterly.reports.slice(0, -1),
+        {
+          ...quarterly.reports[quarterly.reports.length - 1],
+          revenueYoY: 18.5,
+          profitYoY: -12.4,
+        },
+      ],
+    },
     symbol: 'usAMD.OQ',
     name: '超威半导体',
     healthScore: 70,
@@ -468,8 +486,8 @@ test('peer SSR shows ordered peers, presets and direction-aware highlights', () 
     { peers: 'usNVDA.OQ,usAMD.OQ' },
     {
       readCachedStockComparison: (keys) => {
-        assert.deepEqual(keys, [xray.symbol, other.symbol]);
-        return [xray, other];
+        assert.deepEqual(keys, [first.symbol, other.symbol]);
+        return [first, other];
       },
     }
   );
@@ -486,12 +504,33 @@ test('peer SSR shows ordered peers, presets and direction-aware highlights', () 
     '体检得分',
   ])
     assert.ok(html.includes(label), label);
+  const latestQuarterlyName = quarterly.reports[quarterly.reports.length - 1].reportName;
   assert.match(html, /title="usNVDA\.OQ" aria-label="移除 英伟达">英伟达<svg/);
   assert.match(html, /title="usAMD\.OQ" aria-label="移除 超威半导体">超威半导体<svg/);
-  assert.match(html, /data-best="true">20\.00<svg/);
-  assert.match(html, /data-best="true">90<svg/);
-  assert.match(html, /最新季营收同比.*\+3\.00%.*最新季利润同比.*\+3\.80%.*2027 Q3 · 单季口径/s);
+  assert.match(html, /data-best="true"><span class="xr-peer-val">20\.00<\/span><svg/);
+  assert.match(html, /data-best="true"><span class="xr-peer-val">90<\/span><svg/);
+  assert.match(
+    html,
+    /最新季营收同比<span[^>]*>↑<\/span>.*data-best="false"><span class="xr-peer-val">\+3\.00%<\/span><svg.*data-best="true"><span class="xr-peer-val">\+18\.50%<\/span><svg/s
+  );
+  assert.match(
+    html,
+    new RegExp(
+      `最新季利润同比<span[^>]*>↑<\\/span>.*data-best="true"><span class="xr-peer-val">\\+3\\.80%<\\/span><svg.*${latestQuarterlyName} · 单季口径.*data-best="false"><span class="xr-peer-val">-12\\.40%<\\/span><svg`,
+      's'
+    )
+  );
   assert.doesNotMatch(html, /NaN|Infinity/);
+
+  // 仅有一只标的有季报数据时，最新季同比不触发误高亮
+  const partialQuarterly = renderXRay(
+    { peers: 'usNVDA.OQ,usAMD.OQ' },
+    { readCachedStockComparison: () => [xray, other] }
+  );
+  assert.match(
+    partialQuarterly,
+    /最新季营收同比<span[^>]*>↑<\/span>.*data-best="false"><span class="xr-peer-val">—<\/span>.*data-best="false"><span class="xr-peer-val">\+18\.50%<\/span><svg/s
+  );
 
   // 预设股在缓存未就绪时仍优先显示中文名，未知冷门股优先取缓存名并可安全兜底原始代码
   const uncached = renderXRay(
@@ -789,8 +828,8 @@ test('ADR charts use statement currency and DCF can reprice annual or rolling pr
   const html = draw();
   for (const text of [
     '总市值 · 亿 USD',
-    '2025-12-31 · 营收 30.00 亿 TWD',
-    '2027 Q3 · 营收 30.00 亿 TWD',
+    '截至 2025-12-31 · 营收 30.00 亿 TWD',
+    '截至 2026-10-25（2027财年 Q3） · 营收 30.00 亿 TWD',
     '基础 90 · 季报承压 -10',
     '最新季报出现亏损',
     '已按汇率从 TWD 折算为市值币种 USD',

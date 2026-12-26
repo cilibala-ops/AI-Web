@@ -367,8 +367,8 @@ func TestAdminStocksOverviewAndCacheDeletion(t *testing.T) {
 
 func TestFetchQuarterly(t *testing.T) {
 	for _, tc := range []struct {
-		market, code, basis, body, labels, latest string
-		metrics                                   [6]float64
+		market, code, basis, body, labels, latest, latestFiscal string
+		metrics                                                 [6]float64
 	}{
 		{"sh", "600519", "single", `{"data":[
 			{"REPORT_DATE":"2024-09-30"},
@@ -376,10 +376,10 @@ func TestFetchQuarterly(t *testing.T) {
 			{"REPORT_DATE":"2026-09-30"},{"REPORT_DATE":"2026-02-30"},{"REPORT_DATE":"bad"},
 			{"REPORT_DATE":"2025-03-31"},{"REPORT_DATE":"2025-06-30"},{"REPORT_DATE":"2025-09-30"},
 			{"REPORT_DATE":"2024-12-31"},{"REPORT_DATE":"2026-03-31"},{"REPORT_DATE":"2025-12-31"},{"REPORT_DATE":"2026-06-30"}
-		]}`, "24Q4 25Q1 25Q2 25Q3 25Q4 26Q1 26Q2 26Q3", "2026 Q3", [6]float64{100, 3, 40, 3.8, 60, 39}},
+		]}`, "24-12 25-03 25-06 25-09 25-12 26-03 26-06 26-09", "2026-09", "2026 Q3", [6]float64{100, 3, 40, 3.8, 60, 39}},
 		{"sz", "300750", "single", `{"data":[
 			{"REPORT_DATE":"2026-12-31","TOTALOPERATEREVE":200,"TOTALOPERATEREVETZ":5,"PARENTNETPROFIT":15,"PARENTNETPROFITTZ":-1,"GROSS_PROFIT_RATIO":20,"NET_PROFIT_RATIO":7.5,"XSMLL":10,"XSJLL":5}
-		]}`, "26Q4", "2026 Q4", [6]float64{200, 5, 15, -1, 20, 7.5}},
+		]}`, "26-12", "2026-12", "2026 Q4", [6]float64{200, 5, 15, -1, 20, 7.5}},
 		{"us", "NVDA", "single", `{"result":{"data":[
 			{"REPORT_DATE":"2026-10-25","DATE_TYPE_CODE":"004"},
 			{"REPORT_DATE":"2026-10-25","DATE_TYPE_CODE":"006","REPORT_TYPE":"2027/Q3","OPERATE_INCOME":120,"OPERATE_INCOME_YOY":22,"PARENT_HOLDER_NETPROFIT":"30","PARENT_HOLDER_NETPROFIT_YOY":18,"GROSS_PROFIT_RATIO":60,"NET_PROFIT_RATIO":25},
@@ -388,19 +388,23 @@ func TestFetchQuarterly(t *testing.T) {
 			{"REPORT_DATE":"2026-04-26","DATE_TYPE_CODE":"003","REPORT_TYPE":"2027/Q1"},
 			{"REPORT_DATE":"2026-01-25","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2026-01-25","DATE_TYPE_CODE":"007"},
 			{"REPORT_DATE":"2025-01-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2025-07-31","DATE_TYPE_CODE":"002"},{"REPORT_DATE":"2025-10-31","DATE_TYPE_CODE":"004"}
-		]}}`, "26Q4 27Q1 27Q2 27Q3", "2027 Q3", [6]float64{120, 22, 30, 18, 60, 25}},
+		]}}`, "26-01 26-04 26-07 26-10", "2026-10", "2027财年 Q3", [6]float64{120, 22, 30, 18, 60, 25}},
 		{"hk", "00700", "cumulative", `{"result":{"data":[
 			{"REPORT_DATE":"2026-09-30","DATE_TYPE_CODE":"004","REPORT_TYPE":"2026年三季报","OPERATE_INCOME":300,"OPERATE_INCOME_YOY":5,"HOLDER_PROFIT":60,"HOLDER_PROFIT_YOY":7,"GROSS_PROFIT_RATIO":55,"NET_PROFIT_RATIO":20},
 			{"REPORT_DATE":"2026-06-30","DATE_TYPE_CODE":"002"},{"REPORT_DATE":"2026-06-30","DATE_TYPE_CODE":"002"},
 			{"REPORT_DATE":"2026-03-31","DATE_TYPE_CODE":"003"},{"REPORT_DATE":"2025-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2025-09-30","DATE_TYPE_CODE":"006"}
-		]}}`, "25年报 26一季 26中报 26三季", "2026年三季报", [6]float64{300, 5, 60, 7, 55, 20}},
+		]}}`, "25-12 26-03 26-06 26-09", "2026-09", "2026年三季报", [6]float64{300, 5, 60, 7, 55, 20}},
+		{"hk", "09988", "cumulative", `{"result":{"data":[
+			{"REPORT_DATE":"2026-06-30","DATE_TYPE_CODE":"003","REPORT_TYPE":"2027年一季报","OPERATE_INCOME":240,"OPERATE_INCOME_YOY":8,"HOLDER_PROFIT":40,"HOLDER_PROFIT_YOY":12,"GROSS_PROFIT_RATIO":40,"NET_PROFIT_RATIO":16.7},
+			{"REPORT_DATE":"2026-03-31","DATE_TYPE_CODE":"001","REPORT_TYPE":"2026年年报"}
+		]}}`, "26-03 26-06", "2026-06", "2027财年一季报", [6]float64{240, 8, 40, 12, 40, 16.7}},
 		{"hk", "01299", "semiannual", `{"result":{"data":[
 			{"REPORT_DATE":"2026-06-30","DATE_TYPE_CODE":"002","OPERATE_INCOME":100,"OPERATE_INCOME_YOY":3,"HOLDER_PROFIT":12,"HOLDER_PROFIT_YOY":-5,"GROSS_PROFIT_RATIO":25,"NET_PROFIT_RATIO":"12"},
 			{"REPORT_DATE":"2025-12-31","DATE_TYPE_CODE":"001","REPORT_TYPE":"2025年年报"},{"REPORT_DATE":"2025-06-30","DATE_TYPE_CODE":"002"},
 			{"REPORT_DATE":"2024-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2024-06-30","DATE_TYPE_CODE":"002"},
 			{"REPORT_DATE":"2023-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2023-06-30","DATE_TYPE_CODE":"002"},
 			{"REPORT_DATE":"2022-12-31","DATE_TYPE_CODE":"001"},{"REPORT_DATE":"2022-09-30","DATE_TYPE_CODE":"004"}
-		]}}`, "22年报 23中报 23年报 24中报 24年报 25中报 25年报 26中报", "2026年中报", [6]float64{100, 3, 12, -5, 25, 12}},
+		]}}`, "22-12 23-06 23-12 24-06 24-12 25-06 25-12 26-06", "2026-06", "2026年中报", [6]float64{100, 3, 12, -5, 25, 12}},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			u := NewHTTPXRayUpstream()
@@ -434,8 +438,14 @@ func TestFetchQuarterly(t *testing.T) {
 				}
 			}
 			last := got.Reports[len(labels)-1]
-			if last.ReportName != tc.latest {
+			if last.ReportName != tc.latest || last.FiscalLabel != tc.latestFiscal {
 				t.Fatal(last)
+			}
+			if tc.code == "09988" && !got.Reports[0].IsAnnual {
+				t.Fatal(got.Reports[0])
+			}
+			if tc.code == "NVDA" && got.Reports[0].FiscalLabel != "2026财年 Q4" {
+				t.Fatal(got.Reports[0])
 			}
 			for i, v := range []*float64{last.Revenue, last.RevenueYoY, last.Profit, last.ProfitYoY, last.GrossMargin, last.NetMargin} {
 				near(t, v, tc.metrics[i])
@@ -530,14 +540,14 @@ func TestXRayLegacyCacheAndQuarterlyFailure(t *testing.T) {
 	now := time.Now().UTC()
 	s.now = func() time.Time { return now }
 	ctx := t.Context()
-	_, err = conn.Exec(`INSERT INTO stocks_xray_cache VALUES ('usNVDA','{"reports":[{"date":"2025-12-31"}],"quarterly":{}}',?)`, stamp(now))
+	_, err = conn.Exec(`INSERT INTO stocks_xray_cache VALUES ('usNVDA','{"reports":[{"date":"2025-12-31"}],"quarterly":{"reports":[{"date":"2026-10-25","label":"27Q3"}]},"dcf":{"reportCurrency":"USD"}}',?)`, stamp(now))
 	if err != nil {
 		t.Fatal(err)
 	}
 	get := func() XRay {
 		t.Helper()
 		x, err := s.GetXRay(ctx, "NVDA", "ip")
-		if err != nil || x.Quarterly == nil || x.Quarterly.Reports == nil || x.Quarterly.Cards == nil {
+		if err != nil || x.Quarterly == nil || x.Quarterly.Reports == nil || x.Quarterly.Cards == nil || x.SchemaVersion != xraySchemaVersion {
 			t.Fatal(x, err)
 		}
 		return x

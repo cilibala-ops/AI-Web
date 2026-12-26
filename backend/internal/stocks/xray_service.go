@@ -112,7 +112,7 @@ func (s *Service) allowLookup(ip string) bool {
 }
 
 func (s *Service) cachedXRay(ctx context.Context, key string) (XRay, bool) {
-	if x, ok := s.xrayCache.Get(key, s.now()); ok && x.DCF.ReportCurrency != "" {
+	if x, ok := s.xrayCache.Get(key, s.now()); ok && x.DCF.ReportCurrency != "" && x.SchemaVersion >= xraySchemaVersion {
 		return x, true
 	}
 	s.cacheMu.RLock()
@@ -121,7 +121,7 @@ func (s *Service) cachedXRay(ctx context.Context, key string) (XRay, bool) {
 	var fetched string
 	var x XRay
 	err := s.db.QueryRowContext(ctx, "SELECT payload_json,fetched_at FROM stocks_xray_cache WHERE symbol=?", key).Scan(&data, &fetched)
-	if err != nil || s.now().Sub(parseStamp(fetched)) >= xrayTTL || json.Unmarshal(data, &x) != nil || len(x.Reports) == 0 || x.Quarterly == nil || x.DCF.ReportCurrency == "" {
+	if err != nil || s.now().Sub(parseStamp(fetched)) >= xrayTTL || json.Unmarshal(data, &x) != nil || len(x.Reports) == 0 || x.Quarterly == nil || x.DCF.ReportCurrency == "" || x.SchemaVersion < xraySchemaVersion {
 		return XRay{}, false
 	}
 	s.xrayCache.Put(key, x, parseStamp(fetched).Add(xrayTTL))
@@ -254,7 +254,7 @@ func (s *Service) fetchXRay(ctx context.Context, symbol, market, code string) (X
 	if name == "" {
 		name = symbol
 	}
-	x := XRay{StockMatch: StockMatch{symbol, market, name}, Quote: quote, Reports: financials.Reports}
+	x := XRay{SchemaVersion: xraySchemaVersion, StockMatch: StockMatch{symbol, market, name}, Quote: quote, Reports: financials.Reports}
 	history, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	bars, _ := s.market.FetchTencentKline(history, symbol, 750, "qfq")

@@ -196,7 +196,7 @@ function EarningsCalendar() {
         核心财报日历
       </h2>
       <p className="mt-2 mb-5 text-xs leading-6 text-ink-muted">
-        按往年节奏估算下次披露窗口，倒计时至窗口首日。财季按各公司财年标注，具体时间以公司公告为准。
+        按往年节奏估算下次披露窗口，倒计时至窗口首日。报告期按截止自然年月统一标注（悬停可查公司原财年口径），具体时间以公司公告为准。
       </p>
       {failed ? (
         <button className="stock-note" onClick={retry}>
@@ -220,8 +220,13 @@ function EarningsCalendar() {
               </span>
             </div>
             <div className="mt-4 flex flex-wrap justify-between gap-1 text-xs">
-              <span>{e.quarter}</span>
-              <time dateTime={e.windowStart}>
+              <span
+                className="font-mono tabular-nums"
+                title={e.fiscalQuarter ? `公司原财年口径：${e.fiscalQuarter}` : undefined}
+              >
+                {e.quarter}
+              </span>
+              <time dateTime={e.windowStart} className="font-mono tabular-nums">
                 {e.windowStart} 至 {e.windowEnd.slice(5)}
               </time>
             </div>

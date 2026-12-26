@@ -260,7 +260,19 @@ func TestEarningsAndTopology(t *testing.T) {
 	f := flagships[0]
 	var e Earnings
 	schedule(&e, f, time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC))
-	if e.Quarter != "FY2027 Q4" || e.DaysUntil != 48 {
+	if e.Quarter != "2027-01 期" || e.FiscalQuarter != "2027财年 Q4" || e.DaysUntil != 48 {
+		t.Fatal(e)
+	}
+	schedule(&e, flagships[1], time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC))
+	if e.Quarter != "2026-12 期" || e.FiscalQuarter != "2027财年 Q1" {
+		t.Fatal(e)
+	}
+	schedule(&e, flagships[3], time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC))
+	if e.Quarter != "2026-12 期" || e.FiscalQuarter != "" {
+		t.Fatal(e)
+	}
+	schedule(&e, flagships[8], time.Date(2026, 12, 31, 16, 0, 0, 0, time.UTC))
+	if e.Quarter != "2027-02 期" || e.FiscalQuarter != "2027财年 Q1" {
 		t.Fatal(e)
 	}
 	schedule(&e, f, time.Date(2027, 2, 25, 0, 0, 0, 0, time.UTC))

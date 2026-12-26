@@ -112,6 +112,7 @@ type Earnings struct {
 	Symbol             string   `json:"symbol"`
 	Name               string   `json:"name"`
 	Quarter            string   `json:"quarter"`
+	FiscalQuarter      string   `json:"fiscalQuarter,omitempty"`
 	WindowStart        string   `json:"windowStart"`
 	WindowEnd          string   `json:"windowEnd"`
 	DaysUntil          int      `json:"daysUntil"`

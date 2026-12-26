@@ -152,67 +152,69 @@ func summarize(c *Chain) {
 }
 
 // Windows are estimates in calendar order. firstQ is the fiscal quarter
-// reported in the first window of the year. Events are actual reporting
-// dates, never inferred from those windows. Before-open releases include
-// that session (A shares use the exchange's dated announcement).
+// reported in the first window of the year, and firstEndMonth is that period's
+// calendar ending month (12 means December of the prior year). Events are actual
+// reporting dates, never inferred from those windows. Before-open releases
+// include that session (A shares use the exchange's dated announcement).
 type flagship struct {
-	symbol, name string
-	windows      [4][2]int // MMDD, inclusive
-	firstQ       int
-	beforeOpen   bool
-	events       []string
+	symbol, name  string
+	windows       [4][2]int // MMDD, inclusive
+	firstQ        int
+	firstEndMonth int
+	beforeOpen    bool
+	events        []string
 }
 
 // Historical inputs: marketbeat.com/stocks/{exchange}/{ticker}/earnings/
 // cross-checked with issuer IR calendars (Alphabet, Tesla, TSMC), HKEX
 // results announcements, and SSE/SZSE quarterly reports. Extend when published.
 var flagships = []flagship{
-	{"usNVDA.OQ", "英伟达", [4][2]int{{218, 303}, {515, 531}, {818, 831}, {1114, 1130}}, 4, false, []string{
+	{"usNVDA.OQ", "英伟达", [4][2]int{{218, 303}, {515, 531}, {818, 831}, {1114, 1130}}, 4, 1, false, []string{
 		"2025-02-26", "2025-05-28", "2025-08-27", "2025-11-19",
 		"2026-02-25", "2026-05-20", "2026-08-26", "2026-11-17"}},
-	{"usAAPL.OQ", "苹果", [4][2]int{{124, 205}, {424, 507}, {724, 806}, {1024, 1107}}, 1, false, []string{
+	{"usAAPL.OQ", "苹果", [4][2]int{{124, 205}, {424, 507}, {724, 806}, {1024, 1107}}, 1, 12, false, []string{
 		"2025-01-30", "2025-05-01", "2025-07-31", "2025-10-30",
 		"2026-01-29", "2026-04-30", "2026-07-30", "2026-11-02"}},
-	{"usMSFT.OQ", "微软", [4][2]int{{122, 203}, {422, 505}, {722, 805}, {1022, 1105}}, 2, false, []string{
+	{"usMSFT.OQ", "微软", [4][2]int{{122, 203}, {422, 505}, {722, 805}, {1022, 1105}}, 2, 12, false, []string{
 		"2025-01-29", "2025-04-30", "2025-07-30", "2025-10-29",
 		"2026-01-28", "2026-04-29", "2026-07-29", "2026-10-28"}},
-	{"usMETA.OQ", "Meta", [4][2]int{{122, 205}, {420, 505}, {720, 805}, {1020, 1105}}, 4, false, []string{
+	{"usMETA.OQ", "Meta", [4][2]int{{122, 205}, {420, 505}, {720, 805}, {1020, 1105}}, 4, 12, false, []string{
 		"2025-01-29", "2025-04-30", "2025-07-30", "2025-10-29",
 		"2026-01-28", "2026-04-29", "2026-07-29", "2026-10-21"}},
-	{"usGOOG.OQ", "谷歌", [4][2]int{{125, 210}, {420, 505}, {718, 801}, {1020, 1105}}, 4, false, []string{
+	{"usGOOG.OQ", "谷歌", [4][2]int{{125, 210}, {420, 505}, {718, 801}, {1020, 1105}}, 4, 12, false, []string{
 		"2025-02-04", "2025-04-24", "2025-07-23", "2025-10-29",
 		"2026-02-04", "2026-04-29", "2026-07-22", "2026-10-28"}},
-	{"usAMZN.OQ", "亚马逊", [4][2]int{{125, 210}, {423, 508}, {723, 808}, {1023, 1108}}, 4, false, []string{
+	{"usAMZN.OQ", "亚马逊", [4][2]int{{125, 210}, {423, 508}, {723, 808}, {1023, 1108}}, 4, 12, false, []string{
 		"2025-02-06", "2025-05-01", "2025-07-31", "2025-10-30",
 		"2026-02-05", "2026-04-29", "2026-07-30", "2026-10-29"}},
-	{"usTSLA.OQ", "特斯拉", [4][2]int{{118, 202}, {415, 430}, {715, 731}, {1015, 1031}}, 4, false, []string{
+	{"usTSLA.OQ", "特斯拉", [4][2]int{{118, 202}, {415, 430}, {715, 731}, {1015, 1031}}, 4, 12, false, []string{
 		"2025-01-29", "2025-04-22", "2025-07-23", "2025-10-22",
 		"2026-01-28", "2026-04-22", "2026-07-22", "2026-10-21"}},
-	{"usTSM.N", "台积电", [4][2]int{{110, 122}, {410, 422}, {710, 722}, {1010, 1022}}, 4, true, []string{
+	{"usTSM.N", "台积电", [4][2]int{{110, 122}, {410, 422}, {710, 722}, {1010, 1022}}, 4, 12, true, []string{
 		"2025-01-16", "2025-04-17", "2025-07-17", "2025-10-16",
 		"2026-01-15", "2026-04-16", "2026-07-16", "2026-10-15"}},
-	{"usAVGO.OQ", "博通", [4][2]int{{301, 315}, {601, 615}, {901, 915}, {1201, 1215}}, 1, false, []string{
+	{"usAVGO.OQ", "博通", [4][2]int{{301, 315}, {601, 615}, {901, 915}, {1201, 1215}}, 1, 2, false, []string{
 		"2025-03-06", "2025-06-05", "2025-09-04", "2025-12-11",
 		"2026-03-04", "2026-06-03", "2026-09-02", "2026-12-09"}},
-	{"usPDD.OQ", "拼多多", [4][2]int{{315, 331}, {515, 531}, {815, 831}, {1115, 1130}}, 4, true, []string{
+	{"usPDD.OQ", "拼多多", [4][2]int{{315, 331}, {515, 531}, {815, 831}, {1115, 1130}}, 4, 12, true, []string{
 		"2025-03-20", "2025-05-27", "2025-08-25", "2025-11-18",
 		"2026-03-25", "2026-05-27", "2026-08-24", "2026-11-19"}},
-	{"usBABA.N", "阿里巴巴", [4][2]int{{215, 325}, {510, 531}, {810, 831}, {1110, 1130}}, 3, true, []string{
+	{"usBABA.N", "阿里巴巴", [4][2]int{{215, 325}, {510, 531}, {810, 831}, {1110, 1130}}, 3, 12, true, []string{
 		"2025-02-20", "2025-05-15", "2025-08-29", "2025-11-25",
 		"2026-03-19", "2026-05-13", "2026-08-14", "2026-11-19"}},
-	{"hk00700", "腾讯控股", [4][2]int{{310, 331}, {508, 525}, {808, 825}, {1108, 1125}}, 4, false, []string{
+	{"hk00700", "腾讯控股", [4][2]int{{310, 331}, {508, 525}, {808, 825}, {1108, 1125}}, 4, 12, false, []string{
 		"2025-03-19", "2025-05-14", "2025-08-13", "2025-11-13",
 		"2026-03-18", "2026-05-13", "2026-08-12", "2026-11-18"}},
-	{"hk03690", "美团", [4][2]int{{315, 331}, {520, 607}, {820, 907}, {1120, 1207}}, 4, false, []string{
+	{"hk03690", "美团", [4][2]int{{315, 331}, {520, 607}, {820, 907}, {1120, 1207}}, 4, 12, false, []string{
 		"2025-03-25", "2025-05-26", "2025-08-27", "2025-11-28",
 		"2026-03-26", "2026-06-01", "2026-08-28", "2026-11-27"}},
-	{"sh600519", "贵州茅台", [4][2]int{{325, 420}, {421, 430}, {801, 831}, {1020, 1031}}, 4, true, []string{
+	{"sh600519", "贵州茅台", [4][2]int{{325, 420}, {421, 430}, {801, 831}, {1020, 1031}}, 4, 12, true, []string{
 		"2025-04-03", "2025-04-30", "2025-08-13", "2025-10-30",
 		"2026-04-17", "2026-04-25", "2026-08-15", "2026-10-31"}},
-	{"sz300750", "宁德时代", [4][2]int{{305, 331}, {410, 430}, {715, 831}, {1010, 1031}}, 4, true, []string{
+	{"sz300750", "宁德时代", [4][2]int{{305, 331}, {410, 430}, {715, 831}, {1010, 1031}}, 4, 12, true, []string{
 		"2025-03-15", "2025-04-15", "2025-07-31", "2025-10-21",
 		"2026-03-10", "2026-04-16", "2026-07-25", "2026-10-21"}},
-	{"sz002594", "比亚迪", [4][2]int{{315, 331}, {420, 430}, {820, 831}, {1020, 1031}}, 4, true, []string{
+	{"sz002594", "比亚迪", [4][2]int{{315, 331}, {420, 430}, {820, 831}, {1020, 1031}}, 4, 12, true, []string{
 		"2025-03-25", "2025-04-26", "2025-08-30", "2025-10-31",
 		"2026-03-28", "2026-04-29", "2026-08-29", "2026-10-30"}},
 }
@@ -227,13 +229,27 @@ func schedule(e *Earnings, f flagship, now time.Time) {
 			if b.Before(today) {
 				continue
 			}
+			endYear, endMonth := y, f.firstEndMonth+i*3
+			if f.firstEndMonth == 12 {
+				if i == 0 {
+					endYear = y - 1
+				} else {
+					endMonth = i * 3
+				}
+			}
 			// Calendar-year issuers start by reporting the prior Q4.
 			// NVIDIA closes its fiscal year in January instead.
+			fq := (f.firstQ-1+i)%4 + 1
 			fy := y + (f.firstQ-1+i)/4
-			if f.firstQ == 4 && f.symbol != "usNVDA.OQ" {
+			if f.firstQ == 4 && f.firstEndMonth == 12 {
 				fy--
 			}
-			e.Quarter = fmt.Sprintf("FY%d Q%d", fy, (f.firstQ-1+i)%4+1)
+			e.Quarter = fmt.Sprintf("%04d-%02d 期", endYear, endMonth)
+			if f.firstEndMonth != 12 || fy != endYear || fq != (endMonth-1)/3+1 {
+				e.FiscalQuarter = fmt.Sprintf("%d财年 Q%d", fy, fq)
+			} else {
+				e.FiscalQuarter = ""
+			}
 			e.WindowStart, e.WindowEnd = a.Format(time.DateOnly), b.Format(time.DateOnly)
 			e.DaysUntil = max(0, int(a.Sub(today).Hours()/24))
 			return
