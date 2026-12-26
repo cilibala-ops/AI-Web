@@ -162,10 +162,11 @@ flowchart LR
 │   ├── site.json
 │   ├── notes/
 │   └── projects/
-├── deploy/                      # Nginx、systemd、Docker 与一键发版脚本
+├── deploy/                      # Nginx、systemd、Docker 与一键原子热更新发版脚本
 │   ├── nginx.conf
 │   ├── observatory.service
 │   ├── setup-server.sh
+│   ├── update-server.sh
 │   ├── release.sh
 │   ├── verify-prod.mjs
 │   └── docker-compose.yml
@@ -233,13 +234,13 @@ cd frontend && npm run format
 
 ## 零编译发布与部署工作流
 
-本项目默认在**本地交叉编译**后推送预编译产物至 `release/`，避免在 2核2G 服务器上编译触发 OOM：
+本项目默认在**本地交叉编译** `./release/`（`.gitignore` 忽略、二进制不入 Git 历史），再通过 SSH 压缩流直传服务器原子热替换，兼顾 Git 仓库轻量纯净与 2核2G 服务器零编译零 OOM：
 
 ```bash
-# 本地编译 Linux x86_64 产物（生成 ./release/）
+# 本地编译 Linux x86_64 产物（生成本地 ./release/，不入 Git）
 make build-linux
 
-# 一键全流程发版：README 结构与环境变量校验 + 改动日志校验 -> 单测 -> 交叉编译 -> 推送 GitHub -> SSH 免密热更新 -> 公网 HTTPS 冒烟验收
+# 一键全流程发版：门禁校验 -> 全量单测 -> 本地交叉编译 -> 纯源码推送 GitHub -> SSH 原子热更新 -> 公网 HTTPS 冒烟验收
 make deploy MSG="feat: your update summary"
 
 # 随时检查线上服务健康与核心接口状态

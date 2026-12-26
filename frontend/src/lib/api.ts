@@ -581,7 +581,10 @@ export function setStoredAdminSecret(secret: string): void {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit & { silent?: boolean }): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  init?: RequestInit & { silent?: boolean }
+): Promise<T> {
   const { silent, ...fetchInit } = init ?? {};
   const headers = new Headers(fetchInit.headers);
   if (!headers.has('Content-Type') && fetchInit.body) {
@@ -617,6 +620,8 @@ async function request<T>(path: string, init?: RequestInit & { silent?: boolean 
     if (!silent) bumpLoading(-1);
   }
 }
+
+const request = apiRequest;
 
 let bootstrapPromise: Promise<BootstrapPayload> | null = null;
 let bootstrapInFlight: Promise<BootstrapPayload> | null = null;
@@ -744,10 +749,10 @@ function createChangelogCache(
 const publicChangelog = createChangelogCache('/api/changelog', 'changelog', 'no-cache');
 const adminChangelog = createChangelogCache('/api/admin/changelog', undefined, 'no-store');
 
-type ReadCacheOptions = { silent?: boolean; force?: boolean };
+export type ReadCacheOptions = { silent?: boolean; force?: boolean };
 const READ_FRESH_MS = 15_000;
 
-function createReadCache<T>(
+export function createReadCache<T>(
   path: string,
   valid: (data: T | null) => data is T,
   storageKey?: string,
@@ -864,7 +869,7 @@ function createReadCache<T>(
   };
 }
 
-function createKeyedReadCache<T>(
+export function createKeyedReadCache<T>(
   buildPath: (key: string) => string,
   valid: (data: T | null) => data is T
 ) {

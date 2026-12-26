@@ -1,14 +1,34 @@
-# Dependencies & intermediate builds
+# Dependencies & prebuilt release bundles (shipped directly over SSH, never committed)
 frontend/node_modules/
 frontend/dist/
 backend/observatory-server
+release/
+
+# Go / Node test & build artifacts
+backend/.gocache*/
+*.test
+*.out
+coverage.*
 
 # Runtime SQLite database files
 data/*.db
 data/*.db-wal
 data/*.db-shm
 
-# OS & Editor
-.DS_Store
+# Secrets, keys & environment files
 .env
-.env.local
+.env.*
+*/*.env
+*/*.env.*
+!**/*.env.example
+*.pem
+*.key
+
+# Temporary & local editor/agent scratch files
+.DS_Store
+*.bak
+*.tmp
+*.swp
+tmp/
+.claude/
+.codex/

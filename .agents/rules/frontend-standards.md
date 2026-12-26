@@ -1,52 +1,44 @@
-# Frontend Standards: UI Alignment, 4-Theme Tokens, Chinese UX & Code Quality
+# 前端工程规范：中文界面、4 套皮肤对齐、加载性能与防错红线
 
-## 1. Simplified Chinese UX Red Line (全界面简体中文)
+## 1. 全界面简体中文红线
 
-- This site serves Chinese-speaking users. **All user-facing copy**—navigation, headings, section eyebrows, buttons, filters, placeholders, badges, empty/loading states, chart legends/axes/tooltips, admin panels, and error messages—MUST use natural, concise **Simplified Chinese**.
-- **Eliminate decorative English**: Do NOT use standalone English badges or labels like `LIVE`, `OVERVIEW`, `DASHBOARD`, `LOADING`, `NO DATA`, `SYNC`, `RESET`, `BETA`, `STATUS`, `RETRY`, or `SYSTEM ONLINE`. Use clear Chinese equivalents (`实时`、`概览`、`加载中`、`暂无数据`、`立即同步`、`重置`、`实验中`、`重试`).
-- **Permitted English**: Keep English only for ticker/fund symbols (`NVDA`, `AAPL`), universally recognized finance/tech abbreviations (`QDII`, `ETF`, `SEC 13F`, `PE`/`PB`, `K线`, `HTTPS`), or proper nouns where translation hurts clarity—and pair domain metrics with concise Chinese explanations when helpful.
+- 本站面向中文访客，**所有用户可见文案**（导航、主副标题、眉标、按钮、筛选器、输入框占位、状态徽章、空态/加载态、图表坐标轴/图例/悬浮提示、管理后台与错误提示）一律使用自然精炼的**简体中文**。
+- **严禁英文装饰词**：禁止出现 `LIVE`、`OVERVIEW`、`DASHBOARD`、`LOADING`、`NO DATA`、`SYNC`、`RESET`、`BETA`、`STATUS`、`RETRY`、`SYSTEM ONLINE` 等无实质意义的英文角标，统一用中文表达（`实时`、`概览`、`加载中`、`暂无数据`、`立即同步`、`重置`、`实验中`、`重试`）。
+- **允许保留的缩写**：仅保留股票/基金代码（`NVDA`、`AAPL`）及通用金融/技术专有名词（`QDII`、`ETF`、`SEC 13F`、`PE`/`PB`、`DCF`、`K线`、`HTTPS`），并在首次或关键位置配简明中文释义。
 
-## 2. Visual & Design System Alignment (风格与现有方案严格对齐)
+## 2. 观测站视觉体系与公共原语对齐
 
-- **Reference existing pages before designing**: Before creating any new page, drawer, modal, or panel, inspect comparable pages (`HomePage.tsx`, `FundsPage.tsx`, `RadarPage.tsx`, `StocksPage.tsx`, `LabPage.tsx`) and match their visual grammar.
-- **Observatory editorial layout**:
-  - Standard page frame: `mx-auto max-w-[1280px] border-x border-line-subtle` with crisp hairline dividers (`border-b border-line-subtle`), numbered Chinese eyebrows (`01 / ...`), restrained spacing, and clean typography.
-  - **No generic AI SaaS aesthetics**: Avoid neon purple/rainbow gradients, bloated drop shadows, mismatched rounded pill salads, or emoji used as primary UI icons.
-- **Reuse shared UI primitives**:
-  - Pill buttons & tabs: reuse `pillButton` (`components/layout/pillButton.ts`) and `SegmentedNav` (`components/layout/SegmentedNav.tsx`).
-  - Loading & reveal states: reuse `PageSkeleton`, `Skeleton`, `Reveal` (`components/layout/MotionPrimitives.tsx`).
-  - Icons: exclusively use `lucide-react` with consistent stroke weight and sizing.
-  - Numeric alignment: all prices, percentages, counts, dates, and timestamps MUST use `font-mono tabular-nums`.
+- **动笔前先对齐同类页**：新增页面、抽屉、弹窗或面板前，先参照现有标杆页（`HomePage.tsx`、`FundsPage.tsx`、`RadarPage.tsx`、`StocksPage.tsx`、`LabPage.tsx`）保持统一视觉语法。
+- **克制的编辑部观测站网格**：
+  - 标准版心：`mx-auto max-w-[1280px] border-x border-line-subtle` 搭配 `border-b border-line-subtle` 细分割线、中文编号眉标（`01 / ...`）与克制留白。
+  - **拒绝通用 SaaS 廉价感**：严禁霓虹紫/彩虹渐变、夸张悬浮厚阴影、杂乱胶囊堆砌或用 Emoji 充当主界面图标。
+- **强制复用公共交互原语**：
+  - 胶囊按钮与分段页签：复用 `pillButton`（`components/layout/pillButton.ts`）与 `SegmentedNav`（`components/layout/SegmentedNav.tsx`）。
+  - 骨架屏与进场动画：复用 `PageSkeleton`、`Skeleton`、`Reveal`（`components/layout/MotionPrimitives.tsx`）。
+  - 图标与数字排版：统一使用 `lucide-react`；所有金额、涨跌幅、计数、日期与时间戳必须加 `font-mono tabular-nums` 防止跳动。
 
-## 3. Multi-Theme Compatibility (4 套皮肤全兼容)
+## 3. 4 套皮肤全语义化兼容
 
-- The site ships **4 themes** (`obsidian`, `porcelain`, `wormhole`, `wormhole-void`), including **1 light theme** (`porcelain`) and **2 liquid-glass wormhole themes** (`wormhole`, `wormhole-void`, each with `immersive` and `reading` modes).
-- **Semantic tokens only**: NEVER hardcode Tailwind palette colors (`bg-slate-900`, `text-white`, `bg-black`, `text-gray-400`, etc.) or raw hex colors in JSX/CSS. Always use semantic tokens defined in `index.css`:
-  - Surfaces & borders: `bg-bg`, `bg-surface`, `bg-surface-2`, `bg-surface-hover`, `bg-overlay`, `border-line`, `border-line-subtle`, `border-line-strong`
-  - Text & accents: `text-ink`, `text-ink-2`, `text-ink-body`, `text-ink-muted`, `text-ink-dim`, `text-ink-faint`, `bg-accent`, `text-accent-ink`, `bg-accent-soft`
-  - Semantic statuses: `text-status-open`, `text-status-limited`, `text-status-suspended`, `text-gain`, `text-loss`, `text-danger`, `text-ok`
-- **Canvas & SVG charts**: Read computed CSS variables (`getComputedStyle(document.documentElement)`) or branch cleanly on `theme.mode === 'light'` so charts remain crisp in both light and dark themes.
-- **Wormhole glass care**: Do not cover the wormhole backdrop with opaque black wrappers; ensure rounded scrollable panels/tables clip cleanly (`overflow-hidden` outer wrapper) so scrollbars and headers never bleed past rounded corners.
+- 全站内置 **4 套皮肤**：`wormhole`（时空虫洞，默认）、`wormhole-void`（虚空虫洞）、`obsidian`（曜石黑）与 `porcelain`（青瓷晨雾亮色），其中虫洞双皮肤均含 `immersive` 与 `reading` 模式。
+- **只准用语义化 Token**：严禁在 JSX/CSS 硬编码 Tailwind 色盘（如 `bg-slate-900`、`text-white`、`bg-black`、`text-gray-400`）或裸十六进制色值，必须使用 `index.css` 语义变量（`bg-bg`、`bg-surface`、`bg-surface-2`、`bg-overlay`、`border-line`、`border-line-subtle`、`text-ink`、`text-ink-muted`、`text-ink-dim`、`bg-accent`、`text-status-open`、`text-status-limited`、`text-gain`、`text-loss`、`text-danger`、`text-ok` 等）。
+- **Canvas 与 SVG 图表**：动态读取 `getComputedStyle(document.documentElement)` CSS 变量或按 `theme.mode === 'light'` 分支配色，确保深浅皮肤对比度清晰。
+- **虫洞毛玻璃细节**：严禁用不透明纯黑底块遮盖虫洞星空背景；圆角滚动容器/表格外层必须加 `overflow-hidden` 裁切，防止滚动条或表头冲出圆角弧线。
 
-## 4. Modular Organization & Performance
+## 4. 按域拆分、二级懒加载与缓存一致性
 
-- **Stop growing giant files**: Do NOT append new domain styles to `frontend/src/index.css` or new domain types/endpoints to `frontend/src/lib/api.ts`.
-  - Put new domain styles in `frontend/src/components/<domain>/<domain>.css` and import locally.
-  - Put new domain API helpers & types in `frontend/src/lib/<domain>Api.ts` (reusing shared fetch/SWR helpers).
-- **Two-tier lazy loading, asset budget & idle deferral**:
-  - Every route page must use `lazyWithRetry` in `App.tsx` and register an intent prefetcher in `lib/routePrefetch.ts`.
-  - Heavy sub-panels inside multi-tab hubs (`LabPage`, `AdminPage`, etc.) and heavy renderers (`MarkdownRenderer`, 3D/Canvas engines) MUST be second-level lazy-loaded (`lazyWithRetry` + `<Suspense>`); admin workspaces must load data **on demand for the active tab only** (never fire requests for all inactive panels on login).
-  - Compress raster textures added under `frontend/src/assets/` before committing (target `< 200 KB` per image); defer non-critical initial background work (SSE connections, visit telemetry) via `requestIdleCallback`.
-- **SWR in-place coherence, HTTP revalidation & SPA links**:
-  - Lightweight counter mutations (`views`, `likes`, etc.) MUST update SWR/read caches **in-place** (`.mutate(...)`)—never call `.invalidate()` and destroy list/detail snapshots on back-navigation.
-  - Public read requests default to `cache: 'no-cache'` so `If-None-Match` -> `304` revalidation works (`'no-store'` is reserved strictly for `/api/admin/*`, `/api/auth/*`, and explicit `force: true` refreshes).
-  - Internal cross-page jumps MUST use React Router `<Link>` (or a `useInRouterContext()` wrapper such as `StockXRayLink` when SSR unit tests render without a `<Router>`), never raw `<a href="/...">` full-page reloads.
-- **Responsive by default**: Every new view must work cleanly on both desktop and mobile viewports (no horizontal page overflow; wrap wide tables in horizontal scroll containers).
+- **禁止继续膨胀巨型文件**：新域样式写在 `components/<domain>/<domain>.css` 就近引入；新域请求与类型写在 `lib/<domain>Api.ts`，**必须调用 `lib/api.ts` 导出的 `apiRequest`、`createReadCache`、`createKeyedReadCache`**（严禁裸写 `fetch` 绕过顶栏白光进度条与统一鉴权/错误处理）。
+- **二级重面板拆包、纹理体积上限与空闲延后**：
+  - 一级路由在 `App.tsx` 使用 `lazyWithRetry` 并在 `lib/routePrefetch.ts` 注册预取；多页签工作台（`LabPage`、`AdminPage` 等）内的重型子面板及重型渲染器（`MarkdownRenderer`、3D/大图表组件）必须做**二级懒加载**。
+  - 管理后台必须**按当前激活页签按需请求数据**，严禁登录瞬间并发拉取全部未打开面板的数据。
+  - 放入 `frontend/src/assets/` 的位图入库前必须压缩（单张纹理目标 `< 200 KB`）；SSE 同频连接与访问统计上报等非首屏关键任务统一通过 `requestIdleCallback` 延后执行。
+- **SWR 原地更新、304 协商缓存与站内无刷新跳转**：
+  - 阅读量、点赞等轻量计数更新必须调用 `.mutate(...)` **原地修改 SWR 快照**，严禁调用 `.invalidate()` 清空列表/详情缓存导致返回闪烁。
+  - 公开只读接口默认采用 `cache: 'no-cache'` 以启用 `If-None-Match` -> `304` 零体积协商（`'no-store'` 仅限 `/api/admin/*`、`/api/auth/*` 与显式强制刷新）。
+  - 站内跨页跳转一律使用 React Router `<Link>`（若组件需兼容无 `<Router>` 的 SSR 单测，使用 `useInRouterContext()` 包装组件如 `StockXRayLink`），严禁裸写 `<a href="/...">` 触发整站硬刷新。
 
-## 5. TypeScript, Biome & Recurring UI Bug Prevention
+## 5. TypeScript、Biome 与高频交互缺陷三防
 
-- All frontend code must pass `npx tsc --noEmit` and Biome checks (`npm run check`, included in `make test`).
-- Avoid `any` unless strictly required at untyped boundaries; always clean up `setInterval`, `requestAnimationFrame`, `EventSource`, and DOM event listeners in `useEffect` cleanup callbacks (with explicit dependency arrays).
-- **Zero-size container guard**: Guard `width <= 0 || height <= 0` before any Canvas/SVG/displacement coordinate division to prevent `NaN` errors in hidden tabs or ultra-narrow viewports; do not attach a redundant `window.resize` listener when `ResizeObserver` already observes the element.
-- **Async out-of-order & date safety**: Panels with filter/tab/pagination or manual refresh triggers MUST guard async state writes with a monotonic request sequence ref (`reqSeqRef`) + unmount ref (`mountedRef`), handle initial load `.catch(...)` states explicitly, and check `Number.isNaN` before formatting external date strings.
-- **Modal drag-select backdrop guard**: `<dialog>` and modal backdrop click-to-close MUST verify that `onPointerDown` also started on the backdrop (`e.target === e.currentTarget`), so dragging a text selection from an inner input onto the backdrop never closes the modal on release.
+- 前端代码提交前必须通过 `npx tsc --noEmit` 与 `npm run check`（Biome），所有定时器、`requestAnimationFrame`、`EventSource` 与事件监听必须在 `useEffect` 清理函数中释放并显式声明依赖数组。
+- **一防零宽容器除零（`NaN`）**：Canvas / SVG / 折射贴图做坐标比例换算前，必须校验 `width <= 0 || height <= 0` 早退兜底；已绑定 `ResizeObserver` 的元素禁止重复挂载 `window.resize` 监听。
+- **二防异步乱序覆盖与非法日期**：带筛选、分页、切换或手动刷新的面板，异步写状态前必须校验递增请求序号（`reqSeqRef`）与挂载状态（`mountedRef`），首屏请求必须配 `.catch(...)` 错误兜底；外部日期字符串格式化前必须做 `Number.isNaN` 校验防止 `RangeError` 白屏。
+- **三防弹窗框选误关**：`<dialog>` 与弹窗遮罩点击关闭必须记录并校验 `onPointerDown` 起点同样位于遮罩自身（`e.target === e.currentTarget`），防止在输入框内拖选文字滑出弹窗外松手时误关弹窗。

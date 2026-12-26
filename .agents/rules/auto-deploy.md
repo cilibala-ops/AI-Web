@@ -1,20 +1,24 @@
-# Verification Gates & Auto-Deploy After Verified Changes
+# 验证门禁与自动发版规范
 
-## 1. Practical Verification Gate (实用平衡档 — Required Before Every Release)
+## 1. 实用平衡档验证门禁（每次发版前必过）
 
-- **Automated test suite & race detector**: Every code change must pass `make test` (`go vet`, `go test`, `tsc --noEmit`, Biome check, and `node --test frontend/tests/*.test.mjs`). Whenever backend changes touch goroutines, `singleflight`, in-memory caches, SSE, or background pollers, also run `cd backend && go test -race ./...`.
-- **Unit tests**:
-  - New features MUST include unit tests for core backend logic (`*_test.go`) and pure frontend logic (`frontend/tests/*.test.mjs`).
-  - Bug fixes MUST include a regression test covering the fixed case.
-- **Live smoke coverage (`deploy/verify-prod.mjs`)**: Whenever adding a new public page or core public read-only API endpoint, add a corresponding smoke assertion to `deploy/verify-prod.mjs`.
-- **Visual sanity check**: For complex UI/layout/theme changes, spot-check locally in the browser across desktop/mobile and key themes (dark, light, wormhole) to confirm zero console errors, readable contrast, and no clipping/overlap before shipping.
+- **全量自动化校验与竞态检测**：每次代码改动必须通过 `make test`（`go vet`、`go test`、`tsc --noEmit`、Biome `check` 与 `node --test frontend/tests/*.test.mjs`）。凡涉及后端协程、`singleflight`、内存缓存、SSE 或定时巡检的改动，提交前必须额外跑通 `cd backend && go test -race ./...`。
+- **定向单元测试**：
+  - 新功能必须补齐后端核心逻辑单测（`*_test.go`）与前端纯逻辑单测（`frontend/tests/*.test.mjs`）。
+  - 修 Bug 必须补齐覆盖该缺陷场景的防复发回归单测。
+- **线上冒烟巡检覆盖（`deploy/verify-prod.mjs`）**：新增公开页面或核心公开只读 API 时，同步在 `deploy/verify-prod.mjs` 补充只读冒烟断言。
+- **本地视觉抽查**：涉及复杂布局、动画或主题样式改动时，发布前先在本地浏览器跨桌面/移动端与核心皮肤（暗色、亮色、虫洞）抽查确认零报错、对比度清晰、无裁切重叠。
 
-## 2. Auto-Deploy Policy
+## 2. 自动发版与分级改动日志策略
 
-- In this workspace (`/Users/yellven/AI-Web`), once a requested code, UI, or configuration change is implemented and passes all local verification checks (`make test`, builds, etc.), **do NOT stop to ask the user whether to publish/deploy**.
-- **Mandatory Sanitized Changelog Entry Before Every Release**: Before running `make deploy`, ALWAYS append the current update to `backend/internal/changelog/entries.json` (with a unique `id`, `date`, increasing `sortOrder`, `level` in `milestone` / `major` / `minor`, concise Chinese `title` / `summary` / `details` / `tags`, and backfill the previous entry's `commitRef` if it was empty). **Strictly sanitize all changelog text**: NEVER include API endpoint paths (e.g. `/api/...`), hidden admin routes (e.g. `/admin`), CSS class names, code file names, secrets, tokens, passwords, server IPs, SSH aliases/hosts, personal or subscriber emails, `.env` values, or private host paths — always describe changes in clean, visitor-friendly product language. This ensures every release automatically appears on the changelog after server startup (`deploy/release.sh` enforces this gate whenever `backend/` or `frontend/` changes).
-- Automatically proceed through the `deploy-release` skill workflow (update `backend/internal/changelog/entries.json` -> `README.md` check/update when docs are affected -> `make deploy MSG="..."` -> live HTTPS verification) and report the live result in the final reply.
-- Skip auto-deploy only when:
-  1. The user explicitly asks not to deploy yet (e.g., "先别发布", "只改本地", "先看看效果").
-  2. The request is a pure question, code review, or planning discussion with no code changes.
-  3. Verification fails or a destructive/risky server-level operation requires explicit confirmation.
+- 在本工作区（`/Users/yellven/AI-Web`）完成用户要求的代码、界面或配置改动并通过本地验证门禁后，**无需停下来询问是否上线**，直接按 `deploy-release` 技能执行发版并汇报线上验收结果。
+- **发版前工作区洁净度检查**：执行 `make deploy` 前必须先检查 `git status -s`，确认不存在未清理的临时文件或其他并行会话留下的半成品改动（必要时隔离或通过 `RELEASE_PATHS="..."` 精确限定提交文件）。预编译产物 `./release/` 已由 `.gitignore` 忽略并通过 SSH 压缩流直传服务器，**严禁将二进制产物重新加入 Git 追踪**。
+- **分级脱敏改动日志（`backend/internal/changelog/entries.json`）**：
+  1. **独立新功能 / 显著重构或性能大改**：追加一条新记录（唯一 `id`、`date`、递增 `sortOrder`、`level` 取 `milestone` / `major` / `minor`），并回填上一条记录为空的 `commitRef`。
+  2. **刚发版本的紧跟微调 / 同日同主题细节打磨**：**原地合并更新 `entries.json` 最新一条记录**，保持前台 3D 虫洞时间线精炼清爽，避免碎片刷屏与多会话尾部冲突。
+  3. **纯内部维护（补单测、工程规范、构建/部署脚本或无用户感知的代码整理）**：无需刷前台改动日志，显式使用 `SKIP_CHANGELOG_CHECK=1 make deploy MSG="..."`（若仅改文档/规范且不影响线上运行产物，直接提交推送 Git 即可，无需重启线上服务）。
+  - **严格脱敏红线**：`entries.json` 文案严禁出现 API 路径（`/api/...`）、隐藏后台路径（`/admin`）、CSS 类名、代码文件名、密钥口令、服务器 IP、SSH 别名、邮箱、`.env` 内容或主机文件系统路径，一律使用干净的访客视角中文产品语言。
+- **仅在以下情况跳过自动上线**：
+  1. 用户明确要求暂不发布（如“先别发布”“只改本地”“先在本地看看”）。
+  2. 纯提问、代码审查或方案讨论（无实际运行代码变更）。
+  3. 本地验证未通过，或涉及高风险破坏性服务器操作需用户明确授权。

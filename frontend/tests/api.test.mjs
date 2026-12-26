@@ -414,3 +414,55 @@ test('bumpView and bumpLike update list and detail SWR snapshots in-place withou
   assert.equal(api.readCachedNote('perf')?.note.likes, 3);
   assert.equal(readSWRCache('notes')?.notes[0]?.likes, 3);
 });
+
+test('exported apiRequest and read-cache primitives wire loading progress and admin secret for domain modules', async (t) => {
+  const fetchMock = mockBrowser(t);
+  const {
+    apiRequest,
+    createKeyedReadCache,
+    createReadCache,
+    setStoredAdminSecret,
+    subscribeLoading,
+  } = await import('../src/lib/api.ts?shared-primitives');
+
+  const loadingCounts = [];
+  const unsubscribe = subscribeLoading((n) => loadingCounts.push(n));
+  setStoredAdminSecret('sec-123');
+
+  let seenSecret = '';
+  fetchMock.mock.mockImplementation(async (url, init) => {
+    const headers = new Headers(init?.headers);
+    if (String(url).startsWith('/api/admin/')) {
+      seenSecret = headers.get('X-Admin-Secret') || '';
+    }
+    return Response.json({ count: 1, key: String(url) });
+  });
+
+  const domainCache = createReadCache(
+    '/api/demo-domain',
+    (d) => Boolean(d && typeof d.count === 'number'),
+    'demo_domain',
+    'no-cache'
+  );
+  const keyedCache = createKeyedReadCache(
+    (id) => `/api/demo-domain/${encodeURIComponent(id)}`,
+    (d) => Boolean(d && typeof d.count === 'number')
+  );
+
+  const data = await domainCache.get();
+  assert.equal(data.count, 1);
+  domainCache.mutate((cur) => ({ ...cur, count: 2 }));
+  assert.equal(domainCache.read()?.count, 2);
+
+  await keyedCache.get('a/b');
+  keyedCache.mutate('a/b', (cur) => ({ ...cur, count: 5 }));
+  assert.equal(keyedCache.read('a/b')?.count, 5);
+
+  await apiRequest('/api/admin/demo-action', {
+    method: 'POST',
+    body: JSON.stringify({ ok: true }),
+  });
+  assert.equal(seenSecret, 'sec-123');
+  assert.ok(loadingCounts.includes(1) && loadingCounts.at(-1) === 0);
+  unsubscribe();
+});
