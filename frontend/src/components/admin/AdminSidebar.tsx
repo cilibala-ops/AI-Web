@@ -173,9 +173,9 @@ interface AdminSidebarProps {
   brand: string;
   activeTab: AdminTab;
   counts: {
-    notes: number;
-    projects: number;
-    funds: number;
+    notes?: number;
+    projects?: number;
+    funds?: number;
   };
   collapsed: boolean;
   mobileOpen: boolean;

@@ -60,6 +60,11 @@ const VisitorsPanel = lazy(() =>
 );
 
 const SIDEBAR_COLLAPSED_KEY = 'admin_sidebar_collapsed';
+type CoreAdminTab = 'notes' | 'projects' | 'funds' | 'site';
+
+function isCoreAdminTab(tab: AdminTab): tab is CoreAdminTab {
+  return tab === 'notes' || tab === 'projects' || tab === 'funds' || tab === 'site';
+}
 
 function errorMessage(code: string | null, email: string | null): string {
   if (!code) return '';
@@ -124,10 +129,8 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
   const [secretInput, setSecretInput] = useState('');
   const [secretErr, setSecretErr] = useState('');
 
-  const [tab, setTab] = useState<AdminTab>(() => {
-    const param = searchParams.get('tab');
-    return isAdminTab(param) ? param : 'notes';
-  });
+  const tabParam = searchParams.get('tab');
+  const tab: AdminTab = isAdminTab(tabParam) ? tabParam : 'notes';
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
@@ -234,79 +237,98 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
     checkAuth();
   }, [checkAuth]);
 
-  const loadedTabsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+  const authEpochRef = useRef(0);
+  const loadedTabsRef = useRef<Set<CoreAdminTab>>(new Set());
+  const inflightTabsRef = useRef<Set<CoreAdminTab>>(new Set());
+  const [loadedTabs, setLoadedTabs] = useState<Partial<Record<CoreAdminTab, boolean>>>({});
+  const [loadingTabs, setLoadingTabs] = useState<Partial<Record<CoreAdminTab, boolean>>>({});
+  const [failedTabs, setFailedTabs] = useState<Partial<Record<CoreAdminTab, boolean>>>({});
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!auth?.authenticated) {
+      authEpochRef.current += 1;
       loadedTabsRef.current.clear();
+      inflightTabsRef.current.clear();
+      setLoadedTabs({});
+      setLoadingTabs({});
+      setFailedTabs({});
     }
   }, [auth?.authenticated]);
 
+  const loadCoreTab = useCallback(
+    (target: CoreAdminTab) => {
+      if (loadedTabsRef.current.has(target) || inflightTabsRef.current.has(target)) return;
+      const epoch = authEpochRef.current;
+      const canCommit = () => mountedRef.current && authEpochRef.current === epoch;
+      inflightTabsRef.current.add(target);
+      setLoadingTabs((cur) => (cur[target] ? cur : { ...cur, [target]: true }));
+      setFailedTabs((cur) => (cur[target] ? { ...cur, [target]: false } : cur));
+
+      const markLoaded = () => {
+        loadedTabsRef.current.add(target);
+        setLoadedTabs((cur) => (cur[target] ? cur : { ...cur, [target]: true }));
+      };
+
+      const requestPromise =
+        target === 'notes'
+          ? api.getNotes({ force: true }).then((res) => {
+              if (!canCommit()) return;
+              setNotes(res.notes);
+              markLoaded();
+            })
+          : target === 'projects'
+            ? api.getProjects({ force: true }).then((res) => {
+                if (!canCommit()) return;
+                setProjects(res.projects);
+                markLoaded();
+              })
+            : target === 'funds'
+              ? api.adminGetFunds().then((res) => {
+                  if (!canCommit()) return;
+                  setFunds(res.funds);
+                  markLoaded();
+                })
+              : api.getSite().then((res) => {
+                  if (!canCommit()) return;
+                  setSiteForm({
+                    ...res,
+                    socials: res.socials ?? [],
+                    timeline: res.timeline ?? [],
+                    homeSections: { ...DEFAULT_HOME_SECTIONS, ...res.homeSections },
+                  });
+                  setSkillsText((res.skills ?? []).join(', '));
+                  markLoaded();
+                });
+
+      void requestPromise
+        .catch((err) => {
+          console.error(err);
+          if (!canCommit()) return;
+          setFailedTabs((cur) => ({ ...cur, [target]: true }));
+          showToast('部分后台数据加载失败，请重试', 'error');
+        })
+        .finally(() => {
+          inflightTabsRef.current.delete(target);
+          if (!canCommit()) return;
+          setLoadingTabs((cur) => (cur[target] ? { ...cur, [target]: false } : cur));
+        });
+    },
+    [showToast]
+  );
+
   // Load CMS/fund datasets on demand per active tab rather than firing 4 forced requests at once.
   useEffect(() => {
-    if (!auth?.authenticated) return;
-    if (loadedTabsRef.current.has(tab)) return;
-    let active = true;
-    const failed = () => {
-      if (active) showToast('部分后台数据加载失败，请刷新重试', 'error');
-    };
-    if (tab === 'notes') {
-      loadedTabsRef.current.add('notes');
-      api
-        .getNotes({ force: true })
-        .then((res) => {
-          if (active) setNotes(res.notes);
-        })
-        .catch((err) => {
-          loadedTabsRef.current.delete('notes');
-          failed();
-          console.error(err);
-        });
-    } else if (tab === 'projects') {
-      loadedTabsRef.current.add('projects');
-      api
-        .getProjects({ force: true })
-        .then((res) => {
-          if (active) setProjects(res.projects);
-        })
-        .catch(() => {
-          loadedTabsRef.current.delete('projects');
-          failed();
-        });
-    } else if (tab === 'funds') {
-      loadedTabsRef.current.add('funds');
-      api
-        .adminGetFunds()
-        .then((res) => {
-          if (active) setFunds(res.funds);
-        })
-        .catch(() => {
-          loadedTabsRef.current.delete('funds');
-          failed();
-        });
-    } else if (tab === 'site') {
-      loadedTabsRef.current.add('site');
-      api
-        .getSite()
-        .then((res) => {
-          if (!active) return;
-          setSiteForm({
-            ...res,
-            socials: res.socials ?? [],
-            timeline: res.timeline ?? [],
-            homeSections: { ...DEFAULT_HOME_SECTIONS, ...res.homeSections },
-          });
-          setSkillsText((res.skills ?? []).join(', '));
-        })
-        .catch(() => {
-          loadedTabsRef.current.delete('site');
-          failed();
-        });
-    }
-    return () => {
-      active = false;
-    };
-  }, [auth?.authenticated, tab, showToast]);
+    if (!auth?.authenticated || !isCoreAdminTab(tab)) return;
+    loadCoreTab(tab);
+  }, [auth?.authenticated, tab, loadCoreTab]);
 
   const newNote = () => {
     noteReqIdRef.current++;
@@ -540,6 +562,8 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
       setNewFundNote('');
       api.invalidateBootstrap();
       setFunds((await api.adminGetFunds()).funds);
+      loadedTabsRef.current.add('funds');
+      setLoadedTabs((cur) => (cur.funds ? cur : { ...cur, funds: true }));
       showToast('基金已加入监控池', 'ok');
     } catch (err) {
       showToast(`添加失败：${(err as Error).message}`, 'error');
@@ -569,13 +593,6 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
   };
 
   useEffect(() => {
-    const param = searchParams.get('tab');
-    if (isAdminTab(param) && param !== tab) {
-      setTab(param);
-    }
-  }, [searchParams, tab]);
-
-  useEffect(() => {
     if (!mobileNavOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileNavOpen(false);
@@ -586,7 +603,6 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
 
   const handleSelectTab = useCallback(
     (nextTab: AdminTab) => {
-      setTab(nextTab);
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -741,9 +757,9 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
         brand={brand}
         activeTab={tab}
         counts={{
-          notes: notes.length,
-          projects: projects.length,
-          funds: funds.length,
+          notes: loadedTabs.notes ? notes.length : undefined,
+          projects: loadedTabs.projects ? projects.length : undefined,
+          funds: loadedTabs.funds ? funds.length : undefined,
         }}
         collapsed={sidebarCollapsed}
         mobileOpen={mobileNavOpen}
@@ -820,7 +836,9 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
             <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
               <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
                 <div className="flex items-center justify-between border-b border-line-subtle p-4">
-                  <span className="font-mono text-xs text-ink-dim">笔记列表 ({notes.length})</span>
+                  <span className="font-mono text-xs text-ink-dim">
+                    笔记列表{loadedTabs.notes ? ` (${notes.length})` : ''}
+                  </span>
                   <button
                     type="button"
                     disabled={saving}
@@ -832,23 +850,42 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                   </button>
                 </div>
                 <div className="divide-y divide-line-subtle">
-                  {notes.map((n) => (
-                    <button
-                      key={n.slug}
-                      type="button"
-                      disabled={saving}
-                      onClick={() => selectNote(n.slug)}
-                      className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
-                        editingNoteSlug === n.slug ? 'bg-surface-2' : ''
-                      }`}
-                    >
-                      <div className="truncate text-sm font-medium text-ink">{n.title}</div>
-                      <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
-                        <span>{n.category}</span>
-                        <span>{n.date}</span>
-                      </div>
-                    </button>
-                  ))}
+                  {loadingTabs.notes && !loadedTabs.notes ? (
+                    <div className="px-4 py-8 text-center font-mono text-xs text-ink-dim">
+                      正在加载笔记列表…
+                    </div>
+                  ) : failedTabs.notes && !loadedTabs.notes ? (
+                    <div className="space-y-2 px-4 py-8 text-center text-xs text-ink-muted">
+                      <div>笔记列表加载失败</div>
+                      <button
+                        type="button"
+                        onClick={() => loadCoreTab('notes')}
+                        className="border border-line-strong px-3 py-1 text-xs text-ink hover:border-accent"
+                      >
+                        重新加载
+                      </button>
+                    </div>
+                  ) : loadedTabs.notes && notes.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-xs text-ink-dim">暂无笔记</div>
+                  ) : (
+                    notes.map((n) => (
+                      <button
+                        key={n.slug}
+                        type="button"
+                        disabled={saving}
+                        onClick={() => selectNote(n.slug)}
+                        className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
+                          editingNoteSlug === n.slug ? 'bg-surface-2' : ''
+                        }`}
+                      >
+                        <div className="truncate text-sm font-medium text-ink">{n.title}</div>
+                        <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
+                          <span>{n.category}</span>
+                          <span>{n.date}</span>
+                        </div>
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -1049,7 +1086,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
               <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
                 <div className="flex items-center justify-between border-b border-line-subtle p-4">
                   <span className="font-mono text-xs text-ink-dim">
-                    作品列表 ({projects.length})
+                    作品列表{loadedTabs.projects ? ` (${projects.length})` : ''}
                   </span>
                   <button
                     type="button"
@@ -1062,23 +1099,42 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                   </button>
                 </div>
                 <div className="divide-y divide-line-subtle">
-                  {projects.map((p) => (
-                    <button
-                      key={p.slug}
-                      type="button"
-                      disabled={saving}
-                      onClick={() => selectProject(p.slug)}
-                      className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
-                        editingProjSlug === p.slug ? 'bg-surface-2' : ''
-                      }`}
-                    >
-                      <div className="truncate text-sm font-medium text-ink">{p.title}</div>
-                      <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
-                        <span>{p.status}</span>
-                        <span>{p.date}</span>
-                      </div>
-                    </button>
-                  ))}
+                  {loadingTabs.projects && !loadedTabs.projects ? (
+                    <div className="px-4 py-8 text-center font-mono text-xs text-ink-dim">
+                      正在加载作品列表…
+                    </div>
+                  ) : failedTabs.projects && !loadedTabs.projects ? (
+                    <div className="space-y-2 px-4 py-8 text-center text-xs text-ink-muted">
+                      <div>作品列表加载失败</div>
+                      <button
+                        type="button"
+                        onClick={() => loadCoreTab('projects')}
+                        className="border border-line-strong px-3 py-1 text-xs text-ink hover:border-accent"
+                      >
+                        重新加载
+                      </button>
+                    </div>
+                  ) : loadedTabs.projects && projects.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-xs text-ink-dim">暂无作品</div>
+                  ) : (
+                    projects.map((p) => (
+                      <button
+                        key={p.slug}
+                        type="button"
+                        disabled={saving}
+                        onClick={() => selectProject(p.slug)}
+                        className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
+                          editingProjSlug === p.slug ? 'bg-surface-2' : ''
+                        }`}
+                      >
+                        <div className="truncate text-sm font-medium text-ink">{p.title}</div>
+                        <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
+                          <span>{p.status}</span>
+                          <span>{p.date}</span>
+                        </div>
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -1280,6 +1336,24 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
           )}
 
           {/* TAB 3: SITE PROFILE */}
+          {tab === 'site' && !siteForm && (
+            <div className="p-8 text-center text-xs text-ink-muted">
+              {failedTabs.site ? (
+                <div className="space-y-3">
+                  <div>个人资料加载失败</div>
+                  <button
+                    type="button"
+                    onClick={() => loadCoreTab('site')}
+                    className="border border-line-strong px-3.5 py-1.5 text-xs text-ink hover:border-accent"
+                  >
+                    重新加载
+                  </button>
+                </div>
+              ) : (
+                <span className="font-mono text-ink-dim">正在加载个人资料…</span>
+              )}
+            </div>
+          )}
           {tab === 'site' && siteForm && (
             <fieldset disabled={saving} className="min-w-0 max-w-3xl space-y-5 p-6 sm:p-10">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1517,6 +1591,8 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                       const res = await api.refreshFunds();
                       api.invalidateBootstrap();
                       setFunds(res.dashboard.funds);
+                      loadedTabsRef.current.add('funds');
+                      setLoadedTabs((cur) => (cur.funds ? cur : { ...cur, funds: true }));
                       showToast(
                         res.skipped
                           ? '刚刚已完成同步（2 分钟冷却期内），已展示最新缓存'
@@ -1537,56 +1613,75 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
               </form>
 
               <div className="admin-card divide-y divide-line-subtle border border-line">
-                {funds.map((f) => (
-                  <div
-                    key={f.code}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-surface-hover"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-ink-muted">{f.code}</span>
-                      <span className="text-ink">{f.name}</span>
-                      {f.note && (
-                        <span className="break-all text-ink-muted">个人备注 · {f.note}</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="admin-badge font-mono text-ink-body">
-                        {f.status === 'pending'
-                          ? '等待同步'
-                          : f.status === 'suspended'
-                            ? '暂停申购'
-                            : f.status === 'open'
-                              ? '不限额'
-                              : f.effectiveDailyLimit !== null &&
-                                  f.effectiveDailyLimit !== undefined
-                                ? `限额 ${formatCurrencyCompact(f.effectiveDailyLimit)}`
-                                : '限大额（见直销/公告）'}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={async () => {
-                          if (saving || !window.confirm(`移除 ${f.name} (${f.code})？`)) return;
-                          setSaving(true);
-                          try {
-                            await api.deleteFund(f.code);
-                            api.invalidateBootstrap();
-                            setFunds((await api.adminGetFunds()).funds);
-                            showToast(`已移除 ${f.code}`, 'ok');
-                          } catch (err) {
-                            showToast(`移除失败：${(err as Error).message}`, 'error');
-                          } finally {
-                            setSaving(false);
-                          }
-                        }}
-                        aria-label={`移除基金 ${f.name}（${f.code}）`}
-                        className="text-ink-faint hover:text-danger disabled:opacity-40"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                {loadingTabs.funds && !loadedTabs.funds ? (
+                  <div className="px-4 py-10 text-center font-mono text-xs text-ink-dim">
+                    正在加载基金列表…
                   </div>
-                ))}
+                ) : failedTabs.funds && !loadedTabs.funds ? (
+                  <div className="space-y-3 px-4 py-10 text-center text-xs text-ink-muted">
+                    <div>基金列表加载失败</div>
+                    <button
+                      type="button"
+                      onClick={() => loadCoreTab('funds')}
+                      className="border border-line-strong px-3.5 py-1.5 text-xs text-ink hover:border-accent"
+                    >
+                      重新加载
+                    </button>
+                  </div>
+                ) : loadedTabs.funds && funds.length === 0 ? (
+                  <div className="px-4 py-10 text-center text-xs text-ink-dim">暂无监控基金</div>
+                ) : (
+                  funds.map((f) => (
+                    <div
+                      key={f.code}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-surface-hover"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono text-ink-muted">{f.code}</span>
+                        <span className="text-ink">{f.name}</span>
+                        {f.note && (
+                          <span className="break-all text-ink-muted">个人备注 · {f.note}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className="admin-badge font-mono text-ink-body">
+                          {f.status === 'pending'
+                            ? '等待同步'
+                            : f.status === 'suspended'
+                              ? '暂停申购'
+                              : f.status === 'open'
+                                ? '不限额'
+                                : f.effectiveDailyLimit !== null &&
+                                    f.effectiveDailyLimit !== undefined
+                                  ? `限额 ${formatCurrencyCompact(f.effectiveDailyLimit)}`
+                                  : '限大额（见直销/公告）'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={async () => {
+                            if (saving || !window.confirm(`移除 ${f.name} (${f.code})？`)) return;
+                            setSaving(true);
+                            try {
+                              await api.deleteFund(f.code);
+                              api.invalidateBootstrap();
+                              setFunds((await api.adminGetFunds()).funds);
+                              showToast(`已移除 ${f.code}`, 'ok');
+                            } catch (err) {
+                              showToast(`移除失败：${(err as Error).message}`, 'error');
+                            } finally {
+                              setSaving(false);
+                            }
+                          }}
+                          aria-label={`移除基金 ${f.name}（${f.code}）`}
+                          className="text-ink-faint hover:text-danger disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
