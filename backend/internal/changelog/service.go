@@ -244,6 +244,33 @@ func (s *Service) SyncEmbedded() error {
 			return fmt.Errorf("%s: %w", e.ID, err)
 		}
 	}
+	// Retire unmodified embedded releases that were consolidated out of entries.json,
+	// while preserving manual entries, admin-edited releases, and soft-deleted tombstones.
+	rows, err := tx.Query(`SELECT id FROM site_changelogs WHERE source='release' AND deleted_at='' AND created_at=updated_at`)
+	if err != nil {
+		return err
+	}
+	var retired []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		if !seen[id] {
+			retired = append(retired, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, id := range retired {
+		if _, err := tx.Exec(`DELETE FROM site_changelogs WHERE id=? AND source='release' AND deleted_at='' AND created_at=updated_at`, id); err != nil {
+			return fmt.Errorf("retire %s: %w", id, err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}

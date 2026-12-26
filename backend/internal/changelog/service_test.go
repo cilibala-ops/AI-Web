@@ -154,6 +154,43 @@ func TestSyncEmbedded(t *testing.T) {
 		}
 		before = after
 	}
+
+	// Verify unmodified retired release IDs are pruned while admin-edited and manual rows survive.
+	if _, err := s.db.Exec(
+		`INSERT INTO site_changelogs (`+columns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		"release-obsolete-unmodified", "2026-12-23", 999, "minor", "", "旧碎片条目", "s", "[]", "[]", "", "release", "2026-12-23T00:00:00.000000000Z", "2026-12-23T00:00:00.000000000Z",
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(
+		`INSERT INTO site_changelogs (`+columns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		"release-obsolete-edited", "2026-12-23", 998, "minor", "", "后台改过的旧条目", "s", "[]", "[]", "", "release", "2026-12-23T00:00:00.000000000Z", "2026-12-24T00:00:00.000000000Z",
+	); err != nil {
+		t.Fatal(err)
+	}
+	manual, err := s.Create(SaveInput{Date: "2026-12-23", SortOrder: 997, Level: "minor", Title: "手动记录"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncEmbedded(); err != nil {
+		t.Fatal(err)
+	}
+	pruned := list(t, s)
+	foundObsolete, foundEdited, foundManual := false, false, false
+	for _, e := range pruned.Entries {
+		if e.ID == "release-obsolete-unmodified" {
+			foundObsolete = true
+		}
+		if e.ID == "release-obsolete-edited" {
+			foundEdited = true
+		}
+		if e.ID == manual.ID {
+			foundManual = true
+		}
+	}
+	if foundObsolete || !foundEdited || !foundManual {
+		t.Fatalf("retired pruning mismatch: obsolete=%v edited=%v manual=%v", foundObsolete, foundEdited, foundManual)
+	}
 }
 
 func TestCRUDAndOrdering(t *testing.T) {

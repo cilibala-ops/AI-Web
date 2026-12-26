@@ -126,11 +126,6 @@ COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "${ROOT_DIR}/release" observatory-s
     trap "rm -rf \"${STAGE}\"" EXIT
     tar --no-same-owner -xzf - -C "${STAGE}"
     bash "${STAGE}/deploy/update-server.sh" "${STAGE}"
-    if [[ -d /opt/AI-Web/.git ]]; then
-      git -C /opt/AI-Web pull --ff-only origin main >/dev/null 2>&1 || true
-      cp -f "${STAGE}/deploy/update-server.sh" /opt/AI-Web/update.sh
-      chmod +x /opt/AI-Web/update.sh
-    fi
   '
 
 echo ""
