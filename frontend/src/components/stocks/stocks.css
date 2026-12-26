@@ -321,6 +321,86 @@
   color: var(--ink-dim);
 }
 
+.stock-tip {
+  position: relative;
+  display: inline-block;
+  border-bottom: 1px dashed color-mix(in srgb, var(--line-strong) 85%, transparent);
+  cursor: help;
+}
+.stock-tip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+.stock-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 0.45rem);
+  z-index: 30;
+  width: max-content;
+  max-width: min(19rem, 78vw);
+  padding: 0.38rem 0.62rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 24px -10px rgb(0 0 0 / 0.36);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  transition:
+    opacity 90ms ease-out,
+    transform 90ms ease-out;
+}
+.stock-tip[data-tip-align="end"]::after {
+  left: auto;
+  right: 0;
+}
+.stock-tip:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.xr-chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  min-width: 11.5rem;
+  max-width: min(16.5rem, calc(100% - 1rem));
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.36);
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+[data-theme="porcelain"] :is(.stock-tip::after, .xr-chart-tooltip) {
+  box-shadow: 0 10px 24px -10px rgb(15 23 42 / 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stock-tip::after {
+    transition: none;
+  }
+}
+
 :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .stocks {
   :is(.stock-manager, .stock-table, .stock-map, .stock-event, .xr-card, .xr-light) {
     background-color: var(--surface-2);

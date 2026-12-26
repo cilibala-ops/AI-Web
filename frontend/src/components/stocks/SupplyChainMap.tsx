@@ -220,12 +220,17 @@ function EarningsCalendar() {
               </span>
             </div>
             <div className="mt-4 flex flex-wrap justify-between gap-1 text-xs">
-              <span
-                className="font-mono tabular-nums"
-                title={e.fiscalQuarter ? `公司原财年口径：${e.fiscalQuarter}` : undefined}
-              >
-                {e.quarter}
-              </span>
+              {e.fiscalQuarter ? (
+                <span
+                  className="stock-tip font-mono tabular-nums"
+                  tabIndex={0}
+                  data-tip={`公司原财年口径：${e.fiscalQuarter}`}
+                >
+                  {e.quarter}
+                </span>
+              ) : (
+                <span className="font-mono tabular-nums">{e.quarter}</span>
+              )}
               <time dateTime={e.windowStart} className="font-mono tabular-nums">
                 {e.windowStart} 至 {e.windowEnd.slice(5)}
               </time>

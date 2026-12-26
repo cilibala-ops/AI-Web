@@ -444,10 +444,34 @@ test('quarterly tracker renders between annual sections, with signed growth and 
     '>0%</text>',
   ])
     assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /<title>/);
+  assert.ok(html.includes('class="stock-tip"'));
   const single = render(quarterly.reports.slice(-1));
   assert.match(single, /目前只有一期数据/);
   assert.doesNotMatch(single, /切换近期走势/);
   assert.doesNotMatch(html + single, /NaN|Infinity/);
+});
+
+test('quarterly chart hover renders instant frosted tooltip with fiscal badge', (t) => {
+  const { QuarterlyCharts } = modules()('components/stocks/XRayCharts');
+  const useState = React.useState;
+  let call = 0;
+  t.mock.method(React, 'useState', (initial) => {
+    call++;
+    return useState(call === 1 ? initial : 1);
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(QuarterlyCharts, { quarterly, currency: 'USD' })
+  );
+  for (const text of [
+    'class="xr-chart-tooltip"',
+    '截至 2026-10-25',
+    '公司口径 2027财年 Q3',
+    '30.00 亿 USD',
+    '+3.80%',
+  ])
+    assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /<title>|NaN|Infinity/);
 });
 
 test('efficiency view hides missing gross margins and shows latest net margin', (t) => {

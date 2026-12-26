@@ -412,13 +412,21 @@ function QuarterlySection({
   const latest = q.reports[q.reports.length - 1];
   const latestTip = latest?.fiscalLabel
     ? `报告期末 ${q.latestDate} · 公司口径 ${latest.fiscalLabel}`
-    : q.latestDate;
+    : '';
   return (
     <section id="xray-quarterly" className="scroll-mt-20 space-y-3">
       <h3 className="flex flex-wrap items-baseline gap-y-1">
         近期业绩追踪
-        <small title={latestTip}>
-          最新截至 {q.latestDate || q.latestLabel} · {q.basisLabel}
+        <small>
+          {latestTip ? (
+            <span className="stock-tip" tabIndex={0} data-tip={latestTip}>
+              最新截至 {q.latestDate || q.latestLabel} · {q.basisLabel}
+            </span>
+          ) : (
+            <>
+              最新截至 {q.latestDate || q.latestLabel} · {q.basisLabel}
+            </>
+          )}
         </small>
       </h3>
       <div
@@ -658,8 +666,15 @@ function PeerComparison({
                           </svg>
                         )}
                         {meta && (
-                          <div className="xr-peer-meta" title={meta.title}>
-                            {meta.label}
+                          <div className="xr-peer-meta">
+                            <span
+                              className="stock-tip"
+                              tabIndex={0}
+                              data-tip={meta.title}
+                              data-tip-align="end"
+                            >
+                              {meta.label}
+                            </span>
                           </div>
                         )}
                       </td>
