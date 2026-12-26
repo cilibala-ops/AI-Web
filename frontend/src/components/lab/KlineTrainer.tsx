@@ -422,7 +422,7 @@ export function KlineTrainer() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">
-            04 / K 线盲测
+            K 线盲测
           </div>
           <h2 className="mt-2 text-balance text-lg font-semibold tracking-tight text-ink sm:text-xl">
             K 线双盲实盘训练营

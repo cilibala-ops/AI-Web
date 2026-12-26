@@ -155,7 +155,7 @@ export function LiquidGlassStudio() {
           />
           {backdrop === 0 && <Orbits />}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between bg-linear-to-b from-black/65 to-transparent p-4 font-mono text-[11px] tracking-wider sm:p-6">
-            <span>03 / 光学实验</span>
+            <span>光学实验</span>
             <span>{width} × 152</span>
           </div>
           <svg width="0" height="0" aria-hidden="true">
@@ -266,7 +266,7 @@ export function LiquidGlassStudio() {
       </div>
       <div className="lab-panel flex min-w-0 flex-col border border-line bg-surface p-4 sm:p-6">
         <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">
-          03 / 液态玻璃工坊
+          液态玻璃工坊
         </div>
         <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink">iOS 27 液态玻璃</h2>
         <div className="my-5 flex flex-wrap gap-2">

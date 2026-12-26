@@ -143,7 +143,7 @@ export function downloadCard(
   // 2. Top Header
   const startMonth = r.points[0].month;
   const endMonth = r.points[r.points.length - 1].month;
-  text('02  /  纳指 100 时光机', 36, 40, 11, muted, true);
+  text('纳指 100 时光机', 36, 40, 11, muted, true);
   if (theme.themeName) {
     text(`靠谱档案 · ${theme.themeName}`, 684, 40, 11, dim, false, 'right');
   }

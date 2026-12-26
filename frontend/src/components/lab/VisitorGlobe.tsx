@@ -789,7 +789,7 @@ export function VisitorGlobe() {
       <GlobeCanvas data={data} />
       <div className="lab-panel flex min-w-0 flex-col gap-5 border border-line bg-surface p-4 sm:p-6">
         <div>
-          <div className="font-mono text-xs tracking-[0.14em] text-ink-dim">01 / 访客雷达</div>
+          <div className="font-mono text-xs tracking-[0.14em] text-ink-dim">访客雷达</div>
           <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink">访客星球</h2>
         </div>
         <div className="flex justify-between gap-2 border-y border-line py-4">

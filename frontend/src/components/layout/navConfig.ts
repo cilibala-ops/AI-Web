@@ -70,7 +70,7 @@ export interface MobileNavSection {
 export const INVEST_GROUP: NavGroupDef = {
   id: 'invest',
   label: '投研',
-  eyebrow: '01 / 投研观测',
+  eyebrow: '投研观测',
   columns: 1,
   items: [
     {
@@ -113,7 +113,7 @@ export const INVEST_GROUP: NavGroupDef = {
 export const CREATE_GROUP: NavGroupDef = {
   id: 'create',
   label: '创作',
-  eyebrow: '02 / 内容创作',
+  eyebrow: '内容创作',
   columns: 1,
   items: [
     {
@@ -136,7 +136,7 @@ export const CREATE_GROUP: NavGroupDef = {
 export const LAB_GROUP: NavGroupDef = {
   id: 'lab',
   label: '实验室',
-  eyebrow: '03 / 观测站实验室',
+  eyebrow: '观测站实验室',
   hubTo: '/lab',
   hubLabel: '进入工作台',
   defaultTab: 'globe',
@@ -194,7 +194,7 @@ export const NAV_ENTRIES: readonly NavTopEntry[] = [
 export const MOBILE_NAV_SECTIONS: readonly MobileNavSection[] = [
   {
     id: 'invest',
-    eyebrow: '01 / 投研观测',
+    eyebrow: '投研观测',
     columns: 2,
     items: INVEST_GROUP.items.map(({ to, icon, label, shortDesc }) => ({
       to,
@@ -205,7 +205,7 @@ export const MOBILE_NAV_SECTIONS: readonly MobileNavSection[] = [
   },
   {
     id: 'create',
-    eyebrow: '02 / 内容创作',
+    eyebrow: '内容创作',
     columns: 2,
     items: CREATE_GROUP.items.map(({ to, icon, label, shortDesc }) => ({
       to,
@@ -216,7 +216,7 @@ export const MOBILE_NAV_SECTIONS: readonly MobileNavSection[] = [
   },
   {
     id: 'explore',
-    eyebrow: '03 / 探索与演进',
+    eyebrow: '探索与演进',
     columns: 2,
     items: [
       {

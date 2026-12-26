@@ -501,7 +501,7 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
   assert.ok(html.includes('4.00%-4.25%'));
   assert.ok(html.includes('2027-01-27'));
   for (const label of [
-    '07 · 情绪宽度',
+    '情绪宽度',
     '市场情绪与板块热力图',
     '综合情绪温度',
     '偏冷分歧',
@@ -534,7 +534,8 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
   ])
     assert.ok(html.includes(label), `missing ${label}`);
   assert.ok(!html.includes('快速定位'), 'old horizontal quick-jump bar should be removed');
-  assert.ok(rawHtml.includes('雷达模块目录（当前 01/07）'));
+  assert.ok(!html.includes('07 · '), 'decorative numeric eyebrow prefix should be removed');
+  assert.ok(rawHtml.includes('雷达模块目录（当前 1/7）'));
   assert.ok(html.includes('跨市场状态'));
   assertChineseRadar(html);
 });

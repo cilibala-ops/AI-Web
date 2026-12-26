@@ -13,7 +13,7 @@ export function EtfMethodologyFooter({
       aria-label="数据口径与合规说明"
       className="scroll-mt-20 px-6 py-8 sm:px-10 sm:py-10"
     >
-      <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">04 / 口径与说明</div>
+      <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">口径与说明</div>
       <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl">
         数据口径、新规背景与风险提示
       </h2>

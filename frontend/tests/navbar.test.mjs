@@ -149,6 +149,11 @@ test('desktop and mobile navigation cover all 9 primary public channels without 
       false,
       `Forbidden English decorative word found in nav copy: "${text}"`
     );
+    assert.equal(
+      /^\s*0?\d+\s*[/·]/.test(text),
+      false,
+      `Forbidden decorative sequence prefix found in nav copy: "${text}"`
+    );
   }
 });
 

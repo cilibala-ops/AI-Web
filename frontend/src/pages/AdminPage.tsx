@@ -1404,11 +1404,11 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                 <div className="grid gap-3 sm:grid-cols-2">
                   {(
                     [
-                      ['fundsTitle', '模块 01 标题', DEFAULT_HOME_SECTIONS.fundsTitle],
-                      ['fundsSubtitle', '模块 01 副标题', DEFAULT_HOME_SECTIONS.fundsSubtitle],
-                      ['projectsTitle', '模块 02 标题', DEFAULT_HOME_SECTIONS.projectsTitle],
-                      ['notesTitle', '模块 03 标题', DEFAULT_HOME_SECTIONS.notesTitle],
-                      ['profileTitle', '模块 04 标题', DEFAULT_HOME_SECTIONS.profileTitle],
+                      ['fundsTitle', '限购模块标题', DEFAULT_HOME_SECTIONS.fundsTitle],
+                      ['fundsSubtitle', '限购模块副标题', DEFAULT_HOME_SECTIONS.fundsSubtitle],
+                      ['projectsTitle', '作品模块标题', DEFAULT_HOME_SECTIONS.projectsTitle],
+                      ['notesTitle', '笔记模块标题', DEFAULT_HOME_SECTIONS.notesTitle],
+                      ['profileTitle', '简介模块标题', DEFAULT_HOME_SECTIONS.profileTitle],
                     ] as [keyof HomeSections, string, string][]
                   ).map(([field, label, placeholder]) => (
                     <label key={field} className="space-y-1 text-xs font-medium text-ink-muted">

@@ -2,9 +2,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatProjectStatus, type ProjectMeta } from '../../lib/api';
 
-export function TiltProjectCard({ project, index }: { project: ProjectMeta; index?: number }) {
-  const num = index !== undefined ? String(index + 1).padStart(2, '0') : '01';
-
+export function TiltProjectCard({ project }: { project: ProjectMeta; index?: number }) {
   return (
     <Link
       to={`/projects/${project.slug}`}
@@ -12,11 +10,8 @@ export function TiltProjectCard({ project, index }: { project: ProjectMeta; inde
     >
       <div>
         <div className="flex items-center justify-between border-b border-line-subtle pb-3 font-mono text-xs text-ink-dim">
-          <span>{num}</span>
-          <div className="flex items-center gap-3">
-            <span>{formatProjectStatus(project.status)}</span>
-            <span>{project.date}</span>
-          </div>
+          <span>{formatProjectStatus(project.status)}</span>
+          <span>{project.date}</span>
         </div>
 
         <div className="mt-5 flex items-start justify-between gap-3">

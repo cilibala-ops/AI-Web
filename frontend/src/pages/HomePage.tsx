@@ -188,17 +188,34 @@ function WormholeOrbit({ milestones }: { milestones?: BootstrapMilestone[] }) {
   );
 }
 
+function cleanSectionHeading(raw: string | undefined, fallback: string): string {
+  const cleaned = (raw?.trim() || fallback).replace(/^\s*0?\d+\s*[/·]\s*/, '').trim();
+  return cleaned || fallback;
+}
+
 export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   const { themeId } = useTheme();
   const wormhole = isWormholeTheme(themeId);
   const site = bootstrap?.site ?? null;
   const title = site?.heroTitle || '工程、市场数据与长期笔记。';
   const sections = {
-    fundsTitle: site?.homeSections?.fundsTitle?.trim() || DEFAULT_HOME_SECTIONS.fundsTitle,
+    fundsTitle: cleanSectionHeading(
+      site?.homeSections?.fundsTitle,
+      DEFAULT_HOME_SECTIONS.fundsTitle
+    ),
     fundsSubtitle: site?.homeSections?.fundsSubtitle?.trim() || DEFAULT_HOME_SECTIONS.fundsSubtitle,
-    projectsTitle: site?.homeSections?.projectsTitle?.trim() || DEFAULT_HOME_SECTIONS.projectsTitle,
-    notesTitle: site?.homeSections?.notesTitle?.trim() || DEFAULT_HOME_SECTIONS.notesTitle,
-    profileTitle: site?.homeSections?.profileTitle?.trim() || DEFAULT_HOME_SECTIONS.profileTitle,
+    projectsTitle: cleanSectionHeading(
+      site?.homeSections?.projectsTitle,
+      DEFAULT_HOME_SECTIONS.projectsTitle
+    ),
+    notesTitle: cleanSectionHeading(
+      site?.homeSections?.notesTitle,
+      DEFAULT_HOME_SECTIONS.notesTitle
+    ),
+    profileTitle: cleanSectionHeading(
+      site?.homeSections?.profileTitle,
+      DEFAULT_HOME_SECTIONS.profileTitle
+    ),
   };
   const summary = bootstrap?.summary ?? null;
   const topPurchasable = bootstrap?.topPurchasable ?? [];
@@ -435,8 +452,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                     key={i}
                     className="grid items-center gap-4 px-6 py-6 sm:px-10 md:grid-cols-12"
                   >
-                    <Skeleton className="h-3.5 w-8 md:col-span-1" />
-                    <div className="space-y-2 md:col-span-5">
+                    <div className="space-y-2 md:col-span-6">
                       <Skeleton className="h-5 w-52" />
                       <Skeleton className="h-3 w-36" />
                     </div>
@@ -452,10 +468,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
                     style={{ animationDelay: `${idx * 55}ms` }}
                     className="animate-fade-up group grid items-center gap-4 px-6 py-6 transition-colors hover:bg-surface-hover sm:px-10 md:grid-cols-12"
                   >
-                    <div className="font-mono text-xs text-ink-faint md:col-span-1">
-                      {String(idx + 1).padStart(2, '0')}
-                    </div>
-                    <div className="md:col-span-5">
+                    <div className="md:col-span-6">
                       <div className="text-lg font-medium tracking-tight text-ink transition-transform duration-200 group-hover:translate-x-1">
                         {p.title}
                       </div>

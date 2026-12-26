@@ -588,9 +588,7 @@ export function EtfShareCharts({ charts }: { charts: ETFShareCharts }) {
     >
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">
-            02 / 份额与加仓趋势
-          </div>
+          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">份额与加仓趋势</div>
           <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl">
             每日份额变化与加仓指数
           </h2>

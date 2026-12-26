@@ -64,7 +64,7 @@ export function downloadKlineCard(
     ctx.strokeStyle = stroke;
     ctx.stroke();
   };
-  text('04   /   观测站实验室     ·     K 线双盲实盘训练营', 36, 41, 12, muted);
+  text('观测站实验室  ·  K 线双盲实盘训练营', 36, 41, 12, muted);
   text(theme.name, 684, 41, 12, muted, 500, 'right');
   text(r.name + '   ' + r.displayCode, 36, 83, 28, ink, 700);
   text(r.periodLabel + '    ·    ' + (benchmark.length - 1) + ' 个交易日', 36, 109, 14, muted);

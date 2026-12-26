@@ -683,7 +683,7 @@ export function StockXRay() {
     <div className="xr space-y-6">
       <section>
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <StockHeading eyebrow="03 · 深度体检" title="个股 X 光机" />
+          <StockHeading eyebrow="深度体检" title="个股 X 光机" />
           <div className="flex flex-wrap gap-2">
             <button
               className={pillButton(!compare)}

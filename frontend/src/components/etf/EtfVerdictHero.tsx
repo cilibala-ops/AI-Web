@@ -60,7 +60,7 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 font-mono text-xs tracking-[0.12em] text-ink-dim">
-              <span>01 / 今日信号研判</span>
+              <span>今日信号研判</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums text-ink-muted">{contextLabel}</span>
               <span

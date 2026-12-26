@@ -312,7 +312,7 @@ export function SupplyChainMap() {
     <>
       <section>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <StockHeading eyebrow="02 · 跨市场传导" title="跨市场产业链传导地图" />
+          <StockHeading eyebrow="跨市场传导" title="跨市场产业链传导地图" />
           <button className={pillButton()} disabled={!chain || busy || cooling} onClick={refresh}>
             <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
             {cooling ? cooldown + ' 秒后刷新' : busy ? '刷新中' : '刷新实时行情'}

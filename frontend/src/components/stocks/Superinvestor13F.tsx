@@ -239,7 +239,7 @@ export function Superinvestor13F() {
   return (
     <section>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <StockHeading eyebrow="01 · 机构季报" title="美股大佬 13F 持仓透视镜" />
+        <StockHeading eyebrow="机构季报" title="美股大佬 13F 持仓透视镜" />
         <div className="flex flex-wrap gap-2">
           <button
             className={pillButton(!current)}

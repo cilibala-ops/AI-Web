@@ -10,7 +10,8 @@
 
 - **动笔前先对齐同类页**：新增页面、抽屉、弹窗或面板前，先参照现有标杆页（`HomePage.tsx`、`FundsPage.tsx`、`RadarPage.tsx`、`StocksPage.tsx`、`LabPage.tsx`）保持统一视觉语法。
 - **克制的编辑部观测站网格**：
-  - 标准版心：`mx-auto max-w-[1280px] border-x border-line-subtle` 搭配 `border-b border-line-subtle` 细分割线、中文编号眉标（`01 / ...`）与克制留白。
+  - 标准版心：`mx-auto max-w-[1280px] border-x border-line-subtle` 搭配 `border-b border-line-subtle` 细分割线、精炼中文短词眉标与克制留白。
+  - **严禁多余装饰性序号前缀**：导航分组、模块眉标、区块标题、卡片顶栏、悬浮目录与分享海报**一律禁止添加 `01 / `、`02 / `、`01 · `、`#01` 等无实质意义的机械编号前缀**，直接使用干净的中文名称（仅真实竞赛或持仓榜单的「排名」数据列允许展示名次数字）。
   - **拒绝通用 SaaS 廉价感**：严禁霓虹紫/彩虹渐变、夸张悬浮厚阴影、杂乱胶囊堆砌或用 Emoji 充当主界面图标。
 - **强制复用公共交互原语**：
   - 胶囊按钮与分段页签：复用 `pillButton`（`components/layout/pillButton.ts`）与 `SegmentedNav`（`components/layout/SegmentedNav.tsx`）。

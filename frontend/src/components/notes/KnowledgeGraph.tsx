@@ -1220,7 +1220,7 @@ export function KnowledgeGraph({
             y: Math.max(16, top - (cl.count === 1 ? 56 : 44)),
             z: clProj.z,
             radius: 0,
-            text: `${cl.palette.code} · ${cl.category} (${cl.count})`,
+            text: `${cl.category} (${cl.count})`,
             kind: 'heading',
             font: '600 11px ui-monospace, "SF Mono", "PingFang SC", sans-serif',
             rgb,

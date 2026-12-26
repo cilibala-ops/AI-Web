@@ -190,9 +190,8 @@ export function RadarPage() {
     };
   }, [data?.modules]);
 
-  const renderModule = (mod: RadarModuleConfig, idx: number) => {
-    const eyebrow = RADAR_MODULE_EYEBROW[mod.key] || '观测模块';
-    const indexLabel = `${String(idx + 1).padStart(2, '0')} · ${eyebrow}`;
+  const renderModule = (mod: RadarModuleConfig) => {
+    const indexLabel = RADAR_MODULE_EYEBROW[mod.key] || '观测模块';
     const health = data?.health?.[mod.key];
     const cleanTitle = localizeRadarText(mod.title);
     const cleanSubtitle = localizeRadarText(mod.subtitle);
@@ -615,7 +614,7 @@ export function RadarPage() {
           当前没有启用的雷达模块，请在管理后台「市场雷达」面板开启。
         </div>
       ) : (
-        <div>{modules.map((mod, idx) => renderModule(mod, idx))}</div>
+        <div>{modules.map((mod) => renderModule(mod))}</div>
       )}
 
       {/* Unified Disclaimer Footer */}

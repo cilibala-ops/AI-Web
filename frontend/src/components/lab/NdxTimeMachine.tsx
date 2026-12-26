@@ -192,7 +192,7 @@ export function NdxTimeMachine() {
   return (
     <section>
       <div className="font-mono text-[11px] tracking-wider text-ink-dim sm:text-xs sm:tracking-[0.14em]">
-        02 / 纳指 100 时光机
+        纳指 100 时光机
       </div>
       <h2 className="mt-2 text-balance text-lg font-semibold tracking-tight text-ink sm:text-xl">
         {headline}

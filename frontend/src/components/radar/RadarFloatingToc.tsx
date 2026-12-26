@@ -67,8 +67,7 @@ export function RadarFloatingToc({
     modules.findIndex((m) => m.key === activeKey)
   );
   const currentMod = modules[activeIndex] ?? modules[0];
-  const currentNum = String(activeIndex + 1).padStart(2, '0');
-  const totalNum = String(modules.length).padStart(2, '0');
+  const progressText = `${activeIndex + 1}/${modules.length}`;
 
   const handleMouseEnter = () => {
     if (typeof window !== 'undefined' && !window.matchMedia('(hover: hover)').matches) return;
@@ -112,9 +111,7 @@ export function RadarFloatingToc({
             <div className="flex items-center justify-between border-b border-line px-3 py-2">
               <div className="flex items-center gap-1.5 font-mono text-[11px] text-ink-dim">
                 <span>目录</span>
-                <span className="tabular-nums text-ink-muted">
-                  {currentNum}/{totalNum}
-                </span>
+                <span className="tabular-nums text-ink-muted">{progressText}</span>
               </div>
               <div className="flex items-center gap-0.5">
                 {showBackTop && (
@@ -146,7 +143,7 @@ export function RadarFloatingToc({
             </div>
 
             <ul className="max-h-[60vh] overflow-y-auto p-1">
-              {modules.map((m, idx) => {
+              {modules.map((m) => {
                 const isActive = m.key === currentMod.key;
                 const modHealth = health?.[m.key];
                 const hasWarn = modHealth?.status === 'error' || modHealth?.status === 'stale';
@@ -172,13 +169,6 @@ export function RadarFloatingToc({
                           isActive ? 'bg-accent' : 'bg-transparent group-hover:bg-line-strong'
                         }`}
                       />
-                      <span
-                        className={`font-mono text-[11px] tabular-nums ${
-                          isActive ? 'text-accent' : 'text-ink-dim'
-                        }`}
-                      >
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
                       <span className="min-w-0 flex-1 truncate">{localizeRadarText(m.title)}</span>
                       {hasWarn && (
                         <span
@@ -202,7 +192,7 @@ export function RadarFloatingToc({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`雷达模块目录（当前 ${currentNum}/${totalNum}）`}
+        aria-label={`雷达模块目录（当前 ${progressText}）`}
         onClick={toggleOpen}
         className="radar-toc-rail"
       >
@@ -221,7 +211,7 @@ export function RadarFloatingToc({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`雷达模块目录（当前 ${currentNum}/${totalNum}）`}
+        aria-label={`雷达模块目录（当前 ${progressText}）`}
         onClick={toggleOpen}
         className="radar-toc-mobile-handle"
       >

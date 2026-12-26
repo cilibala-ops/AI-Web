@@ -259,7 +259,7 @@ export function EtfPoolTable({
     >
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">03 / 宽基跟踪明细</div>
+          <div className="font-mono text-xs tracking-[0.18em] text-ink-dim">宽基跟踪明细</div>
           <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl">
             池内 ETF 成交与资金动向
           </h2>
