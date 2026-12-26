@@ -453,7 +453,7 @@ test('quarterly tracker renders between annual sections, with signed growth and 
 });
 
 test('quarterly chart hover renders instant frosted tooltip with fiscal badge', (t) => {
-  const { QuarterlyCharts } = modules()('components/stocks/XRayCharts');
+  const { AnnualCharts, QuarterlyCharts } = modules()('components/stocks/XRayCharts');
   const useState = React.useState;
   let call = 0;
   t.mock.method(React, 'useState', (initial) => {
@@ -471,7 +471,19 @@ test('quarterly chart hover renders instant frosted tooltip with fiscal badge', 
     '+3.80%',
   ])
     assert.ok(html.includes(text), text);
+  const [qBarSvg, qLineSvg] = html.match(/<svg[\s\S]*?<\/svg>/g);
+  assert.doesNotMatch(qBarSvg, /stroke-dasharray="3 3"/);
+  assert.match(qBarSvg, /opacity="0\.55"/);
+  assert.match(qLineSvg, /stroke-dasharray="3 3"/);
   assert.doesNotMatch(html, /<title>|NaN|Infinity/);
+
+  const annualHtml = renderToStaticMarkup(
+    React.createElement(AnnualCharts, { reports: xray.reports, currency: 'USD' })
+  );
+  const [aBarSvg, aLineSvg] = annualHtml.match(/<svg[\s\S]*?<\/svg>/g);
+  assert.doesNotMatch(aBarSvg, /stroke-dasharray="3 3"/);
+  assert.match(aBarSvg, /opacity="0\.55"/);
+  assert.match(aLineSvg, /stroke-dasharray="3 3"/);
 });
 
 test('efficiency view hides missing gross margins and shows latest net margin', (t) => {

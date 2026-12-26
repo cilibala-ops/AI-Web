@@ -178,18 +178,6 @@ export function AnnualCharts({ reports, currency }: { reports: AnnualReport[]; c
             onMouseLeave={() => setBarHover(null)}
           >
             <Grid {...bars} width={500} />
-            {typeof barHover === 'number' && reports[barHover] && (
-              <line
-                x1={x(barHover)}
-                x2={x(barHover)}
-                y1={top}
-                y2={bottom}
-                stroke="var(--ink-dim)"
-                strokeDasharray="3 3"
-                strokeWidth="1"
-                pointerEvents="none"
-              />
-            )}
             {reports.map((r, i) => (
               <g key={r.date}>
                 {amounts.map(([key, growth, , color], k) => {
@@ -422,18 +410,6 @@ export function QuarterlyCharts({
               onMouseLeave={() => setBarHover(null)}
             >
               <Grid {...bars} width={500} />
-              {typeof barHover === 'number' && reports[barHover] && (
-                <line
-                  x1={x(barHover)}
-                  x2={x(barHover)}
-                  y1={top}
-                  y2={bottom}
-                  stroke="var(--ink-dim)"
-                  strokeDasharray="3 3"
-                  strokeWidth="1"
-                  pointerEvents="none"
-                />
-              )}
               {reports.map((r, i) => (
                 <g key={r.date}>
                   {amounts.map(([key, growth, , color], k) => {
