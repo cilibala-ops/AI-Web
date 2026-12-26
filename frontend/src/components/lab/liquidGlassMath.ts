@@ -68,20 +68,41 @@ export function fillLiquidDisplacementPixels(
   return data;
 }
 
+const MAX_MAP_CACHE = 48;
+const mapCache = new Map<string, string>();
+let reusableCanvas: HTMLCanvasElement | null = null;
+
 export function buildLiquidDisplacementMap(
   w: number,
   h: number,
   radius: number,
   bevel: number
 ): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  if (w <= 0 || h <= 0) return '';
+  const key = `${w}x${h}:${radius}:${bevel}`;
+  const cached = mapCache.get(key);
+  if (cached !== undefined) {
+    // Refresh LRU order.
+    mapCache.delete(key);
+    mapCache.set(key, cached);
+    return cached;
+  }
+
+  const canvas = reusableCanvas ?? document.createElement('canvas');
+  reusableCanvas = canvas;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
   const img = ctx.createImageData(w, h);
   fillLiquidDisplacementPixels(img.data, w, h, radius, bevel);
   ctx.putImageData(img, 0, 0);
-  return canvas.toDataURL('image/png');
+  const url = canvas.toDataURL('image/png');
+  mapCache.set(key, url);
+  if (mapCache.size > MAX_MAP_CACHE) {
+    const oldest = mapCache.keys().next().value;
+    if (oldest !== undefined) mapCache.delete(oldest);
+  }
+  return url;
 }

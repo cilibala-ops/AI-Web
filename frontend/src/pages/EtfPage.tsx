@@ -6,6 +6,7 @@ import { EtfShareCharts } from '../components/etf/EtfShareCharts';
 import { EtfVerdictHero } from '../components/etf/EtfVerdictHero';
 import { formatSyncTimestamp } from '../components/etf/etfMath';
 import '../components/etf/etf.css';
+import { CooldownTicker } from '../components/layout/CooldownTicker';
 import { FloatingToc, type TocItem } from '../components/layout/FloatingToc';
 import { PageSkeleton } from '../components/layout/MotionPrimitives';
 import { etfApi } from '../lib/etfApi';
@@ -36,7 +37,9 @@ export function EtfPage() {
   const [data, setData] = useState<ETFPublicDashboard | null>(initial);
   const [loading, setLoading] = useState(() => initial === null);
   const [refreshing, setRefreshing] = useState(false);
-  const [cooldown, setCooldown] = useState(() => initial?.cooldownRemaining || 0);
+  const [cooldownUntil, setCooldownUntil] = useState(() =>
+    initial?.cooldownRemaining ? Date.now() + initial.cooldownRemaining * 1000 : 0
+  );
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [bannerMsg, setBannerMsg] = useState('');
   const [error, setError] = useState('');
@@ -58,7 +61,7 @@ export function EtfPage() {
       if (!mountedRef.current || seq !== reqSeqRef.current) return;
       if (etfApi.generation() !== expectedGen) return;
       setData(res);
-      setCooldown(res.cooldownRemaining || 0);
+      setCooldownUntil(res.cooldownRemaining ? Date.now() + res.cooldownRemaining * 1000 : 0);
       setError('');
     } catch (e) {
       if (mountedRef.current && seq === reqSeqRef.current) {
@@ -75,14 +78,6 @@ export function EtfPage() {
     void loadDashboard(Boolean(initial));
   }, [loadDashboard, initial]);
 
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldown((c) => (c > 1 ? c - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldown]);
-
   // Visibility-aware background polling during live trading hours (uses ETag 304).
   useEffect(() => {
     if (!autoRefresh || data?.marketState !== 'live') return;
@@ -95,7 +90,7 @@ export function EtfPage() {
   }, [autoRefresh, data?.marketState, loadDashboard]);
 
   const handleLiveRefresh = async () => {
-    if (refreshing || cooldown > 0) return;
+    if (refreshing || Date.now() < cooldownUntil) return;
     const seq = ++reqSeqRef.current;
     setRefreshing(true);
     setBannerMsg('');
@@ -103,7 +98,7 @@ export function EtfPage() {
       const res = await etfApi.refreshLive();
       if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setData(res.dashboard);
-      setCooldown(res.dashboard.cooldownRemaining || 15);
+      setCooldownUntil(Date.now() + (res.dashboard.cooldownRemaining || 15) * 1000);
       if (res.warning) {
         setBannerMsg(res.warning);
       } else if (res.executed) {
@@ -175,24 +170,32 @@ export function EtfPage() {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-stretch gap-2.5">
-            <button
-              type="button"
-              disabled={refreshing || cooldown > 0}
-              onClick={handleLiveRefresh}
-              className="etf-hero-action group inline-flex items-center gap-3 rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-left transition-all hover:border-accent/50 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/20 bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              </span>
-              <span className="flex flex-col gap-0.5">
-                <span className="font-mono text-xs tracking-[0.12em] text-ink-dim">
-                  盘中行情 · 手动触发
-                </span>
-                <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums text-ink transition-colors group-hover:text-accent">
-                  {refreshing ? '正在刷新…' : cooldown > 0 ? `冷却 ${cooldown} 秒` : '刷新实时行情'}
-                </span>
-              </span>
-            </button>
+            <CooldownTicker untilMs={cooldownUntil}>
+              {(cooldown) => (
+                <button
+                  type="button"
+                  disabled={refreshing || cooldown > 0}
+                  onClick={handleLiveRefresh}
+                  className="etf-hero-action group inline-flex items-center gap-3 rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-left transition-all hover:border-accent/50 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/20 bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
+                    <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  </span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-mono text-xs tracking-[0.12em] text-ink-dim">
+                      盘中行情 · 手动触发
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums text-ink transition-colors group-hover:text-accent">
+                      {refreshing
+                        ? '正在刷新…'
+                        : cooldown > 0
+                          ? `冷却 ${cooldown} 秒`
+                          : '刷新实时行情'}
+                    </span>
+                  </span>
+                </button>
+              )}
+            </CooldownTicker>
 
             <div className="flex shrink-0 flex-col justify-center gap-1 rounded-xl border border-line bg-surface/80 px-4 py-2.5 sm:items-end">
               <span className="font-mono text-xs tracking-[0.12em] text-ink-dim">
@@ -228,7 +231,7 @@ export function EtfPage() {
         autoRefresh={autoRefresh}
         onToggleAutoRefresh={setAutoRefresh}
         refreshing={refreshing}
-        cooldown={cooldown}
+        cooldownUntil={cooldownUntil}
         onRefresh={handleLiveRefresh}
       />
 

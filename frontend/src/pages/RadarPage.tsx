@@ -1,5 +1,6 @@
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CooldownTicker } from '../components/layout/CooldownTicker';
 import { FloatingToc, type TocItem, useSectionScrollSpy } from '../components/layout/FloatingToc';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 import { DivChannelSection } from '../components/radar/DivChannelSection';
@@ -39,7 +40,9 @@ export function RadarPage() {
   const [data, setData] = useState<RadarPublicDashboard | null>(initialRadar);
   const [loading, setLoading] = useState(() => initialRadar === null);
   const [refreshing, setRefreshing] = useState(false);
-  const [cooldown, setCooldown] = useState(() => initialRadar?.cooldownRemaining || 0);
+  const [cooldownUntil, setCooldownUntil] = useState(() =>
+    initialRadar?.cooldownRemaining ? Date.now() + initialRadar.cooldownRemaining * 1000 : 0
+  );
   const [bannerMsg, setBannerMsg] = useState<string>('');
   const [error, setError] = useState<string>('');
   const reqSeqRef = useRef(0);
@@ -61,7 +64,7 @@ export function RadarPage() {
       if (seq !== reqSeqRef.current) return;
       if (expectedGen !== undefined && api.radarGeneration?.() !== expectedGen) return;
       setData(res);
-      setCooldown(res.cooldownRemaining || 0);
+      setCooldownUntil(res.cooldownRemaining ? Date.now() + res.cooldownRemaining * 1000 : 0);
       setError('');
     } catch (e) {
       if (seq === reqSeqRef.current) {
@@ -78,16 +81,8 @@ export function RadarPage() {
     void loadRadar(Boolean(data));
   }, [loadRadar]);
 
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldown((c) => (c > 1 ? c - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldown]);
-
   const handleLiveRefresh = async () => {
-    if (refreshing || cooldown > 0) return;
+    if (refreshing || Date.now() < cooldownUntil) return;
     const seq = ++reqSeqRef.current;
     setRefreshing(true);
     setBannerMsg('');
@@ -95,7 +90,7 @@ export function RadarPage() {
       const res = await api.refreshRadarLive();
       if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setData(res.dashboard);
-      setCooldown(res.dashboard.cooldownRemaining || 60);
+      setCooldownUntil(Date.now() + (res.dashboard.cooldownRemaining || 60) * 1000);
       if (res.warning) {
         setBannerMsg(res.warning);
       } else if (res.executed) {
@@ -334,24 +329,32 @@ export function RadarPage() {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-stretch gap-2.5">
-            <button
-              type="button"
-              disabled={refreshing || cooldown > 0}
-              onClick={handleLiveRefresh}
-              className="group inline-flex items-center gap-3 rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-left transition-all hover:border-accent/50 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/20 bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              </span>
-              <span className="flex flex-col gap-0.5">
-                <span className="font-mono text-xs tracking-[0.12em] text-ink-dim">
-                  盘中行情 · 手动触发
-                </span>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition-colors group-hover:text-accent">
-                  {refreshing ? '正在刷新…' : cooldown > 0 ? `冷却 ${cooldown} 秒` : '刷新实时行情'}
-                </span>
-              </span>
-            </button>
+            <CooldownTicker untilMs={cooldownUntil}>
+              {(cooldown) => (
+                <button
+                  type="button"
+                  disabled={refreshing || cooldown > 0}
+                  onClick={handleLiveRefresh}
+                  className="group inline-flex items-center gap-3 rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-left transition-all hover:border-accent/50 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/20 bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
+                    <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  </span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-mono text-xs tracking-[0.12em] text-ink-dim">
+                      盘中行情 · 手动触发
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition-colors group-hover:text-accent">
+                      {refreshing
+                        ? '正在刷新…'
+                        : cooldown > 0
+                          ? `冷却 ${cooldown} 秒`
+                          : '刷新实时行情'}
+                    </span>
+                  </span>
+                </button>
+              )}
+            </CooldownTicker>
 
             <div className="flex shrink-0 flex-col justify-center gap-1 rounded-xl border border-line bg-surface/80 px-4 py-2.5 sm:items-end">
               <span className="font-mono text-xs tracking-[0.14em] text-ink-dim">

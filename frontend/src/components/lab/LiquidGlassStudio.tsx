@@ -1,5 +1,5 @@
 import { Copy, Orbit, Upload } from 'lucide-react';
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { LabRange } from './LabRange';
 import { buildLiquidDisplacementMap } from './liquidGlassMath';
 
@@ -64,6 +64,8 @@ const Orbits = memo(function Orbits() {
   );
 });
 
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
 export function LiquidGlassStudio() {
   const [settings, set] = useState(presets[0]);
   const { radius, bevel, blur, scale, saturate, sheen } = settings;
@@ -71,16 +73,73 @@ export function LiquidGlassStudio() {
   const [photo, setPhoto] = useState('');
   const [status, setStatus] = useState('');
   const [width, setWidth] = useState(350);
+  const [mapGeom, setMapGeom] = useState(() => ({
+    width: 350,
+    radius: presets[0].radius,
+    bevel: presets[0].bevel,
+  }));
+
+  const stageRef = useRef<HTMLDivElement>(null);
   const lens = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const grip = useRef({ x: 0, y: 0 });
+  const posRatio = useRef({ px: 0.5, py: 0.5 });
+  const layoutRef = useRef({
+    stageLeft: 0,
+    stageTop: 0,
+    availW: 0,
+    availH: 0,
+    lensW: 350,
+    lensH: 152,
+  });
+  const rafRef = useRef(0);
+  const pendingMoveRef = useRef<{ clientX: number; clientY: number; dragging: boolean } | null>(
+    null
+  );
+
+  const applyTransform = () => {
+    const el = lens.current;
+    if (!el) return;
+    const { availW, availH } = layoutRef.current;
+    const tx = Math.round(availW * posRatio.current.px);
+    const ty = Math.round(availH * posRatio.current.py);
+    el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+  };
+
+  const syncLayout = () => {
+    const stage = stageRef.current;
+    const el = lens.current;
+    if (!stage || !el) return;
+    const box = stage.getBoundingClientRect();
+    const lensW = el.offsetWidth;
+    const lensH = el.offsetHeight;
+    if (lensW <= 0 || lensH <= 0) return;
+    layoutRef.current = {
+      stageLeft: box.left,
+      stageTop: box.top,
+      availW: Math.max(0, box.width - lensW),
+      availH: Math.max(0, box.height - lensH),
+      lensW,
+      lensH,
+    };
+    setWidth((prev) => (prev === lensW ? prev : lensW));
+    applyTransform();
+  };
 
   useEffect(() => {
-    const el = lens.current!;
-    const obs = new ResizeObserver(() => setWidth(el.offsetWidth));
+    const stage = stageRef.current;
+    const el = lens.current;
+    if (!stage || !el) return;
+    syncLayout();
+    const obs = new ResizeObserver(syncLayout);
+    obs.observe(stage);
     obs.observe(el);
-    return () => obs.disconnect();
+    return () => {
+      obs.disconnect();
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
   }, []);
+
   useEffect(
     () => () => {
       if (photo) URL.revokeObjectURL(photo);
@@ -92,27 +151,59 @@ export function LiquidGlassStudio() {
     return () => clearTimeout(timer);
   }, [status]);
 
-  const deferredWidth = useDeferredValue(width);
-  const deferredRadius = useDeferredValue(radius);
-  const deferredBevel = useDeferredValue(bevel);
+  // Coalesce rapid radius/bevel slider scrubs so PNG displacement encoding stays smooth.
+  useEffect(() => {
+    if (mapGeom.width === width && mapGeom.radius === radius && mapGeom.bevel === bevel) return;
+    const timer = window.setTimeout(() => {
+      setMapGeom({ width, radius, bevel });
+    }, 45);
+    return () => window.clearTimeout(timer);
+  }, [width, radius, bevel, mapGeom.width, mapGeom.radius, mapGeom.bevel]);
+
   const map = useMemo(
     () =>
       buildLiquidDisplacementMap(
-        deferredWidth,
+        mapGeom.width,
         152,
-        Math.min(deferredRadius, deferredWidth / 2),
-        deferredBevel
+        Math.min(mapGeom.radius, mapGeom.width / 2),
+        mapGeom.bevel
       ),
-    [deferredWidth, deferredRadius, deferredBevel]
+    [mapGeom.width, mapGeom.radius, mapGeom.bevel]
   );
+
   const diffusion = `blur(${blur}px) saturate(${saturate}%)`;
   const filter = `${diffusion} url(#studio-lens)`;
   const surface = `radial-gradient(ellipse at var(--mx,25%) var(--my,0%),rgb(255 255 255 / ${sheen}%),transparent 64%),#b7d7ff22`;
   const shadow = 'inset 0 1px 1px #ffffffbb, inset 0 -2px 6px #ffffff66, 0 18px 55px #0004';
+
+  const flushMove = () => {
+    rafRef.current = 0;
+    const mv = pendingMoveRef.current;
+    const el = lens.current;
+    if (!mv || !el) return;
+
+    const { stageLeft, stageTop, availW, availH } = layoutRef.current;
+    if (mv.dragging) {
+      const px = availW > 0 ? clamp01((mv.clientX - stageLeft - grip.current.x) / availW) : 0.5;
+      const py = availH > 0 ? clamp01((mv.clientY - stageTop - grip.current.y) / availH) : 0.5;
+      posRatio.current = { px, py };
+      applyTransform();
+      el.style.setProperty('--mx', `${Math.round(grip.current.x)}px`);
+      el.style.setProperty('--my', `${Math.round(grip.current.y)}px`);
+      return;
+    }
+
+    const tx = availW * posRatio.current.px;
+    const ty = availH * posRatio.current.py;
+    el.style.setProperty('--mx', `${Math.round(mv.clientX - stageLeft - tx)}px`);
+    el.style.setProperty('--my', `${Math.round(mv.clientY - stageTop - ty)}px`);
+  };
+
   async function copy() {
+    const exactMap = buildLiquidDisplacementMap(width, 152, Math.min(radius, width / 2), bevel);
     const code = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <defs><filter id="studio-lens" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
-    <feImage href="${map}" preserveAspectRatio="none" result="map"/>
+    <feImage href="${exactMap}" preserveAspectRatio="none" result="map"/>
     <feDisplacementMap in="SourceGraphic" in2="map" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/>
   </filter></defs>
 </svg>
@@ -145,7 +236,10 @@ export function LiquidGlassStudio() {
   return (
     <section className="lab-split">
       <div className="flex min-w-0 flex-col">
-        <div className="lab-panel relative min-h-[clamp(320px,min(52vh,100vw),540px)] flex-1 overflow-hidden border border-line bg-surface text-white">
+        <div
+          ref={stageRef}
+          className="lab-panel relative min-h-[clamp(320px,min(52vh,100vw),540px)] flex-1 overflow-hidden border border-line bg-surface text-white"
+        >
           <div
             className="absolute inset-0"
             style={{
@@ -181,39 +275,32 @@ export function LiquidGlassStudio() {
           </svg>
           <div
             ref={lens}
-            className="absolute flex h-[152px] w-[min(86%,350px)] touch-none select-none items-center justify-center gap-4 [text-shadow:0_2px_8px_#0006] cursor-grab active:cursor-grabbing"
+            className="absolute top-0 left-0 flex h-[152px] w-[min(86%,350px)] touch-none select-none items-center justify-center gap-4 will-change-transform [text-shadow:0_2px_8px_#0006] cursor-grab active:cursor-grabbing"
             style={{
-              left: 'calc((100% - min(86%,350px)) * var(--px,.5))',
-              top: 'calc((100% - 152px) * var(--py,.5))',
               borderRadius: radius,
               WebkitBackdropFilter: diffusion,
               backdropFilter: CSS.supports('backdrop-filter', filter) ? filter : diffusion,
               background: surface,
               boxShadow: shadow,
             }}
+            onPointerEnter={() => {
+              syncLayout();
+            }}
             onPointerDown={(e) => {
+              syncLayout();
               const rect = e.currentTarget.getBoundingClientRect();
               grip.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
-              const el = e.currentTarget;
-              const rect = el.getBoundingClientRect();
-              el.style.setProperty('--mx', e.clientX - rect.left + 'px');
-              el.style.setProperty('--my', e.clientY - rect.top + 'px');
-              if (!el.hasPointerCapture(e.pointerId)) return;
-              const box = el.parentElement!.getBoundingClientRect();
-              const clamp = (n: number) => Math.max(0, Math.min(1, n));
-              const availW = box.width - rect.width;
-              const availH = box.height - rect.height;
-              el.style.setProperty(
-                '--px',
-                String(availW > 0 ? clamp((e.clientX - box.left - grip.current.x) / availW) : 0.5)
-              );
-              el.style.setProperty(
-                '--py',
-                String(availH > 0 ? clamp((e.clientY - box.top - grip.current.y) / availH) : 0.5)
-              );
+              pendingMoveRef.current = {
+                clientX: e.clientX,
+                clientY: e.clientY,
+                dragging: e.currentTarget.hasPointerCapture(e.pointerId),
+              };
+              if (!rafRef.current) {
+                rafRef.current = requestAnimationFrame(flushMove);
+              }
             }}
           >
             <Orbit size={42} strokeWidth={1.25} />
@@ -275,7 +362,10 @@ export function LiquidGlassStudio() {
               key={p.name}
               className="choice"
               aria-pressed={settings.name === p.name}
-              onClick={() => set(p)}
+              onClick={() => {
+                set(p);
+                setMapGeom({ width, radius: p.radius, bevel: p.bevel });
+              }}
             >
               {p.name}
             </button>

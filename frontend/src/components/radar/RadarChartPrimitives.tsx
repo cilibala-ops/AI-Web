@@ -1,11 +1,60 @@
 import { AlertTriangle, ChevronDown, Info } from 'lucide-react';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   RadarDateValuePt,
   RadarDivChannelRow,
   RadarFedMove,
   RadarSGSeriesPt,
 } from '../../lib/api';
+
+/**
+ * Coalesces raw pointer/mouse/touch moves to one React index update per animation frame
+ * and avoids reading layout synchronously inside every high-frequency pointer event.
+ */
+export function useRafIndexHover() {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const rafRef = useRef(0);
+  const pendingRef = useRef<{
+    clientX: number;
+    el: Element;
+    resolve: (clientX: number, rect: DOMRect) => number;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const schedule = (
+    clientX: number,
+    el: Element,
+    resolve: (clientX: number, rect: DOMRect) => number
+  ) => {
+    pendingRef.current = { clientX, el, resolve };
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const job = pendingRef.current;
+      if (!job) return;
+      const rect = job.el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const idx = job.resolve(job.clientX, rect);
+      setHoverIdx((prev) => (prev === idx ? prev : idx));
+    });
+  };
+
+  const clear = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    pendingRef.current = null;
+    setHoverIdx(null);
+  };
+
+  return { hoverIdx, setHoverIdx, schedule, clear };
+}
 
 export function fmtSigned(v: number | null | undefined, digits = 2, suffix = '%'): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
@@ -186,7 +235,7 @@ export function InteractiveAreaChart({
   ariaLabel: string;
 }) {
   const gradId = useId();
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const { hoverIdx, schedule, clear } = useRafIndexHover();
 
   const W = 640;
   const H = height;
@@ -243,12 +292,11 @@ export function InteractiveAreaChart({
   const activePt = points[activeIdx];
 
   const handleMove = (clientX: number, el: SVGSVGElement) => {
-    const rect = el.getBoundingClientRect();
-    const rel = (clientX - rect.left) / (rect.width || 1);
-    const svgX = rel * W;
-    const ratio = (svgX - padL) / innerW;
-    const idx = Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
-    setHoverIdx((prev) => (prev === idx ? prev : idx));
+    schedule(clientX, el, (cx, rect) => {
+      const rel = (cx - rect.left) / (rect.width || 1);
+      const ratio = (rel * W - padL) / innerW;
+      return Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+    });
   };
 
   return (
@@ -266,11 +314,11 @@ export function InteractiveAreaChart({
         role="img"
         aria-label={ariaLabel}
         onMouseMove={(e) => handleMove(e.clientX, e.currentTarget)}
-        onMouseLeave={() => setHoverIdx(null)}
+        onMouseLeave={clear}
         onTouchMove={(e) => {
           if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget);
         }}
-        onTouchEnd={() => setHoverIdx(null)}
+        onTouchEnd={clear}
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -389,7 +437,7 @@ export function InteractiveDualSpreadChart({
   stockName: string;
   bondName: string;
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const { hoverIdx, schedule, clear } = useRafIndexHover();
 
   const W = 720;
   const H = 228;
@@ -459,11 +507,11 @@ export function InteractiveDualSpreadChart({
   const spread = active.s - active.b;
 
   const handleMove = (clientX: number, el: SVGSVGElement) => {
-    const rect = el.getBoundingClientRect();
-    const rel = (clientX - rect.left) / (rect.width || 1);
-    const ratio = (rel * W - padL) / innerW;
-    const idx = Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
-    setHoverIdx((prev) => (prev === idx ? prev : idx));
+    schedule(clientX, el, (cx, rect) => {
+      const rel = (cx - rect.left) / (rect.width || 1);
+      const ratio = (rel * W - padL) / innerW;
+      return Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+    });
   };
 
   return (
@@ -489,11 +537,11 @@ export function InteractiveDualSpreadChart({
         role="img"
         aria-label="股债归一化叠加走势"
         onMouseMove={(e) => handleMove(e.clientX, e.currentTarget)}
-        onMouseLeave={() => setHoverIdx(null)}
+        onMouseLeave={clear}
         onTouchMove={(e) => {
           if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget);
         }}
-        onTouchEnd={() => setHoverIdx(null)}
+        onTouchEnd={clear}
       >
         {yTicks.map((tv, idx) => {
           const y = yAt(tv);
@@ -607,7 +655,7 @@ export function InteractiveChannelChart({
   rows: RadarDivChannelRow[];
   highAt: string;
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const { hoverIdx, schedule, clear } = useRafIndexHover();
 
   const W = 880;
   const H = 300;
@@ -701,11 +749,11 @@ export function InteractiveChannelChart({
   const active = rows[activeIdx];
 
   const handleMove = (clientX: number, el: SVGSVGElement) => {
-    const rect = el.getBoundingClientRect();
-    const rel = (clientX - rect.left) / (rect.width || 1);
-    const ratio = (rel * W - padL) / innerW;
-    const idx = Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
-    setHoverIdx((prev) => (prev === idx ? prev : idx));
+    schedule(clientX, el, (cx, rect) => {
+      const rel = (cx - rect.left) / (rect.width || 1);
+      const ratio = (rel * W - padL) / innerW;
+      return Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+    });
   };
 
   return (
@@ -730,11 +778,11 @@ export function InteractiveChannelChart({
         role="img"
         aria-label="中证红利全收益指数长期回归通道图"
         onMouseMove={(e) => handleMove(e.clientX, e.currentTarget)}
-        onMouseLeave={() => setHoverIdx(null)}
+        onMouseLeave={clear}
         onTouchMove={(e) => {
           if (e.touches[0]) handleMove(e.touches[0].clientX, e.currentTarget);
         }}
-        onTouchEnd={() => setHoverIdx(null)}
+        onTouchEnd={clear}
       >
         {yTicks.map((tv, idx) => {
           const y = yAt(tv);

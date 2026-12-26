@@ -7,6 +7,7 @@ import type {
   ETFSparkPoint,
   PublicETFItem,
 } from '../../lib/etfTypes';
+import { CooldownTicker } from '../layout/CooldownTicker';
 import { SegmentedNav } from '../layout/SegmentedNav';
 import {
   filterAndSortETFs,
@@ -209,7 +210,7 @@ export function EtfPoolTable({
   autoRefresh,
   onToggleAutoRefresh,
   refreshing,
-  cooldown,
+  cooldownUntil,
   onRefresh,
 }: {
   items: readonly PublicETFItem[];
@@ -222,7 +223,7 @@ export function EtfPoolTable({
   autoRefresh: boolean;
   onToggleAutoRefresh: (checked: boolean) => void;
   refreshing: boolean;
-  cooldown: number;
+  cooldownUntil: number;
   onRefresh: () => void;
 }) {
   const [scope, setScope] = useState<ETFScopeFilter>('all');
@@ -356,17 +357,21 @@ export function EtfPoolTable({
             <span>盘中自动刷新 · {autoRefresh ? '开' : '关'}</span>
           </button>
 
-          <button
-            type="button"
-            disabled={refreshing || cooldown > 0}
-            onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span className="font-mono tabular-nums">
-              {refreshing ? '刷新中…' : cooldown > 0 ? `冷却 ${cooldown}s` : '立即刷新'}
-            </span>
-          </button>
+          <CooldownTicker untilMs={cooldownUntil}>
+            {(cooldown) => (
+              <button
+                type="button"
+                disabled={refreshing || cooldown > 0}
+                onClick={onRefresh}
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span className="font-mono tabular-nums">
+                  {refreshing ? '刷新中…' : cooldown > 0 ? `冷却 ${cooldown}s` : '立即刷新'}
+                </span>
+              </button>
+            )}
+          </CooldownTicker>
         </div>
       </div>
 

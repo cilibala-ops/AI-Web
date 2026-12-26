@@ -571,8 +571,9 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
         hint.hidden = !hover;
       }
       if (hover) {
-        hint.style.left = Math.max(6, Math.min(x + 12, width - 184)) + 'px';
-        hint.style.top = Math.max(8, y < 80 ? y + 16 : y - 76) + 'px';
+        const tx = Math.round(Math.max(6, Math.min(x + 12, width - 184)));
+        const ty = Math.round(Math.max(8, y < 80 ? y + 16 : y - 76));
+        hint.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
         if (hint.textContent !== tip) hint.textContent = tip;
       }
     }
@@ -658,11 +659,20 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       landLight.addColorStop(1, '#509eea');
       render(performance.now());
     }
-    const observer = new ResizeObserver(resize);
+    let cachedRect: DOMRect | null = null;
+    const refreshRect = () => {
+      cachedRect = el.getBoundingClientRect();
+    };
+    const observer = new ResizeObserver(() => {
+      resize();
+      refreshRect();
+    });
     observer.observe(el);
     resize();
+    refreshRect();
     const pointer = (event: PointerEvent) => {
-      const rect = el.getBoundingClientRect();
+      const rect = cachedRect ?? el.getBoundingClientRect();
+      cachedRect = rect;
       const px = event.clientX - rect.left,
         py = event.clientY - rect.top;
       if (drag) {
@@ -675,7 +685,9 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       y = py;
       requestDraw();
     };
+    el.onpointerenter = refreshRect;
     el.onpointerdown = (event) => {
+      refreshRect();
       pointer(event);
       el.setPointerCapture(event.pointerId);
       drag = true;
@@ -704,7 +716,12 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       viewportObserver?.disconnect();
       cancelAnimationFrame(frame);
       observer.disconnect();
-      el.onpointerdown = el.onpointermove = el.onlostpointercapture = el.onpointerleave = null;
+      el.onpointerenter =
+        el.onpointerdown =
+        el.onpointermove =
+        el.onlostpointercapture =
+        el.onpointerleave =
+          null;
     };
   }, []);
 
@@ -742,7 +759,7 @@ function GlobeCanvas({ data }: { data: VisitorGlobeData | null }) {
       <div
         hidden
         ref={tooltip}
-        className={`${glass} pointer-events-none w-44 whitespace-pre-line rounded-xl bg-[#061126]/90 px-3 py-2 text-xs leading-5 shadow-lg`}
+        className={`${glass} pointer-events-none left-0 top-0 w-44 whitespace-pre-line rounded-xl bg-[#061126]/90 px-3 py-2 text-xs leading-5 shadow-lg will-change-transform`}
       />
     </div>
   );

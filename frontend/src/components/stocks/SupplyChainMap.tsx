@@ -1,5 +1,5 @@
 import { CalendarDays, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   api,
   type ChainNode,
@@ -7,6 +7,7 @@ import {
   type StocksEarnings,
   type SupplyChain,
 } from '../../lib/api';
+import { CooldownTicker } from '../layout/CooldownTicker';
 import { pillButton } from '../layout/pillButton';
 import { StockHeading, StockXRayLink } from './StockPrimitives';
 import { percent, tone, useSnapshot } from './shared';
@@ -287,26 +288,15 @@ export function SupplyChainMap() {
   const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [now, setNow] = useState(Date.now);
   const chain = data?.chains.find((c) => c.id === id) ?? data?.chains[0];
-  const cooldown = Math.max(
-    0,
-    Math.ceil(((Date.parse(data?.refreshAfter || '') || 0) - now) / 1000)
-  );
-  const cooling = cooldown > 0;
-  useEffect(() => {
-    if (!cooling) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [cooling]);
+  const refreshAfterMs = Date.parse(data?.refreshAfter || '') || 0;
 
   async function refresh() {
-    if (busy || cooling) return;
+    if (busy || Date.now() < refreshAfterMs) return;
     setBusy(true);
     setNotice('');
     try {
       const res = await api.refreshStocksChainsLive();
-      setNow(Date.now());
       replace(res.dashboard);
       setNotice(
         res.warning || (res.executed ? '已刷新各链行情' : '刷新中或处于冷却期，已展示最近快照')
@@ -323,10 +313,21 @@ export function SupplyChainMap() {
       <section>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <StockHeading eyebrow="跨市场传导" title="跨市场产业链传导地图" />
-          <button className={pillButton()} disabled={!chain || busy || cooling} onClick={refresh}>
-            <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
-            {cooling ? cooldown + ' 秒后刷新' : busy ? '刷新中' : '刷新实时行情'}
-          </button>
+          <CooldownTicker untilMs={refreshAfterMs}>
+            {(cooldown) => {
+              const cooling = cooldown > 0;
+              return (
+                <button
+                  className={pillButton()}
+                  disabled={!chain || busy || cooling}
+                  onClick={refresh}
+                >
+                  <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
+                  {cooling ? cooldown + ' 秒后刷新' : busy ? '刷新中' : '刷新实时行情'}
+                </button>
+              );
+            }}
+          </CooldownTicker>
         </div>
         <p className="mt-2 text-xs text-ink-muted" role="status">
           {notice}{' '}

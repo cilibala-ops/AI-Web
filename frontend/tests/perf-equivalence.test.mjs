@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
+import vm from 'node:vm';
 import ts from 'typescript';
 
 async function loadTsModule(relPath) {
@@ -524,4 +526,72 @@ test('cache coherence guards: force no-store, slow-prefetch ordering, 404 evicti
 
   await api.adminDeleteVisitors({ ip: '1.2.3.4' });
   assert.equal(api.readCachedVisitorGlobe(), null);
+});
+
+test('buildLiquidDisplacementMap guards zero size, caches LRU results and reuses canvas', async (t) => {
+  const { buildLiquidDisplacementMap } = await loadTsModule('components/lab/liquidGlassMath.ts');
+  const prevDoc = globalThis.document;
+  let createCount = 0;
+  let encodeCount = 0;
+  t.after(() => {
+    if (prevDoc) globalThis.document = prevDoc;
+    else delete globalThis.document;
+  });
+  globalThis.document = {
+    createElement() {
+      createCount++;
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+            putImageData() {},
+          };
+        },
+        toDataURL() {
+          encodeCount++;
+          return `data:image/png;base64,frame-${encodeCount}`;
+        },
+      };
+    },
+  };
+
+  assert.equal(buildLiquidDisplacementMap(0, 152, 20, 16), '');
+  assert.equal(buildLiquidDisplacementMap(350, 0, 20, 16), '');
+  assert.equal(createCount, 0);
+
+  const a = buildLiquidDisplacementMap(350, 152, 26, 16);
+  const b = buildLiquidDisplacementMap(350, 152, 26, 16);
+  const c = buildLiquidDisplacementMap(350, 152, 76, 24);
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+  assert.equal(createCount, 1);
+  assert.equal(encodeCount, 2);
+});
+
+test('remainingSeconds computes clean ceiling countdowns without negative or NaN values', () => {
+  const code = fs.readFileSync(
+    new URL('../src/components/layout/CooldownTicker.tsx', import.meta.url),
+    'utf8'
+  );
+  const { outputText } = ts.transpileModule(code, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  });
+  const mod = { exports: {} };
+  vm.runInNewContext(outputText, {
+    exports: mod.exports,
+    module: mod,
+    require: createRequire(import.meta.url),
+  });
+  const { remainingSeconds } = mod.exports;
+  assert.equal(remainingSeconds(0, 10_000), 0);
+  assert.equal(remainingSeconds(NaN, 10_000), 0);
+  assert.equal(remainingSeconds(9_500, 10_000), 0);
+  assert.equal(remainingSeconds(10_001, 10_000), 1);
+  assert.equal(remainingSeconds(25_200, 10_000), 16);
 });

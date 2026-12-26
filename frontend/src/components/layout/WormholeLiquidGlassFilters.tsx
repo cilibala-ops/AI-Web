@@ -97,45 +97,85 @@ function OpticalFilters() {
       resize.observe(element, { box: 'border-box' });
     }
 
+    // Ignore high-frequency leaf/chart elements that can never host a glass surface.
+    const SKIP_TAGS = new Set([
+      'SPAN',
+      'TD',
+      'TR',
+      'TH',
+      'PATH',
+      'RECT',
+      'LINE',
+      'CIRCLE',
+      'ELLIPSE',
+      'POLYLINE',
+      'POLYGON',
+      'G',
+      'TEXT',
+      'TSPAN',
+      'TIME',
+      'STRONG',
+      'B',
+      'BDI',
+      'SMALL',
+    ]);
+
+    let mutationRaf = 0;
+    const pendingAdded = new Set<HTMLElement>();
+    let needsPrune = false;
+
+    const flushMutations = () => {
+      mutationRaf = 0;
+      if (needsPrune) {
+        needsPrune = false;
+        for (const element of observed) {
+          if (element.isConnected) continue;
+          window.clearTimeout(pending.get(element));
+          pending.delete(element);
+          resize.unobserve(element);
+          observed.delete(element);
+        }
+      }
+      if (pendingAdded.size) {
+        for (const node of pendingAdded) {
+          if (!node.isConnected) continue;
+          if (node.matches(SURFACE_SELECTOR)) observe(node);
+          if (node.childElementCount > 0) {
+            node.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
+          }
+        }
+        pendingAdded.clear();
+      }
+    };
+
     // Routes, lazy admin panels and portals can mount after the filter host.
     document.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
     const mounts = new MutationObserver((records) => {
-      let hasElementMutation = false;
+      let dirty = false;
       for (const record of records) {
         for (const node of record.addedNodes) {
-          if (node.nodeType === 1) {
-            hasElementMutation = true;
-            break;
+          if (node instanceof HTMLElement && !SKIP_TAGS.has(node.tagName)) {
+            pendingAdded.add(node);
+            dirty = true;
           }
         }
-        if (hasElementMutation) break;
-        for (const node of record.removedNodes) {
-          if (node.nodeType === 1) {
-            hasElementMutation = true;
-            break;
+        if (!needsPrune && record.removedNodes.length > 0) {
+          for (const node of record.removedNodes) {
+            if (node.nodeType === 1) {
+              needsPrune = true;
+              dirty = true;
+              break;
+            }
           }
         }
-        if (hasElementMutation) break;
       }
-      if (!hasElementMutation) return;
-
-      for (const element of observed) {
-        if (element.isConnected) continue;
-        window.clearTimeout(pending.get(element));
-        pending.delete(element);
-        resize.unobserve(element);
-        observed.delete(element);
-      }
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (!(node instanceof HTMLElement)) continue;
-          if (node.matches(SURFACE_SELECTOR)) observe(node);
-          node.querySelectorAll(SURFACE_SELECTOR).forEach(observe);
-        }
+      if (dirty && !mutationRaf) {
+        mutationRaf = requestAnimationFrame(flushMutations);
       }
     });
     mounts.observe(document.body, { childList: true, subtree: true });
     return () => {
+      if (mutationRaf) cancelAnimationFrame(mutationRaf);
       mounts.disconnect();
       resize.disconnect();
       pending.forEach((timer) => window.clearTimeout(timer));
@@ -196,10 +236,13 @@ export function WormholeLiquidGlassFilters() {
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let active: HTMLElement | null = null;
+    let lastRawTarget: EventTarget | null = null;
     let frame = 0;
 
     const clear = () => {
       cancelAnimationFrame(frame);
+      frame = 0;
+      lastRawTarget = null;
       if (active) {
         active.style.removeProperty('--lg-sheen');
         active = null;
@@ -208,17 +251,24 @@ export function WormholeLiquidGlassFilters() {
 
     const onMove = (event: PointerEvent) => {
       if (reduced.matches || event.pointerType === 'touch') return;
-      const target =
-        event.target instanceof Element ? event.target.closest<HTMLElement>(SHEEN_SELECTOR) : null;
-      if (active && active !== target) {
-        active.style.removeProperty('--lg-sheen');
+      let target = active;
+      if (event.target !== lastRawTarget) {
+        lastRawTarget = event.target;
+        target =
+          event.target instanceof Element
+            ? event.target.closest<HTMLElement>(SHEEN_SELECTOR)
+            : null;
+        if (active && active !== target) {
+          active.style.removeProperty('--lg-sheen');
+        }
+        active = target;
       }
-      active = target;
       if (!target) return;
 
       cancelAnimationFrame(frame);
       const { clientX, clientY } = event;
       frame = requestAnimationFrame(() => {
+        frame = 0;
         if (!target.isConnected || active !== target) return;
         const { left, top } = target.getBoundingClientRect();
         target.style.setProperty('--lg-mx', `${clientX - left}px`);

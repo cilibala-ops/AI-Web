@@ -8,7 +8,14 @@ import type {
 } from '../../lib/api';
 import { pillButton } from '../layout/pillButton';
 import { StockXRayLink } from '../stocks/StockPrimitives';
-import { chgTone, fmtNum, fmtSigned, ModuleShell, StaleNotice } from './RadarChartPrimitives';
+import {
+  chgTone,
+  fmtNum,
+  fmtSigned,
+  ModuleShell,
+  StaleNotice,
+  useRafIndexHover,
+} from './RadarChartPrimitives';
 import { localizeRadarText } from './radarLocale';
 import { computeTreemap } from './treemapLayout';
 
@@ -333,7 +340,7 @@ const lines = [
 
 function Breadth({ points, zone }: { points: RadarSentimentBreadthPt[]; zone: string }) {
   const [enabled, setEnabled] = useState({ ma20: true, ma60: true, ma250: true });
-  const [cursor, setCursor] = useState<number | null>(null);
+  const { hoverIdx: cursor, setHoverIdx: setCursor, schedule, clear } = useRafIndexHover();
   const last = points.length - 1;
   if (last < 0) return <p className={`${muted} mt-6`}>正在等待市场宽度历史数据同步</p>;
 
@@ -342,9 +349,9 @@ function Breadth({ points, zone }: { points: RadarSentimentBreadthPt[]; zone: st
   const x = (i: number) => (last ? (100 * i) / last : 50);
   const enabledCount = lines.filter((l) => enabled[l.key]).length;
   const inspect = (e: PointerEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const width = rect.width || 1;
-    setCursor(Math.max(0, Math.min(last, Math.round(((e.clientX - rect.left) * last) / width))));
+    schedule(e.clientX, e.currentTarget, (cx, rect) =>
+      Math.max(0, Math.min(last, Math.round(((cx - rect.left) * last) / (rect.width || 1))))
+    );
   };
   const ticks = Array.from(new Set([0, Math.floor(last / 2), last]));
   const polylinePoints = useMemo(() => {
@@ -406,9 +413,9 @@ function Breadth({ points, zone }: { points: RadarSentimentBreadthPt[]; zone: st
         onPointerMove={inspect}
         onPointerDown={inspect}
         onPointerLeave={(e) => {
-          if (e.pointerType === 'mouse') setCursor(null);
+          if (e.pointerType === 'mouse') clear();
         }}
-        onBlur={() => setCursor(null)}
+        onBlur={clear}
       >
         {[100, 80, 50, 20, 0].map((v) => (
           <div key={v} className="absolute inset-x-0" style={{ top: `${100 - v}%` }}>

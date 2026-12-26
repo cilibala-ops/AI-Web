@@ -341,17 +341,26 @@ export function createOrbit(
     }
   }
 
-  function beaconAt(e: MouseEvent) {
-    const bounds = canvas.getBoundingClientRect();
+  let canvasBounds: DOMRect | null = null;
+  let hoverFrame = 0;
+  let pendingHover: { clientX: number; clientY: number; touch: boolean } | null = null;
+
+  function refreshCanvasBounds() {
+    canvasBounds = canvas.getBoundingClientRect();
+  }
+
+  function beaconAtCoords(clientX: number, clientY: number, touch: boolean) {
+    const bounds = canvasBounds ?? canvas.getBoundingClientRect();
+    canvasBounds = bounds;
     let nearest = -1,
-      distance = e instanceof PointerEvent && e.pointerType === 'touch' ? 22 : 14;
+      distance = touch ? 22 : 14;
     for (
       let i = Math.max(0, Math.ceil(camera.z - 1.48));
       i <= Math.min(entries.length - 1, camera.z + 8);
       ++i
     ) {
       const p = project(i);
-      const d = Math.hypot(e.clientX - bounds.left - p.x, e.clientY - bounds.top - p.y);
+      const d = Math.hypot(clientX - bounds.left - p.x, clientY - bounds.top - p.y);
       if (d < distance) {
         distance = d;
         nearest = i;
@@ -360,17 +369,37 @@ export function createOrbit(
     return nearest;
   }
 
+  function beaconAt(e: MouseEvent) {
+    refreshCanvasBounds();
+    return beaconAtCoords(
+      e.clientX,
+      e.clientY,
+      e instanceof PointerEvent && e.pointerType === 'touch'
+    );
+  }
+
   function pointerDown(e: PointerEvent) {
     if (pointer || !e.isPrimary || e.button !== 0) return;
     dragged = false;
     if (paused || entries.length < 2) return;
+    refreshCanvasBounds();
     canvas.setPointerCapture(e.pointerId);
     pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, speed: 0 };
   }
 
   function pointerMove(e: PointerEvent) {
     if (!pointer && !paused && e.pointerType === 'mouse') {
-      canvas.style.cursor = beaconAt(e) >= 0 ? 'pointer' : '';
+      pendingHover = { clientX: e.clientX, clientY: e.clientY, touch: false };
+      if (!hoverFrame) {
+        hoverFrame = requestAnimationFrame(() => {
+          hoverFrame = 0;
+          if (!pendingHover || pointer || paused) return;
+          canvas.style.cursor =
+            beaconAtCoords(pendingHover.clientX, pendingHover.clientY, pendingHover.touch) >= 0
+              ? 'pointer'
+              : '';
+        });
+      }
     }
     if (!pointer || pointer.id !== e.pointerId) return;
     const dy = e.clientY - pointer.y;
@@ -469,6 +498,7 @@ export function createOrbit(
       measureTags();
       measureDetail();
     }
+    refreshCanvasBounds();
     draw();
   }
 
@@ -482,6 +512,7 @@ export function createOrbit(
   motion.addEventListener('change', schedule);
   const events = new AbortController();
   const { signal } = events;
+  canvas.addEventListener('pointerenter', refreshCanvasBounds, { signal });
   canvas.addEventListener('pointerdown', pointerDown, { signal });
   canvas.addEventListener('pointermove', pointerMove, { signal });
   canvas.addEventListener('pointerup', pointerEnd, { signal });
@@ -537,6 +568,7 @@ export function createOrbit(
       events.abort();
       releasePointer();
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(hoverFrame);
       motion.removeEventListener('change', schedule);
       wormhole.destroy();
       resizeObserver.disconnect();
