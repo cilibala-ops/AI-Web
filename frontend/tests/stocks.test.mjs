@@ -486,10 +486,30 @@ test('peer SSR shows ordered peers, presets and direction-aware highlights', () 
     '体检得分',
   ])
     assert.ok(html.includes(label), label);
+  assert.match(html, /title="usNVDA\.OQ" aria-label="移除 英伟达">英伟达<svg/);
+  assert.match(html, /title="usAMD\.OQ" aria-label="移除 超威半导体">超威半导体<svg/);
   assert.match(html, /data-best="true">20\.00<svg/);
   assert.match(html, /data-best="true">90<svg/);
   assert.match(html, /最新季营收同比.*\+3\.00%.*最新季利润同比.*\+3\.80%.*2027 Q3 · 单季口径/s);
   assert.doesNotMatch(html, /NaN|Infinity/);
+
+  // 预设股在缓存未就绪时仍优先显示中文名，未知冷门股优先取缓存名并可安全兜底原始代码
+  const uncached = renderXRay(
+    { peers: 'usNVDA.OQ,usMSFT.OQ,sz000858' },
+    {
+      readCachedStockComparison: () => null,
+      readCachedStockXRay: (s) => (s === 'usMSFT.OQ' ? { ...xray, symbol: s, name: '微软' } : null),
+    }
+  );
+  assert.match(uncached, /title="usNVDA\.OQ" aria-label="移除 英伟达">英伟达<svg/);
+  assert.match(uncached, /title="usMSFT\.OQ" aria-label="移除 微软">微软<svg/);
+  assert.match(uncached, /title="sz000858" aria-label="移除 五粮液">五粮液<svg/);
+
+  const fallback = renderXRay(
+    { peers: 'usXYZ.OQ' },
+    { readCachedStockComparison: () => null, readCachedStockXRay: () => null }
+  );
+  assert.match(fallback, /title="usXYZ\.OQ" aria-label="移除 usXYZ\.OQ">usXYZ\.OQ<svg/);
 });
 
 test('chain skips fund links and radar exposes Chinese health links without a router', () => {

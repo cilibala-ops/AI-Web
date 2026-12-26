@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   api,
@@ -50,6 +50,11 @@ const identity = (symbol: string) =>
     .replace(/^(us|hk|sh|sz)/, '')
     .replace(/\.(OQ|N)$/i, '')
     .toUpperCase();
+const knownNames: Record<string, string> = Object.fromEntries(
+  [...popular, ['usAMD.OQ', '超威半导体'], ['sz000858', '五粮液'], ['sz002594', '比亚迪']].map(
+    ([s, name]) => [identity(s), name]
+  )
+);
 const decimal = (v: number | null) =>
   v?.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? '—';
 
@@ -57,7 +62,7 @@ function StockSearch({
   choose,
   disabled,
 }: {
-  choose: (symbol: string) => void;
+  choose: (symbol: string, name?: string) => void;
   disabled: boolean;
 }) {
   const [input, setInput] = useState('');
@@ -85,12 +90,12 @@ function StockSearch({
     };
   }, [input, open]);
 
-  function pick(symbol: string) {
+  function pick(symbol: string, name?: string) {
     setOpen(false);
     setInput('');
     setMatches([]);
     setActive(-1);
-    choose(symbol);
+    choose(symbol, name);
   }
 
   return (
@@ -106,8 +111,8 @@ function StockSearch({
             q
           );
         const target = matches[active] ?? exact ?? (/^[a-z]+$/i.test(q) ? matches[0] : undefined);
-        if (target || direct || matches.length)
-          pick(target?.symbol ?? (direct ? q : matches[0].symbol));
+        const picked = target ?? (direct ? undefined : matches[0]);
+        if (picked || direct) pick(picked?.symbol ?? q, picked?.name);
       }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
@@ -166,7 +171,7 @@ function StockSearch({
                 if (i === active) button?.scrollIntoView({ block: 'nearest' });
               }}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(m.symbol)}
+              onClick={() => pick(m.symbol, m.name)}
             >
               <span>{m.name}</span>
               <span className="font-mono text-xs text-ink-muted">
@@ -618,10 +623,12 @@ function Results({
   code,
   compare,
   inspect,
+  onLoaded,
 }: {
   code: string;
   compare: boolean;
   inspect: (s: string) => void;
+  onLoaded?: (rows: StockXRayData[]) => void;
 }) {
   const [data, setData] = useState(() => {
     if (compare) return api.readCachedStockComparison(code.split(','));
@@ -638,7 +645,9 @@ function Results({
       : api.getStockXRay(code, options).then((s) => [s]);
     load
       .then((rows) => {
-        if (alive) setData(rows);
+        if (!alive) return;
+        setData(rows);
+        onLoaded?.(rows);
       })
       .catch((e) => {
         if (alive) setError(e instanceof Error ? e.message : '暂时无法获取数据');
@@ -646,7 +655,7 @@ function Results({
     return () => {
       alive = false;
     };
-  }, [code, compare, retry]);
+  }, [code, compare, retry, onLoaded]);
   if (error)
     return (
       <p role="alert" className="stock-note">
@@ -677,6 +686,7 @@ function Results({
 
 export function StockXRay() {
   const [params, setParams] = useSearchParams();
+  const [resolvedNames, setResolvedNames] = useState<Record<string, string>>({});
   const compare = params.has('peers');
   const symbol = params.get('symbol') || popular[0][0];
   const peers = (params.get('peers') ?? '').split(',').filter(Boolean).slice(0, 3);
@@ -685,9 +695,35 @@ export function StockXRay() {
   const inspect = (symbol: string) => setParams({ tab: 'xray', symbol });
   const compareWith = (symbols: string[]) => setParams({ tab: 'xray', peers: symbols.join(',') });
   const includes = (s: string) => peers.some((p) => identity(p) === identity(s));
-  function choose(s: string) {
+  const rememberNames = useCallback((items: ReadonlyArray<{ symbol: string; name?: string }>) => {
+    setResolvedNames((prev) => {
+      let next: Record<string, string> | null = null;
+      for (const item of items) {
+        const name = item.name?.trim();
+        if (!name) continue;
+        const key = identity(item.symbol);
+        if (prev[key] === name) continue;
+        next ??= { ...prev };
+        next[key] = name;
+      }
+      return next ?? prev;
+    });
+  }, []);
+  function choose(s: string, name?: string) {
+    if (name) rememberNames([{ symbol: s, name }]);
     if (!compare) inspect(s);
     else if (!full && !includes(s)) compareWith([...peers, s]);
+  }
+  const cachedPeers = compare && peers.length ? api.readCachedStockComparison(peers) : null;
+  function peerLabel(s: string, index: number) {
+    const key = identity(s);
+    const matched =
+      cachedPeers?.find((item) => identity(item.symbol) === key) ??
+      (cachedPeers?.length === peers.length ? cachedPeers[index] : undefined);
+    const single = matched ? null : api.readCachedStockXRay(s);
+    return (
+      matched?.name?.trim() || single?.name?.trim() || resolvedNames[key] || knownNames[key] || s
+    );
   }
 
   return (
@@ -722,7 +758,7 @@ export function StockXRay() {
                 className={pillButton(selected)}
                 aria-pressed={selected}
                 disabled={compare && (full || selected)}
-                onClick={() => choose(s)}
+                onClick={() => choose(s, name)}
               >
                 {name}
               </button>
@@ -740,23 +776,34 @@ export function StockXRay() {
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               已选 {peers.length} / 3
-              {peers.map((s, i) => (
-                <button
-                  className="pill-accent-soft inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs"
-                  key={i}
-                  aria-label={'移除 ' + s}
-                  onClick={() => compareWith(peers.filter((_, index) => i !== index))}
-                >
-                  {s}
-                  <X size={14} />
-                </button>
-              ))}
+              {peers.map((s, i) => {
+                const label = peerLabel(s, i);
+                return (
+                  <button
+                    type="button"
+                    className="pill-accent-soft inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium"
+                    key={`${s}-${i}`}
+                    title={s}
+                    aria-label={`移除 ${label}`}
+                    onClick={() => compareWith(peers.filter((_, index) => i !== index))}
+                  >
+                    {label}
+                    <X size={14} />
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
       </section>
       {code ? (
-        <Results key={code + compare} code={code} compare={compare} inspect={inspect} />
+        <Results
+          key={code + compare}
+          code={code}
+          compare={compare}
+          inspect={inspect}
+          onLoaded={rememberNames}
+        />
       ) : (
         <p className="stock-note">搜索添加股票，或选择上面的同行组合。</p>
       )}
