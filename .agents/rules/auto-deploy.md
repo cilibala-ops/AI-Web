@@ -2,7 +2,7 @@
 
 ## 1. Practical Verification Gate (实用平衡档 — Required Before Every Release)
 
-- **Automated test suite**: Every code change must pass `make test` (`go vet`, `go test`, `tsc --noEmit`, Biome check, and `node --test frontend/tests/*.test.mjs`).
+- **Automated test suite & race detector**: Every code change must pass `make test` (`go vet`, `go test`, `tsc --noEmit`, Biome check, and `node --test frontend/tests/*.test.mjs`). Whenever backend changes touch goroutines, `singleflight`, in-memory caches, SSE, or background pollers, also run `cd backend && go test -race ./...`.
 - **Unit tests**:
   - New features MUST include unit tests for core backend logic (`*_test.go`) and pure frontend logic (`frontend/tests/*.test.mjs`).
   - Bug fixes MUST include a regression test covering the fixed case.

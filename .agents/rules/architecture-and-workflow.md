@@ -18,7 +18,7 @@ Whenever adding a new user-facing domain—especially one with external data fet
 
 1. **Backend domain + handler**: `internal/<domain>/` + `internal/api/<domain>_handler.go` + idempotent SQLite schema + graceful shutdown via `ctx`.
 2. **Admin management panel**: `/api/admin/<domain>*` protected by `requireAdmin`, plus corresponding `components/admin/<Domain>Panel.tsx` for inspecting status/health, triggering manual sync, or clearing/resetting cache.
-3. **Navigation & route plumbing**: register lazy-loaded route in `App.tsx` (using `lazyWithRetry`), add `resolveDocumentTitle`, add intent prefetch in `lib/routePrefetch.ts`, and expose navigation entry in `Navbar.tsx` (or appropriate hub like `LabPage`).
+3. **Navigation, route plumbing & global touchpoints**: register lazy-loaded route in `App.tsx` (using `lazyWithRetry`), add `resolveDocumentTitle`, add intent prefetch in `lib/routePrefetch.ts`, expose navigation entry in `Navbar.tsx` (or appropriate hub like `LabPage`), and—for any new top-level public route—sync `SitePet` route greetings (`components/pet/petEngine.ts` + `tests/pet.test.mjs`) and `GeekTerminal` `open` route map (`components/terminal/commands.ts` + `tests/lab.test.mjs`).
 4. **Tests & prod smoke check**: unit tests for core backend & frontend pure logic + read-only smoke assertion in `deploy/verify-prod.mjs`.
 
 ## 3. Dependency Discipline (严控外挂依赖)
