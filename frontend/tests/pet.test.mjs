@@ -18,15 +18,22 @@ const { outputText } = ts.transpileModule(source('components/pet/petEngine.ts'),
 // Deliberately provide no require, React, window, or storage.
 vm.runInNewContext(outputText, { exports: engine });
 const {
+  PET_FORM_META,
+  advancePetFormImmediate,
   clampPetPosition,
   createInitialPetState,
+  nextPetForm,
   pickJetpackVariant,
   pickNextAutonomousAction,
   readPetPrefs,
   resolvePetSpeech,
+  scheduleNextFormCheck,
+  shouldTriggerAutoTransform,
   speak,
   startPetAction,
   stepPetState,
+  transformCommitProgress,
+  transformDuration,
   writePetPrefs,
 } = engine;
 const desktop = { width: 1280, height: 800, ...engine.DESKTOP_PET_SIZE };
@@ -218,6 +225,7 @@ function petButton(state) {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': { useLocation: () => context },
     '../../lib/theme': { useTheme: () => context },
+    './pet.css': {},
     './characters/registry': { getPetCharacter: () => ({ name: 'Astro-Bot' }) },
     './petEngine': { ...engine, createInitialPetState: () => state },
   };
@@ -775,4 +783,238 @@ test('AppShell mounts the lazy pet outside route guards and keeps the stage clic
   const stage = source('components/pet/SitePet.tsx').match(/className="(site-pet-stage [^"]+)"/)[1];
   for (const utility of ['pointer-events-none', 'fixed', 'inset-0', 'z-40'])
     assert.ok(stage.split(' ').includes(utility));
+});
+
+test('three-form progression always starts at form 1 and strictly cycles 1 -> 2 -> 3 -> 1', () => {
+  const pet = createInitialPetState(desktop.width, desktop.petWidth, 1000, fixed(0.5));
+  assert.equal(pet.form, 1);
+  assert.equal(pet.formChangedAt, 1000);
+  assert.equal(pet.nextFormCheckAt, 1000 + 29_000);
+  assert.equal(nextPetForm(1), 2);
+  assert.equal(nextPetForm(2), 3);
+  assert.equal(nextPetForm(3), 1);
+  assert.deepEqual(
+    [PET_FORM_META[1].code, PET_FORM_META[2].code, PET_FORM_META[3].code],
+    ['Astro-01', 'Astro-02', 'Astro-03']
+  );
+  let cur = pet;
+  const visited = [cur.form];
+  for (let i = 0; i < 4; i++) {
+    cur = advancePetFormImmediate(cur, 2000 + i * 1000, fixed(0.5));
+    visited.push(cur.form);
+  }
+  assert.deepEqual(visited, [1, 2, 3, 1, 2]);
+  assert.equal(scheduleNextFormCheck(2, 0, fixed(0)), 30_000);
+  assert.equal(scheduleNextFormCheck(2, 0, fixed(1)), 45_000);
+  assert.equal(scheduleNextFormCheck(3, 0, fixed(0)), 25_000);
+  assert.equal(scheduleNextFormCheck(3, 0, fixed(1)), 40_000);
+});
+
+test('autonomous cycle transforms 1 -> 2 -> 3 -> 1 while continuing regular behaviors in each form', () => {
+  let seed = 17;
+  const rng = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  let pet = createInitialPetState(desktop.width, desktop.petWidth, 0, rng);
+  const formsSeen = [pet.form];
+  const actionsByForm = { 1: new Set(), 2: new Set(), 3: new Set() };
+  let now = 0;
+  let transforms = 0;
+  while (now < 160_000 && formsSeen.length < 4) {
+    now += 100;
+    const prevAction = pet.action;
+    const prevForm = pet.form;
+    pet = stepPetState(pet, 100, now, desktop, context, false, rng);
+    if (pet.action === 'transform' && prevAction !== 'transform') transforms++;
+    if (pet.action !== 'transform') actionsByForm[pet.form].add(pet.action);
+    if (pet.form !== prevForm) formsSeen.push(pet.form);
+  }
+  assert.deepEqual(formsSeen, [1, 2, 3, 1]);
+  assert.equal(transforms, 3);
+  for (const f of [1, 2, 3]) {
+    assert.ok(actionsByForm[f].has('idle'));
+    assert.ok(actionsByForm[f].size >= 2);
+  }
+});
+
+test('transform animation levitates, speaks once at lock-in, ignores duplicate triggers and settles safely on interrupt', () => {
+  for (const [from, to, dur] of [
+    [1, 2, 2200],
+    [2, 3, 2600],
+    [3, 1, 1900],
+  ]) {
+    assert.equal(transformDuration(from, to), dur);
+    let pet = start({ ...initial(), form: from }, 'transform');
+    assert.equal(pet.action, 'transform');
+    assert.equal(pet.transformFrom, from);
+    assert.equal(pet.transformTo, to);
+    // Duplicate transform request must not skip a form.
+    assert.equal(start(pet, 'transform'), pet);
+
+    let maxY = 0;
+    let speechChanges = 0;
+    let lastSpeech = null;
+    for (let now = 50; now < dur; now += 50) {
+      pet = step(pet, now, desktop, 50, false);
+      maxY = Math.max(maxY, pet.y);
+      if (pet.speech && pet.speech !== lastSpeech) {
+        speechChanges++;
+        lastSpeech = pet.speech;
+      }
+    }
+    assert.ok(maxY > 5);
+    assert.equal(speechChanges, 1);
+    assert.ok(lastSpeech);
+
+    // Mid-transform interruption before commit keeps original form; after commit locks new form.
+    const commitAt = transformCommitProgress(from, to);
+    const early = start(
+      step(start({ ...initial(), form: from }, 'transform'), dur * (commitAt - 0.15)),
+      'dragged'
+    );
+    assert.equal(early.form, from);
+    assert.equal(early.transformTo, undefined);
+    const late = start(
+      step(start({ ...initial(), form: from }, 'transform'), dur * (commitAt + 0.15)),
+      'dragged',
+      desktop,
+      fixed(),
+      {}
+    );
+    // Passing nowMs past commit progress commits the new form.
+    const lateTimed = startPetAction(
+      start({ ...initial(), form: from }, 'transform'),
+      'dragged',
+      desktop.width,
+      desktop.petWidth,
+      dur * (commitAt + 0.15),
+      fixed()
+    );
+    assert.equal(late.form, from); // start() uses nowMs=0 (< commit)
+    assert.equal(lateTimed.form, to);
+
+    // Completing the transform commits the next form on the ground.
+    const done = step(pet, dur, desktop, 50, false);
+    assert.equal(done.form, to);
+    assert.equal(done.action, 'idle');
+    assert.equal(done.y, 0);
+    assert.equal(done.transformTo, undefined);
+  }
+});
+
+test('transform requested mid-flight soft-lands first before starting transformation clock', () => {
+  const flight = start(initial(), 'jetpack', desktop, fixed(), { variant: 'cruise' });
+  const peak = step(flight, flight.actionEndsAt * 0.575);
+  let pet = start(peak, 'transform');
+  assert.equal(pet.action, 'transform');
+  assert.equal(pet.y, peak.y);
+  assert.ok(pet.falling);
+  const dur = pet.actionEndsAt;
+  let now = 0;
+  while (pet.falling && now < 2500) {
+    now += 16;
+    pet = step(pet, now);
+  }
+  assert.equal(pet.y, 0);
+  assert.equal(pet.falling, false);
+  assert.equal(pet.actionEndsAt, now + dur);
+  const done = step(pet, pet.actionEndsAt);
+  assert.equal(done.form, 2);
+});
+
+test('form 2 and form 3 scale patrol speed and offer distinct Chinese dialogue lines', () => {
+  const f1 = start({ ...initial(), x: 16, form: 1 }, 'walk', desktop, fixed(0.5));
+  const f2 = start({ ...initial(), x: 16, form: 2 }, 'walk', desktop, fixed(0.5));
+  const f3 = start({ ...initial(), x: 16, form: 3 }, 'walk', desktop, fixed(0.5));
+  const speed = (w) => (Math.abs(w.targetX - w.startX) * 1000) / w.actionEndsAt;
+  assert.ok(speed(f2) > speed(f1) * 1.15 && speed(f2) < speed(f1) * 1.21);
+  assert.ok(speed(f3) > speed(f1) * 1.29 && speed(f3) < speed(f1) * 1.35);
+  for (const [to, pattern] of [
+    [2, /战术|切角|星核/],
+    [3, /裂甲|星翼|翼舱/],
+    [1, /翼舱|装甲|裂甲/],
+  ]) {
+    const line = resolvePetSpeech(
+      { ...context, action: 'transform', transformTo: to },
+      undefined,
+      fixed(0),
+      'transform'
+    );
+    assert.match(line, pattern);
+  }
+  assert.match(
+    resolvePetSpeech({ ...context, form: 2, action: 'wave' }, undefined, fixed(0), 'action'),
+    /战术|机甲/
+  );
+  assert.match(
+    resolvePetSpeech({ ...context, form: 3, action: 'wave' }, undefined, fixed(0), 'action'),
+    /星翼|全武装/
+  );
+  assert.equal(
+    shouldTriggerAutoTransform({ ...initial(), form: 1, nextFormCheckAt: 10 }, 5),
+    false
+  );
+  assert.equal(
+    shouldTriggerAutoTransform(
+      { ...initial(), form: 1, formChangedAt: 0, nextFormCheckAt: 22_000 },
+      45_000,
+      fixed(0.99)
+    ),
+    true
+  );
+});
+
+test('right-click during transformation leaves animation uninterrupted with menu closed', () => {
+  const transforming = start(initial(), 'transform');
+  const { changes, contextMenu } = petButton(transforming);
+  contextMenu();
+  assert.deepEqual(changes, []);
+});
+
+test('AstroBotSvg renders Proposal A articulated forms, mid-transform rigs, walking, jetpack, dizzy and compact sleep', () => {
+  // Mid-transform 1 -> 2 shows V-Fin deploying while retaining visor & 4-point star core.
+  const tx12 = render('transform', 'right', {
+    form: 1,
+    transformFrom: 1,
+    transformTo: 2,
+    progress: 0.58,
+  });
+  assert.ok(tx12.includes('data-transform="1-2"'));
+  assert.match(tx12, /site-pet-mecha-vfin/);
+  assert.match(tx12, /site-pet-mecha-core/);
+
+  // Mid-transform 2 -> 3 deploys upper V-Fin, Psycho-Frame veins, railguns, 6 wings & plasma blades.
+  const tx23 = render('transform', 'right', {
+    form: 2,
+    transformFrom: 2,
+    transformTo: 3,
+    progress: 0.82,
+  });
+  assert.ok(tx23.includes('data-transform="2-3"'));
+  assert.match(tx23, /site-pet-mecha-vfin-upper/);
+  assert.match(tx23, /site-pet-mecha-vein/);
+  assert.equal(tx23.match(/site-pet-mecha-railgun/g)?.length, 2);
+  assert.equal(tx23.match(/site-pet-mecha-wing"/g)?.length, 6);
+  assert.match(tx23, /site-pet-mecha-plasma/);
+
+  // Form 2 & Form 3 normal poses keep exact flame counts, walking hover-glide, dizzy & compact sleep.
+  for (const form of [2, 3]) {
+    const walk = render('walk', 'left', { form });
+    assert.ok(walk.includes(`data-form="${form}"`));
+    assert.match(walk, /translate\(68 0\) scale\(-1 1\)/);
+    assert.match(walk, /site-pet-hover-glide/);
+
+    const ignition = render('jetpack', 'right', { form, progress: 0.13 });
+    const airborne = render('jetpack', 'right', { form, y: 78 });
+    assert.equal(ignition.match(/site-pet-flame/g)?.length, 4);
+    assert.equal(airborne.match(/site-pet-flame/g)?.length, 2);
+
+    const dizzy = render('dizzy', 'right', { form });
+    assert.equal(dizzy.match(/site-pet-spiral/g)?.length, 2);
+    assert.equal(dizzy.match(/site-pet-star/g)?.length, 3);
+
+    const sleepDock = render('sleep', 'right', { form, petHeight: 32 });
+    assert.doesNotMatch(sleepDock, /site-pet-mecha-railgun|site-pet-mecha-plasma/);
+  }
 });

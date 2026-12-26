@@ -2,6 +2,8 @@ import type {
   PetActionId,
   PetBounce,
   PetFlameIntensity,
+  PetFormId,
+  PetFormMeta,
   PetJetpackVariant,
   PetPrefs,
   PetSpeechContext,
@@ -14,6 +16,93 @@ export const DEFAULT_PET_CHARACTER_ID = 'astro-bot';
 export const DESKTOP_PET_SIZE = { petWidth: 68, petHeight: 78 };
 export const MOBILE_PET_SIZE = { petWidth: 56, petHeight: 64 };
 export const PET_MARGIN = 16;
+
+export const PET_FORM_META: Record<PetFormId, PetFormMeta> = {
+  1: {
+    id: 1,
+    code: 'Astro-01',
+    name: '初始形态',
+    nextActionLabel: '装甲着装 · 战术高达态',
+  },
+  2: {
+    id: 2,
+    code: 'Astro-02',
+    name: '战术高达态',
+    nextActionLabel: '裂甲展开 · 裂甲星翼态',
+  },
+  3: {
+    id: 3,
+    code: 'Astro-03',
+    name: '裂甲星翼态',
+    nextActionLabel: '翼舱收纳 · 初始形态',
+  },
+};
+
+export function nextPetForm(form: PetFormId): PetFormId {
+  return form === 1 ? 2 : form === 2 ? 3 : 1;
+}
+
+export function transformDuration(from: PetFormId, to: PetFormId): number {
+  if (from === 1 && to === 2) return 2200;
+  if (from === 2 && to === 3) return 2600;
+  return 1900;
+}
+
+export function transformCommitProgress(from: PetFormId, to: PetFormId): number {
+  return from === 3 && to === 1 ? 0.5 : 0.56;
+}
+
+const FORM1_MAX_WAIT_MS = 45_000;
+
+export function scheduleNextFormCheck(
+  form: PetFormId,
+  nowMs: number,
+  rng: Random = Math.random
+): number {
+  if (form === 1) return nowMs + 22_000 + rng() * 14_000;
+  if (form === 2) return nowMs + 30_000 + rng() * 15_000;
+  return nowMs + 25_000 + rng() * 15_000;
+}
+
+export function shouldTriggerAutoTransform(
+  state: PetState,
+  nowMs: number,
+  rng: Random = Math.random
+): boolean {
+  if (
+    state.action === 'sleep' ||
+    state.action === 'transform' ||
+    state.action === 'dragged' ||
+    state.action === 'dizzy' ||
+    state.falling ||
+    state.y > 0
+  ) {
+    return false;
+  }
+  if (nowMs < state.nextFormCheckAt) return false;
+  if (state.form === 1) {
+    if (nowMs - state.formChangedAt >= FORM1_MAX_WAIT_MS) return true;
+    return rng() < 0.55;
+  }
+  return true;
+}
+
+export function advancePetFormImmediate(
+  state: PetState,
+  nowMs: number,
+  rng: Random = Math.random
+): PetState {
+  const nextForm = nextPetForm(state.form);
+  return {
+    ...state,
+    form: nextForm,
+    formChangedAt: nowMs,
+    nextFormCheckAt: scheduleNextFormCheck(nextForm, nowMs, rng),
+    transformFrom: undefined,
+    transformTo: undefined,
+    transformSpoke: undefined,
+  };
+}
 
 type Random = () => number;
 type PrefsStorage = {
@@ -67,13 +156,17 @@ export function clampPetPosition(
 export function createInitialPetState(
   viewportWidth: number,
   petWidth: number,
-  nowMs: number
+  nowMs: number,
+  rng: Random = Math.random
 ): PetState {
   const x = clampX(0.8 * (viewportWidth - petWidth), viewportWidth, petWidth);
   return {
     x,
     y: 0,
     direction: 'left',
+    form: 1,
+    formChangedAt: nowMs,
+    nextFormCheckAt: scheduleNextFormCheck(1, nowMs, rng),
     action: 'idle',
     actionStartedAt: nowMs,
     actionEndsAt: nowMs + 3600,
@@ -138,9 +231,43 @@ const actions: Record<PetActionId, string[]> = {
   walk: ['开始巡逻，左、右、左！', '去屏幕那头看看。'],
   wave: ['嗨，收到你的信号啦！', '你好呀，击个掌！', '看见我挥手了吗？'],
   jetpack: ['三、二、一，点火！', '双引擎启动，起飞！', '借一点星光，飞喽！'],
+  transform: ['装甲同步中，准备变形！', '星核能源接入，形态切换！'],
   dizzy: ['天旋地转…好多小星星…', '推力开太猛了，让我坐着缓一缓…', '陀螺仪彻底晕菜了…'],
   dragged: ['哇，失重了！', '轻一点，我的天线怕痒。', '抓稳啦，要去哪儿？'],
   sleep: ['进入休眠舱，晚安。', '低功耗模式开启。'],
+};
+const form2Actions: Partial<Record<PetActionId, string[]>> = {
+  idle: ['战术装甲在线，观测站全境警戒。', '外甲气压正常，随时准备出击。'],
+  walk: ['战术高达态高速巡逻中！', '切角装甲校准完成，加快巡航！'],
+  wave: ['战术敬礼！收到你的指令啦！', '虽然套了机甲，击掌还是要温柔点～'],
+  jetpack: ['战术推进器全开，升空！', '双翼柄点火，高机动起飞！'],
+  dizzy: ['护目镜转成圈圈了…让我缓一缓…', '战术陀螺仪过载啦…'],
+  dragged: ['喂，别拎我的金色 V 天线！', '战术装甲也不能防空手抓举呀！'],
+};
+const form3Actions: Partial<Record<PetActionId, string[]>> = {
+  idle: ['六片星翼待命，星核输出平稳。', '裂甲光脉充盈，静待下一次巡航。'],
+  walk: ['裂甲星翼微悬滑行，巡逻效率拉满！', '全装翼舱展开中，沿视口低空巡航～'],
+  wave: ['星翼展开向你致意！酷不酷？', '全武装形态，照样给你挥挥手～'],
+  jetpack: ['六翼光刃全开，全速突进！', '星核反应炉满载，起飞！'],
+  dizzy: ['六片翅膀都转打结了…先坐下歇会儿…', '星核有点晕头转向，稍等重启…'],
+  dragged: ['全装机甲被拎起来了好没面子呀！', '小心翼舱刮到天花板，轻点放我下来！'],
+};
+const transformLines: Record<PetFormId, string[]> = {
+  1: [
+    '翼舱逐片折叠收纳，切回节能巡逻态～',
+    '装甲回收完毕，轻装上阵更轻松！',
+    '呼——裂甲模式冷却完成，回归初始形态。',
+  ],
+  2: [
+    '战术高达装甲逐片锁定，V 字天线展开！',
+    '切角外甲着装完毕，进入高机动巡逻态！',
+    '检测到星核充能，战术高达态上线！',
+  ],
+  3: [
+    '裂甲星翼全开——六片机械翼舱与双轨炮上线！',
+    '星核超限突破！冰青裂甲光脉全面贯通！',
+    '全装翼舱展开完毕，进入最高巡航形态！',
+  ],
 };
 const flightLines: Record<PetJetpackVariant, string[]> = {
   misfire: ['咳咳，引擎哑火了…', '燃料好像不太够，刚才那下不算！', '推进器打了个喷嚏…'],
@@ -149,7 +276,7 @@ const flightLines: Record<PetJetpackVariant, string[]> = {
 };
 const wake = ['伸个懒腰，满电归队！', '早安，休眠舱已解锁！', '我醒啦，继续陪你逛。'];
 
-type SpeechCue = 'wake' | 'route' | 'action';
+type SpeechCue = 'wake' | 'route' | 'action' | 'transform';
 
 export function resolvePetSpeech(
   context: PetSpeechContext,
@@ -157,7 +284,7 @@ export function resolvePetSpeech(
   rng: Random = Math.random,
   cue?: SpeechCue
 ): string {
-  const { pathname, themeId, hour, action } = context;
+  const { pathname, themeId, hour, action, form = 1 } = context;
   const route = routes['/' + pathname.split('/')[1]] ?? routes['/'];
   const time =
     hour < 5 || hour >= 23
@@ -168,16 +295,24 @@ export function resolvePetSpeech(
           ? ['午后好，起来活动一下吧。', '下午茶时间，给自己充点电。']
           : ['晚上好，今天辛苦啦。', '夜幕降临，导航灯亮起来了。'];
   const theme = Array.isArray(themes[themeId]) ? themes[themeId] : [];
+  const formActionPool =
+    form === 3
+      ? (form3Actions[action] ?? actions[action])
+      : form === 2
+        ? (form2Actions[action] ?? actions[action])
+        : actions[action];
   const pool =
     cue === 'wake'
       ? wake
       : cue === 'route'
         ? route
-        : action === 'jetpack' && context.jetpackVariant
-          ? flightLines[context.jetpackVariant]
-          : cue === 'action' || action === 'jetpack' || action === 'dragged' || action === 'dizzy'
-            ? actions[action]
-            : [...actions[action], ...route, ...time, ...theme];
+        : cue === 'transform' || action === 'transform'
+          ? transformLines[context.transformTo ?? form]
+          : action === 'jetpack' && context.jetpackVariant
+            ? flightLines[context.jetpackVariant]
+            : cue === 'action' || action === 'jetpack' || action === 'dragged' || action === 'dizzy'
+              ? formActionPool
+              : [...formActionPool, ...route, ...time, ...theme];
   const choices = pool.filter((line) => line !== lastSpeech);
   return choices[Math.floor(rng() * choices.length)] ?? choices[0];
 }
@@ -195,7 +330,14 @@ export function speak(
       ? undefined
       : state.jetpackVariant;
   const speech = resolvePetSpeech(
-    { ...context, action: state.action, jetpackVariant },
+    {
+      ...context,
+      action: state.action,
+      form: state.form,
+      transformFrom: state.transformFrom,
+      transformTo: state.transformTo,
+      jetpackVariant,
+    },
     state.lastSpeech,
     rng,
     cue
@@ -228,6 +370,21 @@ export function startPetAction(
   rng: Random = Math.random,
   options: { release?: boolean; variant?: PetJetpackVariant; viewport?: PetViewport } = {}
 ): PetState {
+  if (action === 'transform' && state.action === 'transform') return state;
+  // If an in-progress transformation is interrupted (e.g. drag/sleep), settle
+  // its form cleanly according to whether mechanical lock-in already passed.
+  let form: PetFormId = state.form ?? 1;
+  let formChangedAt = state.formChangedAt ?? nowMs;
+  let nextFormCheckAt = state.nextFormCheckAt ?? scheduleNextFormCheck(form, nowMs, rng);
+  if (state.action === 'transform' && state.transformTo) {
+    const p = actionProgress(state, nowMs);
+    const from = state.transformFrom ?? form;
+    if (p >= transformCommitProgress(from, state.transformTo)) {
+      form = state.transformTo;
+      formChangedAt = nowMs;
+      nextFormCheckAt = scheduleNextFormCheck(form, nowMs, rng);
+    }
+  }
   const jetpackVariant =
     action === 'jetpack'
       ? (options.variant ?? pickJetpackVariant(state.lastJetpackVariant, rng))
@@ -238,21 +395,29 @@ export function startPetAction(
       : clampX(state.x, viewportWidth, petWidth);
   const release =
     (action === 'idle' && (options.release || state.action === 'dragged')) ||
-    (state.y > 0 && (action === 'idle' || action === 'wave' || action === 'walk'));
+    (state.y > 0 &&
+      (action === 'idle' || action === 'wave' || action === 'walk' || action === 'transform'));
   const y = action === 'dragged' || release ? state.y : 0;
   let targetX = x;
   let duration = Infinity;
   let peakHeight = 0;
   let cruisePeakRatio: number | undefined;
   let vx = 0;
+  let transformFrom: PetFormId | undefined;
+  let transformTo: PetFormId | undefined;
   if (action === 'walk') {
     const left = x - PET_MARGIN;
     const right = clampX(viewportWidth, viewportWidth, petWidth) - x;
     const min = Math.min(90, Math.max(left, right));
     const sign = left < min ? 1 : right < min ? -1 : rng() < 0.5 ? -1 : 1;
     const distance = min + rng() * ((sign < 0 ? left : right) - min);
+    const speedScale = form === 3 ? 1.32 : form === 2 ? 1.18 : 1;
     targetX = x + sign * distance;
-    duration = Math.max(250, (distance * 1000) / (65 + 30 * rng()));
+    duration = Math.max(250, (distance * 1000) / ((65 + 30 * rng()) * speedScale));
+  } else if (action === 'transform') {
+    transformFrom = form;
+    transformTo = nextPetForm(form);
+    duration = transformDuration(transformFrom, transformTo);
   } else if (jetpackVariant === 'misfire') {
     duration = 2200 + rng() * 400;
     peakHeight = 26 + rng() * 22;
@@ -290,6 +455,12 @@ export function startPetAction(
     ...state,
     x,
     y,
+    form,
+    formChangedAt,
+    nextFormCheckAt,
+    transformFrom,
+    transformTo,
+    transformSpoke: action === 'transform' ? false : undefined,
     action,
     previousAction: state.action,
     startX: x,
@@ -313,7 +484,10 @@ export function startPetAction(
     falling: release && y > 0,
     fallSpeed: 0,
     thrusterActive: false,
-    ...((action === 'sleep' || action === 'dizzy') && { speech: null, speechEndsAt: 0 }),
+    ...((action === 'sleep' || action === 'dizzy' || action === 'transform') && {
+      speech: null,
+      speechEndsAt: 0,
+    }),
   };
 }
 
@@ -542,6 +716,29 @@ function stepOverdrive(
   };
 }
 
+function stepTransform(state: PetState, p: number, view: PetViewport): PetState {
+  const from = state.transformFrom ?? state.form;
+  const to = state.transformTo ?? nextPetForm(from);
+  const scale = view.petHeight / 78;
+  const seg = (a: number, b: number) => Math.max(0, Math.min(1, (p - a) / (b - a)));
+  let liftUnits = 0;
+  if (from === 1 && to === 2) {
+    liftUnits = 8.5 * Math.sin(Math.PI * smooth(seg(0.24, 0.9)));
+  } else if (from === 2 && to === 3) {
+    liftUnits = Math.max(0, 15.5 * (smooth(seg(0.16, 0.44)) - smooth(seg(0.78, 0.98))));
+  } else {
+    liftUnits = 9 * smooth(seg(0.02, 0.22)) * (1 - smooth(seg(0.72, 0.98)));
+  }
+  const y =
+    p >= 0.98 ? 0 : Math.min(Math.max(0, view.height - view.petHeight - 80), liftUnits * scale);
+  return {
+    ...state,
+    y,
+    falling: false,
+    ...thrust('none'),
+  };
+}
+
 export function stepPetState(
   state: PetState,
   dtMs: number,
@@ -564,7 +761,11 @@ export function stepPetState(
     state = startPetAction(state, 'idle', width, petWidth, nowMs, rng, { release: true });
   }
 
-  if (state.y > 0 && state.action !== 'jetpack') {
+  if (
+    state.y > 0 &&
+    state.action !== 'jetpack' &&
+    (state.action !== 'transform' || state.falling)
+  ) {
     // Short substeps keep a dropped frame from skipping the braking zone.
     let { y, fallSpeed } = state;
     for (let remaining = dtMs; remaining > 0 && y > 0; remaining -= 16) {
@@ -573,8 +774,8 @@ export function stepPetState(
       if (y <= 44) fallSpeed = Math.min(fallSpeed, 28 + 6 * y);
       y = Math.max(0, y - fallSpeed * dt);
     }
-    // An interrupted flight lands before the walk clock starts.
-    const delay = state.action === 'walk' ? dtMs : 0;
+    // An interrupted flight lands before the walk or transform clock starts.
+    const delay = state.action === 'walk' || state.action === 'transform' ? dtMs : 0;
     return {
       ...state,
       y,
@@ -591,6 +792,25 @@ export function stepPetState(
     const travel = walkProgress(p, state.actionEndsAt - state.actionStartedAt);
     const x = p === 1 ? state.targetX : state.startX + (state.targetX - state.startX) * travel;
     state = { ...state, x: clampX(x, width, petWidth) };
+  } else if (state.action === 'transform') {
+    state = stepTransform(state, p, viewport);
+    if (p >= 0.6 && !state.transformSpoke) {
+      state = { ...state, transformSpoke: true };
+      if (!muted) state = speak(state, speechContext, nowMs, rng, 'transform');
+    }
+    if (nowMs < state.actionEndsAt) return state;
+    const nextForm = state.transformTo ?? nextPetForm(state.form);
+    const committed: PetState = {
+      ...state,
+      y: 0,
+      form: nextForm,
+      formChangedAt: nowMs,
+      nextFormCheckAt: scheduleNextFormCheck(nextForm, nowMs, rng),
+      transformFrom: undefined,
+      transformTo: undefined,
+      transformSpoke: undefined,
+    };
+    return startPetAction(committed, 'idle', width, petWidth, nowMs, rng, { viewport });
   } else if (state.jetpackVariant === 'misfire') {
     if (p < 0.16 && state.tilt) return { ...state, tilt: settleTilt(state.tilt, dtMs) };
     const touchdown =
@@ -609,6 +829,9 @@ export function stepPetState(
     return muted ? dizzy : speak(dizzy, speechContext, nowMs, rng);
   }
   if (nowMs < state.actionEndsAt) return state;
+  if (shouldTriggerAutoTransform(state, nowMs, rng)) {
+    return startPetAction(state, 'transform', width, petWidth, nowMs, rng, { viewport });
+  }
   const action = state.action === 'dizzy' ? 'idle' : pickNextAutonomousAction(state.action, rng);
   const next = startPetAction(state, action, width, petWidth, nowMs, rng, { viewport });
   return !muted && !next.speech && action !== 'idle' && rng() < 0.25

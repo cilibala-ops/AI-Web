@@ -1,0 +1,172 @@
+/* Astro-Bot 3-form mecha evolution styles (Proposal A: 星蓝裂甲高达线)
+ * Kept isolated inside components/pet/ so frontend/src/index.css does not grow.
+ */
+
+.site-pet-stage {
+  --pet-mecha-cyan: #44faff;
+  --pet-mecha-plasma: #19e5ff;
+  --pet-mecha-blue: #2655a0;
+  --pet-mecha-blue-deep: #21478b;
+  --pet-mecha-gold: #ffcb42;
+  --pet-mecha-gold-hi: #fff5ae;
+  --pet-mecha-outline: #1b2538;
+  --pet-mecha-glow: rgba(68, 250, 255, 0.42);
+}
+
+[data-theme="porcelain"] .site-pet-stage {
+  /* Deepen cyan & blue contrast on light porcelain surfaces */
+  --pet-mecha-cyan: #0891b2;
+  --pet-mecha-plasma: #0284c7;
+  --pet-mecha-blue: #1d4ed8;
+  --pet-mecha-blue-deep: #1e3a8a;
+  --pet-mecha-gold: #eab308;
+  --pet-mecha-gold-hi: #fef08a;
+  --pet-mecha-outline: #0f172a;
+  --pet-mecha-glow: rgba(2, 132, 199, 0.28);
+}
+
+[data-theme="obsidian"] .site-pet-stage {
+  --pet-mecha-glow: rgba(68, 250, 255, 0.34);
+}
+
+.site-pet-robot[data-form="2"] .site-pet-chassis {
+  filter: drop-shadow(0 2px 3px rgba(4, 12, 32, 0.36)) drop-shadow(0 0 3px var(--pet-mecha-glow));
+}
+
+.site-pet-robot[data-form="3"] .site-pet-chassis {
+  filter: drop-shadow(0 2px 4px rgba(4, 12, 32, 0.4)) drop-shadow(0 0 6px var(--pet-mecha-glow));
+}
+
+[data-theme="porcelain"] .site-pet-robot[data-form="2"] .site-pet-chassis,
+[data-theme="porcelain"] .site-pet-robot[data-form="3"] .site-pet-chassis {
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.22));
+}
+
+/* Psycho-Frame glowing veins & reactor breathing */
+.site-pet-mecha-core {
+  animation: site-pet-mecha-reactor 2.6s ease-in-out infinite;
+}
+
+.site-pet-mecha-vein {
+  animation: site-pet-mecha-conduction 2.1s ease-in-out infinite;
+}
+
+[data-theme="porcelain"] .site-pet-mecha-vein {
+  filter: drop-shadow(0 0 0.65px #0f172a);
+}
+
+.site-pet-mecha-ring-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: site-pet-spin 6s linear infinite;
+}
+
+/* Subtle mechanical wing breathing & flight flare */
+.site-pet-mecha-wing-group {
+  transform-box: fill-box;
+  transform-origin: 100% 62%;
+  transition: transform 0.28s var(--settle);
+  animation: site-pet-mecha-wing-breathe 3.2s ease-in-out infinite alternate;
+}
+
+.site-pet-robot[data-action="jetpack"] .site-pet-mecha-wing-group {
+  animation-duration: 0.9s;
+  transform: rotate(7deg) scale(1.06);
+}
+
+.site-pet-robot[data-action="dizzy"] .site-pet-mecha-wing-group {
+  animation: none;
+  transform: rotate(-16deg) translateY(5px) scale(0.92);
+}
+
+.site-pet-mecha-plasma {
+  animation: site-pet-mecha-plasma 1.8s ease-in-out infinite alternate;
+}
+
+/* Form 3 hover-glide lift during walk patrol */
+.site-pet-robot[data-form="3"][data-action="walk"] .site-pet-hover-glide {
+  animation: site-pet-mecha-hover 1.6s ease-in-out infinite alternate;
+}
+
+.site-pet-form-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 9999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  line-height: 1.3;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+
+.site-pet-form-badge[data-form="2"] {
+  border-color: color-mix(in srgb, var(--pet-mecha-gold, #ffcb42) 48%, transparent);
+  color: var(--ink);
+}
+
+.site-pet-form-badge[data-form="3"] {
+  border-color: color-mix(in srgb, var(--pet-mecha-cyan, #44faff) 55%, transparent);
+  color: var(--ink);
+}
+
+@keyframes site-pet-mecha-reactor {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0.5px var(--pet-mecha-cyan));
+  }
+  50% {
+    filter: drop-shadow(0 0 2.2px var(--pet-mecha-cyan)) brightness(1.15);
+  }
+}
+
+@keyframes site-pet-mecha-conduction {
+  0%,
+  100% {
+    opacity: 0.84;
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 1px var(--pet-mecha-cyan));
+  }
+}
+
+@keyframes site-pet-mecha-wing-breathe {
+  from {
+    transform: rotate(-1.5deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+
+@keyframes site-pet-mecha-plasma {
+  from {
+    opacity: 0.68;
+  }
+  to {
+    opacity: 0.96;
+  }
+}
+
+@keyframes site-pet-mecha-hover {
+  from {
+    transform: translateY(-1.5px);
+  }
+  to {
+    transform: translateY(-3.8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-pet-mecha-core,
+  .site-pet-mecha-vein,
+  .site-pet-mecha-ring-spin,
+  .site-pet-mecha-wing-group,
+  .site-pet-mecha-plasma,
+  .site-pet-hover-glide {
+    animation: none !important;
+    transition: none !important;
+  }
+}

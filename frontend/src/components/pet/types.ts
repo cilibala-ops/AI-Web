@@ -1,16 +1,28 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-export type PetActionId = 'idle' | 'walk' | 'wave' | 'jetpack' | 'dragged' | 'sleep' | 'dizzy';
+export type PetFormId = 1 | 2 | 3;
+export type PetActionId =
+  'idle' | 'walk' | 'wave' | 'jetpack' | 'transform' | 'dragged' | 'sleep' | 'dizzy';
 export type PetDirection = 'left' | 'right';
 export type PetJetpackVariant = 'misfire' | 'cruise' | 'overdrive';
 export type PetFlameIntensity = 'none' | 'sputter' | 'normal' | 'overdrive';
+
+export interface PetFormMeta {
+  id: PetFormId;
+  code: string;
+  name: string;
+  nextActionLabel: string;
+}
 
 export interface PetSpeechContext {
   pathname: string;
   themeId: string;
   hour: number;
   action: PetActionId;
+  form?: PetFormId;
+  transformFrom?: PetFormId;
+  transformTo?: PetFormId;
   jetpackVariant?: PetJetpackVariant;
 }
 
@@ -53,6 +65,12 @@ export interface PetState {
   /** Height above the floor in CSS pixels. */
   y: number;
   direction: PetDirection;
+  form: PetFormId;
+  formChangedAt: number;
+  nextFormCheckAt: number;
+  transformFrom?: PetFormId;
+  transformTo?: PetFormId;
+  transformSpoke?: boolean;
   action: PetActionId;
   previousAction?: PetActionId;
   actionStartedAt: number;
@@ -85,6 +103,9 @@ export interface PetCharacterRenderProps {
   action: PetActionId;
   previousAction?: PetActionId;
   direction: PetDirection;
+  form?: PetFormId;
+  transformFrom?: PetFormId;
+  transformTo?: PetFormId;
   y: number;
   petHeight: number;
   progress: number;

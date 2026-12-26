@@ -8,15 +8,18 @@ import {
 } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../lib/theme';
+import './pet.css';
 import { getPetCharacter } from './characters/registry';
 import { PetActionMenu } from './PetActionMenu';
 import { PetSpeechBubble } from './PetSpeechBubble';
 import {
   actionProgress,
+  advancePetFormImmediate,
   clampPetPosition,
   createInitialPetState,
   DESKTOP_PET_SIZE,
   MOBILE_PET_SIZE,
+  PET_FORM_META,
   PET_MARGIN,
   readPetPrefs,
   speak,
@@ -157,6 +160,7 @@ export default function SitePet() {
           s.tilt !== 0 ||
           s.action === 'walk' ||
           s.action === 'jetpack' ||
+          s.action === 'transform' ||
           s.isDragging;
 
     function flushIdleClock(now = performance.now()): number {
@@ -197,6 +201,7 @@ export default function SitePet() {
           state.tilt !== 0 ||
           state.action === 'walk' ||
           state.action === 'jetpack' ||
+          state.action === 'transform' ||
           clock.current >= state.actionEndsAt ||
           (state.speech && clock.current >= state.speechEndsAt)
         ) {
@@ -331,12 +336,28 @@ export default function SitePet() {
     writePetPrefs(next);
   }
 
-  function perform(action: PetActionId, cue?: 'action' | 'wake') {
+  function perform(action: PetActionId, cue?: 'action' | 'wake' | 'transform') {
     syncClock.current?.();
     closeMenu();
     if (action === 'sleep' || cue === 'wake') save({ sleeping: action === 'sleep' });
     // Wake from the upright dock pose, even when sleep interrupted a spin.
     const state = cue === 'wake' ? { ...current.current, tilt: 0 } : current.current;
+    if (action === 'transform') {
+      if (reduced) {
+        const evolved = advancePetFormImmediate(state, clock.current);
+        update(
+          prefs.muted
+            ? evolved
+            : speak(evolved, context('transform'), clock.current, Math.random, 'transform')
+        );
+        return;
+      }
+      const next = startPetAction(state, 'transform', width, petWidth, clock.current, Math.random, {
+        viewport,
+      });
+      update(next);
+      return;
+    }
     const next = startPetAction(state, action, width, petWidth, clock.current, Math.random, {
       viewport,
     });
@@ -351,16 +372,18 @@ export default function SitePet() {
     function command(event: Event) {
       const detail = (event as CustomEvent).detail;
       const name = typeof detail === 'string' ? detail : detail?.action;
-      const action = name === 'fly' ? 'jetpack' : name;
+      const action = name === 'fly' ? 'jetpack' : name === 'evolve' ? 'transform' : name;
       if (action === 'wake') perform('wave', 'wake');
       else if (action === 'sleep') perform('sleep');
-      else if (action === 'jetpack' || action === 'wave' || action === 'walk') {
+      else if (action === 'transform') {
+        perform('transform', prefs.sleeping ? 'wake' : 'transform');
+      } else if (action === 'jetpack' || action === 'wave' || action === 'walk') {
         perform(action, prefs.sleeping ? 'wake' : 'action');
       }
     }
     window.addEventListener('observatory:pet-command', command);
     return () => window.removeEventListener('observatory:pet-command', command);
-  }, [prefs, viewport, context]);
+  }, [prefs, viewport, context, reduced]);
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary || event.button !== 0 || (event.pointerType === 'mouse' && event.ctrlKey))
@@ -409,6 +432,10 @@ export default function SitePet() {
         })
       );
     } else if (event.type === 'pointerup' && event.button === 0) {
+      if (current.current.action === 'transform') {
+        scheduleLoop.current?.();
+        return;
+      }
       // Pointer timestamps work for touch browsers that do not dispatch dblclick.
       const doubleTap = event.timeStamp - lastTap.current <= 350;
       lastTap.current = doubleTap ? -Infinity : event.timeStamp;
@@ -443,6 +470,7 @@ export default function SitePet() {
             <Renderer
               action="sleep"
               direction="right"
+              form={pet.form}
               y={0}
               petHeight={32}
               progress={0}
@@ -460,14 +488,14 @@ export default function SitePet() {
             aria-expanded={menu}
             className="site-pet-body pointer-events-auto absolute bottom-0 left-0 touch-none rounded-full cursor-grab active:cursor-grabbing"
             style={bodyStyle}
-            aria-label={`${character.name} 打招呼，双击起飞，右键打开快捷菜单`}
+            aria-label={`${character.name}（${PET_FORM_META[pet.form].name}）打招呼，双击起飞，右键打开快捷菜单`}
             onPointerDown={pointerDown}
             onPointerMove={pointerMove}
             onPointerUp={pointerEnd}
             onPointerCancel={pointerEnd}
             onLostPointerCapture={pointerEnd}
             onClick={(event) => {
-              if (event.detail === 0) perform('wave');
+              if (event.detail === 0 && current.current.action !== 'transform') perform('wave');
             }}
             onContextMenu={(event) => {
               event.preventDefault();
@@ -476,7 +504,13 @@ export default function SitePet() {
               // A touch long-press may already have started a primary press.
               press.current = null;
               lastTap.current = -Infinity;
-              if (state.action === 'jetpack' || state.falling || state.y > 0) return;
+              if (
+                state.action === 'jetpack' ||
+                state.action === 'transform' ||
+                state.falling ||
+                state.y > 0
+              )
+                return;
               if (state.action === 'walk') {
                 update(
                   startPetAction(state, 'idle', width, petWidth, clock.current, Math.random, {
@@ -491,9 +525,16 @@ export default function SitePet() {
               action={pet.falling && pet.action === 'walk' ? 'idle' : pet.action}
               previousAction={pet.previousAction}
               direction={pet.direction}
+              form={pet.form}
+              transformFrom={pet.transformFrom}
+              transformTo={pet.transformTo}
               y={pet.y}
               petHeight={petHeight}
-              progress={pet.action === 'jetpack' ? actionProgress(pet, clock.current) : 0}
+              progress={
+                pet.action === 'jetpack' || pet.action === 'transform'
+                  ? actionProgress(pet, clock.current)
+                  : 0
+              }
               bounceX={pet.bounceX?.elapsed}
               bounceY={pet.bounceY?.elapsed}
               tilt={pet.tilt}
@@ -506,12 +547,15 @@ export default function SitePet() {
             <PetActionMenu
               showTerminal={!pathname.startsWith('/admin')}
               character={character}
+              form={pet.form}
               muted={prefs.muted}
               viewport={viewport}
               x={pet.x}
               y={pet.y}
               trigger={trigger}
-              onAction={(action) => perform(action, 'action')}
+              onAction={(action) =>
+                perform(action, action === 'transform' ? 'transform' : 'action')
+              }
               onClose={closeMenu}
               onToggleMute={() => {
                 save({ muted: !prefs.muted });
@@ -523,6 +567,7 @@ export default function SitePet() {
             !prefs.muted && (
               <PetSpeechBubble
                 text={pet.speech}
+                form={pet.action === 'transform' ? (pet.transformTo ?? pet.form) : pet.form}
                 x={pet.x}
                 y={pet.y}
                 viewport={viewport}

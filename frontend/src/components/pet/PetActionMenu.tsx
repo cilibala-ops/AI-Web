@@ -1,9 +1,11 @@
-import { MessageCircle, MessageCircleOff, Moon, Terminal } from 'lucide-react';
+import { MessageCircle, MessageCircleOff, Moon, Sparkles, Terminal } from 'lucide-react';
 import { type RefObject, useEffect, useRef } from 'react';
-import type { PetActionId, PetCharacterSpec, PetViewport } from './types';
+import { PET_FORM_META } from './petEngine';
+import type { PetActionId, PetCharacterSpec, PetFormId, PetViewport } from './types';
 
 interface Props {
   character: PetCharacterSpec;
+  form: PetFormId;
   muted: boolean;
   x: number;
   y: number;
@@ -17,6 +19,7 @@ interface Props {
 
 export function PetActionMenu({
   character,
+  form,
   muted,
   x,
   y,
@@ -48,16 +51,18 @@ export function PetActionMenu({
     };
   }, [onClose, trigger]);
 
-  const width = Math.min(176, viewport.width - 24);
+  const width = Math.min(208, viewport.width - 24);
   const left = Math.max(
     12,
     Math.min(x + viewport.petWidth / 2 - width / 2, viewport.width - width - 12)
   );
-  const above = viewport.height - y - viewport.petHeight - 10;
+  const crownOffset = form === 3 ? 16 : form === 2 ? 8 : 0;
+  const above = viewport.height - y - viewport.petHeight - 10 - crownOffset;
   const below = y - 10;
   const position =
     above >= below ? { bottom: viewport.height - above } : { top: viewport.height - below };
   const BubbleIcon = muted ? MessageCircleOff : MessageCircle;
+  const formMeta = PET_FORM_META[form];
 
   return (
     <div
@@ -67,8 +72,11 @@ export function PetActionMenu({
       className="site-pet-menu site-pet-glass pointer-events-auto absolute overflow-y-auto overscroll-contain rounded-2xl border border-line-strong bg-surface p-1.5 text-xs text-ink shadow-xl"
       style={{ left, width, maxHeight: Math.max(above, below) - 12, ...position }}
     >
-      <div className="px-2 py-1 font-mono text-[11px] tracking-wider text-ink-muted">
-        {character.model}
+      <div className="flex items-center justify-between gap-2 px-2 py-1">
+        <span className="font-mono text-[11px] tracking-wider text-ink-muted">{formMeta.code}</span>
+        <span className="site-pet-form-badge" data-form={form}>
+          {formMeta.name}
+        </span>
       </div>
       {character.actions.map(({ id, label, icon: Icon }) => (
         <button type="button" key={id} onClick={() => onAction(id)}>
@@ -76,6 +84,10 @@ export function PetActionMenu({
           {label}
         </button>
       ))}
+      <button type="button" onClick={() => onAction('transform')}>
+        <Sparkles />
+        {formMeta.nextActionLabel}
+      </button>
       <div className="my-1 border-t border-line" />
       {showTerminal && (
         <button
