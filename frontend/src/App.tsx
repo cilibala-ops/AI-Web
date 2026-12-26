@@ -14,9 +14,11 @@ import { Footer } from './components/layout/Footer';
 import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
 import { Navbar } from './components/layout/Navbar';
 import { api, type BootstrapPayload, readSWRCache, subscribeBootstrap } from './lib/api';
+import { etfApi } from './lib/etfApi';
 import { PresenceProvider } from './lib/presence';
 import {
   loadChangelogPage,
+  loadEtfPage,
   loadFundsPage,
   loadHomePage,
   loadLabPage,
@@ -172,6 +174,10 @@ const RadarPage = lazyWithRetry(() => {
   void api.prefetchRadar();
   return loadRadarPage();
 });
+const EtfPage = lazyWithRetry(() => {
+  etfApi.prefetch();
+  return loadEtfPage();
+});
 const NotesPage = lazyWithRetry(() => {
   void api.prefetchNotes();
   return loadNotesPage();
@@ -220,6 +226,7 @@ function resolveDocumentTitle(pathname: string, brand: string, brandSub: string)
   if (pathname.startsWith('/funds')) return `QDII 限购监控 · ${brand}`;
   if (pathname.startsWith('/stocks')) return `个股研报 · ${brand}`;
   if (pathname.startsWith('/radar')) return `市场雷达 · ${brand}`;
+  if (pathname.startsWith('/etf')) return `汪汪队 ETF 跟踪器 · ${brand}`;
   if (pathname.startsWith('/notes')) return `笔记 · ${brand}`;
   if (pathname.startsWith('/projects')) return `项目 · ${brand}`;
   if (pathname.startsWith('/changelog')) return `改动日志 · ${brand}`;
@@ -268,6 +275,7 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
             <Route path="/lab" element={<LabPage />} />
             <Route path="/funds" element={<FundsPage />} />
             <Route path="/radar" element={<RadarPage />} />
+            <Route path="/etf" element={<EtfPage />} />
             <Route path="/stocks" element={<StocksPage />} />
             <Route path="/notes" element={<NotesPage />} />
             <Route path="/notes/:slug" element={<NoteDetailPage />} />

@@ -272,6 +272,44 @@ CREATE TABLE IF NOT EXISTS radar_sync_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_radar_sync_logs_created
 	ON radar_sync_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS etf_config (
+	key TEXT PRIMARY KEY,
+	value_json TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS etf_baselines (
+	code TEXT PRIMARY KEY,
+	baseline_date TEXT NOT NULL DEFAULT '',
+	payload_json TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS etf_daily_shares (
+	code TEXT NOT NULL,
+	trade_date TEXT NOT NULL,
+	shares_yi REAL NOT NULL,
+	close_price REAL NOT NULL DEFAULT 0,
+	turnover_yi REAL NOT NULL DEFAULT 0,
+	source TEXT NOT NULL DEFAULT 'qt',
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY(code, trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_etf_daily_shares_date
+	ON etf_daily_shares(trade_date DESC);
+
+CREATE TABLE IF NOT EXISTS etf_sync_logs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	mode TEXT NOT NULL,
+	trigger TEXT NOT NULL DEFAULT 'schedule',
+	status TEXT NOT NULL,
+	message TEXT NOT NULL DEFAULT '',
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_etf_sync_logs_created
+	ON etf_sync_logs(created_at DESC);
 `
 	_, err := conn.Exec(schema)
 	if err != nil {

@@ -92,11 +92,12 @@ test('desktop NAV_ENTRIES uses 5-slot structure with Home and Changelog directly
   assert.equal(NAV_ENTRIES[4].type === 'link' && NAV_ENTRIES[4].label, '改动日志');
 });
 
-test('desktop and mobile navigation cover all 8 primary public channels without forbidden English badges', () => {
+test('desktop and mobile navigation cover all 9 primary public channels without forbidden English badges', () => {
   const expectedChannels = [
     '/',
     '/funds',
     '/radar',
+    '/etf',
     '/stocks',
     '/notes',
     '/projects',
@@ -163,6 +164,7 @@ test('isNavPathActive and isNavEntryActive highlight exact top-level slot across
   assert.deepEqual(activeIds('/'), ['home']);
   assert.deepEqual(activeIds('/funds'), ['invest']);
   assert.deepEqual(activeIds('/radar'), ['invest']);
+  assert.deepEqual(activeIds('/etf'), ['invest']);
   assert.deepEqual(activeIds('/stocks'), ['invest']);
   assert.deepEqual(activeIds('/notes'), ['create']);
   assert.deepEqual(activeIds('/notes/my-article'), ['create']);

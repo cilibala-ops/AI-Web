@@ -98,6 +98,7 @@ test('parser accepts only known commands, internal routes and pet actions', () =
   }
   assert.deepEqual(parseCommand(' OPEN  Lab '), { name: 'open', arg: 'lab' });
   assert.deepEqual(parseCommand('open radar'), { name: 'open', arg: 'radar' });
+  assert.deepEqual(parseCommand('open etf'), { name: 'open', arg: 'etf' });
   assert.deepEqual(parseCommand('pet fly'), { name: 'pet', arg: 'fly' });
   for (const invalid of [
     'open',

@@ -1,6 +1,7 @@
 export type NavIconKey =
   | 'funds'
   | 'radar'
+  | 'etf'
   | 'stocks'
   | 'notes'
   | 'projects'
@@ -85,6 +86,13 @@ export const INVEST_GROUP: NavGroupDef = {
       label: '市场雷达',
       shortDesc: '宏观温度',
       desc: '宏观周期、股债利差与双动量温度计',
+    },
+    {
+      to: '/etf',
+      icon: 'etf',
+      label: '汪汪队 ETF',
+      shortDesc: '资金动向',
+      desc: '宽基 ETF 同时点放量倍数、主动净买入与场内份额追踪',
     },
     {
       to: '/stocks',
@@ -187,7 +195,7 @@ export const MOBILE_NAV_SECTIONS: readonly MobileNavSection[] = [
   {
     id: 'invest',
     eyebrow: '01 / 投研观测',
-    columns: 3,
+    columns: 2,
     items: INVEST_GROUP.items.map(({ to, icon, label, shortDesc }) => ({
       to,
       icon,

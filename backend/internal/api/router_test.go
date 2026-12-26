@@ -25,6 +25,7 @@ import (
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/db"
+	"observatory/internal/etf"
 	"observatory/internal/funds"
 	"observatory/internal/kline"
 	"observatory/internal/mailer"
@@ -53,7 +54,7 @@ func testServer(t *testing.T) *Server {
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
 	vis := visitors.NewService(conn, noopGeoResolver{})
-	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), stocks.NewService(conn, nil, nil), kline.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), etf.NewService(conn, nil), stocks.NewService(conn, nil, nil), kline.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -88,7 +89,7 @@ func TestOriginPolicy(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ method, path string }{
-		{"POST", "/api/kline/sessions"}, {"POST", "/api/presence/ping"}, {"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"},
+		{"POST", "/api/kline/sessions"}, {"POST", "/api/etf/live-refresh"}, {"POST", "/api/presence/ping"}, {"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		r.Header.Set("Origin", "https://public.example.evil.example")

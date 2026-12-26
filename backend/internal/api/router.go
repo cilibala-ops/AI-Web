@@ -20,6 +20,7 @@ import (
 	"observatory/internal/changelog"
 	"observatory/internal/config"
 	"observatory/internal/content"
+	"observatory/internal/etf"
 	"observatory/internal/funds"
 	"observatory/internal/kline"
 	"observatory/internal/ndx"
@@ -42,6 +43,7 @@ type Server struct {
 	ndxSvc         *ndx.Service
 	stocksSvc      *stocks.Service
 	radarSvc       *radar.Service
+	etfSvc         *etf.Service
 	klineSvc       *kline.Service
 	subSvc         *funds.SubscriptionService
 	changelog      *changelog.Service
@@ -64,6 +66,7 @@ func NewServer(
 	fundSvc *funds.Service,
 	ndxSvc *ndx.Service,
 	radarSvc *radar.Service,
+	etfSvc *etf.Service,
 	stocksSvc *stocks.Service,
 	klineSvc *kline.Service,
 	subSvc *funds.SubscriptionService,
@@ -82,6 +85,7 @@ func NewServer(
 		fundService:    fundSvc,
 		ndxSvc:         ndxSvc,
 		radarSvc:       radarSvc,
+		etfSvc:         etfSvc,
 		stocksSvc:      stocksSvc,
 		klineSvc:       klineSvc,
 		subSvc:         subSvc,
@@ -166,6 +170,8 @@ func (s *Server) Router() http.Handler {
 		r.Post("/stocks/chains/refresh", s.handleStocksLive)
 		read("/radar", s.handleGetRadar)
 		r.Post("/radar/live-refresh", s.handleRadarLiveRefresh)
+		read("/etf", s.handleGetETF)
+		r.Post("/etf/live-refresh", s.handleETFLiveRefresh)
 		r.Get("/presence/stream", s.handleStream)
 		r.Post("/presence/ping", s.handlePing)
 		read("/visitors/globe", s.handleGlobe)
@@ -226,6 +232,13 @@ func (s *Server) Router() http.Handler {
 				r.Put("/config", s.handleAdminSaveRadarConfig)
 				r.Post("/sync", s.handleAdminSyncRadar)
 				r.Post("/reset", s.handleAdminResetRadar)
+			})
+			r.Route("/etf", func(r chi.Router) {
+				r.Get("/", s.handleAdminGetETF)
+				r.Put("/config", s.handleAdminSaveETFConfig)
+				r.Post("/sync", s.handleAdminSyncETF)
+				r.Post("/reset", s.handleAdminResetETF)
+				r.Delete("/cache", s.handleAdminClearETFCache)
 			})
 			r.Get("/server-metrics", s.handleAdminServerMetrics)
 			r.Get("/visitors", s.handleAdminVisitors)
@@ -339,7 +352,7 @@ func needsOriginCheck(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		path := r.URL.Path
-		return strings.HasPrefix(path, "/api/metrics/") || path == "/api/auth/verify" || strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/stocks") || strings.HasPrefix(path, "/api/radar") || strings.HasPrefix(path, "/api/kline") || path == "/api/auth/logout"
+		return strings.HasPrefix(path, "/api/metrics/") || path == "/api/auth/verify" || strings.HasPrefix(path, "/api/presence/") || strings.HasPrefix(path, "/api/admin/") || strings.HasPrefix(path, "/api/funds") || strings.HasPrefix(path, "/api/stocks") || strings.HasPrefix(path, "/api/radar") || strings.HasPrefix(path, "/api/etf") || strings.HasPrefix(path, "/api/kline") || path == "/api/auth/logout"
 	}
 	return false
 }

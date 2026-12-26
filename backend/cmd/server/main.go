@@ -17,6 +17,7 @@ import (
 	"observatory/internal/config"
 	"observatory/internal/content"
 	"observatory/internal/db"
+	"observatory/internal/etf"
 	"observatory/internal/funds"
 	"observatory/internal/kline"
 	"observatory/internal/mailer"
@@ -91,17 +92,19 @@ func main() {
 
 	radarSvc := radar.NewService(conn, nil)
 
+	etfSvc := etf.NewService(conn, nil)
+
 	stocksSvc := stocks.NewService(conn, radar.NewHTTPUpstream(), nil)
 
 	klineSvc := kline.NewService(conn, radar.NewHTTPUpstream())
 
 	pollers := []<-chan struct{}{
 		sysMonitor.Start(ctx), visitorSvc.Start(ctx), ndxSvc.Start(ctx), radarSvc.Start(ctx),
-		stocksSvc.Start(ctx), klineSvc.Start(ctx),
+		etfSvc.Start(ctx), stocksSvc.Start(ctx), klineSvc.Start(ctx),
 		fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute),
 	}
 
-	srv := api.NewServer(conn, fundSvc, ndxSvc, radarSvc, stocksSvc, klineSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
+	srv := api.NewServer(conn, fundSvc, ndxSvc, radarSvc, etfSvc, stocksSvc, klineSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)
 	httpServer := &http.Server{
 		Addr:              host + ":" + port,
 		Handler:           srv.Router(),

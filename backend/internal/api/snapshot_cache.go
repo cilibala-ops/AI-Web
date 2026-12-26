@@ -182,6 +182,11 @@ func (s *Server) snapshotVersion(r *http.Request) (snapshotVersion, bool) {
 		rev, ready := s.radarSvc.DashboardRevision()
 		v.data = rev
 		return v, ready
+	case "/api/etf":
+		if s.etfSvc == nil {
+			return v, false
+		}
+		v.data = s.etfSvc.Revision()
 	case "/api/stocks/13f", "/api/stocks/chains":
 		v.data = s.stocksSvc.Revision()
 	default:

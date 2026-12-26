@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BarChart3,
   BookOpen,
   ChartCandlestick,
   ChartSpline,
@@ -47,6 +48,7 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 const NAV_ICONS: Record<NavIconKey, ComponentType<{ className?: string }>> = {
   funds: PieChart,
   radar: Radar,
+  etf: BarChart3,
   stocks: ScanSearch,
   notes: BookOpen,
   projects: Code2,

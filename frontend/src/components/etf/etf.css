@@ -1,0 +1,114 @@
+/* ETF Tracker domain styles — 100% semantic tokens across all 4 themes */
+
+.etf-verdict-card {
+  position: relative;
+  border-left-width: 3px;
+  border-left-style: solid;
+}
+
+.etf-verdict-card[data-level="hot"] {
+  border-left-color: var(--gain);
+}
+
+.etf-verdict-card[data-level="mid"] {
+  border-left-color: var(--status-limited);
+}
+
+.etf-verdict-card[data-level="cool"] {
+  border-left-color: var(--line-strong);
+}
+
+.etf-ratio-track {
+  position: relative;
+  height: 6px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--line) 85%, transparent);
+  overflow: hidden;
+}
+
+.etf-ratio-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.etf-ratio-threshold {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 1.5px;
+  background: var(--ink-muted);
+  opacity: 0.7;
+}
+
+.etf-chart-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+}
+
+.etf-chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  min-width: 148px;
+  border-radius: 0.625rem;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.34);
+}
+
+[data-theme="porcelain"] .etf-chart-tooltip {
+  box-shadow: 0 10px 24px -10px rgb(15 23 42 / 0.16);
+}
+
+.etf-table-shell {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+}
+
+.etf-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: color-mix(in srgb, var(--surface-2) 96%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.etf-table tbody tr.etf-data-row:hover {
+  background: color-mix(in srgb, var(--surface-hover) 62%, transparent);
+}
+
+.etf-table tbody tr.etf-group-row {
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+}
+
+.etf-table tbody tr.etf-summary-row {
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+}
+
+.etf-live-pulse {
+  animation: etf-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes etf-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .etf-live-pulse {
+    animation: none;
+  }
+}

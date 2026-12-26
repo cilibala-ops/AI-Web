@@ -1,5 +1,6 @@
 import {
   Activity,
+  BarChart3,
   Briefcase,
   ChevronDown,
   Eye,
@@ -25,6 +26,7 @@ export type AdminTab =
   | 'site'
   | 'funds'
   | 'radar'
+  | 'etf'
   | 'stocks'
   | 'subscribers'
   | 'visitors'
@@ -100,6 +102,14 @@ export const ADMIN_TABS: readonly AdminTabMeta[] = [
     group: 'operations',
     groupLabel: '数据与监控',
     icon: Briefcase,
+  },
+  {
+    id: 'etf',
+    label: '汪汪队 ETF',
+    title: '汪汪队 ETF 管理',
+    group: 'operations',
+    groupLabel: '数据与监控',
+    icon: BarChart3,
   },
   {
     id: 'subscribers',

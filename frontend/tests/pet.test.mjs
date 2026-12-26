@@ -657,6 +657,7 @@ test('speech recognizes nested routes, themes, times, actions and wake-up withou
     '/': /档案/,
     '/funds': /限购/,
     '/radar': /雷达/,
+    '/etf': /汪汪队/,
     '/stocks': /研报/,
     '/lab': /实验室/,
     '/notes/abc': /笔记/,

@@ -102,10 +102,11 @@ async function main() {
     );
   }
 
-  // 5. Core public read-only APIs (Radar, Stocks, K-line, NDX, Changelog, Visitors Globe)
-  const [radarRes, stocks13fRes, stocksChainsRes, klineStatsRes, klineBoardRes, ndxRes, changelogRes, globeRes, adminGuardRes] =
+  // 5. Core public read-only APIs (Radar, ETF, Stocks, K-line, NDX, Changelog, Visitors Globe)
+  const [radarRes, etfRes, stocks13fRes, stocksChainsRes, klineStatsRes, klineBoardRes, ndxRes, changelogRes, globeRes, adminGuardRes, adminEtfGuardRes] =
     await Promise.all([
       fetchWithTimeout(`${siteUrl}/api/radar`),
+      fetchWithTimeout(`${siteUrl}/api/etf`),
       fetchWithTimeout(`${siteUrl}/api/stocks/13f`),
       fetchWithTimeout(`${siteUrl}/api/stocks/chains`),
       fetchWithTimeout(`${siteUrl}/api/kline/stats`),
@@ -114,12 +115,21 @@ async function main() {
       fetchWithTimeout(`${siteUrl}/api/changelog`),
       fetchWithTimeout(`${siteUrl}/api/visitors/globe`),
       fetchWithTimeout(`${siteUrl}/api/admin/server-metrics`),
+      fetchWithTimeout(`${siteUrl}/api/admin/etf`),
     ]);
 
   assert.equal(radarRes.status, 200, `/api/radar returned HTTP ${radarRes.status}`);
   const radar = await radarRes.json();
   assert.ok(Array.isArray(radar?.modules) && radar.modules.length > 0, '/api/radar modules missing');
   assert.ok(radar?.health && typeof radar.health === 'object', '/api/radar health missing');
+
+  assert.equal(etfRes.status, 200, `/api/etf returned HTTP ${etfRes.status}`);
+  const etfEtag = etfRes.headers.get('etag') || '';
+  assert.ok(etfEtag.startsWith('W/"'), `/api/etf missing weak ETag: ${etfEtag}`);
+  const etf = await etfRes.json();
+  assert.ok(Array.isArray(etf?.items) && etf.items.length >= 20, '/api/etf items missing or incomplete');
+  assert.ok(etf?.verdict && typeof etf.verdict === 'object', '/api/etf verdict missing');
+  assert.ok(etf?.coreSummary && typeof etf.coreSummary === 'object', '/api/etf coreSummary missing');
 
   assert.equal(stocks13fRes.status, 200, `/api/stocks/13f returned HTTP ${stocks13fRes.status}`);
   const stocks13f = await stocks13fRes.json();
@@ -154,6 +164,7 @@ async function main() {
   assert.equal(/"ip"\s*:/.test(globeText), false, '/api/visitors/globe leaked private ip field');
 
   assert.equal(adminGuardRes.status, 401, `/api/admin/server-metrics expected 401 without auth, got ${adminGuardRes.status}`);
+  assert.equal(adminEtfGuardRes.status, 401, `/api/admin/etf expected 401 without auth, got ${adminEtfGuardRes.status}`);
 
   console.log(`HTTPS /           -> 200 (title: ${title}, assets verified: ${new Set(assetMatches).size})`);
   console.log(`HTTPS /api/health -> ${JSON.stringify(health)}`);
@@ -161,7 +172,7 @@ async function main() {
     `HTTPS /api/boot   -> ${boot.site.brand} | funds ${summary.purchasableCount}/${summary.totalFunds} | notes ${boot.notes.length} | projects ${boot.projects.length}`
   );
   console.log(
-    `HTTPS domains     -> radar ${radar.modules.length} mods | 13f ${stocks13f.managers.length} mgrs | chains ${stocksChains.chains.length} | kline ${klineStats.synced}/${klineStats.total} | changelog ${changelog.entries.length} | admin 401`
+    `HTTPS domains     -> radar ${radar.modules.length} mods | etf ${etf.items.length} items | 13f ${stocks13f.managers.length} mgrs | chains ${stocksChains.chains.length} | kline ${klineStats.synced}/${klineStats.total} | changelog ${changelog.entries.length} | admin 401`
   );
   if (preDeployTotal !== null) {
     console.log(`Invariant check   -> totalFunds ${preDeployTotal} -> ${summary.totalFunds} (OK)`);

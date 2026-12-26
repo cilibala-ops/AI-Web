@@ -1,5 +1,6 @@
 import { api } from './api';
 import { changelogIntent, loadChangelogPage } from './changelogRoute';
+import { etfApi } from './etfApi';
 
 function saveData(): boolean {
   return Boolean(
@@ -38,6 +39,10 @@ export function loadStockXRay() {
 
 export function loadRadarPage() {
   return import('../pages/RadarPage').then((m) => ({ default: m.RadarPage }));
+}
+
+export function loadEtfPage() {
+  return import('../pages/EtfPage').then((m) => ({ default: m.EtfPage }));
 }
 
 export function loadNotesPage() {
@@ -146,6 +151,12 @@ export function prefetchRadarRoute() {
   void api.prefetchRadar();
 }
 
+export function prefetchEtfRoute() {
+  if (saveData()) return;
+  void loadEtfPage().catch(() => {});
+  etfApi.prefetch();
+}
+
 export function prefetchNotesRoute() {
   if (saveData()) return;
   void loadNotesPage().catch(() => {});
@@ -210,6 +221,7 @@ export const stocksIntent = makeIntent(() => prefetchStocksRoute('13f'));
 export const stocksChainIntent = makeIntent(() => prefetchStocksRoute('chain'));
 export const stocksXRayDefaultIntent = makeIntent(() => prefetchStocksRoute('xray'));
 export const radarIntent = makeIntent(prefetchRadarRoute);
+export const etfIntent = makeIntent(prefetchEtfRoute);
 export const notesIntent = makeIntent(prefetchNotesRoute);
 export const projectsIntent = makeIntent(prefetchProjectsRoute);
 export const labIntent = makeIntent(() => prefetchLabRoute());
@@ -248,6 +260,8 @@ export function navRouteIntent(to: string) {
       return stocksXRayDefaultIntent;
     case '/radar':
       return radarIntent;
+    case '/etf':
+      return etfIntent;
     case '/notes':
       return notesIntent;
     case '/projects':
