@@ -20,6 +20,7 @@ import {
   isAdminTab,
 } from '../components/admin/AdminSidebar';
 import { ThemeSwitcher } from '../components/layout/ThemeSwitcher';
+import { WormholePanelGlass } from '../components/layout/WormholePanelGlass';
 import {
   type AuthMe,
   api,
@@ -35,6 +36,7 @@ import {
   setStoredAdminSecret,
 } from '../lib/api';
 import { loadMarkdownRenderer } from '../lib/routePrefetch';
+import { isWormholeTheme, useTheme } from '../lib/theme';
 
 const MarkdownRenderer = lazy(loadMarkdownRenderer);
 const ChangelogPanel = lazy(() =>
@@ -123,6 +125,8 @@ const monoInputCls =
   'w-full border border-line bg-surface px-3 py-2 font-mono text-sm text-ink focus:border-accent focus:outline-none';
 
 export function AdminPage({ site }: { site?: SiteConfig | null }) {
+  const { themeId } = useTheme();
+  const wormhole = isWormholeTheme(themeId);
   const [searchParams, setSearchParams] = useSearchParams();
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
@@ -831,455 +835,191 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
 
         {/* Main Workspace */}
         <div className="wormhole-admin-stage min-w-0 flex-1">
-          {/* TAB 1: NOTES CMS */}
-          {tab === 'notes' && (
-            <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
-              <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
-                <div className="flex items-center justify-between border-b border-line-subtle p-4">
-                  <span className="font-mono text-xs text-ink-dim">
-                    笔记列表{loadedTabs.notes ? ` (${notes.length})` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={newNote}
-                    className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink"
-                  >
-                    <Plus className="h-3 w-3" />
-                    新建
-                  </button>
-                </div>
-                <div className="divide-y divide-line-subtle">
-                  {loadingTabs.notes && !loadedTabs.notes ? (
-                    <div className="px-4 py-8 text-center font-mono text-xs text-ink-dim">
-                      正在加载笔记列表…
-                    </div>
-                  ) : failedTabs.notes && !loadedTabs.notes ? (
-                    <div className="space-y-2 px-4 py-8 text-center text-xs text-ink-muted">
-                      <div>笔记列表加载失败</div>
-                      <button
-                        type="button"
-                        onClick={() => loadCoreTab('notes')}
-                        className="border border-line-strong px-3 py-1 text-xs text-ink hover:border-accent"
-                      >
-                        重新加载
-                      </button>
-                    </div>
-                  ) : loadedTabs.notes && notes.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-xs text-ink-dim">暂无笔记</div>
-                  ) : (
-                    notes.map((n) => (
-                      <button
-                        key={n.slug}
-                        type="button"
-                        disabled={saving}
-                        onClick={() => selectNote(n.slug)}
-                        className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
-                          editingNoteSlug === n.slug ? 'bg-surface-2' : ''
-                        }`}
-                      >
-                        <div className="truncate text-sm font-medium text-ink">{n.title}</div>
-                        <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
-                          <span>{n.category}</span>
-                          <span>{n.date}</span>
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <fieldset
-                disabled={saving || loadingNote}
-                className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60"
-              >
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      网址标识 *
-                    </label>
-                    <input
-                      value={noteForm.slug}
-                      onChange={(e) =>
-                        setNoteForm({ ...noteForm, slug: e.target.value.toLowerCase() })
-                      }
-                      placeholder="例如 my-note"
-                      className={monoInputCls}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      标题 *
-                    </label>
-                    <input
-                      value={noteForm.title}
-                      onChange={(e) => setNoteForm({ ...noteForm, title: e.target.value })}
-                      placeholder="文章标题"
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">日期</label>
-                    <input
-                      value={noteForm.date}
-                      onChange={(e) => setNoteForm({ ...noteForm, date: e.target.value })}
-                      className={monoInputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">分类</label>
-                    <input
-                      value={noteForm.category}
-                      onChange={(e) => setNoteForm({ ...noteForm, category: e.target.value })}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      标签（逗号分隔）
-                    </label>
-                    <input
-                      value={noteTagsText}
-                      onChange={(e) => setNoteTagsText(e.target.value)}
-                      placeholder="Go, QDII, 思考"
-                      className={inputCls}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">摘要</label>
-                    <input
-                      value={noteForm.summary}
-                      onChange={(e) => setNoteForm({ ...noteForm, summary: e.target.value })}
-                      placeholder="一句话摘要"
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      关联笔记的网址标识（逗号分隔）
-                    </label>
-                    <input
-                      value={noteRelatedText}
-                      onChange={(e) => setNoteRelatedText(e.target.value)}
-                      placeholder="例如 note-a, note-b"
-                      className={monoInputCls}
-                    />
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 text-xs text-ink-2">
-                  <input
-                    type="checkbox"
-                    checked={noteForm.featured}
-                    onChange={(e) => setNoteForm({ ...noteForm, featured: e.target.checked })}
-                    className="accent-accent"
-                  />
-                  设为精选
-                </label>
-
-                <div className="admin-editor-actions flex items-center justify-between border-y border-line-subtle py-2">
-                  <div
-                    className="admin-segmented flex gap-1 font-mono text-xs"
-                    role="group"
-                    aria-label="笔记显示模式"
-                  >
-                    {(
-                      [
-                        ['edit', '编辑'],
-                        ['split', '分栏'],
-                        ['preview', '预览'],
-                      ] as const
-                    ).map(([m, label]) => (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={notePreview === m}
-                        onClick={() => setNotePreview(m)}
-                        className={`px-2.5 py-1 uppercase ${
-                          notePreview === m ? 'bg-accent text-accent-ink' : 'text-ink-dim'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {saveFeedback?.tab === 'notes' && (
-                      <span
-                        className={`inline-flex items-center gap-1 font-mono text-xs ${
-                          saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
-                        }`}
-                      >
-                        {saveFeedback.type === 'error' ? (
-                          <ShieldAlert className="h-3.5 w-3.5" />
-                        ) : (
-                          <Check className="h-3.5 w-3.5" />
-                        )}
-                        {saveFeedback.text}
-                      </span>
-                    )}
-                    {editingNoteSlug && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteNote(editingNoteSlug)}
-                        className="inline-flex items-center gap-1 border border-danger-border px-3 py-1.5 text-xs text-danger hover:bg-danger-bg"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        删除
-                      </button>
-                    )}
+          {wormhole && <WormholePanelGlass />}
+          <div className="wormhole-admin-content">
+            {/* TAB 1: NOTES CMS */}
+            {tab === 'notes' && (
+              <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
+                <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
+                  <div className="flex items-center justify-between border-b border-line-subtle p-4">
+                    <span className="font-mono text-xs text-ink-dim">
+                      笔记列表{loadedTabs.notes ? ` (${notes.length})` : ''}
+                    </span>
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={handleSaveNote}
-                      className="inline-flex items-center gap-1.5 bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
+                      onClick={newNote}
+                      className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink"
                     >
-                      {saving ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : saveFeedback?.tab === 'notes' && saveFeedback.justSaved ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <Save className="h-3.5 w-3.5" />
-                      )}
-                      {saving
-                        ? '保存中...'
-                        : saveFeedback?.tab === 'notes' && saveFeedback.justSaved
-                          ? '已保存'
-                          : '保存发布'}
+                      <Plus className="h-3 w-3" />
+                      新建
                     </button>
                   </div>
-                </div>
-
-                <div className={`grid gap-4 ${notePreview === 'split' ? 'lg:grid-cols-2' : ''}`}>
-                  {notePreview !== 'preview' && (
-                    <textarea
-                      value={noteForm.content}
-                      onChange={(e) => setNoteForm({ ...noteForm, content: e.target.value })}
-                      rows={18}
-                      className="w-full border border-line bg-surface p-4 font-mono text-sm leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
-                    />
-                  )}
-                  {notePreview !== 'edit' && (
-                    <div className="admin-card max-h-[460px] overflow-y-auto border border-line bg-surface p-5">
-                      <Suspense
-                        fallback={
-                          <div className="py-8 text-center font-mono text-xs text-ink-dim">
-                            正在加载预览组件…
+                  <div className="divide-y divide-line-subtle">
+                    {loadingTabs.notes && !loadedTabs.notes ? (
+                      <div className="px-4 py-8 text-center font-mono text-xs text-ink-dim">
+                        正在加载笔记列表…
+                      </div>
+                    ) : failedTabs.notes && !loadedTabs.notes ? (
+                      <div className="space-y-2 px-4 py-8 text-center text-xs text-ink-muted">
+                        <div>笔记列表加载失败</div>
+                        <button
+                          type="button"
+                          onClick={() => loadCoreTab('notes')}
+                          className="border border-line-strong px-3 py-1 text-xs text-ink hover:border-accent"
+                        >
+                          重新加载
+                        </button>
+                      </div>
+                    ) : loadedTabs.notes && notes.length === 0 ? (
+                      <div className="px-4 py-8 text-center text-xs text-ink-dim">暂无笔记</div>
+                    ) : (
+                      notes.map((n) => (
+                        <button
+                          key={n.slug}
+                          type="button"
+                          disabled={saving}
+                          onClick={() => selectNote(n.slug)}
+                          className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
+                            editingNoteSlug === n.slug ? 'bg-surface-2' : ''
+                          }`}
+                        >
+                          <div className="truncate text-sm font-medium text-ink">{n.title}</div>
+                          <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
+                            <span>{n.category}</span>
+                            <span>{n.date}</span>
                           </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <fieldset
+                  disabled={saving || loadingNote}
+                  className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60"
+                >
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        网址标识 *
+                      </label>
+                      <input
+                        value={noteForm.slug}
+                        onChange={(e) =>
+                          setNoteForm({ ...noteForm, slug: e.target.value.toLowerCase() })
                         }
-                      >
-                        <MarkdownRenderer content={noteForm.content} />
-                      </Suspense>
+                        placeholder="例如 my-note"
+                        className={monoInputCls}
+                      />
                     </div>
-                  )}
-                </div>
-              </fieldset>
-            </div>
-          )}
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        标题 *
+                      </label>
+                      <input
+                        value={noteForm.title}
+                        onChange={(e) => setNoteForm({ ...noteForm, title: e.target.value })}
+                        placeholder="文章标题"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        日期
+                      </label>
+                      <input
+                        value={noteForm.date}
+                        onChange={(e) => setNoteForm({ ...noteForm, date: e.target.value })}
+                        className={monoInputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        分类
+                      </label>
+                      <input
+                        value={noteForm.category}
+                        onChange={(e) => setNoteForm({ ...noteForm, category: e.target.value })}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        标签（逗号分隔）
+                      </label>
+                      <input
+                        value={noteTagsText}
+                        onChange={(e) => setNoteTagsText(e.target.value)}
+                        placeholder="Go, QDII, 思考"
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
 
-          {/* TAB 2: PROJECTS CMS */}
-          {tab === 'projects' && (
-            <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
-              <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
-                <div className="flex items-center justify-between border-b border-line-subtle p-4">
-                  <span className="font-mono text-xs text-ink-dim">
-                    作品列表{loadedTabs.projects ? ` (${projects.length})` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={newProject}
-                    className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink"
-                  >
-                    <Plus className="h-3 w-3" />
-                    新建
-                  </button>
-                </div>
-                <div className="divide-y divide-line-subtle">
-                  {loadingTabs.projects && !loadedTabs.projects ? (
-                    <div className="px-4 py-8 text-center font-mono text-xs text-ink-dim">
-                      正在加载作品列表…
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        摘要
+                      </label>
+                      <input
+                        value={noteForm.summary}
+                        onChange={(e) => setNoteForm({ ...noteForm, summary: e.target.value })}
+                        placeholder="一句话摘要"
+                        className={inputCls}
+                      />
                     </div>
-                  ) : failedTabs.projects && !loadedTabs.projects ? (
-                    <div className="space-y-2 px-4 py-8 text-center text-xs text-ink-muted">
-                      <div>作品列表加载失败</div>
-                      <button
-                        type="button"
-                        onClick={() => loadCoreTab('projects')}
-                        className="border border-line-strong px-3 py-1 text-xs text-ink hover:border-accent"
-                      >
-                        重新加载
-                      </button>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        关联笔记的网址标识（逗号分隔）
+                      </label>
+                      <input
+                        value={noteRelatedText}
+                        onChange={(e) => setNoteRelatedText(e.target.value)}
+                        placeholder="例如 note-a, note-b"
+                        className={monoInputCls}
+                      />
                     </div>
-                  ) : loadedTabs.projects && projects.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-xs text-ink-dim">暂无作品</div>
-                  ) : (
-                    projects.map((p) => (
-                      <button
-                        key={p.slug}
-                        type="button"
-                        disabled={saving}
-                        onClick={() => selectProject(p.slug)}
-                        className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
-                          editingProjSlug === p.slug ? 'bg-surface-2' : ''
-                        }`}
-                      >
-                        <div className="truncate text-sm font-medium text-ink">{p.title}</div>
-                        <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
-                          <span>{p.status}</span>
-                          <span>{p.date}</span>
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
+                  </div>
 
-              <fieldset
-                disabled={saving || loadingProj}
-                className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60"
-              >
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      网址标识 *
-                    </label>
-                    <input
-                      value={projForm.slug}
-                      onChange={(e) =>
-                        setProjForm({ ...projForm, slug: e.target.value.toLowerCase() })
-                      }
-                      placeholder="例如 my-project"
-                      className={monoInputCls}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      作品名称 *
-                    </label>
-                    <input
-                      value={projForm.title}
-                      onChange={(e) => setProjForm({ ...projForm, title: e.target.value })}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      副标题
-                    </label>
-                    <input
-                      value={projForm.subtitle}
-                      onChange={(e) => setProjForm({ ...projForm, subtitle: e.target.value })}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">状态</label>
-                    <input
-                      value={projForm.status}
-                      onChange={(e) => setProjForm({ ...projForm, status: e.target.value })}
-                      placeholder="运行中 / 已上线"
-                      className={monoInputCls}
-                    />
-                  </div>
-                  <label className="text-xs font-medium text-ink-muted">
-                    日期
-                    <input
-                      type="date"
-                      value={projForm.date}
-                      onChange={(e) => setProjForm({ ...projForm, date: e.target.value })}
-                      className={monoInputCls + ' mt-1'}
-                    />
-                  </label>
-                  <label className="text-xs font-medium text-ink-muted">
-                    强调色
-                    <input
-                      list="project-accents"
-                      value={projForm.accent}
-                      onChange={(e) => setProjForm({ ...projForm, accent: e.target.value })}
-                      className={monoInputCls + ' mt-1'}
-                    />
-                    <datalist id="project-accents">
-                      {projectAccents.map(([key, label]) => (
-                        <option key={key} value={label} />
-                      ))}
-                    </datalist>
-                  </label>
                   <label className="flex items-center gap-2 text-xs text-ink-2">
                     <input
                       type="checkbox"
-                      checked={projForm.featured}
-                      onChange={(e) => setProjForm({ ...projForm, featured: e.target.checked })}
+                      checked={noteForm.featured}
+                      onChange={(e) => setNoteForm({ ...noteForm, featured: e.target.checked })}
                       className="accent-accent"
                     />
                     设为精选
                   </label>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      演示链接
-                    </label>
-                    <input
-                      value={projForm.demoUrl}
-                      onChange={(e) => setProjForm({ ...projForm, demoUrl: e.target.value })}
-                      placeholder="/funds 或 https://..."
-                      className={monoInputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      源码链接
-                    </label>
-                    <input
-                      value={projForm.repoUrl}
-                      onChange={(e) => setProjForm({ ...projForm, repoUrl: e.target.value })}
-                      className={monoInputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      技术标签（逗号分隔）
-                    </label>
-                    <input
-                      value={projTagsText}
-                      onChange={(e) => setProjTagsText(e.target.value)}
-                      className={inputCls}
-                    />
-                  </div>
-                </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      简介摘要
-                    </label>
-                    <textarea
-                      value={projForm.summary}
-                      onChange={(e) => setProjForm({ ...projForm, summary: e.target.value })}
-                      rows={3}
-                      className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                      核心亮点（每行一条）
-                    </label>
-                    <textarea
-                      value={projHighlightsText}
-                      onChange={(e) => setProjHighlightsText(e.target.value)}
-                      rows={3}
-                      className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="admin-editor-actions mb-2 flex items-center justify-between">
-                    <span className="text-xs font-medium text-ink-muted">项目详情正文</span>
+                  <div className="admin-editor-actions flex items-center justify-between border-y border-line-subtle py-2">
+                    <div
+                      className="admin-segmented flex gap-1 font-mono text-xs"
+                      role="group"
+                      aria-label="笔记显示模式"
+                    >
+                      {(
+                        [
+                          ['edit', '编辑'],
+                          ['split', '分栏'],
+                          ['preview', '预览'],
+                        ] as const
+                      ).map(([m, label]) => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={notePreview === m}
+                          onClick={() => setNotePreview(m)}
+                          className={`px-2.5 py-1 uppercase ${
+                            notePreview === m ? 'bg-accent text-accent-ink' : 'text-ink-dim'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {saveFeedback?.tab === 'projects' && (
+                      {saveFeedback?.tab === 'notes' && (
                         <span
                           className={`inline-flex items-center gap-1 font-mono text-xs ${
                             saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
@@ -1293,10 +1033,10 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                           {saveFeedback.text}
                         </span>
                       )}
-                      {editingProjSlug && (
+                      {editingNoteSlug && (
                         <button
                           type="button"
-                          onClick={() => handleDeleteProject(editingProjSlug)}
+                          onClick={() => handleDeleteNote(editingNoteSlug)}
                           className="inline-flex items-center gap-1 border border-danger-border px-3 py-1.5 text-xs text-danger hover:bg-danger-bg"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1306,401 +1046,682 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                       <button
                         type="button"
                         disabled={saving}
-                        onClick={handleSaveProject}
+                        onClick={handleSaveNote}
                         className="inline-flex items-center gap-1.5 bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
                       >
                         {saving ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : saveFeedback?.tab === 'projects' && saveFeedback.justSaved ? (
+                        ) : saveFeedback?.tab === 'notes' && saveFeedback.justSaved ? (
                           <Check className="h-3.5 w-3.5" />
                         ) : (
                           <Save className="h-3.5 w-3.5" />
                         )}
                         {saving
                           ? '保存中...'
-                          : saveFeedback?.tab === 'projects' && saveFeedback.justSaved
+                          : saveFeedback?.tab === 'notes' && saveFeedback.justSaved
                             ? '已保存'
-                            : '保存作品'}
+                            : '保存发布'}
                       </button>
                     </div>
                   </div>
-                  <textarea
-                    value={projForm.content}
-                    onChange={(e) => setProjForm({ ...projForm, content: e.target.value })}
-                    rows={12}
-                    className="w-full border border-line bg-surface p-4 font-mono text-sm leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
-                  />
-                </div>
-              </fieldset>
-            </div>
-          )}
 
-          {/* TAB 3: SITE PROFILE */}
-          {tab === 'site' && !siteForm && (
-            <div className="p-8 text-center text-xs text-ink-muted">
-              {failedTabs.site ? (
-                <div className="space-y-3">
-                  <div>个人资料加载失败</div>
-                  <button
-                    type="button"
-                    onClick={() => loadCoreTab('site')}
-                    className="border border-line-strong px-3.5 py-1.5 text-xs text-ink hover:border-accent"
-                  >
-                    重新加载
-                  </button>
-                </div>
-              ) : (
-                <span className="font-mono text-ink-dim">正在加载个人资料…</span>
-              )}
-            </div>
-          )}
-          {tab === 'site' && siteForm && (
-            <fieldset disabled={saving} className="min-w-0 max-w-3xl space-y-5 p-6 sm:p-10">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                    品牌 / 站点标识
-                  </label>
-                  <input
-                    value={siteForm.brand}
-                    onChange={(e) => setSiteForm({ ...siteForm, brand: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">副标识</label>
-                  <input
-                    value={siteForm.brandSub}
-                    onChange={(e) => setSiteForm({ ...siteForm, brandSub: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                    个人称呼
-                  </label>
-                  <input
-                    value={siteForm.ownerName}
-                    onChange={(e) => setSiteForm({ ...siteForm, ownerName: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                    所在城市
-                  </label>
-                  <input
-                    value={siteForm.location}
-                    onChange={(e) => setSiteForm({ ...siteForm, location: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <label className="text-xs font-medium text-ink-muted">
-                  当前状态
-                  <input
-                    value={siteForm.status}
-                    onChange={(e) => setSiteForm({ ...siteForm, status: e.target.value })}
-                    className={inputCls + ' mt-1'}
-                  />
-                </label>
-                <label className="text-xs font-medium text-ink-muted">
-                  站点标语
-                  <input
-                    value={siteForm.tagline}
-                    onChange={(e) => setSiteForm({ ...siteForm, tagline: e.target.value })}
-                    className={inputCls + ' mt-1'}
-                  />
-                </label>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-ink-muted">职业头衔</label>
-                <input
-                  value={siteForm.role}
-                  onChange={(e) => setSiteForm({ ...siteForm, role: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                  首页主标题
-                </label>
-                <input
-                  value={siteForm.heroTitle}
-                  onChange={(e) => setSiteForm({ ...siteForm, heroTitle: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                  首页介绍文案
-                </label>
-                <textarea
-                  value={siteForm.heroDesc}
-                  onChange={(e) => setSiteForm({ ...siteForm, heroDesc: e.target.value })}
-                  rows={3}
-                  className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                  关于我简介
-                </label>
-                <textarea
-                  value={siteForm.bio}
-                  onChange={(e) => setSiteForm({ ...siteForm, bio: e.target.value })}
-                  rows={3}
-                  className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                  技能标签（逗号分隔）
-                </label>
-                <input
-                  value={skillsText}
-                  onChange={(e) => setSkillsText(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-
-              <ProfileLists site={siteForm} onChange={setSiteForm} />
-
-              <section className="space-y-3 border-t border-line-subtle pt-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-ink">首页模块标题</h3>
-                  <span className="text-xs text-ink-dim">留空将使用默认标题</span>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {(
-                    [
-                      ['fundsTitle', '限购模块标题', DEFAULT_HOME_SECTIONS.fundsTitle],
-                      ['fundsSubtitle', '限购模块副标题', DEFAULT_HOME_SECTIONS.fundsSubtitle],
-                      ['projectsTitle', '作品模块标题', DEFAULT_HOME_SECTIONS.projectsTitle],
-                      ['notesTitle', '笔记模块标题', DEFAULT_HOME_SECTIONS.notesTitle],
-                      ['profileTitle', '简介模块标题', DEFAULT_HOME_SECTIONS.profileTitle],
-                    ] as [keyof HomeSections, string, string][]
-                  ).map(([field, label, placeholder]) => (
-                    <label key={field} className="space-y-1 text-xs font-medium text-ink-muted">
-                      <span>{label}</span>
-                      <input
-                        value={siteForm.homeSections?.[field] ?? ''}
-                        placeholder={placeholder}
-                        onChange={(e) =>
-                          setSiteForm({
-                            ...siteForm,
-                            homeSections: {
-                              ...DEFAULT_HOME_SECTIONS,
-                              ...(siteForm.homeSections ?? {}),
-                              [field]: e.target.value,
-                            },
-                          })
-                        }
-                        className={inputCls}
+                  <div className={`grid gap-4 ${notePreview === 'split' ? 'lg:grid-cols-2' : ''}`}>
+                    {notePreview !== 'preview' && (
+                      <textarea
+                        value={noteForm.content}
+                        onChange={(e) => setNoteForm({ ...noteForm, content: e.target.value })}
+                        rows={18}
+                        className="w-full border border-line bg-surface p-4 font-mono text-sm leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
                       />
-                    </label>
-                  ))}
-                </div>
-              </section>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-ink-muted">页脚文字</label>
-                <input
-                  value={siteForm.footerNote}
-                  onChange={(e) => setSiteForm({ ...siteForm, footerNote: e.target.value })}
-                  className={inputCls}
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleSaveSite}
-                  className="inline-flex items-center gap-1.5 bg-accent px-5 py-2.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
-                >
-                  {saving ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : saveFeedback?.tab === 'site' && saveFeedback.justSaved ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Save className="h-3.5 w-3.5" />
-                  )}
-                  {saving
-                    ? '保存中...'
-                    : saveFeedback?.tab === 'site' && saveFeedback.justSaved
-                      ? '已保存'
-                      : '保存个人资料'}
-                </button>
-                {saveFeedback?.tab === 'site' && (
-                  <span
-                    className={`inline-flex items-center gap-1 font-mono text-xs ${
-                      saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
-                    }`}
-                  >
-                    {saveFeedback.type === 'error' ? (
-                      <ShieldAlert className="h-3.5 w-3.5" />
-                    ) : (
-                      <Check className="h-3.5 w-3.5" />
                     )}
-                    {saveFeedback.text}
-                  </span>
-                )}
-              </div>
-            </fieldset>
-          )}
-
-          {/* TAB 4: QDII FUNDS */}
-          {tab === 'funds' && (
-            <div className="space-y-6 p-6 sm:p-8">
-              <form onSubmit={handleAddFundQuick} className="flex flex-wrap items-center gap-2">
-                <input
-                  value={newFundCode}
-                  onChange={(e) => setNewFundCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="输入 6 位基金代码"
-                  className="w-44 border border-line bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-accent focus:outline-none"
-                />
-                <input
-                  value={newFundNote}
-                  onChange={(e) => setNewFundNote(e.target.value)}
-                  placeholder="个人备注（可选）"
-                  className="w-64 border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-50"
-                >
-                  {saving ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="h-3.5 w-3.5" />
-                  )}
-                  {saving ? '添加中...' : '加入监控'}
-                </button>
-                <button
-                  type="button"
-                  disabled={syncingFunds}
-                  onClick={async () => {
-                    setSyncingFunds(true);
-                    try {
-                      const res = await api.refreshFunds();
-                      api.invalidateBootstrap();
-                      setFunds(res.dashboard.funds);
-                      loadedTabsRef.current.add('funds');
-                      setLoadedTabs((cur) => (cur.funds ? cur : { ...cur, funds: true }));
-                      showToast(
-                        res.skipped
-                          ? '刚刚已完成同步（2 分钟冷却期内），已展示最新缓存'
-                          : '已同步全市场 QDII 基金限购数据',
-                        'ok'
-                      );
-                    } catch (err) {
-                      showToast((err as Error).message || '同步失败', 'error');
-                    } finally {
-                      setSyncingFunds(false);
-                    }
-                  }}
-                  className="ml-auto inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 hover:border-accent hover:text-ink disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${syncingFunds ? 'animate-spin' : ''}`} />
-                  {syncingFunds ? '同步中...' : '立即同步东方财富'}
-                </button>
-              </form>
-
-              <div className="admin-card divide-y divide-line-subtle border border-line">
-                {loadingTabs.funds && !loadedTabs.funds ? (
-                  <div className="px-4 py-10 text-center font-mono text-xs text-ink-dim">
-                    正在加载基金列表…
+                    {notePreview !== 'edit' && (
+                      <div className="admin-card max-h-[460px] overflow-y-auto border border-line bg-surface p-5">
+                        <Suspense
+                          fallback={
+                            <div className="py-8 text-center font-mono text-xs text-ink-dim">
+                              正在加载预览组件…
+                            </div>
+                          }
+                        >
+                          <MarkdownRenderer content={noteForm.content} />
+                        </Suspense>
+                      </div>
+                    )}
                   </div>
-                ) : failedTabs.funds && !loadedTabs.funds ? (
-                  <div className="space-y-3 px-4 py-10 text-center text-xs text-ink-muted">
-                    <div>基金列表加载失败</div>
+                </fieldset>
+              </div>
+            )}
+
+            {/* TAB 2: PROJECTS CMS */}
+            {tab === 'projects' && (
+              <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
+                <div className="admin-editor-list w-full shrink-0 border-b border-line lg:max-h-[calc(100vh-3.5rem)] lg:w-72 lg:overflow-y-auto lg:border-r lg:border-b-0 xl:w-80">
+                  <div className="flex items-center justify-between border-b border-line-subtle p-4">
+                    <span className="font-mono text-xs text-ink-dim">
+                      作品列表{loadedTabs.projects ? ` (${projects.length})` : ''}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => loadCoreTab('funds')}
+                      disabled={saving}
+                      onClick={newProject}
+                      className="inline-flex items-center gap-1 bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink"
+                    >
+                      <Plus className="h-3 w-3" />
+                      新建
+                    </button>
+                  </div>
+                  <div className="divide-y divide-line-subtle">
+                    {loadingTabs.projects && !loadedTabs.projects ? (
+                      <div className="px-4 py-8 text-center font-mono text-xs text-ink-dim">
+                        正在加载作品列表…
+                      </div>
+                    ) : failedTabs.projects && !loadedTabs.projects ? (
+                      <div className="space-y-2 px-4 py-8 text-center text-xs text-ink-muted">
+                        <div>作品列表加载失败</div>
+                        <button
+                          type="button"
+                          onClick={() => loadCoreTab('projects')}
+                          className="border border-line-strong px-3 py-1 text-xs text-ink hover:border-accent"
+                        >
+                          重新加载
+                        </button>
+                      </div>
+                    ) : loadedTabs.projects && projects.length === 0 ? (
+                      <div className="px-4 py-8 text-center text-xs text-ink-dim">暂无作品</div>
+                    ) : (
+                      projects.map((p) => (
+                        <button
+                          key={p.slug}
+                          type="button"
+                          disabled={saving}
+                          onClick={() => selectProject(p.slug)}
+                          className={`block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover ${
+                            editingProjSlug === p.slug ? 'bg-surface-2' : ''
+                          }`}
+                        >
+                          <div className="truncate text-sm font-medium text-ink">{p.title}</div>
+                          <div className="mt-1 flex justify-between font-mono text-xs text-ink-dim">
+                            <span>{p.status}</span>
+                            <span>{p.date}</span>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <fieldset
+                  disabled={saving || loadingProj}
+                  className="min-w-0 flex-1 space-y-4 p-5 sm:p-6 disabled:opacity-60"
+                >
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        网址标识 *
+                      </label>
+                      <input
+                        value={projForm.slug}
+                        onChange={(e) =>
+                          setProjForm({ ...projForm, slug: e.target.value.toLowerCase() })
+                        }
+                        placeholder="例如 my-project"
+                        className={monoInputCls}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        作品名称 *
+                      </label>
+                      <input
+                        value={projForm.title}
+                        onChange={(e) => setProjForm({ ...projForm, title: e.target.value })}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        副标题
+                      </label>
+                      <input
+                        value={projForm.subtitle}
+                        onChange={(e) => setProjForm({ ...projForm, subtitle: e.target.value })}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        状态
+                      </label>
+                      <input
+                        value={projForm.status}
+                        onChange={(e) => setProjForm({ ...projForm, status: e.target.value })}
+                        placeholder="运行中 / 已上线"
+                        className={monoInputCls}
+                      />
+                    </div>
+                    <label className="text-xs font-medium text-ink-muted">
+                      日期
+                      <input
+                        type="date"
+                        value={projForm.date}
+                        onChange={(e) => setProjForm({ ...projForm, date: e.target.value })}
+                        className={monoInputCls + ' mt-1'}
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-ink-muted">
+                      强调色
+                      <input
+                        list="project-accents"
+                        value={projForm.accent}
+                        onChange={(e) => setProjForm({ ...projForm, accent: e.target.value })}
+                        className={monoInputCls + ' mt-1'}
+                      />
+                      <datalist id="project-accents">
+                        {projectAccents.map(([key, label]) => (
+                          <option key={key} value={label} />
+                        ))}
+                      </datalist>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-ink-2">
+                      <input
+                        type="checkbox"
+                        checked={projForm.featured}
+                        onChange={(e) => setProjForm({ ...projForm, featured: e.target.checked })}
+                        className="accent-accent"
+                      />
+                      设为精选
+                    </label>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        演示链接
+                      </label>
+                      <input
+                        value={projForm.demoUrl}
+                        onChange={(e) => setProjForm({ ...projForm, demoUrl: e.target.value })}
+                        placeholder="/funds 或 https://..."
+                        className={monoInputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        源码链接
+                      </label>
+                      <input
+                        value={projForm.repoUrl}
+                        onChange={(e) => setProjForm({ ...projForm, repoUrl: e.target.value })}
+                        className={monoInputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        技术标签（逗号分隔）
+                      </label>
+                      <input
+                        value={projTagsText}
+                        onChange={(e) => setProjTagsText(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        简介摘要
+                      </label>
+                      <textarea
+                        value={projForm.summary}
+                        onChange={(e) => setProjForm({ ...projForm, summary: e.target.value })}
+                        rows={3}
+                        className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                        核心亮点（每行一条）
+                      </label>
+                      <textarea
+                        value={projHighlightsText}
+                        onChange={(e) => setProjHighlightsText(e.target.value)}
+                        rows={3}
+                        className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="admin-editor-actions mb-2 flex items-center justify-between">
+                      <span className="text-xs font-medium text-ink-muted">项目详情正文</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {saveFeedback?.tab === 'projects' && (
+                          <span
+                            className={`inline-flex items-center gap-1 font-mono text-xs ${
+                              saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
+                            }`}
+                          >
+                            {saveFeedback.type === 'error' ? (
+                              <ShieldAlert className="h-3.5 w-3.5" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
+                            {saveFeedback.text}
+                          </span>
+                        )}
+                        {editingProjSlug && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProject(editingProjSlug)}
+                            className="inline-flex items-center gap-1 border border-danger-border px-3 py-1.5 text-xs text-danger hover:bg-danger-bg"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            删除
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={handleSaveProject}
+                          className="inline-flex items-center gap-1.5 bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
+                        >
+                          {saving ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : saveFeedback?.tab === 'projects' && saveFeedback.justSaved ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Save className="h-3.5 w-3.5" />
+                          )}
+                          {saving
+                            ? '保存中...'
+                            : saveFeedback?.tab === 'projects' && saveFeedback.justSaved
+                              ? '已保存'
+                              : '保存作品'}
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      value={projForm.content}
+                      onChange={(e) => setProjForm({ ...projForm, content: e.target.value })}
+                      rows={12}
+                      className="w-full border border-line bg-surface p-4 font-mono text-sm leading-relaxed text-ink-2 focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                </fieldset>
+              </div>
+            )}
+
+            {/* TAB 3: SITE PROFILE */}
+            {tab === 'site' && !siteForm && (
+              <div className="p-8 text-center text-xs text-ink-muted">
+                {failedTabs.site ? (
+                  <div className="space-y-3">
+                    <div>个人资料加载失败</div>
+                    <button
+                      type="button"
+                      onClick={() => loadCoreTab('site')}
                       className="border border-line-strong px-3.5 py-1.5 text-xs text-ink hover:border-accent"
                     >
                       重新加载
                     </button>
                   </div>
-                ) : loadedTabs.funds && funds.length === 0 ? (
-                  <div className="px-4 py-10 text-center text-xs text-ink-dim">暂无监控基金</div>
                 ) : (
-                  funds.map((f) => (
-                    <div
-                      key={f.code}
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-surface-hover"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-ink-muted">{f.code}</span>
-                        <span className="text-ink">{f.name}</span>
-                        {f.note && (
-                          <span className="break-all text-ink-muted">个人备注 · {f.note}</span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="admin-badge font-mono text-ink-body">
-                          {f.status === 'pending'
-                            ? '等待同步'
-                            : f.status === 'suspended'
-                              ? '暂停申购'
-                              : f.status === 'open'
-                                ? '不限额'
-                                : f.effectiveDailyLimit !== null &&
-                                    f.effectiveDailyLimit !== undefined
-                                  ? `限额 ${formatCurrencyCompact(f.effectiveDailyLimit)}`
-                                  : '限大额（见直销/公告）'}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={async () => {
-                            if (saving || !window.confirm(`移除 ${f.name} (${f.code})？`)) return;
-                            setSaving(true);
-                            try {
-                              await api.deleteFund(f.code);
-                              api.invalidateBootstrap();
-                              setFunds((await api.adminGetFunds()).funds);
-                              showToast(`已移除 ${f.code}`, 'ok');
-                            } catch (err) {
-                              showToast(`移除失败：${(err as Error).message}`, 'error');
-                            } finally {
-                              setSaving(false);
-                            }
-                          }}
-                          aria-label={`移除基金 ${f.name}（${f.code}）`}
-                          className="text-ink-faint hover:text-danger disabled:opacity-40"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                  <span className="font-mono text-ink-dim">正在加载个人资料…</span>
                 )}
               </div>
-            </div>
-          )}
+            )}
+            {tab === 'site' && siteForm && (
+              <fieldset disabled={saving} className="min-w-0 max-w-3xl space-y-5 p-6 sm:p-10">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                      品牌 / 站点标识
+                    </label>
+                    <input
+                      value={siteForm.brand}
+                      onChange={(e) => setSiteForm({ ...siteForm, brand: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                      副标识
+                    </label>
+                    <input
+                      value={siteForm.brandSub}
+                      onChange={(e) => setSiteForm({ ...siteForm, brandSub: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                      个人称呼
+                    </label>
+                    <input
+                      value={siteForm.ownerName}
+                      onChange={(e) => setSiteForm({ ...siteForm, ownerName: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                      所在城市
+                    </label>
+                    <input
+                      value={siteForm.location}
+                      onChange={(e) => setSiteForm({ ...siteForm, location: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <label className="text-xs font-medium text-ink-muted">
+                    当前状态
+                    <input
+                      value={siteForm.status}
+                      onChange={(e) => setSiteForm({ ...siteForm, status: e.target.value })}
+                      className={inputCls + ' mt-1'}
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-ink-muted">
+                    站点标语
+                    <input
+                      value={siteForm.tagline}
+                      onChange={(e) => setSiteForm({ ...siteForm, tagline: e.target.value })}
+                      className={inputCls + ' mt-1'}
+                    />
+                  </label>
+                </div>
 
-          <Suspense
-            fallback={
-              <div className="p-8 text-center font-mono text-xs text-ink-dim">
-                正在加载管理模块…
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    职业头衔
+                  </label>
+                  <input
+                    value={siteForm.role}
+                    onChange={(e) => setSiteForm({ ...siteForm, role: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    首页主标题
+                  </label>
+                  <input
+                    value={siteForm.heroTitle}
+                    onChange={(e) => setSiteForm({ ...siteForm, heroTitle: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    首页介绍文案
+                  </label>
+                  <textarea
+                    value={siteForm.heroDesc}
+                    onChange={(e) => setSiteForm({ ...siteForm, heroDesc: e.target.value })}
+                    rows={3}
+                    className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    关于我简介
+                  </label>
+                  <textarea
+                    value={siteForm.bio}
+                    onChange={(e) => setSiteForm({ ...siteForm, bio: e.target.value })}
+                    rows={3}
+                    className="w-full border border-line bg-surface p-3 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    技能标签（逗号分隔）
+                  </label>
+                  <input
+                    value={skillsText}
+                    onChange={(e) => setSkillsText(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+
+                <ProfileLists site={siteForm} onChange={setSiteForm} />
+
+                <section className="space-y-3 border-t border-line-subtle pt-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-ink">首页模块标题</h3>
+                    <span className="text-xs text-ink-dim">留空将使用默认标题</span>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(
+                      [
+                        ['fundsTitle', '限购模块标题', DEFAULT_HOME_SECTIONS.fundsTitle],
+                        ['fundsSubtitle', '限购模块副标题', DEFAULT_HOME_SECTIONS.fundsSubtitle],
+                        ['projectsTitle', '作品模块标题', DEFAULT_HOME_SECTIONS.projectsTitle],
+                        ['notesTitle', '笔记模块标题', DEFAULT_HOME_SECTIONS.notesTitle],
+                        ['profileTitle', '简介模块标题', DEFAULT_HOME_SECTIONS.profileTitle],
+                      ] as [keyof HomeSections, string, string][]
+                    ).map(([field, label, placeholder]) => (
+                      <label key={field} className="space-y-1 text-xs font-medium text-ink-muted">
+                        <span>{label}</span>
+                        <input
+                          value={siteForm.homeSections?.[field] ?? ''}
+                          placeholder={placeholder}
+                          onChange={(e) =>
+                            setSiteForm({
+                              ...siteForm,
+                              homeSections: {
+                                ...DEFAULT_HOME_SECTIONS,
+                                ...(siteForm.homeSections ?? {}),
+                                [field]: e.target.value,
+                              },
+                            })
+                          }
+                          className={inputCls}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </section>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    页脚文字
+                  </label>
+                  <input
+                    value={siteForm.footerNote}
+                    onChange={(e) => setSiteForm({ ...siteForm, footerNote: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleSaveSite}
+                    className="inline-flex items-center gap-1.5 bg-accent px-5 py-2.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
+                  >
+                    {saving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : saveFeedback?.tab === 'site' && saveFeedback.justSaved ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    {saving
+                      ? '保存中...'
+                      : saveFeedback?.tab === 'site' && saveFeedback.justSaved
+                        ? '已保存'
+                        : '保存个人资料'}
+                  </button>
+                  {saveFeedback?.tab === 'site' && (
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono text-xs ${
+                        saveFeedback.type === 'error' ? 'text-danger' : 'text-ok'
+                      }`}
+                    >
+                      {saveFeedback.type === 'error' ? (
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                      {saveFeedback.text}
+                    </span>
+                  )}
+                </div>
+              </fieldset>
+            )}
+
+            {/* TAB 4: QDII FUNDS */}
+            {tab === 'funds' && (
+              <div className="space-y-6 p-6 sm:p-8">
+                <form onSubmit={handleAddFundQuick} className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={newFundCode}
+                    onChange={(e) => setNewFundCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="输入 6 位基金代码"
+                    className="w-44 border border-line bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                  <input
+                    value={newFundNote}
+                    onChange={(e) => setNewFundNote(e.target.value)}
+                    placeholder="个人备注（可选）"
+                    className="w-64 border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-50"
+                  >
+                    {saving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" />
+                    )}
+                    {saving ? '添加中...' : '加入监控'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={syncingFunds}
+                    onClick={async () => {
+                      setSyncingFunds(true);
+                      try {
+                        const res = await api.refreshFunds();
+                        api.invalidateBootstrap();
+                        setFunds(res.dashboard.funds);
+                        loadedTabsRef.current.add('funds');
+                        setLoadedTabs((cur) => (cur.funds ? cur : { ...cur, funds: true }));
+                        showToast(
+                          res.skipped
+                            ? '刚刚已完成同步（2 分钟冷却期内），已展示最新缓存'
+                            : '已同步全市场 QDII 基金限购数据',
+                          'ok'
+                        );
+                      } catch (err) {
+                        showToast((err as Error).message || '同步失败', 'error');
+                      } finally {
+                        setSyncingFunds(false);
+                      }
+                    }}
+                    className="ml-auto inline-flex items-center gap-1.5 border border-line-strong px-3.5 py-2 text-xs text-ink-2 hover:border-accent hover:text-ink disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncingFunds ? 'animate-spin' : ''}`} />
+                    {syncingFunds ? '同步中...' : '立即同步东方财富'}
+                  </button>
+                </form>
+
+                <div className="admin-card divide-y divide-line-subtle border border-line">
+                  {loadingTabs.funds && !loadedTabs.funds ? (
+                    <div className="px-4 py-10 text-center font-mono text-xs text-ink-dim">
+                      正在加载基金列表…
+                    </div>
+                  ) : failedTabs.funds && !loadedTabs.funds ? (
+                    <div className="space-y-3 px-4 py-10 text-center text-xs text-ink-muted">
+                      <div>基金列表加载失败</div>
+                      <button
+                        type="button"
+                        onClick={() => loadCoreTab('funds')}
+                        className="border border-line-strong px-3.5 py-1.5 text-xs text-ink hover:border-accent"
+                      >
+                        重新加载
+                      </button>
+                    </div>
+                  ) : loadedTabs.funds && funds.length === 0 ? (
+                    <div className="px-4 py-10 text-center text-xs text-ink-dim">暂无监控基金</div>
+                  ) : (
+                    funds.map((f) => (
+                      <div
+                        key={f.code}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-surface-hover"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-ink-muted">{f.code}</span>
+                          <span className="text-ink">{f.name}</span>
+                          {f.note && (
+                            <span className="break-all text-ink-muted">个人备注 · {f.note}</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="admin-badge font-mono text-ink-body">
+                            {f.status === 'pending'
+                              ? '等待同步'
+                              : f.status === 'suspended'
+                                ? '暂停申购'
+                                : f.status === 'open'
+                                  ? '不限额'
+                                  : f.effectiveDailyLimit !== null &&
+                                      f.effectiveDailyLimit !== undefined
+                                    ? `限额 ${formatCurrencyCompact(f.effectiveDailyLimit)}`
+                                    : '限大额（见直销/公告）'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={async () => {
+                              if (saving || !window.confirm(`移除 ${f.name} (${f.code})？`)) return;
+                              setSaving(true);
+                              try {
+                                await api.deleteFund(f.code);
+                                api.invalidateBootstrap();
+                                setFunds((await api.adminGetFunds()).funds);
+                                showToast(`已移除 ${f.code}`, 'ok');
+                              } catch (err) {
+                                showToast(`移除失败：${(err as Error).message}`, 'error');
+                              } finally {
+                                setSaving(false);
+                              }
+                            }}
+                            aria-label={`移除基金 ${f.name}（${f.code}）`}
+                            className="text-ink-faint hover:text-danger disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-            }
-          >
-            {tab === 'radar' && <RadarAdminPanel showToast={showToast} />}
-            {tab === 'etf' && <EtfAdminPanel showToast={showToast} />}
-            {tab === 'stocks' && <StocksAdminPanel showToast={showToast} />}
-            {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
-            {tab === 'visitors' && <VisitorsPanel showToast={showToast} />}
-            {tab === 'monitor' && <ServerMonitorPanel />}
-            {tab === 'changelog' && <ChangelogPanel showToast={showToast} />}
-          </Suspense>
+            )}
+
+            <Suspense
+              fallback={
+                <div className="p-8 text-center font-mono text-xs text-ink-dim">
+                  正在加载管理模块…
+                </div>
+              }
+            >
+              {tab === 'radar' && <RadarAdminPanel showToast={showToast} />}
+              {tab === 'etf' && <EtfAdminPanel showToast={showToast} />}
+              {tab === 'stocks' && <StocksAdminPanel showToast={showToast} />}
+              {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}
+              {tab === 'visitors' && <VisitorsPanel showToast={showToast} />}
+              {tab === 'monitor' && <ServerMonitorPanel />}
+              {tab === 'changelog' && <ChangelogPanel showToast={showToast} />}
+            </Suspense>
+          </div>
         </div>
       </div>
 

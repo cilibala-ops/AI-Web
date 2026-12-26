@@ -281,8 +281,11 @@ export function RadarPage() {
       {/* Editorial Hero Header — aligned with FundsPage & site pages */}
       <header className="relative overflow-hidden border-b border-line px-6 py-10 sm:px-10 sm:py-12">
         <div
-          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full opacity-[0.06] blur-3xl"
-          style={{ background: 'var(--accent)' }}
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-36 -top-36 h-96 w-96 rounded-full opacity-[0.08]"
+          style={{
+            background: 'radial-gradient(circle, var(--accent) 0%, transparent 70%)',
+          }}
         />
         <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>

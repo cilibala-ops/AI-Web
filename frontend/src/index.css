@@ -281,8 +281,8 @@ html.theme-switching * {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
+    transform: none;
+    filter: none;
   }
 }
 
@@ -293,7 +293,7 @@ html.theme-switching * {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -321,7 +321,7 @@ html.theme-switching * {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -536,8 +536,8 @@ html.theme-switching * {
 
 .reveal-visible {
   opacity: 1;
-  transform: translateY(0);
-  filter: blur(0);
+  transform: none;
+  filter: none;
   transition:
     opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.72s cubic-bezier(0.16, 1, 0.3, 1),
@@ -1166,6 +1166,9 @@ html.theme-switching * {
   .wormhole-backdrop {
     isolation: isolate;
     contain: strict;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
   }
   .wormhole-cosmos {
     position: absolute;
@@ -1177,6 +1180,8 @@ html.theme-switching * {
   .wormhole-universe {
     isolation: isolate;
     will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
   }
   .wormhole-cosmos canvas {
     position: absolute;
@@ -1218,7 +1223,7 @@ html.theme-switching * {
 
   .site-navbar,
   .wormhole-home,
-  .wormhole-content > .animate-page-enter > .mx-auto {
+  .wormhole-content > .animate-page-enter {
     width: var(--wormhole-width);
     margin-inline: auto;
   }
@@ -1226,8 +1231,25 @@ html.theme-switching * {
   .wormhole-content {
     padding-bottom: 36px;
   }
-  .wormhole-content > .animate-page-enter > .mx-auto {
+  .wormhole-content > .animate-page-enter {
+    position: relative;
+    max-width: 1280px;
     margin-top: 24px;
+    border-radius: 26px;
+  }
+  .wormhole-content > .animate-page-enter > .mx-auto {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: none;
+    margin-top: 0;
+    border-radius: inherit;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.055);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
   }
   .wormhole-content > .animate-page-enter > .mx-auto:has(.change-log) {
     overflow: clip;
@@ -1238,10 +1260,8 @@ html.theme-switching * {
     gap: 12px;
   }
 
-  /* Reading surfaces diffuse the starfield without a lens or luminous outline. */
+  /* Short single-card reading surfaces diffuse the starfield directly. */
   .wormhole-home :is(.home-radar, .home-projects, .home-writing),
-  .wormhole-content > .animate-page-enter > .mx-auto,
-  .wormhole-admin-stage,
   .site-footer {
     background: var(--glass-content-fill);
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1250,40 +1270,65 @@ html.theme-switching * {
     backdrop-filter: blur(var(--glass-content-blur));
     text-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
   }
-  .wormhole-home :is(.home-radar, .home-projects, .home-writing),
-  .wormhole-content > .animate-page-enter > .mx-auto,
-  .wormhole-admin-stage {
+  .wormhole-home :is(.home-radar, .home-projects, .home-writing) {
     position: relative;
     z-index: 1;
     border-radius: 26px;
   }
-  /* Keep the tint independent of the live blur, both clipped to the reading surface. */
-  .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6),
   .wormhole-admin-stage {
-    overflow: clip;
+    position: relative;
+    z-index: 1;
+    border-radius: 26px;
     background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.055);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
   }
-  .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6)::before,
-  .wormhole-admin-stage::before {
+  .wormhole-admin-content {
+    position: relative;
+    z-index: 1;
+    border-radius: inherit;
+    overflow: clip;
+  }
+  /* Pure-leaf glass underlay: caps GPU backdrop-filter RenderPass strictly to <= 100lvh
+     while keeping full-height tint static and completely decoupled from content RenderPasses. */
+  .wormhole-panel-glass {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    overflow: clip;
+  }
+  .wormhole-panel-glass::after {
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -2;
-    pointer-events: none;
-    background: transparent;
+    z-index: 1;
+    border-radius: inherit;
+    background: var(--glass-content-fill);
+  }
+  .wormhole-panel-blur {
+    position: sticky;
+    top: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100vh;
+    height: 100lvh;
+    max-height: 100%;
     -webkit-backdrop-filter: blur(var(--glass-content-blur));
     backdrop-filter: blur(var(--glass-content-blur));
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
   }
-  .wormhole-content > .animate-page-enter > .mx-auto:not(.flex):not(.px-6)::after,
-  .wormhole-admin-stage::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background: var(--glass-content-fill);
+  @media (prefers-reduced-transparency: reduce) {
+    .wormhole-panel-blur {
+      display: none;
+    }
   }
   .site-footer {
     position: relative;
@@ -1374,9 +1419,6 @@ html.theme-switching * {
     margin-bottom: 12px;
     border-radius: 9999px;
     z-index: 30;
-  }
-  .wormhole-admin-stage {
-    overflow: clip;
   }
   /* The picker is portalled to body, outside the admin header. */
   body:has(.wormhole-admin) .theme-switcher-popover {
@@ -2496,7 +2538,7 @@ html.theme-switching * {
       border-radius: 20px;
     }
     .wormhole-home :is(.home-radar, .home-projects, .home-writing),
-    .wormhole-content > .animate-page-enter > .mx-auto {
+    .wormhole-content > .animate-page-enter {
       border-radius: 18px;
     }
     .site-navbar > div:first-child {

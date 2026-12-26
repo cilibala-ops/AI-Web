@@ -595,3 +595,55 @@ test('remainingSeconds computes clean ceiling countdowns without negative or NaN
   assert.equal(remainingSeconds(10_001, 10_000), 1);
   assert.equal(remainingSeconds(25_200, 10_000), 16);
 });
+
+test('wormhole anti-flash compositing invariants: viewport-capped leaf blur, released entrance filters, isolated optical styles', () => {
+  const readSrc = (rel) => fs.readFileSync(new URL('../src/' + rel, import.meta.url), 'utf8');
+  const css = readSrc('index.css');
+  const appTsx = readSrc('App.tsx');
+  const adminTsx = readSrc('pages/AdminPage.tsx');
+  const opticalTsx = readSrc('components/layout/WormholeLiquidGlassFilters.tsx');
+
+  // 1. Pure-leaf glass underlay caps live backdrop-filter strictly to <= 100lvh while static tint spans inset: 0
+  assert.match(css, /\.wormhole-panel-glass\s*\{[^}]*overflow:\s*clip;/s);
+  assert.match(
+    css,
+    /\.wormhole-panel-glass::after\s*\{[^}]*inset:\s*0;[^}]*background:\s*var\(--glass-content-fill\);/s
+  );
+  assert.match(
+    css,
+    /\.wormhole-panel-blur\s*\{[^}]*position:\s*sticky;[^}]*height:\s*100lvh;[^}]*max-height:\s*100%;[^}]*backdrop-filter:\s*blur\(var\(--glass-content-blur\)\);/s
+  );
+  // Never revert tall reading panels back to full-document inset:0 backdrop-filter pseudo-elements
+  assert.doesNotMatch(css, /\.mx-auto[^{]*::before\s*\{[^}]*backdrop-filter/s);
+  assert.doesNotMatch(css, /\.wormhole-admin-stage::before\s*\{[^}]*backdrop-filter/s);
+
+  // 2. Wormhole backdrop retains GPU layer locks and <main> keeps positive z-index on all wormhole routes
+  assert.match(
+    css,
+    /\.wormhole-backdrop\s*\{[^}]*transform:\s*translateZ\(0\);[^}]*backface-visibility:\s*hidden;/s
+  );
+  assert.match(appTsx, /WormholePanelGlass/);
+  assert.match(adminTsx, /WormholePanelGlass/);
+
+  // 3. Entrance animations & reveal transitions release filter/transform back to none after completion
+  assert.doesNotMatch(css, /filter:\s*blur\(0(?:px)?\)/);
+  assert.match(
+    css,
+    /@keyframes fadeUp\s*\{[\s\S]*?to\s*\{[^}]*transform:\s*none;[^}]*filter:\s*none;/
+  );
+  assert.match(css, /\.reveal-visible\s*\{[^}]*transform:\s*none;[^}]*filter:\s*none;/s);
+
+  // 4. Hero decorative glows avoid GPU filter:blur(64px) RenderPasses over panel rounded corners
+  for (const page of [
+    'pages/RadarPage.tsx',
+    'pages/FundsPage.tsx',
+    'pages/EtfPage.tsx',
+    'pages/StocksPage.tsx',
+  ]) {
+    assert.doesNotMatch(readSrc(page), /\bblur-3xl\b/);
+  }
+
+  // 5. Optical backdrop rules mount one <style> per surface so popovers never rewrite .site-navbar's style tag
+  assert.match(opticalTsx, /data-wormhole-optical=\{id\}/);
+  assert.doesNotMatch(opticalTsx, /\.join\('\\n'\)/);
+});

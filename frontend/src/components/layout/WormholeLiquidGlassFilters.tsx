@@ -186,7 +186,11 @@ function OpticalFilters() {
   if (!ready.length) return null;
   return (
     <>
-      <style>{ready.map(({ id, selector }) => opticalInlineCSS(id, selector)).join('\n')}</style>
+      {ready.map(({ id, selector }) => (
+        <style key={id} data-wormhole-optical={id}>
+          {opticalInlineCSS(id, selector)}
+        </style>
+      ))}
       <svg
         width="0"
         height="0"

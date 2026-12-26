@@ -13,6 +13,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Footer } from './components/layout/Footer';
 import { PageSkeleton, TopProgressBar } from './components/layout/MotionPrimitives';
 import { Navbar } from './components/layout/Navbar';
+import { WormholePanelGlass } from './components/layout/WormholePanelGlass';
 import { api, type BootstrapPayload, readSWRCache, subscribeBootstrap } from './lib/api';
 import { etfApi } from './lib/etfApi';
 import { PresenceProvider } from './lib/presence';
@@ -234,7 +235,13 @@ function resolveDocumentTitle(pathname: string, brand: string, brandSub: string)
   return brandSub ? `${brand} — ${brandSub}` : brand;
 }
 
-function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
+function AnimatedRoutes({
+  bootstrap,
+  showPanelGlass,
+}: {
+  bootstrap: BootstrapPayload | null;
+  showPanelGlass: boolean;
+}) {
   const { pathname } = useLocation();
   const previousPathname = useRef(pathname);
   const initialReferrerSent = useRef(false);
@@ -269,6 +276,7 @@ function AnimatedRoutes({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
   return (
     <RouteErrorBoundary resetKey={pathname}>
       <div key={pathname} className="animate-page-enter">
+        {showPanelGlass && <WormholePanelGlass />}
         <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route path="/" element={<HomePage bootstrap={bootstrap} />} />
@@ -366,14 +374,17 @@ function AppShell({ bootstrap }: { bootstrap: BootstrapPayload | null }) {
       {!isAdminRoute && <TerminalLauncher />}
       <main
         className={
-          showWormhole && !isAdminRoute
-            ? pathname !== '/'
+          showWormhole
+            ? !isAdminRoute && pathname !== '/'
               ? 'wormhole-content relative z-[1] flex-1'
               : 'relative z-[1] flex-1'
             : 'flex-1'
         }
       >
-        <AnimatedRoutes bootstrap={bootstrap} />
+        <AnimatedRoutes
+          bootstrap={bootstrap}
+          showPanelGlass={showWormhole && !isAdminRoute && pathname !== '/'}
+        />
       </main>
       {!isAdminRoute && <Footer site={site} />}
       <Suspense fallback={null}>
