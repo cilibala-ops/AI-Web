@@ -204,18 +204,19 @@ type Quote struct {
 	Price       float64 `json:"price"`
 	PrevClose   float64 `json:"prevClose"`
 	ChangePct   float64 `json:"changePct"`
-	OuterVol    float64 `json:"outerVol"`    // lots (100 shares)
-	InnerVol    float64 `json:"innerVol"`    // lots (100 shares)
-	TurnoverYi  float64 `json:"turnoverYi"`  // 亿元
-	MarketCapYi float64 `json:"marketCapYi"` // 亿元
-	SharesYi    float64 `json:"sharesYi"`    // 亿份
-	TradeDate   string  `json:"tradeDate"`   // YYYY-MM-DD
-	QuoteTime   string  `json:"quoteTime"`   // YYYY-MM-DD HH:MM:SS
+	OuterVol    float64 `json:"outerVol"`              // lots (100 shares)
+	InnerVol    float64 `json:"innerVol"`              // lots (100 shares)
+	VolumeYiFen float64 `json:"volumeYiFen,omitempty"` // 成交量（亿份）
+	TurnoverYi  float64 `json:"turnoverYi"`            // 亿元
+	MarketCapYi float64 `json:"marketCapYi"`           // 亿元
+	SharesYi    float64 `json:"sharesYi"`              // 亿份
+	TradeDate   string  `json:"tradeDate"`             // YYYY-MM-DD
+	QuoteTime   string  `json:"quoteTime"`             // YYYY-MM-DD HH:MM:SS
 }
 
 // MinuteBar represents one 5-minute intraday K-line bar from Sina.
 type MinuteBar struct {
-	Day    string  // "YYYY-MM-DD HH:MM:SS"
+	Day    string // "YYYY-MM-DD HH:MM:SS"
 	Open   float64
 	High   float64
 	Low    float64
@@ -226,7 +227,7 @@ type MinuteBar struct {
 
 // DailyBar represents one daily K-line bar.
 type DailyBar struct {
-	Date       string  // "YYYY-MM-DD"
+	Date       string // "YYYY-MM-DD"
 	Open       float64
 	High       float64
 	Low        float64

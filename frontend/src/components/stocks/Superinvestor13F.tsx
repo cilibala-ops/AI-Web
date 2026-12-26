@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   api,
   type HoldingAction,
@@ -180,6 +180,14 @@ export function ManagerDetail({ manager }: { manager: StocksManager }) {
                     <td className="font-mono tabular-nums">{h.shares.toLocaleString('en-US')}</td>
                     <td className={`font-mono tabular-nums ${tone(h.shareChangePct)}`}>
                       {percent(h.shareChangePct)}
+                      {h.splitAdjusted && (
+                        <span
+                          className="ml-1.5 rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted"
+                          title="根据股数和单价变化推测拆股或并股，已调整上季股数"
+                        >
+                          已除权
+                        </span>
+                      )}
                     </td>
                     <td className="font-mono tabular-nums">
                       {h.avgEstPrice == null ? '—' : '$' + h.avgEstPrice.toFixed(2)}
@@ -213,7 +221,13 @@ export function Superinvestor13F() {
     }
   }, [fromRanking]);
   const managers = data?.managers ?? [];
-  const list = data?.consensus ?? [];
+  const [byConviction, setByConviction] = useState(false);
+  const list = useMemo(() => {
+    const items = data?.consensus ?? [];
+    return byConviction
+      ? [...items].sort((a, b) => (b.convictionScore ?? 0) - (a.convictionScore ?? 0))
+      : items;
+  }, [data, byConviction]);
   const current = managers.find((m) => m.cik === selected);
   const latest = managers
     .map((m) => m.reportDate)
@@ -314,70 +328,99 @@ export function Superinvestor13F() {
       ) : (
         <>
           <p className="mb-4 text-xs leading-6 text-ink-muted">
-            按各机构最新披露汇总，报告期可能不同。至少两家共同持有，剔除期权。点击机构可查看完整持仓。
+            按各机构最新披露汇总，报告期可能不同。至少两家共同持有，剔除期权。谷歌和伯克希尔的不同股类合并统计，每家机构只算一次。点击机构可查看完整持仓。
           </p>
           {!!list.length && (
-            <div className="stock-table">
-              <table>
-                <thead className="bg-surface-2/80 font-mono text-xs text-ink-dim">
-                  <tr>
-                    <th>排名 / 标的</th>
-                    <th>机构数</th>
-                    <th>合计市值</th>
-                    <th className="!text-left">持有机构 · 组合权重与动作</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line-subtle text-xs">
-                  {list.slice(0, limit).map((item, index) => (
-                    <tr key={item.cusip} className="hover:bg-surface-hover/70">
-                      <td>
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono text-xs text-ink-dim">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
-                          <div>
-                            <HoldingCode ticker={item.ticker} cusip={item.cusip} />
-                            <span
-                              className="mt-1 block max-w-44 truncate text-xs text-ink-muted"
-                              title={item.name}
-                            >
-                              {item.name}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="font-mono tabular-nums">
-                        <strong>{item.holderCount}</strong>
-                      </td>
-                      <td className="font-mono tabular-nums">{usd(item.totalValueUSD)}</td>
-                      <td>
-                        <div className="flex min-w-60 flex-wrap gap-2">
-                          {item.holders.map((h) => (
-                            <button
-                              key={h.cik}
-                              onClick={() => {
-                                setSelected(h.cik);
-                                setFromRanking(true);
-                              }}
-                              title={quarter(
-                                managers.find((m) => m.cik === h.cik)?.reportDate ?? ''
-                              )}
-                              className={pillButton()}
-                            >
-                              {h.name}
-                              <span className="font-mono tabular-nums">
-                                {percent(h.weightPct, false)}
-                              </span>
-                              <Action action={h.action} />
-                            </button>
-                          ))}
-                        </div>
-                      </td>
+            <>
+              <div
+                className="mb-3 flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="共识榜排序"
+              >
+                {['按机构家数', '按真重仓共识'].map((label, index) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={pillButton(byConviction === (index === 1))}
+                    aria-pressed={byConviction === (index === 1)}
+                    onClick={() => {
+                      setByConviction(index === 1);
+                      setLimit(30);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <span className="text-xs text-ink-muted">
+                  真重仓共识综合持有家数、平均仓位和新建或加仓家数。
+                </span>
+              </div>
+              <div className="stock-table">
+                <table>
+                  <thead className="bg-surface-2/80 font-mono text-xs text-ink-dim">
+                    <tr>
+                      <th>排名 / 标的</th>
+                      <th>机构数</th>
+                      <th>平均仓位</th>
+                      <th>合计市值</th>
+                      <th className="!text-left">持有机构 · 组合权重与动作</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-line-subtle text-xs">
+                    {list.slice(0, limit).map((item, index) => (
+                      <tr key={item.cusip} className="hover:bg-surface-hover/70">
+                        <td>
+                          <div className="flex items-center gap-3">
+                            <span className="font-mono text-xs text-ink-dim">
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
+                            <div>
+                              <HoldingCode ticker={item.ticker} cusip={item.cusip} />
+                              <span
+                                className="mt-1 block max-w-44 truncate text-xs text-ink-muted"
+                                title={item.name}
+                              >
+                                {item.name}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="font-mono tabular-nums">
+                          <strong>{item.holderCount}</strong>
+                        </td>
+                        <td className="font-mono tabular-nums">
+                          {percent(item.avgWeightPct, false)}
+                        </td>
+                        <td className="font-mono tabular-nums">{usd(item.totalValueUSD)}</td>
+                        <td>
+                          <div className="flex min-w-60 flex-wrap gap-2">
+                            {item.holders.map((h) => (
+                              <button
+                                key={h.cik}
+                                onClick={() => {
+                                  setSelected(h.cik);
+                                  setFromRanking(true);
+                                }}
+                                title={quarter(
+                                  managers.find((m) => m.cik === h.cik)?.reportDate ?? ''
+                                )}
+                                className={pillButton()}
+                              >
+                                {h.name}
+                                <span className="font-mono tabular-nums">
+                                  {percent(h.weightPct, false)}
+                                </span>
+                                <Action action={h.action} />
+                              </button>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
           {list.length > limit && (
             <button className={`mt-3 ${pillButton()}`} onClick={() => setLimit((n) => n + 30)}>
@@ -391,7 +434,7 @@ export function Superinvestor13F() {
       )}
       <p className="mt-6 text-xs leading-6 text-ink-muted">
         来源 · SEC EDGAR 13F-HR。持仓为季度末快照，披露存在时滞。股数变化在 ±1%
-        以内记为持平，拆股也可能影响分类。
+        以内记为持平。根据股数和单价变化估算拆股或并股，标注“已除权”的股数环比已作调整。
       </p>
     </section>
   );

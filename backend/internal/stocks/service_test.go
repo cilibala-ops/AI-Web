@@ -347,7 +347,7 @@ func TestConcurrentReadAndRefresh(t *testing.T) {
 
 func TestCalendarCoverage(t *testing.T) {
 	for _, f := range flagships {
-		if len(f.events) != 4 || len(f.windows) != 4 {
+		if len(f.events) != 8 || len(f.windows) != 4 {
 			t.Fatal(f.symbol)
 		}
 		for i, day := range f.events {
@@ -357,9 +357,110 @@ func TestCalendarCoverage(t *testing.T) {
 			}
 			var e Earnings
 			schedule(&e, f, date)
-			if e.DaysUntil != 0 || e.WindowEnd < day || i > 0 && day <= f.events[i-1] {
+			if date.Year() != 2025+i/4 || int(date.Month())*100+date.Day() < f.windows[i%4][0] || int(date.Month())*100+date.Day() > f.windows[i%4][1] || e.DaysUntil != 0 || e.WindowEnd < day || i > 0 && day <= f.events[i-1] {
 				t.Fatalf("%s %s outside expected window %v", f.symbol, day, e)
 			}
 		}
+	}
+}
+
+func TestSplitAdjustmentAndWeightDelta(t *testing.T) {
+	for _, tc := range []struct {
+		shares, value int64
+		want          float64
+		split         bool
+		action        string
+	}{
+		{1000, 10000, 0, true, "HOLD"},
+		{1010, 10100, 1, true, "HOLD"},
+		{1100, 11000, 10, true, "ADD"},
+		{920, 9200, -8, true, "TRIM"},
+		{10, 10000, 0, true, "HOLD"},
+		{1000, 100000, 900, false, "ADD"},
+	} {
+		d := compare(Summary{}, []Position{{CUSIP: "A", Shares: tc.shares, Value: tc.value}, {CUSIP: "B", Shares: 1, Value: 1000}}, []Position{{CUSIP: "A", Shares: 100, Value: 10000}, {CUSIP: "B", Shares: 1, Value: 10000}}, nil)
+		h := d.Holdings[0]
+		if h.SplitAdjusted != tc.split || h.Action != tc.action {
+			t.Fatal(tc, h)
+		}
+		near(t, h.ShareChangePct, tc.want)
+		near(t, h.WeightDeltaPct, h.WeightPct-50)
+	}
+}
+
+func TestConsensusGroupsDualClasses(t *testing.T) {
+	for _, tc := range []struct{ a, b, ticker, name string }{
+		{"02079K305", "02079K107", "GOOGL", "谷歌 A/C"},
+		{"084670108", "084670702", "BRK.B", "伯克希尔 A/B"},
+	} {
+		details := map[string]Detail{}
+		for i, m := range managers[:2] {
+			rows := []Position{{CUSIP: tc.a, Value: 200, Shares: 20}, {CUSIP: "X", Value: 800, Shares: 80}}
+			if i == 0 {
+				rows = []Position{{CUSIP: tc.b, Value: 300, Shares: 30}, {CUSIP: tc.a, Value: 100, Shares: 10}, {CUSIP: "X", Value: 600, Shares: 60}, {CUSIP: tc.a, PutCall: "PUT", Value: 0, Shares: 1}}
+			}
+			prior := []Position{{CUSIP: tc.b, Value: 300, Shares: 30}, {CUSIP: "X", Value: 700, Shares: 70}}
+			details[m.CIK] = compare(Summary{Manager: m, ReportDate: "2026-09-30"}, rows, prior, nil)
+		}
+		list := overview(details).Consensus
+		if len(list) != 2 || list[0].CUSIP != "X" {
+			t.Fatal(list)
+		}
+		c := list[1]
+		if c.Ticker != tc.ticker || c.Name != tc.name || c.HolderCount != 2 || c.TotalValueUSD != 600 || c.Holders[0].WeightPct != 40 || c.Holders[0].Action != "ADD" || c.BuyCount != 2 {
+			t.Fatal(c)
+		}
+		near(t, &c.AvgWeightPct, 30)
+		near(t, &c.ConvictionScore, 107)
+		// The issuer gained value (300 -> 400) even as its weight fell (30% -> 20%).
+		m := managers[0]
+		details[m.CIK] = compare(Summary{Manager: m, ReportDate: "2026-09-30"},
+			[]Position{{CUSIP: tc.b, Value: 300, Shares: 30}, {CUSIP: tc.a, Value: 100, Shares: 10}, {CUSIP: "X", Value: 1600, Shares: 160}},
+			[]Position{{CUSIP: tc.b, Value: 300, Shares: 30}, {CUSIP: "X", Value: 700, Shares: 70}}, nil)
+		if overview(details).Consensus[1].Holders[0].Action != "ADD" {
+			t.Fatal("missed value increase")
+		}
+	}
+}
+
+func TestEarningsOrdinaryDaysAndVolatilityFloor(t *testing.T) {
+	f := flagship{events: []string{"2025-01-02", "2025-01-06"}}
+	bars := []radar.DailyBar{
+		{Date: "2025-01-01", Close: 100}, {Date: "2025-01-02", Close: 101},
+		{Date: "2025-01-03", Close: 101 * 1.06}, {Date: "2025-01-06", Close: 101 * 1.06 * .99},
+		{Date: "2025-01-07", Close: 101 * 1.06 * .99 * .96},
+	}
+	e := volatility(f, bars)
+	if e.SampleCount != 2 || e.WinCount != 1 {
+		t.Fatal(e)
+	}
+	near(t, e.PostEarningsAvgAbs, 5)
+	near(t, e.JumpRatio, 5)
+	if volatility(f, bars[1:3]).JumpRatio != nil {
+		t.Fatal("no normal sessions")
+	}
+	c := Chain{Nodes: []Node{{Tier: "overseas", Change1d: ptr(1.5), Vol20d: ptr(5)}, {Tier: "domestic", Change1d: ptr(0), Vol20d: ptr(3)}}}
+	summarize(&c)
+	if strings.Contains(c.Verdict, "滞涨") {
+		t.Fatal(c)
+	}
+	c.Nodes[0].Change1d = ptr(-1.5)
+	summarize(&c)
+	if strings.Contains(c.Verdict, "相对强势") {
+		t.Fatal(c)
+	}
+	c.Nodes[0].Change1d = ptr(4)
+	summarize(&c)
+	if !strings.Contains(c.Verdict, "滞涨") {
+		t.Fatal(c)
+	}
+	bars = make([]radar.DailyBar, 21)
+	for i := range bars {
+		bars[i].Close = 100
+	}
+	bars[20].Close = 110
+	near(t, dailyVolatility(bars), math.Sqrt(5))
+	if dailyVolatility(bars[:20]) != nil {
+		t.Fatal("incomplete history")
 	}
 }

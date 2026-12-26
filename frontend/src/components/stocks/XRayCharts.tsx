@@ -76,7 +76,8 @@ const amounts = [
   ['profit', 'profitYoY', '净利润', 'var(--ink-muted)'],
 ] as const;
 
-export function AnnualCharts({ reports }: { reports: AnnualReport[] }) {
+export function AnnualCharts({ reports, currency }: { reports: AnnualReport[]; currency: string }) {
+  const unit = '亿 ' + currency;
   const step = 420 / reports.length;
   const x = (i: number) => 68 + step * (i + 0.5);
   const amount = (v: Numeric) => (v == null ? null : v / 1e8);
@@ -91,14 +92,14 @@ export function AnnualCharts({ reports }: { reports: AnnualReport[] }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <figure className="xr-card">
         <figcaption>
-          营收与净利润 <small>亿 · 下方为同比增速</small>
+          营收与净利润 <small>{unit} · 下方为同比增速</small>
         </figcaption>
         <Legend items={amounts.map(([, , label, color]) => [label, color])} />
         <svg
           className="xr-plot"
           viewBox="0 0 500 252"
           role="img"
-          aria-label="历年营收与净利润及同比"
+          aria-label={`历年营收与净利润（${unit}）及同比`}
         >
           <Grid {...bars} width={500} />
           {reports.map((r, i) => (
@@ -117,7 +118,7 @@ export function AnnualCharts({ reports }: { reports: AnnualReport[] }) {
                         y={bars.y(Math.max(0, v))}
                         height={Math.abs(bars.y(v) - bars.y(0))}
                       >
-                        <title>{`${r.date} · ${label} ${v.toFixed(2)} 亿 · 同比 ${percent(rate)}`}</title>
+                        <title>{`${r.date} · ${label} ${v.toFixed(2)} ${unit} · 同比 ${percent(rate)}`}</title>
                       </rect>
                     )}
                     <text x={x(i)} y={224 + k * 21} fontSize="12">
@@ -488,7 +489,7 @@ export function RiverChart({ band }: { band: ValuationBand }) {
                 </div>
               ))}
             </dl>
-            按周收盘价与当时最近财政年度末的每股收益估算。仅统计正市盈率，年报披露存在时滞，与滚动市盈率口径有差异。
+            用前复权周收盘价推算当时市值，除以已披露的滚动利润或年报利润。缺少市值或利润时用每股收益估算。公告日缺失时按报告期末计算，仅统计正市盈率。
           </div>
         </div>
       )}

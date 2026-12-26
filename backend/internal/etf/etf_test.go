@@ -47,6 +47,15 @@ func TestParseTencentQuotesAndSinaAndSSE(t *testing.T) {
 		t.Fatalf("unexpected sharesYi: %v", q.SharesYi)
 	}
 
+	if q.VolumeYiFen != 9.364673 {
+		t.Fatal("expected combined inner and outer volume", q.VolumeYiFen)
+	}
+	fields[6] = "9500000"
+	withVolume := ParseTencentQuotes([]byte("v_sh510300=" + joinTilde(fields) + ";"))["sh510300"]
+	if withVolume.VolumeYiFen != 9.5 {
+		t.Fatal("expected reported volume", withVolume.VolumeYiFen)
+	}
+
 	// Active net buy: (3846932 - 5517741) / (3846932 + 5517741) * 37.43613571 ≈ -6.679
 	netBuy := computeActiveNetBuyYi(q)
 	if math.Abs(netBuy-(-6.679)) > 0.02 {
@@ -226,11 +235,11 @@ func TestShareChartsChainLinkAndStaleGuard(t *testing.T) {
 }
 
 type mockUpstream struct {
-	mu           sync.Mutex
-	failQuotes   bool
-	quoteCalls   atomic.Int32
-	sseCalls     atomic.Int32
-	quoteDelay   time.Duration
+	mu         sync.Mutex
+	failQuotes bool
+	quoteCalls atomic.Int32
+	sseCalls   atomic.Int32
+	quoteDelay time.Duration
 }
 
 func (m *mockUpstream) FetchQuotes(ctx context.Context, syms []string) (map[string]Quote, error) {
@@ -377,5 +386,52 @@ func TestServiceSyncRateLimitAndHealthPreservation(t *testing.T) {
 	resetCfg, err := svc.ResetConfig(t.Context())
 	if err != nil || len(resetCfg.Items) != 24 {
 		t.Fatalf("ResetConfig expected 24 items, got %d err=%v", len(resetCfg.Items), err)
+	}
+}
+
+func TestTrimmedBaselineResistsPulses(t *testing.T) {
+	if trimmedMean(nil, .1) != 0 || trimmedMean([]float64{1, 9}, .1) != 5 {
+		t.Fatal("small sample mean")
+	}
+	var bars []MinuteBar
+	for d := 1; d <= 20; d++ {
+		var amounts [48]float64
+		for i := range amounts {
+			amounts[i] = 1e8
+		}
+		if d <= 2 {
+			amounts[0] = 1e11
+		}
+		if d >= 19 {
+			for i := range amounts {
+				amounts[i] = 1e5
+			}
+			amounts[47] = 1e8
+		}
+		bars = append(bars, synthetic5mDay(fmt.Sprintf("2026-11-%02d", d), amounts)...)
+	}
+	b := BuildBaseline("510300", bars, nil, time.Date(2026, 12, 25, 16, 0, 0, 0, bjLoc))
+	if b.Avg20TurnoverYi != 48 || b.Tail20AvgPct != 12.5 || b.LastTailPct == nil || *b.LastTailPct < 95 || len(b.IntradayCurve) != 48 {
+		t.Fatal(b)
+	}
+	for i, v := range b.IntradayCurve {
+		if v != roundN(float64(i+1)/48, 5) {
+			t.Fatal(i, v)
+		}
+	}
+}
+
+func TestShareFlowUsesAverageTradePrice(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Items = cfg.Items[:1]
+	item := cfg.Items[0]
+	rows := []DailyShareRow{{Code: item.Code, TradeDate: "2026-12-24", SharesYi: 100, Source: "sse"}}
+	for _, tc := range []struct{ volume, want float64 }{{10, 8.4}, {0, 8}, {5, 8}} {
+		q := Quote{Price: 4, TradeDate: "2026-12-25", SharesYi: 102, TurnoverYi: 42, VolumeYiFen: tc.volume}
+		dash := ComputeDashboard(cfg, map[string]Quote{item.Symbol(): q}, nil, rows, time.Now(), SyncHealthDTO{}, 0)
+		got := dash.Items[0]
+		if got.ShareFlowYi == nil || *got.ShareFlowYi != tc.want || got.ScaleYi != 408 || dash.CoreSummary.ShareFlowYi == nil || *dash.CoreSummary.ShareFlowYi != tc.want {
+			t.Fatal(tc, got, dash.CoreSummary)
+		}
 	}
 }

@@ -38,9 +38,10 @@ export function EtfMethodologyFooter({
         <div className="space-y-3 rounded-xl border border-line bg-surface/60 p-5 text-xs leading-relaxed text-ink-muted">
           <h3 className="text-sm font-semibold text-ink">数据口径与同时点对齐</h3>
           <p>
-            <strong className="text-ink-2">日内成交额分布：</strong>
-            基于近 20 个完整交易日的 5 分钟 K 线，按日汇总每个标的在 48 个 5
-            分钟时点上的「累计成交额占全天比例」均值曲线。
+            <strong className="text-ink-2">近 20 日成交基准</strong>取最近 20
+            个完整交易日，分别统计全天成交额、每 5
+            分钟的累计成交占比和尾盘占比。每项去掉最高和最低各 10%
+            的样本再求平均，减少单日突发放量或缩量的影响。
           </p>
           <p>
             <strong className="text-ink-2">盘中可比放大倍数：</strong>
@@ -56,7 +57,8 @@ export function EtfMethodologyFooter({
           </p>
           <p>
             <strong className="text-ink-2">规模口径：</strong>
-            表中规模为行情口径的「现价 × 场内份额」，并非基金公司官方净值资产总值。
+            表中规模按现价乘以场内份额估算。净申赎金额按份额变化乘以全天成交均价估算，盘中使用截至当前的成交均价。成交量缺失或均价偏离现价超过
+            12% 时改用现价。
           </p>
         </div>
 

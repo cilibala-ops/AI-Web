@@ -491,7 +491,7 @@ export function RadarPage() {
             {data?.dual ? (
               <>
                 <div className="mt-2.5 truncate text-2xl font-semibold tracking-tight text-ink">
-                  {localizeRadarText(data.dual.targetName)}
+                  {localizeRadarText(data.dual.advice.name || data.dual.targetName)}
                 </div>
                 <div className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
                   策略仓位 {dualWeightPct}% · {localizeRadarText(data.dual.blend.cashName)}{' '}

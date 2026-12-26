@@ -23,6 +23,9 @@ var ErrScope = errors.New("无效的同步范围")
 type Service struct {
 	xray                   XRayUpstream
 	xraySF                 singleflight.Group
+	fxSF                   singleflight.Group
+	fxSnapshot             map[string]float64
+	fxExpires              time.Time
 	searchSF               singleflight.Group
 	xrayCache              *cache.LRU[XRay]
 	noData                 *cache.LRU[bool]
@@ -142,6 +145,13 @@ func (s *Service) Earnings() Calendar {
 func (s *Service) Revision() uint64 { s.mu.RLock(); defer s.mu.RUnlock(); return s.revision }
 
 func (s *Service) marketFresh(ctx context.Context) bool {
+	for _, chain := range s.Chains().Chains {
+		for _, n := range chain.Nodes {
+			if n.Change20d != nil && n.Vol20d == nil {
+				return false
+			}
+		}
+	}
 	var chains, earnings string
 	err := s.db.QueryRowContext(ctx, "SELECT (SELECT updated_at FROM stocks_cache WHERE key='chains'),(SELECT updated_at FROM stocks_cache WHERE key='earnings')").Scan(&chains, &earnings)
 	now := s.now()
@@ -202,7 +212,7 @@ func (s *Service) syncManagers(ctx context.Context, force bool) error {
 	var pending []Manager
 	for _, m := range managers {
 		d, _ := s.Manager(m.CIK)
-		if force || d.Status != "ok" || s.now().Sub(parseStamp(d.FetchedAt)) >= 24*time.Hour {
+		if force || d.Status != "ok" || (len(d.Holdings) > 0 && d.PriorTotalValueUSD == 0) || s.now().Sub(parseStamp(d.FetchedAt)) >= 24*time.Hour {
 			pending = append(pending, m)
 		}
 	}
@@ -397,6 +407,7 @@ func (s *Service) syncMarket(ctx context.Context) error {
 	s.liveMu.Lock()
 	c := updateNodes(s.Chains(), func(n *Node) {
 		if b := bars[n.Symbol]; len(b) > 0 {
+			n.Vol20d = dailyVolatility(b)
 			n.Change5d, n.Change20d, n.BarDate = trailing(b, 5), trailing(b, 20), b[len(b)-1].Date
 		}
 	})

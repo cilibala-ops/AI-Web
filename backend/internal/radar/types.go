@@ -54,13 +54,13 @@ type ModuleConfig struct {
 
 type RegimeMarketConfig struct {
 	Key       string `json:"key"`
-	Group     string `json:"group"`     // A股 / 港股 / 美股 / 商品 / 固收
-	Name      string `json:"name"`      // Short display label e.g. 沪深300
-	Bench     string `json:"bench"`     // Benchmark full name
-	Code      string `json:"code"`      // Code e.g. 000300
-	Sym       string `json:"sym"`       // Upstream symbol e.g. sh000300 or AU0
-	TZ        string `json:"tz"`        // cn / hk / us
-	Src       string `json:"src"`       // tencent / sina
+	Group     string `json:"group"` // A股 / 港股 / 美股 / 商品 / 固收
+	Name      string `json:"name"`  // Short display label e.g. 沪深300
+	Bench     string `json:"bench"` // Benchmark full name
+	Code      string `json:"code"`  // Code e.g. 000300
+	Sym       string `json:"sym"`   // Upstream symbol e.g. sh000300 or AU0
+	TZ        string `json:"tz"`    // cn / hk / us
+	Src       string `json:"src"`   // tencent / sina
 	Enabled   bool   `json:"enabled"`
 	SortOrder int    `json:"sortOrder"`
 }
@@ -164,9 +164,9 @@ func DefaultConfig() Config {
 		Modules: []ModuleConfig{
 			{Key: ModuleRegime, Title: "市场状态矩阵", Subtitle: "跨市场牛熊震荡与价格压力四项体检", Enabled: true, SortOrder: 1},
 			{Key: ModuleDual, Title: "双动量低波轮动", Subtitle: "场内基金动量择优 · 跨境溢价过滤 · 波动率目标账户", Enabled: true, SortOrder: 2},
-			{Key: ModuleRatio, Title: "风格温度计 · 红利比价", Subtitle: "创业板指 ÷ 中证红利近十年历史分位", Enabled: true, SortOrder: 3},
-			{Key: ModuleSG, Title: "股债收益差温度计", Subtitle: "沪深300全收益 × 二级债归一化叠加", Enabled: true, SortOrder: 4},
-			{Key: ModuleDivChannel, Title: "红利指数长期通道", Subtitle: "中证红利全收益线性回归中轨与上下轨", Enabled: true, SortOrder: 5},
+			{Key: ModuleRatio, Title: "风格温度计 · 红利比价", Subtitle: "创业板指与红利指数的历史比价", Enabled: true, SortOrder: 3},
+			{Key: ModuleSG, Title: "股债收益差温度计", Subtitle: "沪深300全收益与二级债的年化收益差", Enabled: true, SortOrder: 4},
+			{Key: ModuleDivChannel, Title: "红利指数长期通道", Subtitle: "中证红利全收益的长期复利走势与波动范围", Enabled: true, SortOrder: 5},
 			{Key: ModuleFed, Title: "美联储利率周期", Subtitle: "近十年加息降息全表与有效利率核验", Enabled: true, SortOrder: 6},
 			{Key: ModuleSentiment, Title: "市场情绪与板块热力图", Subtitle: "全市场涨跌中位数 · 均线市场宽度 · 跨市场行业热力图", Enabled: true, SortOrder: 7},
 		},
@@ -242,9 +242,9 @@ func DefaultConfig() Config {
 			LegASym:  "sz399006",
 			LegAName: "创业板指",
 			LegACode: "399006",
-			LegBSym:  "sh000922",
-			LegBName: "中证红利",
-			LegBCode: "000922",
+			LegBSym:  "H00922",
+			LegBName: "中证红利全收益",
+			LegBCode: "H00922",
 			Years:    10,
 			BuyPct:   70,
 			SellPct:  40,
@@ -346,18 +346,18 @@ type RegimeSnapshot struct {
 }
 
 type DualSignalRow struct {
-	Code  string   `json:"code"`
-	Name  string   `json:"name"`
-	QDII  bool     `json:"qdii"`
-	Close float64  `json:"close"`
-	Ma20  float64  `json:"ma20"`
-	Ma60  float64  `json:"ma60"`
-	Slope float64  `json:"slope"`
-	Vol   float64  `json:"vol"`
-	Pass  bool     `json:"pass"`
-	Rank  *int     `json:"rank"`
-	Prem  *float64 `json:"prem"`
-	Blocked bool   `json:"blocked"`
+	Code    string   `json:"code"`
+	Name    string   `json:"name"`
+	QDII    bool     `json:"qdii"`
+	Close   float64  `json:"close"`
+	Ma20    float64  `json:"ma20"`
+	Ma60    float64  `json:"ma60"`
+	Slope   float64  `json:"slope"`
+	Vol     float64  `json:"vol"`
+	Pass    bool     `json:"pass"`
+	Rank    *int     `json:"rank"`
+	Prem    *float64 `json:"prem"`
+	Blocked bool     `json:"blocked"`
 }
 
 type DualAdvice struct {
@@ -368,32 +368,32 @@ type DualAdvice struct {
 }
 
 type DualMetrics struct {
-	From    string  `json:"from"`
-	To      string  `json:"to"`
-	Days    int     `json:"days"`
-	Total   float64 `json:"total"`
-	Ann     float64 `json:"ann"`
-	Sharpe  float64 `json:"sharpe"`
-	Mdd     float64 `json:"mdd"`
-	Calmar  float64 `json:"calmar"`
-	Trades  int     `json:"trades"`
-	Delays  int     `json:"delays"`
+	From   string  `json:"from"`
+	To     string  `json:"to"`
+	Days   int     `json:"days"`
+	Total  float64 `json:"total"`
+	Ann    float64 `json:"ann"`
+	Sharpe float64 `json:"sharpe"`
+	Mdd    float64 `json:"mdd"`
+	Calmar float64 `json:"calmar"`
+	Trades int     `json:"trades"`
+	Delays int     `json:"delays"`
 }
 
 type DualBlendMetrics struct {
-	VolTarget float64         `json:"volTarget"`
-	VolWin    int             `json:"volWin"`
-	VolFloor  float64         `json:"volFloor"`
-	AvgW      float64         `json:"avgW"`
-	CurW      float64         `json:"curW"`
-	CashCode  string          `json:"cashCode"`
-	CashName  string          `json:"cashName"`
-	Total     float64         `json:"total"`
-	Ann       float64         `json:"ann"`
-	Sharpe    float64         `json:"sharpe"`
-	Mdd       float64         `json:"mdd"`
-	Calmar    float64         `json:"calmar"`
-	Nav       []DateValuePt   `json:"nav"`
+	VolTarget float64       `json:"volTarget"`
+	VolWin    int           `json:"volWin"`
+	VolFloor  float64       `json:"volFloor"`
+	AvgW      float64       `json:"avgW"`
+	CurW      float64       `json:"curW"`
+	CashCode  string        `json:"cashCode"`
+	CashName  string        `json:"cashName"`
+	Total     float64       `json:"total"`
+	Ann       float64       `json:"ann"`
+	Sharpe    float64       `json:"sharpe"`
+	Mdd       float64       `json:"mdd"`
+	Calmar    float64       `json:"calmar"`
+	Nav       []DateValuePt `json:"nav"`
 }
 
 type DateValuePt struct {
@@ -434,26 +434,26 @@ type DualAccountStats struct {
 }
 
 type DualSnapshot struct {
-	At           string            `json:"at"`
-	SnapAt       string            `json:"snapAt"`
-	Params       DualConfig        `json:"params"`
-	HoldCode     string            `json:"holdCode"`
-	HoldName     string            `json:"holdName"`
-	HoldSince    string            `json:"holdSince"`
-	TargetCode   string            `json:"targetCode"`
-	TargetName   string            `json:"targetName"`
-	Advice       DualAdvice        `json:"advice"`
-	Rows         []DualSignalRow   `json:"rows"`
-	PremDate     string            `json:"premDate,omitempty"`
-	PremSpot     *float64          `json:"premSpot,omitempty"`
-	PremNAV      *float64          `json:"premNav,omitempty"`
-	Backtest     DualMetrics       `json:"backtest"`
-	Blend        DualBlendMetrics  `json:"blend"`
-	Account      DualAccountStats  `json:"account"`
-	LiveLeg      *DualLegRecord    `json:"liveLeg"`
-	Legs         []DualLegRecord   `json:"legs"`
-	Trades       []DualTradeRecord `json:"trades"`
-	Nav          []DateValuePt     `json:"nav"`
+	At         string            `json:"at"`
+	SnapAt     string            `json:"snapAt"`
+	Params     DualConfig        `json:"params"`
+	HoldCode   string            `json:"holdCode"`
+	HoldName   string            `json:"holdName"`
+	HoldSince  string            `json:"holdSince"`
+	TargetCode string            `json:"targetCode"`
+	TargetName string            `json:"targetName"`
+	Advice     DualAdvice        `json:"advice"`
+	Rows       []DualSignalRow   `json:"rows"`
+	PremDate   string            `json:"premDate,omitempty"`
+	PremSpot   *float64          `json:"premSpot,omitempty"`
+	PremNAV    *float64          `json:"premNav,omitempty"`
+	Backtest   DualMetrics       `json:"backtest"`
+	Blend      DualBlendMetrics  `json:"blend"`
+	Account    DualAccountStats  `json:"account"`
+	LiveLeg    *DualLegRecord    `json:"liveLeg"`
+	Legs       []DualLegRecord   `json:"legs"`
+	Trades     []DualTradeRecord `json:"trades"`
+	Nav        []DateValuePt     `json:"nav"`
 }
 
 type RatioSnapshot struct {
@@ -498,28 +498,30 @@ type DivChannelRow struct {
 }
 
 type DivChannelSnapshot struct {
-	Code        string          `json:"code"`
-	Name        string          `json:"name"`
-	Source      string          `json:"source"`
-	From        string          `json:"from"`
-	To          string          `json:"to"`
-	Days        int             `json:"days"`
-	First       float64         `json:"first"`
-	Last        float64         `json:"last"`
-	Chg         float64         `json:"chg"`
-	CAGR        float64         `json:"cagr"`
-	ChannelCAGR float64         `json:"channelCagr"`
-	High        float64         `json:"high"`
-	HighAt      string          `json:"highAt"`
-	Low         float64         `json:"low"`
-	LowAt       string          `json:"lowAt"`
-	Avg         float64         `json:"avg"`
-	MDD         float64         `json:"mdd"`
-	InsidePct   float64         `json:"insidePct"`
-	Sigma       float64         `json:"sigma"`
-	KSigma      float64         `json:"kSigma"`
-	CurrentZ    float64         `json:"currentZ"`
-	Rows        []DivChannelRow `json:"rows"`
+	Code         string          `json:"code"`
+	Name         string          `json:"name"`
+	Source       string          `json:"source"`
+	From         string          `json:"from"`
+	To           string          `json:"to"`
+	Days         int             `json:"days"`
+	First        float64         `json:"first"`
+	Last         float64         `json:"last"`
+	Chg          float64         `json:"chg"`
+	CAGR         float64         `json:"cagr"`
+	ChannelCAGR  float64         `json:"channelCagr"`
+	High         float64         `json:"high"`
+	HighAt       string          `json:"highAt"`
+	Low          float64         `json:"low"`
+	LowAt        string          `json:"lowAt"`
+	Avg          float64         `json:"avg"`
+	MDD          float64         `json:"mdd"`
+	InsidePct    float64         `json:"insidePct"`
+	Sigma        float64         `json:"sigma"`
+	KSigma       float64         `json:"kSigma"`
+	DeviationPct float64         `json:"deviationPct"`
+	BandWidthPct float64         `json:"bandWidthPct"`
+	CurrentZ     float64         `json:"currentZ"`
+	Rows         []DivChannelRow `json:"rows"`
 }
 
 type SGSeriesPt struct {
@@ -537,6 +539,9 @@ type SGWindowData struct {
 	SampleSize int          `json:"sampleSize"`
 	GainStock  float64      `json:"gainStock"`
 	GainBond   float64      `json:"gainBond"`
+	AnnStock   float64      `json:"annStock"`
+	AnnBond    float64      `json:"annBond"`
+	CumSpread  float64      `json:"cumSpread"`
 	Spread     float64      `json:"spread"`
 	Pct        float64      `json:"pct"`
 	BuyLine    float64      `json:"buyLine"`

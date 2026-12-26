@@ -73,12 +73,14 @@ test('lump sum tracks CNY return, annual growth and matching deposit benchmark',
   );
   assert.equal(r.value, 2000);
   assert.equal(r.cagr, 1);
+  assert.equal(r.annualized, r.cagr);
+  assert.equal(r.accountDrawdown, r.drawdown);
   assert.equal(r.totalReturn, 1);
   assert.equal(r.drawdown, 0);
   assert.ok(Math.abs(r.bank - 1022) < 1e-8);
 });
 
-test('monthly DCA excludes valuation date and drawdown ignores cash inflows', () => {
+test('DCA recovery uses actual deposit months and deposit-adjusted account peaks', async () => {
   const r = simulate(
     0,
     100,
@@ -89,7 +91,29 @@ test('monthly DCA excludes valuation date and drawdown ignores cash inflows', ()
   assert.equal(r.value, 450);
   assert.equal(r.totalReturn, 1.25);
   assert.equal(r.drawdown, 0.5);
+  assert.equal(r.accountDrawdown, 0.25);
+  assert.equal(r.mode, 'dca');
+  assert.ok(r.annualized > r.cagr);
+  const factor = (1 + r.annualized) ** (1 / 12);
+  assert.ok(Math.abs(100 * (factor ** 2 + factor) - r.value) < 1e-9);
+  const { metrics, percent } = await load('components/lab/ndxCard.ts');
+  assert.deepEqual(metrics(r).slice(2), [
+    ['定投年化收益', percent(r.annualized)],
+    ['账户最大回撤', '-25.0%'],
+  ]);
   assert.ok(Math.abs(r.bank - 100 * (1.022 ** (2 / 12) + 1.022 ** (1 / 12))) < 1e-8);
+});
+
+test('account and index agree for lump sums, and DCA handles flat and falling markets', () => {
+  const lump = simulate(0, 5388, 'lump');
+  assert.ok(lump.drawdown > 0);
+  assert.equal(lump.accountDrawdown, lump.drawdown);
+  assert.equal(lump.annualized, lump.cagr);
+  for (const factor of [1, 0.98, 1.5]) {
+    const prices = Array.from({ length: 13 }, (_, i) => ({ price: 10 * factor ** i }));
+    const r = simulate(0, 1000, 'dca', prices);
+    assert.ok(Math.abs(r.annualized - (factor ** 12 - 1)) < 1e-9);
+  }
 });
 
 test('parser accepts only known commands, internal routes and pet actions', () => {

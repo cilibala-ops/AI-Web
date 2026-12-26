@@ -320,6 +320,45 @@ func ApplyRealtimeQuote(item *RegimeMarketItem, rt *RealtimeQuote, now time.Time
 // 2. Dual Momentum Low-Vol Rotation Engine
 // ============================================================
 
+// fitLogTrend regresses log closes on consecutive trading-day indices.
+// Centering the values keeps small daily moves meaningful at large price levels.
+func fitLogTrend(bars []DailyBar) (alpha, beta, sigma, r2 float64) {
+	if len(bars) < 2 {
+		return
+	}
+	n := float64(len(bars))
+	meanX := (n - 1) / 2
+	var meanY, sxx, sxy, sst float64
+	base := math.Log(bars[0].Close)
+	for i, bar := range bars {
+		if bar.Close <= 0 {
+			return
+		}
+		y := math.Log(bar.Close)
+		delta := y - meanY
+		meanY += delta / float64(i+1)
+		sst += delta * (y - meanY)
+		dx := float64(i) - meanX
+		sxx += dx * dx
+		sxy += dx * (y - base)
+	}
+	beta = sxy / sxx
+	alpha = meanY - beta*meanX
+	var sse float64
+	for i, bar := range bars {
+		residual := math.Log(bar.Close) - (alpha + beta*float64(i))
+		sse += residual * residual
+	}
+	sigma = math.Sqrt(sse / n)
+	if sigma < 1e-14 {
+		sigma = 0 // Ignore roundoff on an exact exponential.
+	}
+	if sst > 1e-12 {
+		r2 = max(0.0, min(1.0, 1-sse/sst))
+	}
+	return
+}
+
 func ComputeDual(
 	cfg DualConfig,
 	seriesByCode map[string][]DailyBar,
@@ -369,13 +408,7 @@ func ComputeDual(
 	}
 	sort.Strings(dates)
 
-	warmup := cfg.MaSlow
-	if w2 := cfg.MaFast + cfg.SlopeDays; w2 > warmup {
-		warmup = w2
-	}
-	if cfg.VolWin+1 > warmup {
-		warmup = cfg.VolWin + 1
-	}
+	warmup := max(cfg.MaSlow, cfg.MaFast, cfg.VolWin+1)
 	if len(dates) <= warmup+5 {
 		return nil, fmt.Errorf("dual insufficient aligned trading days (%d)", len(dates))
 	}
@@ -419,12 +452,10 @@ func ComputeDual(
 			arr := aligned[etf.Code]
 			c := arr[t].Close
 			mFast, _ := sma(arr, cfg.MaFast, t)
-			mFastPrev, _ := sma(arr, cfg.MaFast, t-cfg.SlopeDays)
 			mSlow, _ := sma(arr, cfg.MaSlow, t)
-			slope := 0.0
-			if mFastPrev > 0 {
-				slope = (mFast/mFastPrev - 1) * 100
-			}
+			_, beta, _, r2 := fitLogTrend(arr[t-cfg.MaFast+1 : t+1])
+			rawSlopePct := math.Expm1(beta*float64(cfg.SlopeDays)) * 100
+			slope := rawSlopePct * r2
 			v, _ := annualLogVol(arr, cfg.VolWin, t)
 			pass := c > mFast && c > mSlow && slope > 0
 
@@ -506,6 +537,19 @@ func ComputeDual(
 	equity := 1.0 - cfg.Cost
 	stratNav[0] = equity
 	navDates[0] = dates[startIdx]
+
+	minHoldAt := func(idx int) int {
+		if cfg.MinHoldMa > 0 && idx+1 >= cfg.MinHoldMa {
+			var sum float64
+			for _, v := range stratNav[idx+1-cfg.MinHoldMa : idx+1] {
+				sum += v
+			}
+			if stratNav[idx] > sum/float64(cfg.MinHoldMa) {
+				return cfg.MinHoldBull
+			}
+		}
+		return cfg.MinHoldBear
+	}
 
 	var pendingTarget string
 	var pendingType string
@@ -591,17 +635,7 @@ func ComputeDual(
 			bestRow, hasBest := rowMap[best]
 			heldDays := t - holdStartIdx
 
-			// Dynamic min-hold based on strategy nav vs its MA60.
-			minHold := cfg.MinHoldBear
-			if cfg.MinHoldMa > 0 && idx >= cfg.MinHoldMa-1 {
-				sum := 0.0
-				for k := idx - cfg.MinHoldMa + 1; k <= idx; k++ {
-					sum += stratNav[k]
-				}
-				if stratNav[idx] > sum/float64(cfg.MinHoldMa) {
-					minHold = cfg.MinHoldBull
-				}
-			}
+			minHold := minHoldAt(idx)
 
 			if best != hold {
 				if hold == cfg.DefenseCode {
@@ -624,7 +658,7 @@ func ComputeDual(
 					}
 				} else if hasBest && bestRow.Pass {
 					// Both pass -> switch only if volatility drops by >= switchThr and minHold met.
-					if curRow.Vol > 0 && (curRow.Vol-bestRow.Vol)/curRow.Vol >= cfg.SwitchThr {
+					if lowerVolSwitch(curRow, bestRow, cfg.SwitchThr) {
 						if heldDays >= minHold {
 							pendingTarget = best
 							pendingType = "SWITCH"
@@ -643,13 +677,14 @@ func ComputeDual(
 	blendRets := make([]float64, nDays)
 	blendNav[0] = 1.0
 	wSum := 1.0
-	curW := 1.0
+	activeW := 1.0
+	cashRets := make([]float64, nDays)
 	vWin := cfg.VolWinBlend
 	if vWin < 5 {
 		vWin = 20
 	}
 	for idx := 1; idx < nDays; idx++ {
-		w := 1.0
+		targetW := 1.0
 		if cfg.VolTarget > 0 && idx >= vWin {
 			// Realized annualized volatility of strategy returns over past vWin days.
 			mean := 0.0
@@ -664,29 +699,32 @@ func ComputeDual(
 			}
 			realVol := math.Sqrt((varSum / float64(vWin-1)) * 252)
 			if realVol > 0 {
-				w = cfg.VolTarget / realVol
+				targetW = cfg.VolTarget / realVol
 			}
-			if w > 1.0 {
-				w = 1.0
+			if targetW > 1.0 {
+				targetW = 1.0
 			}
-			if w < cfg.VolFloor {
-				w = cfg.VolFloor
+			if targetW < cfg.VolFloor {
+				targetW = cfg.VolFloor
 			}
 		}
-		curW = w
-		wSum += w
+		turnoverCost := 0.0
+		if delta := math.Abs(targetW - activeW); idx == 1 || delta >= 0.05 {
+			turnoverCost = delta * cfg.Cost
+			activeW = targetW
+		}
+		wSum += activeW
 		t := startIdx + idx
-		cashRet := 0.0
 		if cashArr[t-1].Close > 0 {
-			cashRet = cashArr[t].Close/cashArr[t-1].Close - 1
+			cashRets[idx] = cashArr[t].Close/cashArr[t-1].Close - 1
 		}
-		br := w*stratRets[idx] + (1-w)*cashRet
+		br := activeW*stratRets[idx] + (1-activeW)*cashRets[idx] - turnoverCost
 		blendRets[idx] = br
 		blendNav[idx] = blendNav[idx-1] * (1 + br)
 	}
 
-	btMetrics := calcPortfolioMetrics(navDates, stratNav, stratRets, len(trades), delays)
-	blMetrics := calcPortfolioMetrics(navDates, blendNav, blendRets, len(trades), delays)
+	btMetrics := calcPortfolioMetrics(navDates, stratNav, stratRets, cashRets, len(trades), delays)
+	blMetrics := calcPortfolioMetrics(navDates, blendNav, blendRets, cashRets, len(trades), delays)
 
 	// Evaluate final day signal WITH QDII premium gate.
 	lastIdx := len(dates) - 1
@@ -695,7 +733,8 @@ func ComputeDual(
 	for _, r := range finalRows {
 		rowMap[r.Code] = r
 	}
-	advice := buildDualAdvice(cfg, hold, finalBest, rowMap, nameOf)
+	heldDays := lastIdx - holdStartIdx
+	advice := buildDualAdvice(cfg, hold, finalBest, rowMap, nameOf, heldDays, minHoldAt(nDays-1))
 
 	// Live open leg metrics.
 	lastClose := aligned[hold][lastIdx].Close
@@ -716,7 +755,7 @@ func ComputeDual(
 		SellPx:   round3(lastClose),
 		Ret:      round2(liveCumRet),
 		DayRet:   round2(liveDayRet),
-		HoldDays: lastIdx - holdStartIdx,
+		HoldDays: heldDays,
 		Open:     true,
 	}
 
@@ -790,7 +829,7 @@ func ComputeDual(
 			VolWin:    vWin,
 			VolFloor:  cfg.VolFloor,
 			AvgW:      round3(wSum / float64(nDays)),
-			CurW:      round3(curW),
+			CurW:      round3(activeW),
 			CashCode:  cfg.CashCode,
 			CashName:  cfg.CashName,
 			Total:     blMetrics.Total,
@@ -808,34 +847,42 @@ func ComputeDual(
 	}, nil
 }
 
-func buildDualAdvice(cfg DualConfig, hold, best string, rowMap map[string]DualSignalRow, nameOf func(string) string) DualAdvice {
+func lowerVolSwitch(cur, best DualSignalRow, threshold float64) bool {
+	return best.Pass && cur.Vol > 0 && (cur.Vol-best.Vol)/cur.Vol >= threshold
+}
+
+func buildDualAdvice(cfg DualConfig, hold, best string, rowMap map[string]DualSignalRow, nameOf func(string) string, heldDays, minHold int) DualAdvice {
 	cur := rowMap[hold]
 	bestRow := rowMap[best]
 	if best == hold {
 		if hold == cfg.DefenseCode {
 			if cur.Pass {
-				return DualAdvice{Type: "HOLD", To: hold, Name: nameOf(hold), Text: "防守腿自身达标且为当前最优，继续持有"}
+				return DualAdvice{Type: "HOLD", To: hold, Name: nameOf(hold), Text: "防守基金符合条件且排名第一，继续持有。"}
 			}
-			return DualAdvice{Type: "HOLD", To: hold, Name: nameOf(hold), Text: "进攻标的暂未达标，继续持有防守腿等待信号"}
+			return DualAdvice{Type: "HOLD", To: hold, Name: nameOf(hold), Text: "暂时没有基金符合条件，继续持有防守基金。"}
 		}
 		return DualAdvice{Type: "HOLD", To: hold, Name: nameOf(hold), Text: "当前持仓趋势健康且保持最优，继续持有"}
 	}
 	if hold == cfg.DefenseCode && bestRow.Pass {
-		return DualAdvice{Type: "BUY", To: best, Name: nameOf(best), Text: fmt.Sprintf("进攻标的 %s 达标且波动率占优，可由防守腿切换买入", nameOf(best))}
+		return DualAdvice{Type: "BUY", To: best, Name: nameOf(best), Text: fmt.Sprintf("%s 符合条件且波动较小，可以从防守基金换入。", nameOf(best))}
+	}
+	switchVol := lowerVolSwitch(cur, bestRow, cfg.SwitchThr)
+	if hold != cfg.DefenseCode && (!cur.Pass || switchVol) && heldDays < minHold {
+		return DualAdvice{Type: "HOLD", To: hold, Name: nameOf(hold), Text: fmt.Sprintf("候选信号已出现，但当前持仓仍在锁定期（已持 %d 日 / 需满 %d 日），暂时持有，减少反复换仓的损耗。", heldDays, minHold)}
 	}
 	if !cur.Pass {
 		if best == cfg.DefenseCode {
-			return DualAdvice{Type: "SELL", To: best, Name: nameOf(best), Text: fmt.Sprintf("当前持仓 %s 不再达标，建议退出转入防守腿 %s", nameOf(hold), nameOf(best))}
+			return DualAdvice{Type: "SELL", To: best, Name: nameOf(best), Text: fmt.Sprintf("%s 已不符合条件，转入防守基金 %s。", nameOf(hold), nameOf(best))}
 		}
 		return DualAdvice{Type: "SWITCH", To: best, Name: nameOf(best), Text: fmt.Sprintf("当前持仓 %s 不再达标，建议切换至 %s", nameOf(hold), nameOf(best))}
 	}
-	if cur.Vol > 0 && (cur.Vol-bestRow.Vol)/cur.Vol >= cfg.SwitchThr {
-		return DualAdvice{Type: "SWITCH", To: best, Name: nameOf(best), Text: fmt.Sprintf("%s 波动率较当前持仓下降超 %.0f%%，触发低波切换", nameOf(best), cfg.SwitchThr*100)}
+	if switchVol {
+		return DualAdvice{Type: "SWITCH", To: best, Name: nameOf(best), Text: fmt.Sprintf("%s 的波动率比当前持仓低至少 %.0f%%，达到换仓条件。", nameOf(best), cfg.SwitchThr*100)}
 	}
 	return DualAdvice{Type: "HOLD", To: hold, Name: nameOf(hold), Text: fmt.Sprintf("当前持仓仍达标，候选 %s 波动率优势未达 %.0f%% 切换门槛，维持持有", nameOf(best), cfg.SwitchThr*100)}
 }
 
-func calcPortfolioMetrics(dates []string, nav []float64, rets []float64, trades, delays int) DualMetrics {
+func calcPortfolioMetrics(dates []string, nav, rets, cashRets []float64, trades, delays int) DualMetrics {
 	n := len(nav)
 	if n < 2 {
 		return DualMetrics{}
@@ -867,17 +914,18 @@ func calcPortfolioMetrics(dates []string, nav []float64, rets []float64, trades,
 
 	mean := 0.0
 	for i := 1; i < len(rets); i++ {
-		mean += rets[i]
+		mean += rets[i] - cashRets[i]
 	}
 	mean /= float64(len(rets) - 1)
 	varSum := 0.0
 	for i := 1; i < len(rets); i++ {
-		d := rets[i] - mean
+		d := rets[i] - cashRets[i] - mean
 		varSum += d * d
 	}
 	std := math.Sqrt(varSum / float64(len(rets)-1))
 	sharpe := 0.0
-	if std > 0 {
+	// NAV division can leave machine noise even for identical cash returns.
+	if std > 1e-12 {
 		sharpe = (mean / std) * math.Sqrt(252)
 	}
 	calmar := 0.0
@@ -1000,13 +1048,13 @@ func ComputeRatio(cfg RatioConfig, barsA, barsB []DailyBar) (*RatioSnapshot, err
 	}
 
 	zone := "中间区"
-	verdict := "红利相对成长处于历史中间区：风格上既未明显偏贵，也未明显偏便宜。"
+	verdict := "红利与成长的比价接近历史中间水平。"
 	if pct >= cfg.BuyPct {
 		zone = "买入区"
-		verdict = fmt.Sprintf("红利相对成长处于近 %d 年偏便宜区（分位 ≥ %.0f%%）：同等股息下的价格相对优势充足。", cfg.Years, cfg.BuyPct)
+		verdict = fmt.Sprintf("比值处于近 %d 年的高位（分位不低于 %.0f%%），红利相对成长偏弱。", cfg.Years, cfg.BuyPct)
 	} else if pct <= cfg.SellPct {
 		zone = "卖出区"
-		verdict = fmt.Sprintf("红利相对成长处于近 %d 年偏贵区（分位 ≤ %.0f%%）：相对优势已被消耗，不宜在风格高位追涨。", cfg.Years, cfg.SellPct)
+		verdict = fmt.Sprintf("比值处于近 %d 年的低位（分位不高于 %.0f%%），红利相对成长偏强。", cfg.Years, cfg.SellPct)
 	}
 
 	return &RatioSnapshot{
@@ -1044,7 +1092,7 @@ func ComputeRatio(cfg RatioConfig, barsA, barsB []DailyBar) (*RatioSnapshot, err
 }
 
 // ============================================================
-// 4. CSI Dividend Long-Term Channel (OLS Linear Regression ± kσ)
+// 4. CSI Dividend Long-Term Channel (log-linear compound trend)
 // ============================================================
 
 func ComputeDivChannel(cfg DivChannelConfig, bars []DailyBar) (*DivChannelSnapshot, error) {
@@ -1059,31 +1107,8 @@ func ComputeDivChannel(cfg DivChannelConfig, bars []DailyBar) (*DivChannelSnapsh
 		return nil, fmt.Errorf("div_channel insufficient bars (%d)", n)
 	}
 
-	// OLS linear regression y = a + b*x for x = 0..n-1.
 	nf := float64(n)
-	meanX := (nf - 1) / 2.0
-	sumY := 0.0
-	for _, bar := range filtered {
-		sumY += bar.Close
-	}
-	meanY := sumY / nf
-	sxx, sxy := 0.0, 0.0
-	for i, bar := range filtered {
-		dx := float64(i) - meanX
-		sxx += dx * dx
-		sxy += dx * (bar.Close - meanY)
-	}
-	slope := sxy / sxx
-	intercept := meanY - slope*meanX
-
-	sumSq := 0.0
-	for i, bar := range filtered {
-		mid := intercept + slope*float64(i)
-		diff := bar.Close - mid
-		sumSq += diff * diff
-	}
-	sigma := math.Sqrt(sumSq / nf)
-
+	intercept, slope, sigmaLn, _ := fitLogTrend(filtered)
 	kSigma := cfg.KSigma
 	if kSigma <= 0 {
 		kSigma = 1.5
@@ -1094,11 +1119,14 @@ func ComputeDivChannel(cfg DivChannelConfig, bars []DailyBar) (*DivChannelSnapsh
 	peak := filtered[0].Close
 	mdd := 0.0
 	inside := 0
+	var sumClose float64
 	allRows := make([]DivChannelRow, n)
 	for i, bar := range filtered {
-		mid := intercept + slope*float64(i)
-		up := mid + kSigma*sigma
-		dn := mid - kSigma*sigma
+		sumClose += bar.Close
+		yHat := intercept + slope*float64(i)
+		mid := math.Exp(yHat)
+		up := math.Exp(yHat + kSigma*sigmaLn)
+		dn := math.Exp(yHat - kSigma*sigmaLn)
 		allRows[i] = DivChannelRow{
 			Date:  bar.Date,
 			Close: round2(bar.Close),
@@ -1106,7 +1134,7 @@ func ComputeDivChannel(cfg DivChannelConfig, bars []DailyBar) (*DivChannelSnapsh
 			Upper: round2(up),
 			Lower: round2(dn),
 		}
-		if bar.Close >= dn && bar.Close <= up {
+		if sigmaLn == 0 || (bar.Close >= dn && bar.Close <= up) {
 			inside++
 		}
 		if bar.Close > hi {
@@ -1135,15 +1163,12 @@ func ComputeDivChannel(cfg DivChannelConfig, bars []DailyBar) (*DivChannelSnapsh
 		}
 	}
 	cagr := (math.Pow(last/first, 1.0/years) - 1) * 100
-	midFirst := intercept
-	midLast := intercept + slope*float64(n-1)
-	chCagr := 0.0
-	if midFirst > 0 && midLast > 0 {
-		chCagr = (math.Pow(midLast/midFirst, 1.0/years) - 1) * 100
-	}
+	yHatLast := intercept + slope*float64(n-1)
+	midLast := math.Exp(yHatLast)
+	chCagr := math.Expm1(slope*float64(n-1)/years) * 100
 	curZ := 0.0
-	if sigma > 0 {
-		curZ = (last - midLast) / sigma
+	if sigmaLn > 0 {
+		curZ = (math.Log(last) - yHatLast) / sigmaLn
 	}
 
 	// Downsample to ~420 points while guaranteeing inclusion of first, last, high, low.
@@ -1167,28 +1192,30 @@ func ComputeDivChannel(cfg DivChannelConfig, bars []DailyBar) (*DivChannelSnapsh
 	}
 
 	return &DivChannelSnapshot{
-		Code:        cfg.IndexCode,
-		Name:        cfg.IndexName,
-		Source:      fmt.Sprintf("中证指数官网全收益日频数据（%s，含分红再投）", cfg.IndexName),
-		From:        filtered[0].Date,
-		To:          filtered[n-1].Date,
-		Days:        n,
-		First:       round2(first),
-		Last:        round2(last),
-		Chg:         round2((last/first - 1) * 100),
-		CAGR:        round2(cagr),
-		ChannelCAGR: round2(chCagr),
-		High:        round2(hi),
-		HighAt:      filtered[hiIdx].Date,
-		Low:         round2(lo),
-		LowAt:       filtered[loIdx].Date,
-		Avg:         round2(meanY),
-		MDD:         round2(mdd),
-		InsidePct:   roundN(float64(inside)/nf*100, 1),
-		Sigma:       round2(sigma),
-		KSigma:      kSigma,
-		CurrentZ:    round2(curZ),
-		Rows:        rows,
+		Code:         cfg.IndexCode,
+		Name:         cfg.IndexName,
+		Source:       fmt.Sprintf("中证指数官网全收益日频数据（%s，含分红再投）", cfg.IndexName),
+		From:         filtered[0].Date,
+		To:           filtered[n-1].Date,
+		Days:         n,
+		First:        round2(first),
+		Last:         round2(last),
+		Chg:          round2((last/first - 1) * 100),
+		CAGR:         round2(cagr),
+		ChannelCAGR:  round2(chCagr),
+		High:         round2(hi),
+		HighAt:       filtered[hiIdx].Date,
+		Low:          round2(lo),
+		LowAt:        filtered[loIdx].Date,
+		Avg:          round2(sumClose / nf),
+		MDD:          round2(mdd),
+		InsidePct:    roundN(float64(inside)/nf*100, 1),
+		Sigma:        round2(sigmaLn * 100),
+		DeviationPct: round2((last/midLast - 1) * 100),
+		BandWidthPct: roundN(math.Expm1(kSigma*sigmaLn)*100, 1),
+		KSigma:       kSigma,
+		CurrentZ:     round2(curZ),
+		Rows:         rows,
 	}, nil
 }
 
@@ -1240,14 +1267,15 @@ func ComputeSG(cfg SGConfig, stockBars, bondBars []DailyBar) (*SGSnapshot, error
 				lastNeg = dates[i0+k]
 			}
 		}
-		gapAt := func(idx int) float64 {
-			return (a[idx]/a[idx-w] - b[idx]/b[idx-w]) * 100
+		exponent := 1 / float64(years)
+		annGapAt := func(idx int) float64 {
+			return (math.Pow(a[idx]/a[idx-w], exponent) - math.Pow(b[idx]/b[idx-w], exponent)) * 100
 		}
-		cur := gapAt(n - 1)
+		cur := annGapAt(n - 1)
 		rolls := make([]float64, 0, n-w)
 		below := 0
 		for i := w; i < n; i++ {
-			g := gapAt(i)
+			g := annGapAt(i)
 			rolls = append(rolls, g)
 			if g <= cur {
 				below++
@@ -1260,13 +1288,16 @@ func ComputeSG(cfg SGConfig, stockBars, bondBars []DailyBar) (*SGSnapshot, error
 		sellLine := quantileSorted(sorted, cfg.SellPct)
 
 		zone := "中间区"
-		verdict := "收益差处于历史中间区：股债相对强弱未到极值，不构成单边信号。"
-		if cur <= 0 || pct <= cfg.BuyPct {
+		verdict := "股债年化收益差处于历史中间区，股票和债券的相对表现接近平常水平。"
+		if cur <= 0 {
 			zone = "买入区"
-			verdict = fmt.Sprintf("收益差接近 0 或处于历史低位（分位 ≤ %.0f%%）：股票相对债券未涨过头，长期权益性价比在改善。", cfg.BuyPct)
+			verdict = fmt.Sprintf("近 %d 年，股票的年化收益没有超过债券。", years)
+		} else if pct <= cfg.BuyPct {
+			zone = "买入区"
+			verdict = "股票的年化收益高于债券，领先幅度处于历史低位。"
 		} else if pct >= cfg.SellPct {
 			zone = "卖出区"
-			verdict = fmt.Sprintf("收益差处于历史高位（分位 ≥ %.0f%%）：股票相对债券明显领先，追高性价比下降。", cfg.SellPct)
+			verdict = "股债年化收益差处于历史高位，股票过去的领先幅度较大。"
 		}
 
 		// Downsample normalized curves to ~420 points.
@@ -1292,6 +1323,9 @@ func ComputeSG(cfg SGConfig, stockBars, bondBars []DailyBar) (*SGSnapshot, error
 			SampleSize: len(rolls),
 			GainStock:  round2(na[pts-1] - 100),
 			GainBond:   round2(nb[pts-1] - 100),
+			AnnStock:   round2((math.Pow(a[n-1]/a[i0], exponent) - 1) * 100),
+			AnnBond:    round2((math.Pow(b[n-1]/b[i0], exponent) - 1) * 100),
+			CumSpread:  round2(na[pts-1] - nb[pts-1]),
 			Spread:     round2(cur),
 			Pct:        roundN(pct, 1),
 			BuyLine:    round2(buyLine),

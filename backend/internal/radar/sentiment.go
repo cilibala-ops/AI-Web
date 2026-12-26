@@ -182,7 +182,13 @@ func sentimentVerdict(o SentimentOverview) string {
 
 func ComputeSentimentSnapshot(industries []TencentIndustryRow, topGainers, bottomLosers, medianRows []TencentRankRow,
 	hs300Quote RealtimeQuote, hkQuotes, usQuotes map[string]RealtimeQuote, breadthSeries []SentimentBreadthPt, now time.Time) (*SentimentSnapshot, error) {
-	if hs300Quote.Price <= 0 || hs300Quote.Prev <= 0 || len(topGainers) == 0 || len(bottomLosers) == 0 || len(medianRows) == 0 {
+	in := sentimentInputs{industries: industries, gainers: topGainers, losers: bottomLosers, median: medianRows}
+	return computeSentimentSnapshot(in, hs300Quote, hkQuotes, usQuotes, breadthSeries, now)
+}
+
+func computeSentimentSnapshot(in sentimentInputs, hs300Quote RealtimeQuote, hkQuotes, usQuotes map[string]RealtimeQuote,
+	breadthSeries []SentimentBreadthPt, now time.Time) (*SentimentSnapshot, error) {
+	if hs300Quote.Price <= 0 || hs300Quote.Prev <= 0 || len(in.gainers) == 0 || len(in.losers) == 0 || len(in.median) == 0 {
 		return nil, fmt.Errorf("缺少沪深300行情或全市场排行")
 	}
 	snap := &SentimentSnapshot{At: hs300Quote.Date, SnapAt: bjNow(now).Format("2006-01-02 15:04"),
@@ -192,7 +198,7 @@ func ComputeSentimentSnapshot(industries []TencentIndustryRow, topGainers, botto
 		snap.At = bjNow(now).Format("2006-01-02")
 	}
 	o := &snap.Overview
-	for _, r := range industries {
+	for _, r := range in.industries {
 		item, err := industryItem(r)
 		if err != nil {
 			return nil, err
@@ -208,16 +214,18 @@ func ComputeSentimentSnapshot(industries []TencentIndustryRow, topGainers, botto
 	o.TurnoverYi = round2(o.TurnoverYi)
 	o.DownCount = o.TotalCount - o.UpCount
 	o.UpRatio = round2(100 * float64(o.UpCount) / float64(o.TotalCount))
-	o.LimitUp, o.StrongUp = rankCounts(topGainers, 1)
-	o.LimitDown, o.DeepDown = rankCounts(bottomLosers, -1)
-	for _, r := range medianRows {
+	o.LimitUp, o.StrongUp = rankCounts(in.gainers, 1)
+	o.LimitDown, o.DeepDown = rankCounts(in.losers, -1)
+	o.StrongUp = max(o.StrongUp, in.strongUp)
+	o.DeepDown = max(o.DeepDown, in.deepDown)
+	for _, r := range in.median {
 		chg := rankNumber(r.ZDF)
 		if chg == nil {
 			return nil, fmt.Errorf("涨跌幅中位数无效")
 		}
 		o.MedianChg += *chg
 	}
-	o.MedianChg = round3(o.MedianChg / float64(len(medianRows)))
+	o.MedianChg = round3(o.MedianChg / float64(len(in.median)))
 	o.HS300Chg = round2(100 * (hs300Quote.Price/hs300Quote.Prev - 1))
 	o.Divergence = round3(o.MedianChg - o.HS300Chg)
 	o.BreadthZone = "等待同步"

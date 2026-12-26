@@ -1,6 +1,7 @@
 package radar
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -128,7 +129,7 @@ func (s *Service) loadFromDB() error {
 		cfg := DefaultConfig()
 		if uErr := json.Unmarshal([]byte(raw), &cfg); uErr == nil {
 			s.cfg = normalizeConfig(cfg)
-			if len(cfg.Modules) < len(s.cfg.Modules) {
+			if len(cfg.Modules) < len(s.cfg.Modules) || cfg.Ratio != s.cfg.Ratio {
 				// Persist newly introduced defaults once, keeping admin choices.
 				b, err := json.Marshal(s.cfg)
 				if err != nil {
@@ -152,6 +153,12 @@ func (s *Service) loadFromDB() error {
 		var st storedSnapshot
 		var payload []byte
 		if err := rows.Scan(&st.Module, &payload, &st.DataDate, &st.FetchedAt, &st.Status, &st.ErrorMsg, &st.DurationMs); err != nil {
+			continue
+		}
+		// The previous spread and channel used different units. Let startup
+		// refresh those snapshots instead of re-labelling old numbers.
+		if (st.Module == ModuleSG && !bytes.Contains(payload, []byte(`"annStock"`))) ||
+			(st.Module == ModuleDivChannel && !bytes.Contains(payload, []byte(`"deviationPct"`))) {
 			continue
 		}
 		st.decode(payload)
@@ -211,7 +218,9 @@ func (s *Service) syncStaleOnStartup(ctx context.Context) {
 	now := s.nowFn()
 	for _, key := range AllModuleKeys {
 		st, ok := s.snapshots[key]
-		if !ok || !st.hasPayload() || (key == ModuleSentiment && len(st.Sentiment.BreadthHistory) == 0) {
+		if !ok || !st.hasPayload() ||
+			(key == ModuleSentiment && len(st.Sentiment.BreadthHistory) == 0) ||
+			(key == ModuleRatio && s.cfg.Ratio.LegBCode == "H00922" && st.Ratio != nil && st.Ratio.LegBCode == "000922") {
 			need = append(need, key)
 			continue
 		}
@@ -529,7 +538,7 @@ func (s *Service) SyncModule(parent context.Context, module, trigger string) err
 			if fastSentiment {
 				history = s.cachedBreadth()
 			}
-			snap, err := ComputeSentimentSnapshot(inputs.industries, inputs.gainers, inputs.losers, inputs.median,
+			snap, err := computeSentimentSnapshot(inputs,
 				inputs.quotes["sh000300"], inputs.quotes, inputs.quotes, history, s.nowFn())
 			if err == nil {
 				payload, dataDate = snap, snap.At
@@ -989,17 +998,33 @@ func (s *Service) fetchAndComputeRatio(ctx context.Context, cfg RatioConfig) (*R
 	if count < 2600 {
 		count = 2600
 	}
+	end := bjNow(s.nowFn())
+	startDate := end.AddDate(-cfg.Years-1, 0, 0).Format(time.DateOnly)
+	endDate := end.Format(time.DateOnly)
+	fetch := func(sym string, displayCode, name *string) ([]DailyBar, error) {
+		code := *displayCode
+		if strings.HasPrefix(strings.ToUpper(sym), "H") || strings.HasPrefix(code, "H") || strings.HasPrefix(code, "93") {
+			bars, err := s.upstream.FetchCSIndexPerf(ctx, code, startDate, endDate)
+			if err == nil || code != "H00922" {
+				return bars, err
+			}
+			// Label only this snapshot with the actual price index used.
+			*name, *displayCode = "中证红利", "000922"
+			sym = "sh000922"
+		}
+		return s.upstream.FetchTencentKline(ctx, sym, count, "")
+	}
 	var barsA, barsB []DailyBar
 	var errA, errB error
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		barsA, errA = s.upstream.FetchTencentKline(ctx, cfg.LegASym, count, "")
+		barsA, errA = fetch(cfg.LegASym, &cfg.LegACode, &cfg.LegAName)
 	}()
 	go func() {
 		defer wg.Done()
-		barsB, errB = s.upstream.FetchTencentKline(ctx, cfg.LegBSym, count, "")
+		barsB, errB = fetch(cfg.LegBSym, &cfg.LegBCode, &cfg.LegBName)
 	}()
 	wg.Wait()
 	if errA != nil {
@@ -1100,6 +1125,11 @@ func normalizeConfig(cfg Config) Config {
 			if strings.TrimSpace(cur.Title) == "" {
 				cur.Title = dm.Title
 			}
+			if (cur.Key == ModuleDivChannel && cur.Subtitle == "中证红利全收益线性回归中轨与上下轨") ||
+				(cur.Key == ModuleSG && cur.Subtitle == "沪深300全收益 × 二级债归一化叠加") ||
+				(cur.Key == ModuleRatio && cur.Subtitle == "创业板指 ÷ 中证红利近十年历史分位") {
+				cur.Subtitle = dm.Subtitle
+			}
 			mergedMods = append(mergedMods, cur)
 		} else {
 			missing = append(missing, dm)
@@ -1154,6 +1184,11 @@ func normalizeConfig(cfg Config) Config {
 	if strings.TrimSpace(cfg.Ratio.LegASym) == "" {
 		cfg.Ratio = def.Ratio
 	}
+	if cfg.Ratio.LegBSym == "sh000922" && cfg.Ratio.LegBCode == "000922" {
+		cfg.Ratio.LegBSym = def.Ratio.LegBSym
+		cfg.Ratio.LegBCode = def.Ratio.LegBCode
+		cfg.Ratio.LegBName = def.Ratio.LegBName
+	}
 	if strings.TrimSpace(cfg.DivChannel.IndexCode) == "" {
 		cfg.DivChannel = def.DivChannel
 	}
@@ -1178,7 +1213,7 @@ func validateConfig(cfg Config) error {
 		seenKey[m.Key] = true
 	}
 	if len(cfg.Dual.Pool) == 0 {
-		return fmt.Errorf("双动量 ETF 候选池不能为空")
+		return fmt.Errorf("双动量基金候选池不能为空")
 	}
 	if cfg.Dual.MaFast >= cfg.Dual.MaSlow {
 		return fmt.Errorf("双动量快均线必须小于慢均线")
@@ -1193,7 +1228,7 @@ func validateConfig(cfg Config) error {
 		return fmt.Errorf("股债收益差买入分位必须小于卖出分位，且在 0~100 之间")
 	}
 	if cfg.DivChannel.KSigma <= 0 || cfg.DivChannel.KSigma > 5 {
-		return fmt.Errorf("红利通道 σ 倍数需在 (0, 5] 范围内")
+		return fmt.Errorf("红利通道宽度倍数须大于 0 且不超过 5")
 	}
 	return nil
 }
@@ -1268,6 +1303,7 @@ func (s *Service) fetchBreadth(ctx context.Context) ([]SentimentBreadthPt, error
 type sentimentInputs struct {
 	industries              []TencentIndustryRow
 	gainers, losers, median []TencentRankRow
+	strongUp, deepDown      int
 	quotes                  map[string]RealtimeQuote
 }
 
@@ -1277,30 +1313,32 @@ func (s *Service) fetchSentimentInputs(ctx context.Context, fast bool) (sentimen
 		ctx, cancel = context.WithTimeout(ctx, liveBudget)
 		defer cancel()
 	}
-	group, ctx := errgroup.WithContext(ctx)
+	group, fetchCtx := errgroup.WithContext(ctx)
 	var in sentimentInputs
+	var total int
 	group.Go(func() error {
 		var err error
-		in.industries, err = s.upstream.FetchTencentIndustries(ctx)
+		in.industries, err = s.upstream.FetchTencentIndustries(fetchCtx)
 		return err
 	})
 	group.Go(func() error {
-		page, err := s.upstream.FetchTencentAStockRank(ctx, "up", 0, 200)
+		page, err := s.upstream.FetchTencentAStockRank(fetchCtx, "up", 0, 200)
 		in.losers = page.Rows
 		return err
 	})
 	group.Go(func() error {
-		page, err := s.upstream.FetchTencentAStockRank(ctx, "down", 0, 200)
+		page, err := s.upstream.FetchTencentAStockRank(fetchCtx, "down", 0, 200)
 		if err != nil {
 			return err
 		}
 		if page.Total < 1 {
 			return fmt.Errorf("全市场排行为空")
 		}
+		total = page.Total
 		in.gainers = page.Rows
 		// Offsets are zero-based: even totals straddle total/2, odd totals
 		// have just one middle observation. Both use one two-row request.
-		middle, err := s.upstream.FetchTencentAStockRank(ctx, "down", (page.Total-1)/2, 2)
+		middle, err := s.upstream.FetchTencentAStockRank(fetchCtx, "down", (page.Total-1)/2, 2)
 		if err != nil {
 			return err
 		}
@@ -1319,9 +1357,94 @@ func (s *Service) fetchSentimentInputs(ctx context.Context, fast bool) (sentimen
 			}
 		}
 		var err error
-		in.quotes, err = s.upstream.FetchTencentRealtime(ctx, symbols)
+		in.quotes, err = s.upstream.FetchTencentRealtime(fetchCtx, symbols)
 		return err
 	})
-	err := group.Wait()
-	return in, err
+	if err := group.Wait(); err != nil {
+		return in, err
+	}
+
+	// Tail counts are optional. Leave time to publish the main live snapshot.
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-100*time.Millisecond))
+		defer cancel()
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		in.strongUp = s.probeTail(ctx, "down", 1, total, in.gainers, in.median)
+	}()
+	go func() {
+		defer wg.Done()
+		in.deepDown = s.probeTail(ctx, "up", -1, total, in.losers, in.median)
+	}()
+	wg.Wait()
+	return in, nil
+}
+
+// probeTail locates the first rank below 5% in the chosen direction. Zero
+// means to keep the count from the original page, including on probe failure.
+func (s *Service) probeTail(ctx context.Context, dir string, sign float64, total int, rows, median []TencentRankRow) int {
+	const pageSize = 200
+	if len(rows) != pageSize || total <= pageSize {
+		return 0
+	}
+	if last := rankNumber(rows[pageSize-1].ZDF); last == nil || sign*(*last) < 5 {
+		return 0
+	}
+	lo, hi := pageSize, min(total, 5000)
+	// Reuse the central ranks (fetched in descending order) as free bounds.
+	for i, row := range median {
+		idx := (total-1)/2 + i
+		if sign < 0 {
+			idx = total - 1 - idx
+		}
+		if v := rankNumber(row.ZDF); v != nil && idx >= lo && idx < hi {
+			if sign*(*v) >= 5 {
+				lo = idx + 1
+			} else {
+				hi = idx
+			}
+		}
+	}
+	for remaining := 5; remaining > 0 && lo < hi; remaining-- {
+		if ctx.Err() != nil {
+			return 0
+		}
+		// Five single comparisons distinguish only 32 possible counts.
+		// Read the unresolved interval on the final call. For exceptionally
+		// large lists widen the middle probe to stay within five calls.
+		width := hi - lo
+		count := 1
+		if remaining == 1 || width > pageSize<<(remaining-1) {
+			count = min(width, pageSize)
+		}
+		mid := lo + (width-count+1)/2
+		page, err := s.upstream.FetchTencentAStockRank(ctx, dir, mid, count)
+		if err != nil || ctx.Err() != nil || page.Total != total || len(page.Rows) != count {
+			return 0
+		}
+		passed := 0
+		for _, row := range page.Rows {
+			v := rankNumber(row.ZDF)
+			if v == nil {
+				return 0
+			}
+			if sign*(*v) < 5 {
+				break
+			}
+			passed++
+		}
+		switch passed {
+		case 0:
+			hi = mid
+		case count:
+			lo = mid + count
+		default:
+			return mid + passed
+		}
+	}
+	return lo
 }

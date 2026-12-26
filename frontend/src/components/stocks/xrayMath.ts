@@ -37,21 +37,25 @@ export function solveReverseDCF(
   return (lo + hi) / 2;
 }
 
-export const discountRates = [8, 9, 10];
+export const discountRates = (base = 9) => [base - 1, base, base + 1];
 export const multiples = [12, 15, 20];
 
-export function buildSensitivityMatrix(marketCap: number | null, earnings: number | null) {
-  return discountRates.map((rate) =>
+export function buildSensitivityMatrix(
+  marketCap: number | null,
+  earnings: number | null,
+  baseRate = 9
+) {
+  return discountRates(baseRate).map((rate) =>
     multiples.map((multiple) => solveReverseDCF(marketCap, earnings, rate, multiple))
   );
 }
 
 export function growthVerdict(implied: number | null, historical: number | null) {
-  if (implied == null) return '需要正的年报净利润和有效市值，暂不能反推增速。';
-  if (historical == null) return '历史盈利数据不足，无法比较复合增速。';
+  if (implied == null) return '暂不能反推增速。估算需要有效市值和正的净利润。';
+  if (historical == null) return '历史盈利数据不足，暂时无法判断市场对增长的要求有多高。';
   const gap = implied - historical;
-  if (Math.abs(gap) <= 3) return '当前市值隐含的盈利增速与历史表现接近。';
+  if (Math.abs(gap) <= 3) return '按当前股价估算，未来十年利润增速需要大致延续过去的水平。';
   return gap > 0
-    ? `隐含增速高出历史 ${gap.toFixed(1)} 个百分点，需要更快的盈利增长。`
-    : `隐含增速低于历史 ${(-gap).toFixed(1)} 个百分点，市场对增长的要求较低。`;
+    ? `当前股价隐含的年均利润增速高出历史 ${gap.toFixed(1)} 个百分点，市场预期偏乐观，需要更快的业绩增长支撑。`
+    : `当前股价隐含的年均利润增速低于历史 ${(-gap).toFixed(1)} 个百分点，市场对增长的要求较低。如果能延续过去的增速，定价就留有一定余地。`;
 }

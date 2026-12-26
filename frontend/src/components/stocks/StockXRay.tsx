@@ -211,6 +211,11 @@ function Hero({ stock: s }: { stock: StockXRayData }) {
             >
               {s.healthGrade}
             </b>
+            {s.healthPenalty < 0 && (
+              <p className="mt-1 font-mono text-xs text-status-limited tabular-nums">
+                基础 {s.healthBaseScore} · 季报承压 {s.healthPenalty}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -220,7 +225,7 @@ function Hero({ stock: s }: { stock: StockXRayData }) {
           <dd>{decimal(q.marketCapYi)}</dd>
         </div>
         <div>
-          <dt>PE-TTM</dt>
+          <dt>滚动市盈率 PE</dt>
           <dd>
             {decimal(q.peTtm)}{' '}
             {s.band.pePct != null && (
@@ -244,20 +249,54 @@ function Hero({ stock: s }: { stock: StockXRayData }) {
 }
 
 function Sandbox({ dcf }: { dcf: DCFBaseline }) {
-  const [wacc, setWacc] = useState(9);
+  const defaultRate = dcf.defaultWacc ?? 9;
+  const [wacc, setWacc] = useState(defaultRate);
+  const rates = discountRates(defaultRate);
   const [multiple, setMultiple] = useState(15);
-  const { marketCap, baseEarnings, histCagr } = dcf;
+  const { marketCap, histCagr, ttmEarnings, annualEarnings } = dcf;
+  const [useAnnual, setUseAnnual] = useState(false);
+  const canToggle = ttmEarnings != null && annualEarnings != null && ttmEarnings !== annualEarnings;
+  const baseEarnings = canToggle ? (useAnnual ? annualEarnings : ttmEarnings) : dcf.baseEarnings;
+  const basis = canToggle
+    ? useAnnual
+      ? '最新年报利润'
+      : '滚动四季度利润'
+    : (dcf.basisLabel ?? '最新年报利润');
   const implied = useMemo(
     () => solveReverseDCF(marketCap, baseEarnings, wacc, multiple),
     [marketCap, baseEarnings, wacc, multiple]
   );
   const matrix = useMemo(
-    () => buildSensitivityMatrix(marketCap, baseEarnings),
-    [marketCap, baseEarnings]
+    () => buildSensitivityMatrix(marketCap, baseEarnings, defaultRate),
+    [marketCap, baseEarnings, defaultRate]
   );
   return (
     <section className="xr-card">
-      <h3>反向 DCF · 隐含增速沙盒</h3>
+      <h3>反向 DCF · 当前股价需要多快的利润增长？</h3>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        {canToggle ? (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="选择估值利润口径">
+            {['滚动四季度利润', '最新年报利润'].map((label, index) => (
+              <button
+                key={label}
+                type="button"
+                className={pillButton(label === basis)}
+                aria-pressed={label === basis}
+                onClick={() => setUseAnnual(index === 1)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          basis
+        )}
+        {baseEarnings != null && (
+          <span className="font-mono tabular-nums">
+            {decimal(baseEarnings / 1e8)} 亿 {dcf.currency}
+          </span>
+        )}
+      </div>
       {implied == null ? (
         <p className="stock-note">{growthVerdict(implied, histCagr)}</p>
       ) : (
@@ -290,7 +329,7 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
             <p>隐含未来 10 年年化增速</p>
             <strong className="my-2 block text-3xl text-accent">{percent(implied)}</strong>
             <p>
-              历史利润复合增速 <b>{percent(histCagr)}</b>
+              历史年均利润增速 <b>{percent(histCagr)}</b>
             </p>
             <p className="mt-2 text-xs leading-5 text-ink-muted">
               {growthVerdict(implied, histCagr)}
@@ -310,12 +349,9 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
               <tbody className="divide-y divide-line-subtle text-xs">
                 {matrix.map((row, i) => (
                   <tr key={i} className="hover:bg-surface-hover/70">
-                    <th>{discountRates[i]}%</th>
+                    <th>{rates[i]}%</th>
                     {row.map((v, j) => (
-                      <td
-                        key={j}
-                        data-best={discountRates[i] === wacc && multiples[j] === multiple}
-                      >
+                      <td key={j} data-best={rates[i] === wacc && multiples[j] === multiple}>
                         {percent(v, false)}
                       </td>
                     ))}
@@ -327,7 +363,18 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
         </div>
       )}
       <p className="mt-4 text-xs leading-5 text-ink-muted">
-        以最新年报净利润近似可分配现金流，将未来十年盈利和第十年末终值折现至当前市值。历史复合增速最多取五年。模型未调整汇率、再投资和股本变化，结果仅供情景分析。
+        {dcf.reportCurrency && dcf.reportCurrency !== dcf.currency && (
+          <>
+            财报利润已按汇率从 {dcf.reportCurrency} 折算为市值币种 {dcf.currency}
+            。估值图和模型使用同一汇率，行情缺失时采用参考汇率。
+            {dcf.fxRate != null && (
+              <span className="font-mono tabular-nums">
+                1 {dcf.reportCurrency} ≈ {Number(dcf.fxRate.toPrecision(5))} {dcf.currency}。
+              </span>
+            )}
+          </>
+        )}
+        用净利润估算可分配现金流，将未来十年盈利和第十年末的公司价值折算到今天。历史增速最多取五年，起点利润异常偏低时参考多年趋势。未考虑再投资和股本变化，仅供情景分析。
       </p>
     </section>
   );
@@ -376,8 +423,7 @@ function QuarterlySection({
         ))}
       </div>
       <p className="text-xs leading-5 text-ink-muted">
-        说明：同比 =
-        和去年同一时期对比，可避开淡旺季干扰；本区块仅反映近期趋势，不改变上方年报体检评分。
+        同比是与去年同期相比，有助于避开淡旺季干扰。当近期季报出现亏损或连续明显下滑时，上方体检总分会自动下调预警。
       </p>
       {q.reports.length >= 2 ? (
         <QuarterlyCharts quarterly={q} currency={currency} />
@@ -389,6 +435,7 @@ function QuarterlySection({
 }
 
 function SingleReport({ stock }: { stock: StockXRayData }) {
+  const currency = stock.dcf.reportCurrency || stock.dcf.currency;
   const latest = stock.reports[stock.reports.length - 1];
   return (
     <>
@@ -409,27 +456,25 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
           ))}
         </div>
         <div className="xr-legend mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-5 text-ink-muted">
-          {(
-            [
-              ['green', 2],
-              ['amber', 1],
-              ['red', 0],
-              ['na', null],
-            ] as const
-          ).map(([status, points]) => (
+          {(['green', 'amber', 'red', 'na'] as const).map((status) => (
             <div key={status} className="inline-flex items-center gap-2">
               <span data-status={status} />
               {lights[status]}
-              {points != null && ` ${points} 分`}
             </div>
           ))}
-          <p>按可用项折算为百分制，经营现金流按每股数据估算。</p>
+          <p>
+            每项按指标表现计 0 至 10
+            分，基础分按可用项折算为百分制。经营现金流缺失时按每股数据估算。
+          </p>
+          {stock.healthPenaltyNote && (
+            <p className="text-status-limited">{stock.healthPenaltyNote}</p>
+          )}
         </div>
       </section>
-      <QuarterlySection quarterly={stock.quarterly} currency={stock.dcf.currency} />
+      <QuarterlySection quarterly={stock.quarterly} currency={currency} />
       <section>
         <h3 className="mb-4">多年财报趋势</h3>
-        <AnnualCharts reports={stock.reports} />
+        <AnnualCharts reports={stock.reports} currency={currency} />
       </section>
       <RiverChart band={stock.band} />
       <Sandbox dcf={stock.dcf} />

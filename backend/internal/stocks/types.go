@@ -20,8 +20,9 @@ type Summary struct {
 
 type Detail struct {
 	Summary
-	Holdings []Holding `json:"holdings"`
-	Exited   []Holding `json:"exited"`
+	PriorTotalValueUSD int64     `json:"priorTotalValueUSD,omitempty"`
+	Holdings           []Holding `json:"holdings"`
+	Exited             []Holding `json:"exited"`
 }
 
 type Security struct {
@@ -30,6 +31,8 @@ type Security struct {
 }
 type Holding struct {
 	Security
+	WeightDeltaPct *float64 `json:"weightDeltaPct,omitempty"`
+	SplitAdjusted  bool     `json:"splitAdjusted,omitempty"`
 	CUSIP          string   `json:"cusip"`
 	Issuer         string   `json:"issuer"`
 	Class          string   `json:"class"`
@@ -50,10 +53,13 @@ type Holder struct {
 }
 type ConsensusItem struct {
 	Security
-	CUSIP         string   `json:"cusip"`
-	HolderCount   int      `json:"holderCount"`
-	TotalValueUSD int64    `json:"totalValueUSD"`
-	Holders       []Holder `json:"holders"`
+	AvgWeightPct    float64  `json:"avgWeightPct"`
+	BuyCount        int      `json:"buyCount"`
+	ConvictionScore float64  `json:"convictionScore"`
+	CUSIP           string   `json:"cusip"`
+	HolderCount     int      `json:"holderCount"`
+	TotalValueUSD   int64    `json:"totalValueUSD"`
+	Holders         []Holder `json:"holders"`
 }
 
 type Overview struct {
@@ -63,6 +69,7 @@ type Overview struct {
 }
 
 type Node struct {
+	Vol20d    *float64 `json:"vol20d,omitempty"`
 	Symbol    string   `json:"symbol"`
 	Name      string   `json:"name"`
 	Tier      string   `json:"tier"`
@@ -100,6 +107,8 @@ type Chains struct {
 	RefreshAfter string  `json:"refreshAfter"`
 }
 type Earnings struct {
+	JumpRatio          *float64 `json:"jumpRatio,omitempty"`
+	WinCount           int      `json:"winCount"`
 	Symbol             string   `json:"symbol"`
 	Name               string   `json:"name"`
 	Quarter            string   `json:"quarter"`

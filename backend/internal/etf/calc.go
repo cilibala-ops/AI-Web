@@ -141,38 +141,29 @@ func BuildBaseline(code string, m5 []MinuteBar, daily []DailyBar, now time.Time)
 
 	if len(curveDates) > 0 {
 		curve = make([]float64, intradayBuckets)
-		tailSum := 0.0
+		var progress [intradayBuckets][]float64
+		tails := make([]float64, 0, len(curveDates))
 		for _, d := range curveDates {
 			db := m5ByDate[d]
-			cum := 0.0
-			for i := 0; i < intradayBuckets; i++ {
-				cum += db.vals[i]
-				curve[i] += cum / db.total
+			var cum, tail float64
+			for i, amount := range db.vals {
+				cum += amount
+				progress[i] = append(progress[i], cum/db.total)
+				if i >= 42 { // 14:30–15:00
+					tail += amount
+				}
 			}
-			// Buckets 42..47 correspond to 14:35..15:00 (the 14:30-15:00 tail session).
-			tailAmt := 0.0
-			for i := 42; i < intradayBuckets; i++ {
-				tailAmt += db.vals[i]
-			}
-			tailPct := (tailAmt / db.total) * 100.0
-			tailSum += tailPct
+			tails = append(tails, tail/db.total*100)
 		}
-		n := float64(len(curveDates))
-		for i := range curve {
-			curve[i] = roundN(curve[i]/n, 5)
+		prev := 0.0
+		for i, vals := range progress {
+			curve[i] = max(prev, min(1.0, roundN(trimmedMean(vals, 0.10), 5)))
+			prev = curve[i]
 		}
-		curve[intradayBuckets-1] = 1.0
-		tail20AvgPct = roundN(tailSum/n, 2)
-
-		// Latest complete day's tail share (14:30-15:00).
-		lastD := completeDates[len(completeDates)-1]
-		lastDB := m5ByDate[lastD]
-		tailAmt := 0.0
-		for i := 42; i < intradayBuckets; i++ {
-			tailAmt += lastDB.vals[i]
-		}
-		v := roundN((tailAmt/lastDB.total)*100.0, 2)
-		lastTailDate = lastD
+		curve[intradayBuckets-1] = 1
+		tail20AvgPct = roundN(trimmedMean(tails, 0.10), 2)
+		lastTailDate = curveDates[len(curveDates)-1]
+		v := roundN(tails[len(tails)-1], 2)
 		lastTailPct = &v
 	} else {
 		curve = defaultLinearCurve()
@@ -238,6 +229,21 @@ func BuildBaseline(code string, m5 []MinuteBar, daily []DailyBar, now time.Time)
 	}
 }
 
+func trimmedMean(vals []float64, trimFrac float64) float64 {
+	k := int(math.Floor(float64(len(vals)) * trimFrac))
+	if k < 0 || 2*k >= len(vals) {
+		return 0
+	}
+	sorted := append([]float64(nil), vals...)
+	sort.Float64s(sorted)
+	kept := sorted[k : len(sorted)-k]
+	var sum float64
+	for _, v := range kept {
+		sum += v
+	}
+	return sum / float64(len(kept))
+}
+
 // computeAvg20 averages up to 20 trading days strictly BEFORE excludeDate (or last 20 if empty).
 func computeAvg20(recent []DailyTurnoverPt, excludeDate string) float64 {
 	if len(recent) == 0 {
@@ -260,14 +266,7 @@ func computeAvg20(recent []DailyTurnoverPt, excludeDate string) float64 {
 			}
 		}
 	}
-	if len(filtered) == 0 {
-		return 0
-	}
-	sum := 0.0
-	for _, v := range filtered {
-		sum += v
-	}
-	return sum / float64(len(filtered))
+	return trimmedMean(filtered, 0.10)
 }
 
 // resolveMarketSession determines whether the A-share market is currently live, in lunch,
@@ -341,6 +340,16 @@ func computeActiveNetBuyYi(q Quote) float64 {
 		return 0
 	}
 	return ((q.OuterVol - q.InnerVol) / total) * q.TurnoverYi
+}
+
+func effectiveFlowPrice(q Quote) float64 {
+	if q.VolumeYiFen > 0 && q.TurnoverYi > 0 && q.Price > 0 {
+		vwap := q.TurnoverYi / q.VolumeYiFen
+		if math.Abs(vwap/q.Price-1) <= 0.12 {
+			return vwap
+		}
+	}
+	return q.Price
 }
 
 // ComputeDashboard assembles the immutable public dashboard snapshot from config,
@@ -487,21 +496,21 @@ func ComputeDashboard(
 	// Assemble ETF rows and aggregate core pool metrics.
 	items := make([]PublicETFItem, 0, len(cfg.Items))
 	var (
-		coreCount            int
-		coreScaleYi          float64
-		coreTurnoverYi       float64
-		coreAvg20Yi          float64
-		coreExpectedTurnYi   float64
-		coreNetBuyYi         float64
-		coreWeightedChgNum   float64
-		coreTotalSharesYi    float64
-		coreHuijinTotalYi    float64
-		coreShareDeltaSum    float64
-		coreShareFlowSum     float64
-		coreShareDeltaCount  int
-		coreTailWeightedNum  float64
-		coreTail20Weighted   float64
-		coreTailWeightDenom  float64
+		coreCount           int
+		coreScaleYi         float64
+		coreTurnoverYi      float64
+		coreAvg20Yi         float64
+		coreExpectedTurnYi  float64
+		coreNetBuyYi        float64
+		coreWeightedChgNum  float64
+		coreTotalSharesYi   float64
+		coreHuijinTotalYi   float64
+		coreShareDeltaSum   float64
+		coreShareFlowSum    float64
+		coreShareDeltaCount int
+		coreTailWeightedNum float64
+		coreTail20Weighted  float64
+		coreTailWeightDenom float64
 	)
 
 	for _, it := range cfg.Items {
@@ -542,7 +551,7 @@ func ComputeDashboard(
 			delta := roundN(sharesYi-sInfo.prevSharesYi, 2)
 			shareDeltaPtr = &delta
 			if q.Price > 0 {
-				flow := roundN((sharesYi-sInfo.prevSharesYi)*q.Price, 2)
+				flow := roundN((sharesYi-sInfo.prevSharesYi)*effectiveFlowPrice(q), 2)
 				shareFlowPtr = &flow
 			}
 		}

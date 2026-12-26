@@ -89,7 +89,7 @@ function Overview({ o }: { o: RadarSentimentOverview }) {
             {fmtSigned(o.divergence, 3, ' 个百分点')}
           </strong>
         </div>
-        <p className="mt-1.5 text-ink-muted">{o.verdict}</p>
+        <p className="mt-1.5 text-ink-muted">{localizeRadarText(o.verdict)}</p>
       </article>
       <article className={panel}>
         <h3 className={muted}>两市估算成交额</h3>
@@ -102,7 +102,7 @@ function Overview({ o }: { o: RadarSentimentOverview }) {
           <span className="text-gain">大涨 ≥5% · {o.strongUp}</span>
           <span className="text-loss">大跌 ≤−5% · {o.deepDown}</span>
         </div>
-        <p className="mt-2 text-[11px] text-ink-dim">按涨、跌榜各前 200 名估算</p>
+        <p className="mt-2 text-[11px] text-ink-dim">涨跌停按涨跌榜各前 200 名估算</p>
       </article>
     </div>
   );
@@ -515,7 +515,8 @@ export function MarketSentimentSection({
               分，超出区间取边界值，缺少宽度或两端均无样本时该项取 50 分。
             </p>
             <p>
-              上涨家数和成交额汇总自申万行业。背离差为全市场涨跌幅中位数减去沪深300涨跌幅。按板块涨跌幅阈值估算涨跌停，榜单截断时可能低估家数。
+              上涨家数和成交额汇总自申万行业。背离差为全市场涨跌幅中位数减去沪深300涨跌幅。按板块涨跌幅阈值估算涨跌停，榜单截断时可能低估家数。涨跌幅达到
+              5% 的家数会向榜单深处核对，最多查到第 5000 名。查询失败时只统计前 200 名。
             </p>
             <p>
               港股科技和美股权重按固定相对市值分档，仅展示有行情的股票。各市场交易时段不同，涨跌幅均相对各自前收盘价计算。

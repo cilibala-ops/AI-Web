@@ -231,6 +231,22 @@ function EarningsCalendar() {
                 <dd className="text-accent">{percent(e.postEarningsAvgAbs, false)}</dd>
               </div>
               <div>
+                <dt>财报日波动倍数</dt>
+                <dd>
+                  {e.sampleCount > 0 && e.jumpRatio != null
+                    ? '平时的 ' + e.jumpRatio.toFixed(1) + ' 倍'
+                    : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>历史收涨</dt>
+                <dd>
+                  {e.sampleCount > 0 && e.winCount != null
+                    ? e.winCount + ' / ' + e.sampleCount + ' 次'
+                    : '—'}
+                </dd>
+              </div>
+              <div>
                 <dt>20 日年化波动率</dt>
                 <dd>{percent(e.volatility20d, false)}</dd>
               </div>
@@ -244,8 +260,8 @@ function EarningsCalendar() {
         ))}
       </div>
       <p className="mt-4 text-xs leading-6 text-ink-muted">
-        财报样本取已收录的 2026
-        年历史公告，按披露后首个交易时段的前复权收盘价涨跌计算，盘前公告计当日。波动率采用日对数收益率，按
+        财报样本取 2025 至 2026
+        年历史公告，按披露后首个交易时段的前复权收盘价涨跌计算，盘前公告计当日。波动倍数比较财报反应日与其余交易日的平均绝对涨跌幅。波动率采用日对数收益率，按
         252 个交易日年化。样本不足时显示“—”。
       </p>
     </section>
@@ -299,7 +315,7 @@ export function SupplyChainMap() {
           <StockHeading eyebrow="02 · 跨市场传导" title="跨市场产业链传导地图" />
           <button className={pillButton()} disabled={!chain || busy || cooling} onClick={refresh}>
             <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
-            {cooling ? cooldown + 's 后刷新' : busy ? '刷新中' : '刷新实时行情'}
+            {cooling ? cooldown + ' 秒后刷新' : busy ? '刷新中' : '刷新实时行情'}
           </button>
         </div>
         <p className="mt-2 text-xs text-ink-muted" role="status">
@@ -331,7 +347,8 @@ export function SupplyChainMap() {
               <div className="px-5 pt-4 xl:py-4">
                 <h3 className="font-semibold">{chain.verdict}</h3>
                 <p className="mt-1 text-xs text-ink-muted">
-                  强弱差为海外核心层减去 A 股映射层，按有效行情等权计算。
+                  强弱差为海外核心层与 A
+                  股映射层的等权平均涨跌幅之差。判断滞涨或相对强势时，会参考近 20 日的日常波动。
                 </p>
               </div>
               <div className="w-full overflow-x-auto xl:w-auto">
@@ -354,7 +371,7 @@ export function SupplyChainMap() {
                             const value = chain[`${metric}${period}`];
                             return (
                               <td key={metric} className={`font-mono tabular-nums ${tone(value)}`}>
-                                {percent(value, true, metric === 'spread' ? ' pp' : '%')}
+                                {percent(value, true, metric === 'spread' ? ' 个百分点' : '%')}
                               </td>
                             );
                           }

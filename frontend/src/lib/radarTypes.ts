@@ -370,6 +370,8 @@ export interface RadarDivChannelSnapshot {
   sigma: number;
   kSigma: number;
   currentZ: number;
+  deviationPct?: number;
+  bandWidthPct?: number;
   rows: RadarDivChannelRow[];
 }
 
@@ -388,6 +390,9 @@ export interface RadarSGWindowData {
   sampleSize: number;
   gainStock: number;
   gainBond: number;
+  annStock?: number;
+  annBond?: number;
+  cumSpread?: number;
   spread: number;
   pct: number;
   buyLine: number;

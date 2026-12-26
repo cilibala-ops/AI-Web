@@ -79,6 +79,7 @@ func (s *Service) clearLookups() {
 
 func (s *Service) clearLookupsLocked() {
 	s.cacheGen++
+	s.fxSnapshot, s.fxExpires = nil, time.Time{}
 	s.xrayCache.Clear()
 	s.noData.Clear()
 	s.searches.Clear()
@@ -111,7 +112,7 @@ func (s *Service) allowLookup(ip string) bool {
 }
 
 func (s *Service) cachedXRay(ctx context.Context, key string) (XRay, bool) {
-	if x, ok := s.xrayCache.Get(key, s.now()); ok {
+	if x, ok := s.xrayCache.Get(key, s.now()); ok && x.DCF.ReportCurrency != "" {
 		return x, true
 	}
 	s.cacheMu.RLock()
@@ -120,7 +121,7 @@ func (s *Service) cachedXRay(ctx context.Context, key string) (XRay, bool) {
 	var fetched string
 	var x XRay
 	err := s.db.QueryRowContext(ctx, "SELECT payload_json,fetched_at FROM stocks_xray_cache WHERE symbol=?", key).Scan(&data, &fetched)
-	if err != nil || s.now().Sub(parseStamp(fetched)) >= xrayTTL || json.Unmarshal(data, &x) != nil || len(x.Reports) == 0 || x.Quarterly == nil {
+	if err != nil || s.now().Sub(parseStamp(fetched)) >= xrayTTL || json.Unmarshal(data, &x) != nil || len(x.Reports) == 0 || x.Quarterly == nil || x.DCF.ReportCurrency == "" {
 		return XRay{}, false
 	}
 	s.xrayCache.Put(key, x, parseStamp(fetched).Add(xrayTTL))
@@ -242,8 +243,9 @@ func (s *Service) fetchXRay(ctx context.Context, symbol, market, code string) (X
 			symbol = "us" + code + ".N"
 		}
 	}
-	if market == "us" || market == "hk" {
-		quote.PB = nil
+	currency := marketCurrency(market)
+	reportCurrency, fxScale := s.alignCurrencies(ctx, currency, financials, &quarterly)
+	if quote.PB == nil && reportCurrency == currency {
 		if bps := financials.Reports[len(financials.Reports)-1].BPS; bps != nil && *bps > 0 {
 			quote.PB = ptr(quote.Price / *bps)
 		}
@@ -256,10 +258,10 @@ func (s *Service) fetchXRay(ctx context.Context, symbol, market, code string) (X
 	history, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	bars, _ := s.market.FetchTencentKline(history, symbol, 750, "qfq")
-	x.Band, x.Drawdown52w = valuation(quote, x.Reports, bars)
-	x.DCF = baseline(market, quote, x.Reports)
-	x.HealthChecks, x.HealthScore, x.HealthGrade = health(x)
+	x.Band, x.Drawdown52w = valuation(market, quote, x.Reports, bars, fxScale, quarterly)
+	x.DCF = baseline(market, quote, x.Reports, reportCurrency, fxScale, quarterly)
 	x.Quarterly = buildQuarterly(quarterly, financials.Reports)
+	health(&x)
 	x.FetchedAt = stamp(s.now())
 	return x, nil
 }

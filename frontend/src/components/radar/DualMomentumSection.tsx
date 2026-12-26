@@ -8,7 +8,7 @@ import {
   InteractiveAreaChart,
   ModuleShell,
 } from './RadarChartPrimitives';
-import { localizeRadarText, radarAdviceMeta } from './radarLocale';
+import { formatNumericCode, localizeRadarText, radarAdviceMeta } from './radarLocale';
 
 export function DualMomentumSection({
   indexLabel,
@@ -82,32 +82,35 @@ export function DualMomentumSection({
                 : 'border border-line bg-bg/70 text-ink-muted hover:border-line-strong hover:text-ink'
             }`}
           >
-            策略腿满仓
+            策略满仓
           </button>
         </div>
       }
       methodology={
         <>
           <p>
-            <b className="text-ink-2">双动量低波规则</b>：后复权收盘 &gt; {data.params.maFast}日均线
-            且 &gt; {data.params.maSlow}日均线 且 {data.params.maFast}日均线近{' '}
-            {data.params.slopeDays} 日斜率 &gt; 0 视为达标；达标标的按斜率降序取前{' '}
-            {data.params.topN} 名，再择近 {data.params.volWin}{' '}
-            日年化波动率最低者；持仓仍达标时需新标的波动降幅 ≥{' '}
-            {(data.params.switchThr * 100).toFixed(0)}% 才切换。
+            <b className="text-ink-2">趋势得分</b>根据近 {data.params.maFast}{' '}
+            个交易日的后复权收盘价估算
+            {data.params.slopeDays} 日涨幅，走势越平稳，保留的分数越多。收盘价高于
+            {data.params.maFast} 日和 {data.params.maSlow} 日均线、得分为正才达标。先按得分取前
+            {data.params.topN} 名，再选近 {data.params.volWin} 日波动最小的基金。
           </p>
           <p>
-            <b className="text-ink-2">执行与风控</b>：当日收盘生成信号、次日开盘成交（单边成本{' '}
-            {(data.params.cost * 100).toFixed(2)}%）；动态最小持仓期（策略净值在{' '}
-            {data.params.minHoldMa}日均线上方 {data.params.minHoldBull} 日 / 下方{' '}
-            {data.params.minHoldBear} 日，防守腿豁免）；跨境标的按场内真实成交价 ÷
-            最新已公布净值计算溢价，超过 {premCapPct.toFixed(0)}% 禁买或禁切换。
+            <b className="text-ink-2">换仓规则</b>以收盘信号为准，次日开盘成交。策略净值高于
+            {data.params.minHoldMa} 日均线时至少持有 {data.params.minHoldBull} 日，其余情况至少
+            {data.params.minHoldBear}{' '}
+            日，防守基金不受锁定期限制。当前持仓仍达标时，候选基金的波动率还须降低至少
+            {(data.params.switchThr * 100).toFixed(0)}%。跨境基金相对最新公布净值的溢价超过
+            {premCapPct.toFixed(0)}% 时，暂缓买入。
           </p>
           <p>
-            <b className="text-ink-2">波动率目标仓位</b>：按策略腿近 {data.blend.volWin}{' '}
-            日已实现波动动态缩放仓位（目标 {(data.blend.volTarget * 100).toFixed(0)}%，下限{' '}
-            {(data.blend.volFloor * 100).toFixed(0)}%），剩余资金配置 {cashDisplayName}（
-            {data.blend.cashCode}）日度再平衡。
+            <b className="text-ink-2">仓位与成本</b>根据近 {data.blend.volWin}{' '}
+            日的波动调整策略仓位，目标波动率
+            {(data.blend.volTarget * 100).toFixed(0)}%，仓位下限{' '}
+            {(data.blend.volFloor * 100).toFixed(0)}%，其余资金配置{cashDisplayName}。
+            首次配置后，目标仓位与当前仓位相差至少 5 个百分点才调仓，按变动金额计入
+            {(data.params.cost * 100).toFixed(2)}% 的单边成本。计算夏普比率时，每日收益先扣除
+            {cashDisplayName}的当日收益。
           </p>
         </>
       }
@@ -124,9 +127,11 @@ export function DualMomentumSection({
 
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <div className="text-2xl font-semibold tracking-tight text-ink">
-                {localizeRadarText(data.targetName)}
+                {localizeRadarText(data.advice.name || data.targetName)}
               </div>
-              <span className="font-mono text-xs tabular-nums text-ink-dim">{data.targetCode}</span>
+              <span className="font-mono text-xs tabular-nums text-ink-dim">
+                {formatNumericCode(data.advice.to || data.targetCode)}
+              </span>
               <span
                 className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium ${badge.pillCls}`}
               >
@@ -214,7 +219,7 @@ export function DualMomentumSection({
                     <th className="px-2.5 py-2.5 text-right font-normal">
                       {data.params.maSlow}日线
                     </th>
-                    <th className="px-2.5 py-2.5 text-right font-normal">斜率</th>
+                    <th className="px-2.5 py-2.5 text-right font-normal">趋势得分</th>
                     <th className="px-2.5 py-2.5 text-right font-normal">波动</th>
                     <th className="px-3.5 py-2.5 text-right font-normal">状态</th>
                   </tr>
@@ -229,10 +234,12 @@ export function DualMomentumSection({
                           <div className="flex items-center gap-1.5 font-medium text-ink">
                             <span>{localizeRadarText(r.name)}</span>
                             {r.code === data.params.defenseCode && (
-                              <Shield className="h-3 w-3 text-ink-dim" aria-label="防守腿" />
+                              <Shield className="h-3 w-3 text-ink-dim" aria-label="防守基金" />
                             )}
                           </div>
-                          <div className="font-mono text-[11px] text-ink-dim">{r.code}</div>
+                          <div className="font-mono text-[11px] text-ink-dim">
+                            {formatNumericCode(r.code)}
+                          </div>
                         </td>
                         <td
                           className={`px-2.5 py-2.5 text-right ${overFast ? 'text-gain' : 'text-loss'}`}
@@ -382,7 +389,7 @@ export function DualMomentumSection({
                   }`}
                 >
                   <ArrowRightLeft className="h-3 w-3" />
-                  最近换仓（{data.trades.length}）
+                  最近换仓（{data.trades?.length ?? 0}）
                 </button>
               </div>
               <span className="font-mono text-xs tabular-nums text-ink-dim">
@@ -392,7 +399,7 @@ export function DualMomentumSection({
 
             <div className="max-h-56 divide-y divide-line-subtle overflow-y-auto px-4 font-mono text-xs tabular-nums">
               {ledgerTab === 'legs' ? (
-                data.legs.length > 0 ? (
+                data.legs?.length > 0 ? (
                   [...data.legs].reverse().map((lg, i) => (
                     <div
                       key={`${lg.buyDate}-${lg.code}-${i}`}
@@ -416,7 +423,7 @@ export function DualMomentumSection({
                 ) : (
                   <div className="py-6 text-center text-ink-dim">暂无波段记录</div>
                 )
-              ) : data.trades.length > 0 ? (
+              ) : data.trades?.length > 0 ? (
                 [...data.trades].reverse().map((tr, i) => (
                   <div
                     key={`${tr.date}-${i}`}

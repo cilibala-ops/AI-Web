@@ -3,6 +3,7 @@ package radar
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -88,30 +89,57 @@ func TestApplyRealtimeQuote_PreservesTrend(t *testing.T) {
 	}
 }
 
-func TestComputeDivChannel_ExactLinearFit(t *testing.T) {
-	dates := genTradingDates("2016-01-04", 200)
-	bars := make([]DailyBar, len(dates))
-	for i, d := range dates {
-		// Linear trend + alternating residual ±100 -> sigma == 100
-		res := 100.0
-		if i%2 == 1 {
-			res = -100.0
-		}
-		v := 5000.0 + float64(i)*10.0 + res
-		bars[i] = DailyBar{Date: d, Open: v, Close: v}
+func TestComputeDivChannel_CompoundBands(t *testing.T) {
+	// The log residuals sum to zero and are orthogonal to the time index.
+	var bars []DailyBar
+	for i, date := range genTradingDates("2016-01-04", 200) {
+		residual := []float64{0.1, -0.1, -0.1, 0.1}[i%4]
+		bars = append(bars, DailyBar{Date: date, Close: 5000 * math.Exp(0.005*float64(i)+residual)})
 	}
 	snap, err := ComputeDivChannel(DefaultConfig().DivChannel, bars)
 	if err != nil {
-		t.Fatalf("ComputeDivChannel error: %v", err)
+		t.Fatal(err)
 	}
-	if math.Abs(snap.Sigma-100.0) > 2.0 {
-		t.Errorf("expected sigma ~100, got %.2f", snap.Sigma)
+	if snap.Sigma != 10 || snap.CurrentZ != 1 || snap.DeviationPct != 10.52 || snap.BandWidthPct != 16.2 || snap.InsidePct != 100 || len(snap.Rows) != len(bars) {
+		t.Fatalf("sigma=%v z=%v deviation=%v width=%v inside=%v rows=%d", snap.Sigma, snap.CurrentZ, snap.DeviationPct, snap.BandWidthPct, snap.InsidePct, len(snap.Rows))
 	}
-	if snap.InsidePct < 99.0 {
-		t.Errorf("expected ~100%% inside ±1.5σ channel, got %.1f%%", snap.InsidePct)
+	for i, r := range snap.Rows {
+		if r.Mid != round2(5000*math.Exp(0.005*float64(i))) || math.Abs(r.Upper/r.Mid-math.Exp(.15)) > 3e-6 || math.Abs(r.Mid/r.Lower-math.Exp(.15)) > 3e-6 {
+			t.Fatalf("unexpected compound channel at %d: %+v", i, r)
+		}
 	}
-	if len(snap.Rows) != 200 {
-		t.Errorf("expected 200 rows, got %d", len(snap.Rows))
+}
+
+func TestCompoundChannelFlatPrices(t *testing.T) {
+	var bars []DailyBar
+	for _, d := range genTradingDates("2020-01-02", 100) {
+		bars = append(bars, DailyBar{Date: d, Close: 1234})
+	}
+	snap, err := ComputeDivChannel(DefaultConfig().DivChannel, bars)
+	if err != nil || snap.CurrentZ != 0 || snap.Sigma != 0 || snap.InsidePct != 100 || snap.DeviationPct != 0 || snap.BandWidthPct != 0 {
+		t.Fatal(err, snap)
+	}
+}
+
+func TestComputeSGAnnualizedSpread(t *testing.T) {
+	var stocks, bonds []DailyBar
+	for i, date := range genTradingDates("2010-01-04", 2800) {
+		stocks = append(stocks, DailyBar{Date: date, Close: 100 * math.Pow(1.1, float64(i)/243)})
+		bonds = append(bonds, DailyBar{Date: date, Close: 100 * math.Pow(1.03, float64(i)/243)})
+	}
+	snap, err := ComputeSG(DefaultConfig().SG, stocks, bonds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, win := range []*SGWindowData{snap.W5, snap.W10} {
+		years := float64(win.Years*243-1) / 243
+		a, b := math.Pow(1.1, years), math.Pow(1.03, years)
+		stock, bond := math.Pow(a, 1/float64(win.Years)), math.Pow(b, 1/float64(win.Years))
+		gap := round2(100 * (stock - bond))
+		if win.AnnStock != round2(100*(stock-1)) || win.AnnBond != round2(100*(bond-1)) || win.Spread != gap || win.BuyLine != gap || win.SellLine != gap ||
+			win.CumSpread != round2(100*(a-b)) || win.GainStock != round2(100*(a-1)) || win.GainBond != round2(100*(b-1)) {
+			t.Fatalf("annual or cumulative spread incorrect: %d years, %v / %v, gap %v, cumulative %v", win.Years, win.AnnStock, win.AnnBond, win.Spread, win.CumSpread)
+		}
 	}
 }
 
@@ -331,5 +359,112 @@ func TestBreadthAlignedMovingAverages(t *testing.T) {
 	history = ComputeBreadthHistory([][]DailyBar{rising, flat[:369]})
 	if history[118].MA20 != 50 || history[119].MA20 != 100 || len(ComputeBreadthHistory([][]DailyBar{rising[:249]})) != 0 {
 		t.Fatal("misaligned dates or insufficient warmup")
+	}
+}
+
+func dualFixture(n int, price func(code string, i int) float64) map[string][]DailyBar {
+	series := make(map[string][]DailyBar)
+	for i, date := range genTradingDates("2024-01-02", n) {
+		for _, code := range []string{"518880", "159941", "515450", "511010"} {
+			v := price(code, i)
+			series[code] = append(series[code], DailyBar{Date: date, Open: v, Close: v})
+		}
+	}
+	return series
+}
+
+func TestComputeDualLockMatchesNextOpen(t *testing.T) {
+	cfg := DefaultConfig().Dual
+	cfg.MinHoldMa = 3
+	for _, n := range []int{67, 72, 73} {
+		series := dualFixture(n, func(code string, i int) float64 {
+			if code != "518880" {
+				return 100
+			}
+			if i >= 66 {
+				return 80
+			}
+			return 100 + float64(i)
+		})
+		snap, err := ComputeDual(cfg, series, nil, nil, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch n {
+		case 67:
+			if snap.LiveLeg.HoldDays != 5 || snap.Advice.Type != "HOLD" || snap.Advice.To != "518880" || snap.TargetCode != cfg.DefenseCode || !strings.Contains(snap.Advice.Text, "需满 10 日") {
+				t.Fatal(snap.Advice, snap.LiveLeg)
+			}
+		case 72:
+			if snap.Backtest.Delays != 5 || snap.Advice.Type != "SELL" || snap.Advice.To != cfg.DefenseCode {
+				t.Fatal(snap.Advice, snap.Backtest)
+			}
+		case 73:
+			if snap.HoldCode != cfg.DefenseCode || snap.Trades[1].Type != "SELL" {
+				t.Fatal(snap.Trades)
+			}
+		}
+	}
+	rows := map[string]DualSignalRow{"a": {Pass: true, Vol: 20}, "b": {Pass: true, Vol: 15}}
+	for _, days := range []int{4, 5} {
+		advice := buildDualAdvice(cfg, "a", "b", rows, func(code string) string { return code }, days, 5)
+		if (days == 4 && advice.Type != "HOLD") || (days == 5 && advice.Type != "SWITCH") {
+			t.Fatal(advice)
+		}
+	}
+}
+
+func TestComputeDualPrefersSmoothTrend(t *testing.T) {
+	cfg := DefaultConfig().Dual
+	cfg.TopN = 1
+	series := dualFixture(100, func(code string, i int) float64 {
+		switch code {
+		case "518880":
+			return 100 * math.Exp(.002*float64(i))
+		case "159941":
+			return 100 * math.Exp(.004*float64(i)+float64(2*(i%2)-1)*.10)
+		default:
+			return 100
+		}
+	})
+	snap, err := ComputeDual(cfg, series, nil, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snap.Rows[1].Pass || snap.Rows[0].Slope != round3(math.Expm1(.01)*100) || snap.Rows[1].Slope >= snap.Rows[0].Slope || snap.TargetCode != "518880" {
+		t.Fatalf("unsteady trend was not penalized: %+v", snap.Rows)
+	}
+}
+
+func TestComputeDualCashExcessAndRebalanceCost(t *testing.T) {
+	cfg := DefaultConfig().Dual
+	cfg.Cost = .01
+	cfg.VolWinBlend = 5
+	series := dualFixture(66, func(code string, i int) float64 {
+		if code == cfg.DefenseCode || code == cfg.CashCode {
+			return []float64{100, 105, 95, 103, 100, 100}[max(0, i-60)]
+		}
+		return 100
+	})
+	for _, floor := range []float64{.96, .5} {
+		cfg.VolFloor = floor
+		snap, err := ComputeDual(cfg, series, nil, nil, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.Backtest.Sharpe != 0 {
+			t.Fatal(snap.Backtest)
+		}
+		if floor == .96 {
+			if snap.Blend.CurW != 1 || snap.Blend.Total != 0 || snap.Blend.Sharpe != 0 {
+				t.Fatal(snap.Blend)
+			}
+		} else if snap.Blend.CurW != .5 || snap.Blend.Total != -.5 || snap.Blend.Sharpe >= 0 {
+			t.Fatal(snap.Blend)
+		}
+	}
+	m := calcPortfolioMetrics([]string{"a", "b", "c"}, []float64{1, 1.01, 1.05}, []float64{0, .01, .04}, []float64{0, .01, .02}, 0, 0)
+	if m.Sharpe != round2(math.Sqrt(252)) {
+		t.Fatal(m)
 	}
 }

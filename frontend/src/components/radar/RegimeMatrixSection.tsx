@@ -117,7 +117,7 @@ export function RegimeMatrixSection({
                 : 'border border-line bg-bg/70 text-ink-muted hover:border-line-strong hover:text-ink'
             }`}
           >
-            {g}
+            {localizeRadarText(g)}
           </button>
         );
       })}
@@ -191,7 +191,7 @@ export function RegimeMatrixSection({
 
       {data.missing && data.missing.length > 0 && (
         <div className="mb-4 rounded-xl border border-line-strong bg-surface-2 px-4 py-2.5 text-xs text-status-limited">
-          本次同步未拉取到：{data.missing.join('、')}
+          本次同步未拉取到：{data.missing.map(localizeRadarText).join('、')}
         </div>
       )}
 
@@ -200,7 +200,7 @@ export function RegimeMatrixSection({
         {filtered.map((item, idx) => {
           const ps = phaseStyle(item.phase);
           const PhaseIcon = ps.Icon;
-          const hits = (item.stressHits || []).map((h) => HIT_READABLE[h] || h);
+          const hits = (item.stressHits || []).map((h) => HIT_READABLE[h] || localizeRadarText(h));
           const numericCode = formatNumericCode(item.code);
           const benchLabel = localizeRadarText(item.bench);
 
@@ -218,9 +218,11 @@ export function RegimeMatrixSection({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="rounded-full border border-line-subtle bg-bg/60 px-2 py-0.5 font-mono text-[11px] text-ink-dim">
-                        {item.group}
+                        {localizeRadarText(item.group)}
                       </span>
-                      <h3 className="truncate text-sm font-semibold text-ink">{item.name}</h3>
+                      <h3 className="truncate text-sm font-semibold text-ink">
+                        {localizeRadarText(item.name)}
+                      </h3>
                       {numericCode && (
                         <span className="truncate font-mono text-xs tabular-nums text-ink-dim">
                           {numericCode}
@@ -296,7 +298,9 @@ export function RegimeMatrixSection({
 
               {/* Verdict & 4-dot Stress Meter */}
               <div className="mt-3.5 space-y-2.5 border-t border-line-subtle pt-3">
-                <p className="text-xs leading-relaxed text-ink-muted">{item.verdict}</p>
+                <p className="text-xs leading-relaxed text-ink-muted">
+                  {localizeRadarText(item.verdict)}
+                </p>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     {item.stressLevel === 0 ? (

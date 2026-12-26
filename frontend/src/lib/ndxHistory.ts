@@ -86,6 +86,25 @@ export const milestones = [
 ] as const;
 
 export type Mode = 'lump' | 'dca';
+// Each contribution earns one more month of return before the next deposit.
+// Iterating the balance avoids division by a near-zero monthly rate.
+function dcaAnnualized(amount: number, periods: number, value: number) {
+  const endingBalance = (rate: number) => {
+    let balance = 0;
+    for (let i = 0; i < periods; i++) balance = (balance + amount) * (1 + rate);
+    return balance;
+  };
+  let lo = -0.99;
+  let hi = 0.1;
+  while (endingBalance(hi) < value) hi *= 2;
+  for (let i = 0; i < 70; i++) {
+    const mid = (lo + hi) / 2;
+    if (endingBalance(mid) < value) lo = mid;
+    else hi = mid;
+  }
+  return (1 + (lo + hi) / 2) ** 12 - 1;
+}
+
 export function simulate(start: number, amount: number, mode: Mode, series = history) {
   const prices = series.slice(start);
   if (prices.length < 2 || !Number.isFinite(amount) || amount <= 0)
@@ -96,23 +115,41 @@ export function simulate(start: number, amount: number, mode: Mode, series = his
     principal = 0,
     bank = 0,
     peak = 0,
-    drawdown = 0;
+    drawdown = 0,
+    accountPeak = 0,
+    accountDrawdown = 0;
   const points = prices.map(({ month, price }, i) => {
     // Each deposit is held for at least one month. The final mark is valuation only.
     if (i) bank *= monthly;
     if (!i || (mode === 'dca' && i < periods)) {
       principal += amount;
+      accountPeak += amount;
       units += amount / price;
       bank += amount;
     }
     // Unit NAV strips out deposits, so a contribution cannot mask a drawdown.
     peak = Math.max(peak, price);
     drawdown = Math.max(drawdown, 1 - price / peak);
-    return { month, value: units * price, bank, principal };
+    const value = units * price;
+    accountPeak = Math.max(accountPeak, value);
+    accountDrawdown = Math.max(accountDrawdown, accountPeak > 0 ? 1 - value / accountPeak : 0);
+    return { month, value, bank, principal };
   });
   const value = points[periods].value;
   const cagr = (prices[periods].price / prices[0].price) ** (12 / periods) - 1;
-  return { points, value, principal, bank, cagr, drawdown, totalReturn: value / principal - 1 };
+  const annualized = mode === 'lump' ? cagr : dcaAnnualized(amount, periods, value);
+  return {
+    points,
+    value,
+    principal,
+    bank,
+    cagr,
+    annualized,
+    drawdown,
+    accountDrawdown: mode === 'lump' ? drawdown : accountDrawdown,
+    mode,
+    totalReturn: value / principal - 1,
+  };
 }
 
 export type Result = ReturnType<typeof simulate>;

@@ -185,6 +185,7 @@ test('manager detail renders filters, option badges and position weights', () =>
         weightPct: 2.5,
         shares: 1000,
         shareChangePct: -10,
+        splitAdjusted: true,
         avgEstPrice: 125,
         action: 'TRIM',
       },
@@ -193,7 +194,16 @@ test('manager detail renders filters, option badges and position weights', () =>
   const { ManagerDetail } = modules('13f', overview, detail)('components/stocks/Superinvestor13F');
   const html = renderToStaticMarkup(React.createElement(ManagerDetail, { manager }));
   assert.match(html, /href="\/stocks\?tab=xray&amp;symbol=usAAPL"/);
-  for (const text of ['已清仓', '新建仓', '看涨期权', '$125.00', '2.50%', '-10.00%', '搜索持仓'])
+  for (const text of [
+    '已清仓',
+    '新建仓',
+    '看涨期权',
+    '$125.00',
+    '2.50%',
+    '-10.00%',
+    '已除权',
+    '搜索持仓',
+  ])
     assert.ok(html.includes(text), text);
 });
 
@@ -267,7 +277,9 @@ test('reverse DCF discounts earnings plus terminal value and handles losses', ()
       .every((x) => x === null)
   );
   assert.match(growthVerdict(null, null), /暂不能/);
-  assert.match(growthVerdict(20, 5), /高出历史/);
+  assert.match(growthVerdict(20, 5), /高出历史 15.0 个百分点/);
+  assert.match(growthVerdict(5, 12), /低于历史 7.0 个百分点/);
+  assert.match(growthVerdict(12, 9), /延续过去/);
 });
 
 const quarterly = {
@@ -412,7 +424,7 @@ test('quarterly tracker renders between annual sections, with signed growth and 
   for (const text of [
     '最新披露：2027 Q3 · 单季口径',
     '企稳回暖',
-    '不改变上方年报体检评分',
+    '上方体检总分会自动下调预警',
     '27Q2',
     '27Q3',
     '2027 Q3 · 营收 30.00 亿 USD',
@@ -731,4 +743,98 @@ test('populated admin SSR shows stale 13F errors, cache keys, all-market counts 
     assert.ok(html.includes(text), text);
   }
   assert.doesNotMatch(html, /NaN|Invalid Date|确认删除/);
+});
+
+test('ADR charts use statement currency and DCF can reprice annual or rolling profit', (t) => {
+  const stock = {
+    ...xray,
+    quarterly,
+    healthScore: 80,
+    healthBaseScore: 90,
+    healthPenalty: -10,
+    healthGrade: '质地稳健',
+    healthPenaltyNote: '最新季报出现亏损，总分已下调 10 分',
+    dcf: {
+      ...xray.dcf,
+      reportCurrency: 'TWD',
+      fxRate: 1 / 32.5,
+      defaultWacc: 9.5,
+      ttmEarnings: 1e9,
+      annualEarnings: 5e8,
+      basisLabel: '滚动四季度利润',
+    },
+  };
+  const draw = () => renderXRay({ symbol: 'TSM' }, { readCachedStockXRay: () => stock });
+  const html = draw();
+  for (const text of [
+    '总市值 · 亿 USD',
+    '2025-12-31 · 营收 30.00 亿 TWD',
+    '2027 Q3 · 营收 30.00 亿 TWD',
+    '基础 90 · 季报承压 -10',
+    '最新季报出现亏损',
+    '已按汇率从 TWD 折算为市值币种 USD',
+    'aria-pressed="true">滚动四季度利润',
+    'aria-pressed="false">最新年报利润',
+    '10.00 亿 USD',
+    '+9.50%',
+  ])
+    assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /不改变上方年报|未调整汇率|NaN|Infinity/);
+  const useState = React.useState;
+  t.mock.method(React, 'useState', (initial) => useState(initial === false ? true : initial));
+  const annual = draw();
+  assert.match(annual, /aria-pressed="true">最新年报利润/);
+  assert.ok(annual.includes('5.00 亿 USD'));
+  assert.ok(annual.includes(percent(solveReverseDCF(stock.dcf.marketCap, 5e8, 9.5))));
+  assert.ok(
+    annual.includes(percent(buildSensitivityMatrix(stock.dcf.marketCap, 5e8, 9.5)[0][0], false))
+  );
+});
+
+test('conviction ranking keeps original snapshot order and displays mean portfolio weights', (t) => {
+  const first = { ...overview.consensus[0], avgWeightPct: 2.4, convictionScore: 42 };
+  const second = {
+    ...first,
+    ticker: 'GOOGL',
+    cusip: '02079K305',
+    name: '谷歌 A/C',
+    avgWeightPct: 15.6,
+    convictionScore: 67,
+  };
+  const data = { ...overview, consensus: [first, second] };
+  const byCount = render('13f', data);
+  for (const text of ['按机构家数', '按真重仓共识', '平均仓位', '15.60%'])
+    assert.ok(byCount.includes(text), text);
+  assert.ok(byCount.indexOf('AAPL') < byCount.indexOf('GOOGL'));
+  const useState = React.useState;
+  t.mock.method(React, 'useState', (initial) => useState(initial === false ? true : initial));
+  const weighted = render('13f', data);
+  assert.match(weighted, /aria-pressed="true">按真重仓共识/);
+  assert.ok(weighted.indexOf('GOOGL') < weighted.indexOf('AAPL'));
+  assert.equal(data.consensus[0], first);
+});
+
+test('earnings readouts distinguish zero wins from unavailable comparisons', () => {
+  const draw = (values) => {
+    const { SupplyChainMap } = modules(
+      'chain',
+      overview,
+      null,
+      {},
+      {
+        readCachedStocksEarnings: () => ({
+          ...earnings,
+          items: [{ ...earnings.items[0], ...values }],
+        }),
+      }
+    )('components/stocks/SupplyChainMap');
+    return renderToStaticMarkup(React.createElement(SupplyChainMap));
+  };
+  const html = draw({ winCount: 0, jumpRatio: 3.21 });
+  for (const text of ['2025 至 2026', '财报日波动倍数', '平时的 3.2 倍', '历史收涨', '0 / 3 次'])
+    assert.ok(html.includes(text), text);
+  for (const values of [{}, { sampleCount: 0, winCount: 0 }]) {
+    const sparse = draw(values);
+    assert.doesNotMatch(sparse, /undefined|NaN|Infinity|平时的|0 \/ 0 次/);
+  }
 });

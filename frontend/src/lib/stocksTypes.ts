@@ -28,17 +28,23 @@ export interface StocksHolding extends Security {
   shares: number;
   weightPct: number;
   shareChangePct: number | null;
+  weightDeltaPct?: number;
+  splitAdjusted?: boolean;
   avgEstPrice: number | null;
   action: HoldingAction;
 }
 
 export interface StocksManagerDetail extends StocksManager {
+  priorTotalValueUSD?: number;
   holdings: StocksHolding[];
   exited: StocksHolding[];
 }
 
 export interface ConsensusItem extends Security {
   holderCount: number;
+  avgWeightPct: number;
+  buyCount: number;
+  convictionScore: number;
   totalValueUSD: number;
   holders: { cik: string; name: string; weightPct: number; action: HoldingAction }[];
 }
@@ -57,6 +63,7 @@ export interface ChainNode {
   change1d: number | null;
   change5d: number | null;
   change20d: number | null;
+  vol20d?: number;
   quoteDate: string;
   barDate: string;
 }
@@ -96,6 +103,8 @@ export interface StocksEarnings {
     barDate: string;
     postEarningsAvgAbs: number | null;
     sampleCount: number;
+    jumpRatio?: number;
+    winCount: number;
     volatility20d: number | null;
     maxAbs1y: number | null;
   }[];
@@ -108,6 +117,8 @@ export interface StockMatch {
 }
 
 export interface AnnualReport {
+  noticeDate?: string;
+  roic?: number;
   date: string;
   revenue: number | null;
   revenueYoY: number | null;
@@ -131,6 +142,7 @@ export interface HealthCheck {
 }
 
 export interface QuarterlyReport {
+  noticeDate?: string;
   date: string;
   label: string;
   reportName: string;
@@ -183,6 +195,12 @@ export interface DCFBaseline {
   baseEarnings: number | null;
   histCagr: number | null;
   currency: 'CNY' | 'HKD' | 'USD';
+  reportCurrency: string;
+  defaultWacc: number;
+  annualEarnings?: number;
+  ttmEarnings?: number;
+  basisLabel?: string;
+  fxRate?: number;
   impliedGrowth10y: number | null;
 }
 
@@ -200,6 +218,9 @@ export interface StockXRayData extends StockMatch {
   drawdown52w: number | null;
   healthChecks: HealthCheck[];
   healthScore: number;
+  healthBaseScore: number;
+  healthPenalty: number;
+  healthPenaltyNote?: string;
   healthGrade: string;
   band: ValuationBand;
   dcf: DCFBaseline;

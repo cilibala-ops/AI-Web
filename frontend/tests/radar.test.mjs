@@ -458,14 +458,14 @@ const sampleDashboard = {
   cooldownRemaining: 0,
 };
 
-test('RadarPage renders all 7 market radar modules with key quantitative readouts in Chinese', () => {
+function renderRadar(dashboard) {
   const { RadarPage } = loadTsModule(path.join(srcRoot, 'pages/RadarPage.tsx'), {
     '../lib/api': {
       api: {
-        getRadar: async () => sampleDashboard,
-        refreshRadarLive: async () => ({ dashboard: sampleDashboard, executed: true }),
+        getRadar: async () => dashboard,
+        refreshRadarLive: async () => ({ dashboard, executed: true }),
       },
-      readSWRCache: () => sampleDashboard,
+      readSWRCache: () => dashboard,
       writeSWRCache: () => {},
     },
     '../lib/theme': {
@@ -479,6 +479,16 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
   const rawHtml = renderToStaticMarkup(React.createElement(RadarPage));
   const html = rawHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
+  return { rawHtml, html };
+}
+
+test('RadarPage renders all 7 market radar modules with key quantitative readouts in Chinese', () => {
+  const { rawHtml, html } = renderRadar(sampleDashboard);
+  assert.ok(html.includes('较长期中轨 +2.0%'));
+  assert.ok(html.includes('±6.4% 等比宽度'));
+  assert.ok(html.includes('分母采用价格指数'));
+  assert.ok(html.includes('年化参考线待更新'));
+  assert.ok(!html.includes('+7.10 百分点/年'));
   assert.ok(html.includes('市场雷达'));
   assert.ok(html.includes('跨市场宏观量化观测台'));
   assert.ok(html.includes('银行板块'));
@@ -526,6 +536,10 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
   assert.ok(!html.includes('快速定位'), 'old horizontal quick-jump bar should be removed');
   assert.ok(rawHtml.includes('雷达模块目录（当前 01/07）'));
   assert.ok(html.includes('跨市场状态'));
+  assertChineseRadar(html);
+});
+
+function assertChineseRadar(html) {
   for (const forbidden of [
     'MACRO',
     'OBSERVATORY',
@@ -544,12 +558,60 @@ test('RadarPage renders all 7 market radar modules with key quantitative readout
     'sh600120',
     'NaN',
     'Infinity',
+    'Sortino',
+    'Z-score',
+    'Pearson',
+    'IRR',
+    'H00922',
   ]) {
     assert.ok(
       !html.includes(forbidden),
       `expected no English token ${forbidden} in rendered RadarPage`
     );
   }
+}
+
+test('RadarPage shows compound bands, annual gaps, total returns and the locked holding', () => {
+  const dash = structuredClone(sampleDashboard);
+  Object.assign(dash.divChannel, { deviationPct: -4.23, bandWidthPct: 12.3, currentZ: -1.1 });
+  Object.assign(dash.ratio, { legBCode: 'H00922', legBName: '中证红利全收益' });
+  Object.assign(dash.sg.w10, {
+    annStock: 4.49,
+    annBond: 4.01,
+    cumSpread: 7.1,
+    spread: 0.48,
+    buyLine: -0.27,
+    sellLine: 2.34,
+  });
+  dash.sg.bondName = '债券ETF';
+  dash.dual.targetName = '尚未换入的候选基金';
+  dash.dual.targetCode = '518880';
+  dash.dual.advice.text = '当前持仓仍在锁定期，继续持有红利低波50ETF';
+  dash.dual.legs = null;
+  dash.dual.trades = null;
+  dash.sentiment.overview.strongUp = 473;
+  const { html } = renderRadar(dash);
+  for (const label of [
+    '较长期中轨 -4.2%',
+    '±12.3% 等比宽度',
+    '对数复利回归通道',
+    '分母采用全收益指数',
+    '年化收益差 · 近 10 年',
+    '+0.48 百分点/年',
+    '买线 ≤ -0.27 · 卖线 ≥ 2.34 百分点/年',
+    '累计收益差 +7.10 百分点',
+    '+4.49%',
+    '+4.01%',
+    '债券基金',
+    '趋势得分',
+    '相差至少 5 个百分点',
+    '仍在锁定期',
+    '扣除国债基金的当日收益',
+    '大涨 ≥5% · 473',
+  ])
+    assert.ok(html.includes(label), 'missing ' + label);
+  assert.ok(!html.includes('尚未换入的候选基金'));
+  assertChineseRadar(html);
 });
 
 test('RadarPage degrades cleanly when snapshots are still syncing', () => {

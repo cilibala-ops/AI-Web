@@ -527,9 +527,9 @@ export function EtfPoolTable({
           <p>
             <strong className="font-medium text-ink-muted">② 份额与估算申赎：</strong>
             沪市优先采纳上交所官方每日 ETF 份额（标「官方」），深市采纳行情场内份额；单日申赎金额按{' '}
-            <span className="font-mono text-ink-2">(当日份额 − 上一记录日份额) × 现价</span>{' '}
-            推算。若同市场行情份额有 ≥70% 标的与前日完全一致，自动判定「份额源未日更」并避免误报为
-            0。
+            <span className="font-mono text-ink-2">(当日份额 − 上一记录日份额) × 成交均价</span>{' '}
+            推算，均价缺失或异常时用现价。若同市场行情份额有 ≥70%
+            标的与前日完全一致，自动判定「份额源未日更」并避免误报为 0。
           </p>
         </div>
       </div>

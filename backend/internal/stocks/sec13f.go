@@ -1,6 +1,7 @@
 package stocks
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"unicode"
@@ -106,25 +107,46 @@ func aggregate(rows []Position, names map[string]string) (map[key]Holding, int64
 	return m, total
 }
 
+// Both share count and implied unit price must corroborate a split.
+func splitFactor(h, prev Holding) float64 {
+	if prev.Shares <= 0 || h.Shares <= 0 || prev.AvgEstPrice == nil || h.AvgEstPrice == nil || *h.AvgEstPrice <= 0 {
+		return 1
+	}
+	shares := float64(h.Shares) / float64(prev.Shares)
+	price := *prev.AvgEstPrice / *h.AvgEstPrice
+	factor, best := 1.0, math.Inf(1)
+	for _, k := range []float64{2, 3, 4, 5, 10, 15, 20, 25, 50, .5, .25, .2, .1, .05} {
+		a, b := math.Abs(shares/k-1), math.Abs(price/k-1)
+		if a <= .22 && b <= .28 && a*a+b*b < best {
+			factor, best = k, a*a+b*b
+		}
+	}
+	return factor
+}
+
 func compare(s Summary, now, prior []Position, names map[string]string) Detail {
 	cur, total := aggregate(now, names)
-	old, _ := aggregate(prior, names)
+	old, priorTotal := aggregate(prior, names)
 	s.TotalValueUSD = total
 	s.HoldingCount = len(cur)
-	d := Detail{Summary: s, Holdings: []Holding{}, Exited: []Holding{}}
+	d := Detail{Summary: s, PriorTotalValueUSD: priorTotal, Holdings: []Holding{}, Exited: []Holding{}}
 	for k, h := range cur {
 		h.Action = "NEW"
 		if prev, ok := old[k]; ok {
 			delete(old, k)
-			delta := h.Shares - prev.Shares
-			if prev.Shares > 0 {
-				pct := 100 * float64(delta) / float64(prev.Shares)
+			h.WeightDeltaPct = ptr(h.WeightPct - prev.WeightPct)
+			factor := splitFactor(h, prev)
+			h.SplitAdjusted = factor != 1
+			base := float64(prev.Shares) * factor
+			delta := float64(h.Shares) - base
+			if base > 0 {
+				pct := 100 * delta / base
 				h.ShareChangePct = &pct
 			}
 			switch {
-			case delta > prev.Shares/100:
+			case delta > base/100:
 				h.Action = "ADD"
-			case -delta > prev.Shares/100:
+			case -delta > base/100:
 				h.Action = "TRIM"
 			default:
 				h.Action = "HOLD"
@@ -150,6 +172,57 @@ func compare(s Summary, now, prior []Position, names map[string]string) Detail {
 	return d
 }
 
+func issuerGroup(h Holding) (string, Security) {
+	switch h.Ticker {
+	case "GOOG", "GOOGL":
+		return "GOOGL", Security{"GOOGL", "谷歌 A/C"}
+	case "BRK.A", "BRK.B":
+		return "BRK.B", Security{"BRK.B", "伯克希尔 A/B"}
+	case "":
+		return "cusip:" + h.CUSIP, h.Security
+	default:
+		return h.Ticker, h.Security
+	}
+}
+
+// Holdings arrive in descending value order. Prefer the largest position's
+// action unless a purchase increased the combined portfolio weight or dollar value.
+type issuerVote struct {
+	primary          string
+	weight, delta    float64
+	value            int64
+	count            int
+	bought, existing bool
+}
+
+func (v *issuerVote) include(h Holding) {
+	if v.count == 0 {
+		v.primary = h.Action
+	}
+	v.count++
+	v.weight += h.WeightPct
+	v.value += h.ValueUSD
+	v.bought = v.bought || h.Action == "ADD" || h.Action == "NEW"
+	if h.Action == "NEW" {
+		v.delta += h.WeightPct
+	} else {
+		v.existing = true
+		if h.WeightDeltaPct != nil {
+			v.delta += *h.WeightDeltaPct
+		}
+	}
+}
+
+func (v issuerVote) action(priorTotal int64) string {
+	// Recover the combined prior dollar amount from the two weight changes.
+	priorValue := math.Round((v.weight - v.delta) * float64(priorTotal) / 100)
+	grew := v.delta > 1e-9 || priorTotal > 0 && float64(v.value) > priorValue
+	if v.count > 1 && v.bought && grew && v.existing {
+		return "ADD"
+	}
+	return v.primary
+}
+
 func overview(details map[string]Detail) Overview {
 	out := Overview{Consensus: []ConsensusItem{}}
 	// Issuer spellings can differ across managers. A resolved CUSIP also
@@ -171,7 +244,7 @@ func overview(details map[string]Detail) Overview {
 		}
 		out.Synced++
 		// Combine aliases per manager first so one fund never votes twice.
-		seen := map[string]int{}
+		seen := map[string]*issuerVote{}
 		for _, h := range d.Holdings {
 			if h.PutCall != "" {
 				continue
@@ -179,27 +252,33 @@ func overview(details map[string]Detail) Overview {
 			if sec, ok := resolved[h.CUSIP]; ok {
 				h.Security = sec
 			}
-			id := h.Ticker
-			if id == "" {
-				id = "cusip:" + h.CUSIP
-			}
+			id, sec := issuerGroup(h)
 			c := groups[id]
 			if c == nil {
-				c = &ConsensusItem{Security: h.Security, CUSIP: h.CUSIP}
+				c = &ConsensusItem{Security: sec, CUSIP: h.CUSIP}
 				groups[id] = c
 			}
 			c.TotalValueUSD += h.ValueUSD
-			if i, ok := seen[id]; ok {
-				c.Holders[i].WeightPct += h.WeightPct
-				continue
+			if seen[id] == nil {
+				seen[id] = &issuerVote{}
 			}
-			seen[id] = len(c.Holders)
-			c.Holders = append(c.Holders, Holder{m.CIK, m.Name, h.WeightPct, h.Action})
+			seen[id].include(h)
+		}
+		for id, vote := range seen {
+			c := groups[id]
+			action := vote.action(d.PriorTotalValueUSD)
+			c.Holders = append(c.Holders, Holder{m.CIK, m.Name, vote.weight, action})
 			c.HolderCount++
+			c.AvgWeightPct += vote.weight
+			if action == "NEW" || action == "ADD" {
+				c.BuyCount++
+			}
 		}
 	}
 	for _, c := range groups {
 		if c.HolderCount >= 2 {
+			c.AvgWeightPct /= float64(c.HolderCount)
+			c.ConvictionScore = math.Round(10*(float64(c.HolderCount)*12+c.AvgWeightPct*2.5+float64(c.BuyCount)*4)) / 10
 			out.Consensus = append(out.Consensus, *c)
 		}
 	}

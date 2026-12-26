@@ -124,6 +124,10 @@ func ParseTencentQuotes(body []byte) map[string]Quote {
 		}
 		outerVol, _ := parseFloat(fields[7])
 		innerVol, _ := parseFloat(fields[8])
+		lots, _ := parseFloat(fields[6])
+		if lots <= 0 {
+			lots = outerVol + innerVol
+		}
 
 		// Field 57 carries precise turnover in 万元; fall back to field 37.
 		amtWan := 0.0
@@ -175,6 +179,7 @@ func ParseTencentQuotes(body []byte) map[string]Quote {
 			ChangePct:   chgPct,
 			OuterVol:    outerVol,
 			InnerVol:    innerVol,
+			VolumeYiFen: lots / 1e6, // 100 units per lot, in hundreds of millions
 			TurnoverYi:  turnoverYi,
 			MarketCapYi: capYi,
 			SharesYi:    sharesYi,

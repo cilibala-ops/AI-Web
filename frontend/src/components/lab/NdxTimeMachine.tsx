@@ -12,7 +12,7 @@ import {
 } from '../../lib/ndxHistory';
 import { useTheme } from '../../lib/theme';
 import { LabRange } from './LabRange';
-import { chart, cutoff, downloadCard, metrics, money } from './ndxCard';
+import { chart, cutoff, downloadCard, metrics, money, percent } from './ndxCard';
 
 function Curve({ result }: { result: Result }) {
   const { points } = result;
@@ -279,10 +279,11 @@ export function NdxTimeMachine() {
                 [`累计本金 · ${mode === 'dca' ? months : 1} 笔`, money(r.principal)],
                 ['期末市值', money(r.value)],
                 ['累计收益', (r.value >= r.principal ? '+' : '') + money(r.value - r.principal)],
+                ...(mode === 'dca' ? [['同期指数年化', percent(r.cagr)]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="flex flex-wrap justify-between gap-x-2">
                   <dt>{label}</dt>
-                  <dd className="font-mono text-ink">{value}</dd>
+                  <dd className="font-mono tabular-nums text-ink">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -339,7 +340,11 @@ export function NdxTimeMachine() {
         )}
         定投从起始月末买入，末月只估值，虚线为累计投入本金。
         <br />
-        累计收益率以全部本金为基数，年化收益率和最大回撤按人民币月度单位净值计算，剔除追加本金影响。未计股息、税费及跟踪误差，历史表现不代表未来收益。
+        累计收益率以全部本金为基数。
+        {mode === 'dca'
+          ? '定投年化收益按每笔钱实际投入的月数折算。同期指数年化按起止两个月的人民币指数点位计算。每次追加本金时，账户历史峰值也加上这笔钱，账户最大回撤反映已投入资金从调整后峰值到低点的最大跌幅。'
+          : '年化收益率和最大回撤按人民币月度单位净值计算。'}
+        未计股息、税费及跟踪误差，历史表现不代表未来收益。
       </p>
     </section>
   );

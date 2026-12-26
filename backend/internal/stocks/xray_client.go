@@ -71,6 +71,8 @@ type StockQuote struct {
 }
 
 type AnnualReport struct {
+	NoticeDate     string   `json:"noticeDate,omitempty"`
+	ROIC           *float64 `json:"roic,omitempty"`
 	Date           string   `json:"date"`
 	Revenue        *float64 `json:"revenue"`
 	RevenueYoY     *float64 `json:"revenueYoY"`
@@ -88,11 +90,14 @@ type AnnualReport struct {
 }
 
 type Financials struct {
-	Name, SecuCode string
-	Reports        []AnnualReport
+	currencyDefaulted bool
+	ReportCurrency    string `json:"reportCurrency"`
+	Name, SecuCode    string
+	Reports           []AnnualReport
 }
 
 type QuarterlyReport struct {
+	NoticeDate  string   `json:"noticeDate,omitempty"`
 	Date        string   `json:"date"`
 	Label       string   `json:"label"`
 	ReportName  string   `json:"reportName"`
@@ -106,8 +111,11 @@ type QuarterlyReport struct {
 }
 
 type QuarterlyData struct {
-	Basis   string            `json:"basis"`
-	Reports []QuarterlyReport `json:"reports"`
+	currencyDefaulted bool
+	ReportCurrency    string            `json:"reportCurrency"`
+	Basis             string            `json:"basis"`
+	Reports           []QuarterlyReport `json:"reports"`
+	History           []QuarterlyReport `json:"-"`
 }
 
 type XRayUpstream interface {
@@ -115,6 +123,10 @@ type XRayUpstream interface {
 	FetchQuote(context.Context, string) (StockQuote, error)
 	FetchFinancials(context.Context, string, string) (Financials, error)
 	FetchQuarterly(context.Context, string, string) (QuarterlyData, error)
+}
+
+type FXUpstream interface {
+	FetchFXRates(context.Context) (map[string]float64, error)
 }
 
 type HTTPXRayUpstream struct{ client *http.Client }
@@ -211,8 +223,17 @@ func (u *HTTPXRayUpstream) FetchQuote(ctx context.Context, sym string) (StockQuo
 	if q.ChangePct == nil && q.PrevClose != nil {
 		q.ChangePct = pct(q.Price, *q.PrevClose)
 	}
-	if market == "sh" || market == "sz" {
+	switch market {
+	case "sh", "sz":
 		q.PB = field(46)
+	case "us":
+		if pb := field(51); pb != nil && *pb > 0 {
+			q.PB = pb
+		}
+	case "hk":
+		if pb := field(58); pb != nil && *pb > 0 {
+			q.PB = pb
+		}
 	}
 	return q, nil
 }
@@ -226,9 +247,9 @@ func (u *HTTPXRayUpstream) fetchIndicators(ctx context.Context, market, code str
 		}
 		endpoint = "https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/ZYZBAjaxNew?type=" + kind + "&code=" + url.QueryEscape(strings.ToUpper(market)+code)
 	} else {
-		report, filter, size := "RPT_USF10_FN_GMAININDICATOR", `(SECURITY_CODE="`+code+`")`, "24"
+		report, filter, size := "RPT_USF10_FN_GMAININDICATOR", `(SECURITY_CODE="`+code+`")`, "48"
 		if market == "hk" {
-			report, filter, size = "RPT_HKF10_FN_MAININDICATOR", `(SECUCODE="`+code+`.HK")`, "16"
+			report, filter, size = "RPT_HKF10_FN_MAININDICATOR", `(SECUCODE="`+code+`.HK")`, "24"
 		}
 		if !quarterly {
 			filter += `(DATE_TYPE_CODE="001")`
@@ -244,7 +265,47 @@ func (u *HTTPXRayUpstream) FetchFinancials(ctx context.Context, market, code str
 	if err != nil {
 		return Financials{}, err
 	}
-	return parseFinancials(market, b)
+	f, err := parseFinancials(market, b)
+	if err == nil && market == "us" {
+		u.loadUSCashFlow(ctx, code, f.Reports)
+	}
+	return f, err
+}
+
+func (a *AnnualReport) setCashFlow(ocf *float64) {
+	a.OCF, a.OCFToProfit = ocf, nil
+	if a.Profit != nil && *a.Profit > 0 {
+		a.OCFToProfit = ptr(*ocf / *a.Profit)
+	}
+}
+
+// Supplementary only. Leave per-share estimates intact on missing statements.
+func (u *HTTPXRayUpstream) loadUSCashFlow(ctx context.Context, code string, reports []AnnualReport) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	filter := `(SECURITY_CODE="` + code + `")(DATE_TYPE_CODE="001")`
+	b, err := u.get(ctx, "https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=RPT_USSK_FN_CASHFLOW&columns=REPORT_DATE,ITEM_NAME,AMOUNT&filter="+url.QueryEscape(filter)+"&pageNumber=1&pageSize=40&sortTypes=-1&sortColumns=REPORT_DATE", 512<<10)
+	if err != nil {
+		return
+	}
+	rows, err := indicatorRows("us", b)
+	if err != nil {
+		return
+	}
+	for _, row := range rows {
+		date := row.text("REPORT_DATE")
+		if len(date) < 10 || row.text("ITEM_NAME") != "经营活动产生的现金流量净额" {
+			continue
+		}
+		if v := row.number("AMOUNT"); v != nil {
+			for i := range reports {
+				if reports[i].Date == date[:10] {
+					reports[i].setCashFlow(v)
+					break
+				}
+			}
+		}
+	}
 }
 
 type indicatorRow map[string]json.RawMessage
@@ -281,6 +342,25 @@ func indicatorRows(market string, b []byte) ([]indicatorRow, error) {
 	return rows, nil
 }
 
+// Upstream comparative tables overwrite old periods' NOTICE_DATE with the latest
+// filing a year later. Cap initial disclosure lag and infer normal statutory lag
+// when a comparative restatement timestamp is detected.
+func (row indicatorRow) noticeDate(date string, maxLagDays, defaultLagDays int) string {
+	v := row.text("NOTICE_DATE")
+	if len(v) < 10 || v[:10] < date {
+		return ""
+	}
+	reportAt, err1 := time.Parse(time.DateOnly, date)
+	noticeAt, err2 := time.Parse(time.DateOnly, v[:10])
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	if int(noticeAt.Sub(reportAt)/(24*time.Hour)) > maxLagDays {
+		return reportAt.AddDate(0, 0, defaultLagDays).Format(time.DateOnly)
+	}
+	return v[:10]
+}
+
 func parseFinancials(market string, b []byte) (Financials, error) {
 	rows, err := indicatorRows(market, b)
 	if err != nil {
@@ -307,11 +387,19 @@ func parseFinancials(market string, b []byte) (Financials, error) {
 			result.SecuCode = row.text("SECUCODE")
 		}
 		num := row.number
-		a := AnnualReport{Date: date, BPS: num("BPS", "BVPS")}
+		if result.ReportCurrency == "" {
+			result.ReportCurrency = row.currency()
+		}
+		annLag := 90
+		if market == "us" {
+			annLag = 60
+		}
+		a := AnnualReport{Date: date, NoticeDate: row.noticeDate(date, 150, annLag), BPS: num("BPS", "BVPS")}
 		var cash *float64
 		if domestic {
 			a.Revenue, a.RevenueYoY = num("TOTALOPERATEREVE"), num("TOTALOPERATEREVETZ")
 			a.Profit, a.ProfitYoY = num("PARENTNETPROFIT"), num("PARENTNETPROFITTZ")
+			a.ROIC = num("ROIC")
 			a.AdjustedProfit = num("KCFJCXSYJLR")
 			a.ROE, a.GrossMargin, a.NetMargin, a.DebtRatio = num("ROEJQ"), num("XSMLL"), num("XSJLL"), num("ZCFZL")
 			a.EPS, cash = num("EPSJB"), num("MGJYXJJE")
@@ -320,12 +408,16 @@ func parseFinancials(market string, b []byte) (Financials, error) {
 			a.ROE, a.GrossMargin, a.NetMargin, a.DebtRatio = num("ROE_AVG"), num("GROSS_PROFIT_RATIO"), num("NET_PROFIT_RATIO"), num("DEBT_ASSET_RATIO")
 			a.EPS = num("BASIC_EPS")
 			if market == "hk" {
+				a.ROIC = num("ROIC_YEARLY")
 				a.Profit, a.ProfitYoY, cash = num("HOLDER_PROFIT"), num("HOLDER_PROFIT_YOY"), num("PER_NETCASH_OPERATE")
+				if v := num("NETCASH_OPERATE"); v != nil {
+					a.setCashFlow(v)
+				}
 			} else {
 				a.Profit, a.ProfitYoY, cash = num("PARENT_HOLDER_NETPROFIT"), num("PARENT_HOLDER_NETPROFIT_YOY"), num("OPERATE_CASH_FLOW_PER_SHARE")
 			}
 		}
-		if cash != nil && a.EPS != nil && *a.EPS > 0 {
+		if a.OCF == nil && cash != nil && a.EPS != nil && *a.EPS > 0 {
 			ratio := *cash / *a.EPS
 			a.OCFToProfit = &ratio
 			if a.Profit != nil {
@@ -340,6 +432,10 @@ func parseFinancials(market string, b []byte) (Financials, error) {
 	}
 	if len(result.Reports) == 0 {
 		return Financials{}, ErrNoData
+	}
+	if result.ReportCurrency == "" {
+		result.ReportCurrency = marketCurrency(market)
+		result.currencyDefaulted = true
 	}
 	sort.Slice(result.Reports, func(i, j int) bool { return result.Reports[i].Date < result.Reports[j].Date })
 	return result, nil
@@ -373,14 +469,14 @@ func (u *HTTPXRayUpstream) FetchQuarterly(ctx context.Context, market, code stri
 			continue
 		}
 		date = date[:10]
-		if n := len(data.Reports); n > 0 && data.Reports[n-1].Date == date {
+		if n := len(data.History); n > 0 && data.History[n-1].Date == date {
 			continue
 		}
 		end, err := time.Parse(time.DateOnly, date)
 		if err != nil {
 			continue
 		}
-		r := QuarterlyReport{Date: date}
+		r := QuarterlyReport{Date: date, NoticeDate: row.noticeDate(date, 95, 40)}
 		num := row.number
 		year, kind, name := date[:4], row.text("DATE_TYPE_CODE"), row.text("REPORT_TYPE")
 		if market == "sh" || market == "sz" {
@@ -397,7 +493,7 @@ func (u *HTTPXRayUpstream) FetchQuarterly(ctx context.Context, market, code stri
 				if period == "" {
 					continue
 				}
-				if kind == "003" || kind == "004" {
+				if (kind == "003" || kind == "004") && len(data.History) < 8 {
 					data.Basis = "cumulative"
 				}
 				r.ReportName = year + "年" + period
@@ -418,14 +514,22 @@ func (u *HTTPXRayUpstream) FetchQuarterly(ctx context.Context, market, code stri
 				r.Profit, r.ProfitYoY = num("PARENT_HOLDER_NETPROFIT"), num("PARENT_HOLDER_NETPROFIT_YOY")
 			}
 		}
-		data.Reports = append(data.Reports, r)
-		if len(data.Reports) == 8 {
+		if data.ReportCurrency == "" {
+			data.ReportCurrency = row.currency()
+		}
+		data.History = append(data.History, r)
+		if len(data.History) == 16 {
 			break
 		}
 	}
-	slices.Reverse(data.Reports)
-	for i := range data.Reports {
-		data.Reports[i].PeriodType = data.Basis
+	if data.ReportCurrency == "" {
+		data.ReportCurrency = marketCurrency(market)
+		data.currencyDefaulted = true
 	}
+	slices.Reverse(data.History)
+	for i := range data.History {
+		data.History[i].PeriodType = data.Basis
+	}
+	data.Reports = data.History[max(0, len(data.History)-8):]
 	return data, nil
 }

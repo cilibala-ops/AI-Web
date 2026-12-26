@@ -224,6 +224,8 @@ func TestNormalizeLegacyRadarConfig(t *testing.T) {
 	}
 	defer conn.Close()
 	cfg := DefaultConfig()
+	cfg.Ratio.LegBSym, cfg.Ratio.LegBCode, cfg.Ratio.LegBName = "sh000922", "000922", "中证红利"
+	cfg.Ratio.Years = 8
 	cfg.Modules = cfg.Modules[:6]
 	cfg.Modules[0].Enabled = false
 	cfg.Modules[0].SortOrder = 99
@@ -240,6 +242,9 @@ func TestNormalizeLegacyRadarConfig(t *testing.T) {
 	}
 	if err = json.Unmarshal([]byte(saved), &stored); err != nil {
 		t.Fatal(err)
+	}
+	if r := stored.Ratio; r.LegBSym != "H00922" || r.LegBCode != "H00922" || r.LegBName != "中证红利全收益" || r.Years != 8 {
+		t.Fatal("legacy dividend leg not upgraded", r)
 	}
 	mods := stored.Modules
 	if len(mods) != 7 || mods[6] != DefaultConfig().Modules[6] || mods[5].Title != "自定义" || mods[5].Enabled {
@@ -420,5 +425,138 @@ func TestLiveSpotDetachedFromFirstCaller(t *testing.T) {
 	next := s.GetPublicDashboard().Regime
 	if p.history.Load() != 0 || old.Markets[0].Close != 100 || next.Markets[0].Close != 1.5 || next.Bull != 1 || next.SnapAt == "" {
 		t.Fatal(old, next)
+	}
+}
+
+type ratioSource struct {
+	fakeUpstream
+	fail             bool
+	code, start, end string
+	fallback         atomic.Bool
+}
+
+func (u *ratioSource) FetchCSIndexPerf(ctx context.Context, code, start, end string) ([]DailyBar, error) {
+	u.code, u.start, u.end = code, start, end
+	if u.fail {
+		return nil, errors.New("指数暂不可用")
+	}
+	return u.fakeUpstream.FetchCSIndexPerf(ctx, code, start, end)
+}
+
+func (u *ratioSource) FetchTencentKline(ctx context.Context, sym string, count int, fq string) ([]DailyBar, error) {
+	if sym == "sh000922" && fq == "" {
+		u.fallback.Store(true)
+	}
+	return u.fakeUpstream.FetchTencentKline(ctx, sym, count, fq)
+}
+
+func TestRatioTotalReturnAndFallback(t *testing.T) {
+	cfg := DefaultConfig().Ratio
+	for _, fail := range []bool{false, true} {
+		up := &ratioSource{fail: fail}
+		s := &Service{upstream: up, nowFn: func() time.Time { return time.Date(2026, 12, 25, 16, 0, 0, 0, beijingLoc) }}
+		r, err := s.fetchAndComputeRatio(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if up.code != "H00922" || up.start != "2015-12-25" || up.end != "2026-12-25" || up.fallback.Load() != fail {
+			t.Fatal(up.code, up.start, up.end, up.fallback.Load())
+		}
+		if fail && (r.LegBCode != "000922" || r.LegBName != "中证红利") || !fail && (r.LegBCode != "H00922" || r.LegBName != "中证红利全收益") {
+			t.Fatal(r.LegBCode, r.LegBName)
+		}
+	}
+}
+
+type tailSource struct {
+	fakeUpstream
+	gainers, losers      int
+	gainCalls, lossCalls atomic.Int32
+	failAt               int32
+}
+
+func (u *tailSource) FetchTencentAStockRank(_ context.Context, dir string, offset, count int) (TencentRankPage, error) {
+	page := TencentRankPage{Total: u.total}
+	if offset != 0 && !(dir == "down" && offset == (u.total-1)/2 && count == 2) {
+		calls := &u.gainCalls
+		if dir == "up" {
+			calls = &u.lossCalls
+		}
+		if calls.Add(1) == u.failAt {
+			return page, nil
+		}
+		if count > 200 || offset < 200 || offset+count > min(u.total, 5000) {
+			return page, errors.New("越界")
+		}
+	}
+	for i := offset; i < offset+count; i++ {
+		rank := i
+		if dir == "up" {
+			rank = u.total - 1 - i
+		}
+		v := "0"
+		if rank < u.gainers {
+			v = "5.00"
+		} else if rank >= u.total-u.losers {
+			v = "-5.00"
+		}
+		page.Rows = append(page.Rows, TencentRankRow{ZDF: v})
+	}
+	return page, nil
+}
+
+func TestSentimentTailSearchAndFallback(t *testing.T) {
+	for _, tc := range []struct {
+		total, up, down  int
+		fail             int32
+		wantUp, wantDown int
+	}{
+		{4606, 473, 301, 0, 473, 301},
+		{4605, 2876, 120, 0, 2876, 120},
+		{501, 207, 200, 0, 207, 200},
+		{4606, 473, 301, 3, 200, 200},
+		{10000, 4921, 77, 0, 4921, 77},
+		{10000, 5213, 234, 0, 5000, 234},
+		{4606, 120, 3578, 0, 120, 3578},
+		{4606, 199, 199, 0, 199, 199},
+	} {
+		up := &tailSource{fakeUpstream: fakeUpstream{total: tc.total}, gainers: tc.up, losers: tc.down, failAt: tc.fail}
+		s := &Service{upstream: up}
+		in, err := s.fetchSentimentInputs(t.Context(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap, err := computeSentimentSnapshot(in, in.quotes["sh000300"], nil, nil, nil, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := snap.Overview
+		if o.StrongUp != tc.wantUp || o.DeepDown != tc.wantDown || o.LimitUp != 0 || o.LimitDown != 0 || up.gainCalls.Load() > 5 || up.lossCalls.Load() > 5 ||
+			(tc.up < 200 && up.gainCalls.Load() != 0) || (tc.down < 200 && up.lossCalls.Load() != 0) {
+			t.Fatalf("case %+v: %+v, requests %d/%d", tc, o, up.gainCalls.Load(), up.lossCalls.Load())
+		}
+	}
+}
+
+func TestLegacyUnitsAreNotRepublished(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "legacy.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	s := NewService(conn, &fakeUpstream{})
+	s.recordSuccess(ModuleSG, "schedule", s.cfgRev, []byte(`{"w5":{"spread":61}}`), "", "", 1)
+	s.recordSuccess(ModuleDivChannel, "schedule", s.cfgRev, []byte(`{"sigma":500}`), "", "", 1)
+	s = NewService(conn, &fakeUpstream{})
+	if d := s.GetPublicDashboard(); d.SG != nil || d.DivChannel != nil {
+		t.Fatal("old cumulative spread or point-based channel was republished with new units")
+	}
+	for _, module := range []string{ModuleSG, ModuleDivChannel} {
+		if err := s.SyncModule(t.Context(), module, "startup"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := NewService(conn, &fakeUpstream{}).GetPublicDashboard(); d.SG == nil || d.DivChannel == nil {
+		t.Fatal("refreshed snapshots should survive restart")
 	}
 }

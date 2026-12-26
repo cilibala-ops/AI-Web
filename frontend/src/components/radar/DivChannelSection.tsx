@@ -38,6 +38,9 @@ export function DivChannelSection({
     );
   }
 
+  const latest = data.rows[data.rows.length - 1];
+  const devPct = data.deviationPct ?? (latest?.m > 0 ? (data.last / latest.m - 1) * 100 : 0);
+  const widthPct = data.bandWidthPct ?? (latest?.m > 0 ? (latest.u / latest.m - 1) * 100 : 0);
   const posMeta =
     data.currentZ <= -0.8
       ? { cls: 'border-loss/40 bg-loss/12 text-loss', dot: 'bg-loss' }
@@ -65,20 +68,20 @@ export function DivChannelSection({
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-medium ${posMeta.cls}`}
         >
           <span className={`h-1.5 w-1.5 rounded-full ${posMeta.dot}`} />
-          {positionTag}（偏离 {fmtSigned(data.currentZ, 2, ' 倍标准差')}）
+          {positionTag}（较长期中轨 {fmtSigned(devPct, 1)}）
         </span>
       }
       methodology={
         <>
           <p>
-            <b className="text-ink-2">线性回归通道</b>：基于{localizeRadarText(data.source)}
-            ，统计区间 {data.from} ~ {data.to}（共 {data.days}{' '}
-            个交易日）。中轨为指数点位的最小二乘线性拟合线（拟合年化 {data.channelCagr.toFixed(2)}
-            %），上/下轨为中轨 ± {data.kSigma} 倍残差标准差（标准差 = {data.sigma.toFixed(1)}）。
+            <b className="text-ink-2">对数复利回归通道</b>根据{localizeRadarText(data.source)}，用
+            {data.from} 至 {data.to} 的收盘点位估算长期复利走势。中轨年化增长
+            {fmtSigned(data.channelCagr, 2)}，上轨用中轨乘以固定倍数，下轨用中轨除以同一倍数。
+            点位越高，轨道间的点数差越大，相对宽度保持不变。
           </p>
           <p>
-            <b className="text-ink-2">定位意义</b>：历史约 {data.insidePct.toFixed(1)}%
-            交易日位于通道内。通道刻画的是长期红利再投资的统计波动区间，而非确定性买卖信号。
+            过去有 {data.insidePct.toFixed(1)}%
+            的交易日落在通道内。偏离幅度描述当前点位与长期走势的距离，不能单独用来判断买卖时机。
           </p>
         </>
       }
@@ -88,7 +91,7 @@ export function DivChannelSection({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl border border-line bg-surface/80 p-4">
             <div className="font-mono text-[11px] text-ink-dim">
-              {data.name}
+              {localizeRadarText(data.name)}
               {numCode ? ` · ${numCode}` : ''}
             </div>
             <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-ink">
@@ -113,7 +116,7 @@ export function DivChannelSection({
               {data.channelCagr.toFixed(2)}%
             </div>
             <div className="mt-0.5 font-mono text-[11px] text-ink-muted">
-              ±{data.kSigma} 倍标准差
+              ±{fmtNum(widthPct, 1)}% 等比宽度
             </div>
           </div>
           <div className="rounded-xl border border-line bg-surface/80 p-4">
@@ -141,7 +144,7 @@ export function DivChannelSection({
 
         {/* Full-width Channel Chart */}
         <div className="rounded-xl border border-line bg-surface/80 p-5">
-          <InteractiveChannelChart rows={data.rows} kSigma={data.kSigma} highAt={data.highAt} />
+          <InteractiveChannelChart rows={data.rows} highAt={data.highAt} />
         </div>
       </div>
     </ModuleShell>

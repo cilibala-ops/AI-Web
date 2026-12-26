@@ -19,15 +19,15 @@ import (
 )
 
 const (
-	configDBKey       = "etf_config_v1"
-	liveCooldown      = 15 * time.Second
-	perIPLiveCooldown = 10 * time.Second
-	liveBudget        = 1900 * time.Millisecond
-	startupDelay      = 6 * time.Second
-	intradayInterval  = 45 * time.Second
-	scheduleCheckTick = 15 * time.Minute
-	maxSyncLogs       = 100
-	maxShareDates     = 400
+	configDBKey        = "etf_config_v1"
+	liveCooldown       = 15 * time.Second
+	perIPLiveCooldown  = 10 * time.Second
+	liveBudget         = 1900 * time.Millisecond
+	startupDelay       = 6 * time.Second
+	intradayInterval   = 45 * time.Second
+	scheduleCheckTick  = 15 * time.Minute
+	maxSyncLogs        = 100
+	maxShareDates      = 400
 	defaultSSEBackfill = 60
 )
 

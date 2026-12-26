@@ -6,8 +6,8 @@ export const cutoff = '2026 年 12 月暂用 23 日指数、18 日汇率';
 export const metrics = (r: Result) => [
   ['期末市值', money(r.value)],
   ['累计收益率', percent(r.totalReturn)],
-  ['年化收益率', percent(r.cagr)],
-  ['最大回撤', percent(-r.drawdown)],
+  [r.mode === 'dca' ? '定投年化收益' : '年化收益率', percent(r.annualized ?? r.cagr)],
+  [r.mode === 'dca' ? '账户最大回撤' : '最大回撤', percent(-(r.accountDrawdown ?? r.drawdown))],
 ];
 
 export function chart(r: Result, w: number, h: number) {

@@ -43,6 +43,14 @@ export function EquityBondSpreadSection({
   }
 
   const win = windowYears === 5 ? (data.w5 ?? data.w10!) : (data.w10 ?? data.w5!);
+  const stockName = localizeRadarText(data.stockName);
+  const bondName = localizeRadarText(data.bondName);
+  const annualize = (gain: number) => ((1 + gain / 100) ** (1 / win.years) - 1) * 100;
+  const annStock = win.annStock ?? annualize(win.gainStock);
+  const annBond = win.annBond ?? annualize(win.gainBond);
+  // Older snapshots contain cumulative thresholds, which cannot be converted without both legs.
+  const annualLines = win.annStock != null && win.annBond != null;
+  const spread = annualLines ? win.spread : annStock - annBond;
   const zoneMeta =
     win.zone === '买入区'
       ? { cls: 'border-loss/40 bg-loss/12 text-loss', dot: 'bg-loss' }
@@ -67,7 +75,7 @@ export function EquityBondSpreadSection({
               type="button"
               onClick={() => setWindowYears(5)}
               className={`rounded-full px-3.5 py-1.5 transition-all ${
-                windowYears === 5
+                win.years === 5
                   ? 'bg-accent font-semibold text-accent-ink shadow-xs'
                   : 'border border-line bg-bg/70 text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
@@ -80,7 +88,7 @@ export function EquityBondSpreadSection({
               type="button"
               onClick={() => setWindowYears(10)}
               className={`rounded-full px-3.5 py-1.5 transition-all ${
-                windowYears === 10
+                win.years === 10
                   ? 'bg-accent font-semibold text-accent-ink shadow-xs'
                   : 'border border-line bg-bg/70 text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
@@ -92,22 +100,21 @@ export function EquityBondSpreadSection({
             className={`ml-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono font-medium ${zoneMeta.cls}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${zoneMeta.dot}`} />
-            {win.zone}
+            {localizeRadarText(win.zone)}
           </span>
         </div>
       }
       methodology={
         <>
           <p>
-            <b className="text-ink-2">全收益口径</b>：{data.stockName}（含分红再投）与{' '}
-            {data.bondName}（含票息再投）起点归一化为 100 后叠加比较。收益差 = 窗口内股票累计收益 −
-            债券累计收益（百分点），越接近 0 或为负表示权益相对债券性价比越高。
+            <b className="text-ink-2">年化收益差</b>
+            先把股票和债券的累计收益分别按复利折算到每年，再用股票年化收益率减去债券年化收益率。正数表示股票领先，负数表示债券领先，方便比较不同年限。
           </p>
           <p>
-            <b className="text-ink-2">滚动分位</b>：在自 {data.from} 起的全历史样本中（滚动样本{' '}
-            {win.sampleSize} 日，自 {win.sampleFrom} 起）统计同长度窗口收益差 ≤
-            当前值的占比。买入参考分位 ≤ {data.buyPct}%（{fmtNum(win.buyLine, 2)}{' '}
-            百分点），卖出参考分位 ≥ {data.sellPct}%（{fmtNum(win.sellLine, 2)} 百分点）。
+            图中两条曲线都从 100 起步，展示累计表现。自 {win.sampleFrom} 起，每个交易日往前看{' '}
+            {win.years} 年，共得到 {win.sampleSize}{' '}
+            个样本。历史分位表示其中收益差不高于当前值的比例，买线和卖线分别取第 {data.buyPct}% 和第{' '}
+            {data.sellPct}% 分位。
           </p>
         </>
       }
@@ -117,7 +124,7 @@ export function EquityBondSpreadSection({
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-line bg-surface/80 p-4">
             <div className="font-mono text-xs text-ink-dim">
-              {data.stockName}
+              {stockName}
               {stockNumCode ? ` · ${stockNumCode}` : ''}
             </div>
             <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-ink">
@@ -128,11 +135,14 @@ export function EquityBondSpreadSection({
               近{win.years}年{' '}
               <span className={chgTone(win.gainStock)}>{fmtSigned(win.gainStock, 1)}</span>
             </div>
+            <div className="mt-1 font-mono text-xs tabular-nums text-ink-muted">
+              年化 <span className={chgTone(annStock)}>{fmtSigned(annStock, 2)}</span>
+            </div>
           </div>
 
           <div className="rounded-xl border border-line bg-surface/80 p-4">
             <div className="font-mono text-xs text-ink-dim">
-              {data.bondName}
+              {bondName}
               {bondNumCode ? ` · ${bondNumCode}` : ''}
             </div>
             <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-ink">
@@ -143,27 +153,39 @@ export function EquityBondSpreadSection({
               {win.years}年{' '}
               <span className={chgTone(win.gainBond)}>{fmtSigned(win.gainBond, 1)}</span>
             </div>
+            <div className="mt-1 font-mono text-xs tabular-nums text-ink-muted">
+              年化 <span className={chgTone(annBond)}>{fmtSigned(annBond, 2)}</span>
+            </div>
           </div>
 
           <div className="rounded-xl border border-line bg-surface/80 p-4">
-            <div className="font-mono text-xs text-ink-dim">股债收益差 · 近 {win.years} 年</div>
+            <div className="font-mono text-xs text-ink-dim">年化收益差 · 近 {win.years} 年</div>
             <div
-              className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${chgTone(win.spread)}`}
+              className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${chgTone(spread)}`}
             >
-              {fmtSigned(win.spread, 2, ' 百分点')}
+              {fmtSigned(spread, 2, ' 百分点/年')}
             </div>
             <div className="mt-1.5 font-mono text-xs tabular-nums text-ink-muted">
-              买线 ≤ {fmtNum(win.buyLine, 1)} · 卖线 ≥ {fmtNum(win.sellLine, 1)} 百分点
+              {annualLines ? (
+                <>
+                  买线 ≤ {fmtNum(win.buyLine, 2)} · 卖线 ≥ {fmtNum(win.sellLine, 2)} 百分点/年
+                </>
+              ) : (
+                '年化参考线待更新'
+              )}
+            </div>
+            <div className="mt-1 font-mono text-xs tabular-nums text-ink-muted">
+              累计收益差 {fmtSigned(win.cumSpread ?? win.gainStock - win.gainBond, 2, ' 百分点')}
             </div>
           </div>
 
           <div className="rounded-xl border border-line bg-surface/80 p-4">
-            <div className="font-mono text-xs text-ink-dim">历史滚动分位 · 股低于债天数</div>
+            <div className="font-mono text-xs text-ink-dim">历史滚动分位 · 股票未领先天数</div>
             <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-ink">
               {win.pct.toFixed(1)}%
             </div>
             <div className="mt-1.5 font-mono text-xs tabular-nums text-ink-muted">
-              负差 {win.negDays} 日（{win.negPct.toFixed(1)}%）
+              未领先 {win.negDays} 日（{win.negPct.toFixed(1)}%）
               {win.lastNeg ? ` · 最近 ${win.lastNeg}` : ''}
             </div>
           </div>
@@ -173,16 +195,16 @@ export function EquityBondSpreadSection({
         <div className="space-y-4 rounded-xl border border-line bg-surface/80 p-5">
           <InteractiveDualSpreadChart
             series={win.series}
-            stockName={data.stockName}
-            bondName={data.bondName}
+            stockName={stockName}
+            bondName={bondName}
           />
           <div className="space-y-2.5 border-t border-line-subtle pt-4">
             <PercentileGauge
               pct={win.pct}
               buyPct={data.buyPct}
               sellPct={data.sellPct}
-              leftLabel="收益差低位（权益占优）"
-              rightLabel="超额高位（注意收敛）"
+              leftLabel="股票相对表现偏弱"
+              rightLabel="股票相对表现偏强"
             />
             <p className="text-xs leading-relaxed text-ink-2">{localizeRadarText(win.verdict)}</p>
           </div>

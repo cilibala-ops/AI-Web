@@ -7,6 +7,7 @@ import {
   ModuleShell,
   PercentileGauge,
 } from './RadarChartPrimitives';
+import { localizeRadarText } from './radarLocale';
 
 export function RatioThermometerSection({
   indexLabel,
@@ -38,6 +39,9 @@ export function RatioThermometerSection({
     );
   }
 
+  const legA = localizeRadarText(data.legAName);
+  const legB = localizeRadarText(data.legBName);
+  const totalReturn = legB.includes('全收益') || data.legBCode?.toUpperCase().startsWith('H');
   const zoneMeta =
     data.zone === '买入区'
       ? { cls: 'border-loss/40 bg-loss/12 text-loss', dot: 'bg-loss' }
@@ -58,21 +62,22 @@ export function RatioThermometerSection({
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-medium ${zoneMeta.cls}`}
         >
           <span className={`h-1.5 w-1.5 rounded-full ${zoneMeta.dot}`} />
-          {data.zone} · 分位 {data.pct.toFixed(1)}%
+          {localizeRadarText(data.zone)} · 分位 {data.pct.toFixed(1)}%
         </span>
       }
       methodology={
         <>
           <p>
-            <b className="text-ink-2">比值口径</b>：{data.legAName}（{data.legACode}）÷{' '}
-            {data.legBName}（{data.legBCode}），均为不复权价格指数。分位为近 {data.years} 年窗口（
-            {data.from} ~ {data.at}，共 {data.n} 个交易日）中比值 ≤
-            当前值的天数占比，分位越高说明红利相对成长越便宜。
+            <b className="text-ink-2">比值</b>用{legA}除以{legB}。
+            {totalReturn
+              ? '分母采用全收益指数，把分红按再投入计算，消除历次除息造成的长期偏移。'
+              : '分母采用价格指数，未计入分红再投，长期比值会受到除息影响。'}
           </p>
           <p>
-            <b className="text-ink-2">参考分位线</b>：买入参考线 = {data.buyPct}% 分位（≥{' '}
-            {fmtNum(data.buyLine, 4)}），卖出参考线 = {data.sellPct}% 分位（≤{' '}
-            {fmtNum(data.sellLine, 4)}），仅作风格相对强弱背景参考。
+            近 {data.years} 年（{data.from} 至 {data.at}）共 {data.n}{' '}
+            个交易日，比值不高于今天的天数占比就是历史分位。
+            分位越高，红利相对成长的表现越弱。买入参考线取第 {data.buyPct}% 分位，卖出参考线取第{' '}
+            {data.sellPct}% 分位。
           </p>
         </>
       }
@@ -82,7 +87,7 @@ export function RatioThermometerSection({
         <div className="flex flex-col justify-between space-y-5 rounded-xl border border-line bg-surface/80 p-5 lg:col-span-5">
           <div>
             <div className="font-mono text-xs text-ink-dim">
-              {data.legAName} ÷ {data.legBName} · 截止 {data.at}
+              {legA} ÷ {legB} · 截止 {data.at}
             </div>
             <div className="mt-2.5 flex flex-wrap items-baseline gap-3">
               <div className="font-mono text-3xl font-semibold tabular-nums tracking-tight text-ink">
@@ -96,11 +101,11 @@ export function RatioThermometerSection({
 
             <div className="mt-4 grid grid-cols-2 gap-2.5 font-mono text-xs tabular-nums">
               <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
-                <div className="text-[11px] text-ink-dim">{data.legAName}</div>
+                <div className="text-[11px] text-ink-dim">{legA}</div>
                 <div className="mt-1 font-semibold text-ink">{fmtNum(data.legAVal, 2)}</div>
               </div>
               <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
-                <div className="text-[11px] text-ink-dim">{data.legBName}</div>
+                <div className="text-[11px] text-ink-dim">{legB}</div>
                 <div className="mt-1 font-semibold text-ink">{fmtNum(data.legBVal, 2)}</div>
               </div>
               <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
@@ -135,7 +140,7 @@ export function RatioThermometerSection({
                 卖线 ≤ {fmtNum(data.sellLine, 4)}（{data.sellPct}%）
               </span>
             </div>
-            <p className="text-xs leading-relaxed text-ink-2">{data.verdict}</p>
+            <p className="text-xs leading-relaxed text-ink-2">{localizeRadarText(data.verdict)}</p>
           </div>
         </div>
 

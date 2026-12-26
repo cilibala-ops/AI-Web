@@ -599,14 +599,12 @@ export function InteractiveDualSpreadChart({
   );
 }
 
-/** Interactive linear regression channel chart for CSI Dividend TRI. */
+/** Interactive compound regression channel chart for CSI Dividend TRI. */
 export function InteractiveChannelChart({
   rows,
-  kSigma,
   highAt,
 }: {
   rows: RadarDivChannelRow[];
-  kSigma: number;
   highAt: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -721,12 +719,8 @@ export function InteractiveChannelChart({
           <span className="text-status-limited">
             中轨 {active.m.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}
           </span>
-          <span className="text-ink-dim">
-            上轨 +{kSigma}倍标准差 {active.u.toFixed(0)}
-          </span>
-          <span className="text-ink-dim">
-            下轨 -{kSigma}倍标准差 {active.l.toFixed(0)}
-          </span>
+          <span className="text-ink-dim">上轨 {active.u.toFixed(0)}</span>
+          <span className="text-ink-dim">下轨 {active.l.toFixed(0)}</span>
         </div>
       </div>
 
