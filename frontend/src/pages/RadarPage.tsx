@@ -1,12 +1,12 @@
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FloatingToc, type TocItem, useSectionScrollSpy } from '../components/layout/FloatingToc';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 import { DivChannelSection } from '../components/radar/DivChannelSection';
 import { DualMomentumSection } from '../components/radar/DualMomentumSection';
 import { EquityBondSpreadSection } from '../components/radar/EquityBondSpreadSection';
 import { FedCycleSection } from '../components/radar/FedCycleSection';
 import { MarketSentimentSection } from '../components/radar/MarketSentimentSection';
-import { RadarFloatingToc } from '../components/radar/RadarFloatingToc';
 import { RatioThermometerSection } from '../components/radar/RatioThermometerSection';
 import { RegimeMatrixSection } from '../components/radar/RegimeMatrixSection';
 import {
@@ -14,15 +14,9 @@ import {
   RADAR_MODULE_EYEBROW,
   radarAdviceMeta,
 } from '../components/radar/radarLocale';
-import { pickEnabledModuleKey, resolveActiveRadarModule } from '../components/radar/radarToc';
+import { pickEnabledModuleKey } from '../components/radar/radarToc';
 import '../components/radar/radar.css';
-import {
-  api,
-  type RadarModuleConfig,
-  type RadarModuleKey,
-  type RadarPublicDashboard,
-  readSWRCache,
-} from '../lib/api';
+import { api, type RadarModuleConfig, type RadarPublicDashboard, readSWRCache } from '../lib/api';
 import { isWormholeTheme, useTheme } from '../lib/theme';
 
 const RADAR_CACHE_KEY = 'radar_dashboard_v1';
@@ -48,11 +42,8 @@ export function RadarPage() {
   const [cooldown, setCooldown] = useState(() => initialRadar?.cooldownRemaining || 0);
   const [bannerMsg, setBannerMsg] = useState<string>('');
   const [error, setError] = useState<string>('');
-  const [activeMod, setActiveMod] = useState<RadarModuleKey | ''>('');
-  const [showBackTop, setShowBackTop] = useState(false);
   const reqSeqRef = useRef(0);
   const mountedRef = useRef(true);
-  const scrollLockUntilRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -123,72 +114,38 @@ export function RadarPage() {
     }
   };
 
-  const scrollToModule = useCallback((key: RadarModuleKey) => {
-    setActiveMod(key);
-    scrollLockUntilRef.current = Date.now() + 900;
-    const el = document.getElementById(`radar-${key}`);
-    if (!el) return;
-    const navBottom =
-      document.querySelector<HTMLElement>('.site-navbar')?.getBoundingClientRect().bottom ?? 64;
-    const offset = Math.max(64, Math.round(navBottom) + 12);
-    const targetTop = window.scrollY + el.getBoundingClientRect().top - offset;
-    window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
-  }, []);
+  const tocItems = useMemo<TocItem[]>(
+    () =>
+      (data?.modules ?? []).map((m) => {
+        const modHealth = data?.health?.[m.key];
+        const statusTone =
+          modHealth?.status === 'error'
+            ? 'error'
+            : modHealth?.status === 'stale'
+              ? 'warn'
+              : undefined;
+        return {
+          key: m.key,
+          targetId: `radar-${m.key}`,
+          label: localizeRadarText(m.title),
+          statusTone,
+          statusTitle:
+            modHealth?.status === 'error'
+              ? '最近同步异常'
+              : modHealth?.status === 'stale'
+                ? '数据延迟'
+                : undefined,
+        };
+      }),
+    [data?.modules, data?.health]
+  );
 
-  const scrollToTop = useCallback(() => {
-    scrollLockUntilRef.current = Date.now() + 900;
-    const firstKey = data?.modules?.[0]?.key ?? '';
-    setActiveMod(firstKey);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [data?.modules]);
-
-  useEffect(() => {
-    const enabledModules = data?.modules ?? [];
-    if (enabledModules.length === 0) return;
-
-    let rafId = 0;
-    const syncScroll = () => {
-      rafId = 0;
-      const scrollY = window.scrollY;
-      const vh = window.innerHeight;
-      const docHeight = document.documentElement.scrollHeight;
-      setShowBackTop(scrollY > 360);
-
-      if (Date.now() < scrollLockUntilRef.current) return;
-
-      const samples = enabledModules
-        .map((m) => {
-          const el = document.getElementById(`radar-${m.key}`);
-          if (!el) return null;
-          return { key: m.key, top: el.getBoundingClientRect().top };
-        })
-        .filter((item): item is { key: RadarModuleKey; top: number } => item !== null);
-
-      const atBottom = scrollY + vh >= docHeight - 24;
-      const triggerOffset = Math.min(240, Math.max(180, Math.round(vh * 0.25)));
-      const nextActive = resolveActiveRadarModule(samples, {
-        triggerOffset,
-        atBottom,
-      });
-      if (nextActive) {
-        setActiveMod((prev) => (prev === nextActive ? prev : nextActive));
-      }
-    };
-
-    const onScrollOrResize = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(syncScroll);
-    };
-
-    syncScroll();
-    window.addEventListener('scroll', onScrollOrResize, { passive: true });
-    window.addEventListener('resize', onScrollOrResize, { passive: true });
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScrollOrResize);
-      window.removeEventListener('resize', onScrollOrResize);
-    };
-  }, [data?.modules]);
+  const {
+    activeKey: activeMod,
+    showBackTop,
+    scrollToKey: scrollToModule,
+    scrollToTop,
+  } = useSectionScrollSpy(tocItems);
 
   const renderModule = (mod: RadarModuleConfig) => {
     const indexLabel = RADAR_MODULE_EYEBROW[mod.key] || '观测模块';
@@ -623,9 +580,9 @@ export function RadarPage() {
           '公开市场数据由服务端定时抓取并缓存，仅供研究与观测，不构成任何投资建议。'}
       </footer>
 
-      <RadarFloatingToc
-        modules={modules}
-        health={data?.health}
+      <FloatingToc
+        items={tocItems}
+        ariaLabel="雷达模块目录"
         activeKey={activeMod}
         showBackTop={showBackTop}
         onSelect={scrollToModule}

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { SubscribeModal } from '../components/funds/SubscribeModal';
+import { FloatingToc, type TocItem } from '../components/layout/FloatingToc';
 import { Skeleton } from '../components/layout/MotionPrimitives';
 import {
   api,
@@ -35,6 +36,12 @@ type ShareFilter = 'STANDARD' | 'A' | 'C' | 'OTHER_CNY' | 'USD' | 'ALL_RAW';
 type SortKey = 'limit_desc' | 'direct_desc' | 'track_asc' | 'return1y_desc' | 'fee_asc';
 
 const LOCAL_WATCHLIST_KEY = 'yellven_watched_funds_v1';
+
+const FUNDS_TOC_ITEMS: readonly TocItem[] = [
+  { key: 'funds-kpi', label: '核心指标概览' },
+  { key: 'funds-list', label: '基金筛选与列表' },
+  { key: 'funds-events', label: '全市场限购异动' },
+];
 
 function readLocalWatchlist(): Set<string> {
   try {
@@ -1110,7 +1117,10 @@ export function FundsPage() {
       </div>
 
       {/* Seamless 4-Column Telemetry KPI Bar */}
-      <div className="grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+      <div
+        id="funds-kpi"
+        className="scroll-mt-20 grid divide-y divide-line border-b border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
+      >
         {/* KPI 1: Universe */}
         <div className="flex flex-col justify-between p-6 sm:px-8">
           <div>
@@ -1215,7 +1225,10 @@ export function FundsPage() {
       </div>
 
       {/* Refined Pill Filter Toolbar */}
-      <div className="space-y-3.5 border-b border-line bg-surface/85 px-6 py-5 sm:px-10">
+      <div
+        id="funds-list"
+        className="scroll-mt-20 space-y-3.5 border-b border-line bg-surface/85 px-6 py-5 sm:px-10"
+      >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 font-mono text-xs text-ink-dim">跟踪标的</span>
@@ -1480,7 +1493,7 @@ export function FundsPage() {
       </div>
 
       {/* Global Limit Change Event Log & Attribution */}
-      <div className="px-6 py-8 sm:px-10">
+      <div id="funds-events" className="scroll-mt-20 px-6 py-8 sm:px-10">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
           <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-ink-muted">
             全市场限购异动记录
@@ -1525,6 +1538,8 @@ export function FundsPage() {
           </div>
         )}
       </div>
+
+      {!loading && data && <FloatingToc items={FUNDS_TOC_ITEMS} ariaLabel="QDII 限购监控目录" />}
     </div>
   );
 }

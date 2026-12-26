@@ -6,10 +6,18 @@ import { EtfShareCharts } from '../components/etf/EtfShareCharts';
 import { EtfVerdictHero } from '../components/etf/EtfVerdictHero';
 import { formatSyncTimestamp } from '../components/etf/etfMath';
 import '../components/etf/etf.css';
+import { FloatingToc, type TocItem } from '../components/layout/FloatingToc';
 import { PageSkeleton } from '../components/layout/MotionPrimitives';
 import { etfApi } from '../lib/etfApi';
 import type { ETFPublicDashboard } from '../lib/etfTypes';
 import { isWormholeTheme, useTheme } from '../lib/theme';
+
+const ETF_TOC_ITEMS: readonly TocItem[] = [
+  { key: 'etf-verdict', label: '今日信号研判' },
+  { key: 'etf-charts', label: '份额变动与加仓指数' },
+  { key: 'etf-pool', label: '宽基 ETF 跟踪池' },
+  { key: 'etf-notes', label: '口径与合规说明' },
+];
 
 function marketDotClass(state: ETFPublicDashboard['marketState'], wormhole: boolean): string {
   if (state === 'live') {
@@ -228,6 +236,8 @@ export function EtfPage() {
         strongRatio={data.thresholds.strongRatio}
         midRatio={data.thresholds.midRatio}
       />
+
+      <FloatingToc items={ETF_TOC_ITEMS} ariaLabel="汪汪队 ETF 看板目录" />
     </div>
   );
 }

@@ -396,6 +396,7 @@ test('stock analysis SSR reads deep links, draws all panels and degrades on loss
   assert.equal(html.match(/class="xr-light"/g).length, 10);
   assert.equal(html.match(/type="range"/g).length, 2);
   assert.equal(html.match(/class="xr-plot"/g).length, 3);
+  assert.match(html, /个股 X 光体检目录（当前 1\/6）/);
   assert.match(html, /暂无该标的的近期季报数据/);
   const loss = renderXRay(
     {},

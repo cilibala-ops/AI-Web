@@ -1,4 +1,7 @@
 import type { RadarModuleConfig, RadarModuleKey } from '../../lib/api';
+import { computeScrollProgress, resolveActiveTocKey } from '../layout/floatingTocMath';
+
+export { computeScrollProgress };
 
 export interface ModuleTopSample {
   key: RadarModuleKey;
@@ -23,35 +26,7 @@ export function resolveActiveRadarModule(
     atBottom?: boolean;
   } = {}
 ): RadarModuleKey | '' {
-  if (samples.length === 0) return '';
-  const triggerOffset = options.triggerOffset ?? 140;
-  if (options.atBottom) {
-    return samples[samples.length - 1].key;
-  }
-
-  let active = samples[0].key;
-  for (const sample of samples) {
-    if (sample.top <= triggerOffset) {
-      active = sample.key;
-    } else {
-      break;
-    }
-  }
-  return active;
-}
-
-/**
- * Computes normalized vertical scroll progress (0–100) for the compact TOC indicator.
- */
-export function computeScrollProgress(
-  scrollY: number,
-  viewportHeight: number,
-  documentHeight: number
-): number {
-  const maxScroll = documentHeight - viewportHeight;
-  if (!Number.isFinite(maxScroll) || maxScroll <= 0) return 0;
-  const raw = (Math.max(0, scrollY) / maxScroll) * 100;
-  return Math.max(0, Math.min(100, Math.round(raw)));
+  return resolveActiveTocKey(samples, options) as RadarModuleKey | '';
 }
 
 /**

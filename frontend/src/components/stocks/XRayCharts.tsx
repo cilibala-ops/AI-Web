@@ -387,7 +387,7 @@ export function RiverChart({ band }: { band: ValuationBand }) {
   const last = points[points.length - 1];
   const ticks = new Set([0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (points.length - 1))));
   return (
-    <section className="xr-card">
+    <section id="xray-river" className="xr-card scroll-mt-20">
       <h3>近 3 年估值河流图</h3>
       {points.length < 2 ? (
         <p className="stock-note">历史行情不足，暂无法绘制曲线。</p>

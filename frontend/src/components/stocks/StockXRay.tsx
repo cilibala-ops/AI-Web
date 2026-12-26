@@ -8,6 +8,7 @@ import {
   type StockMatch,
   type StockXRayData,
 } from '../../lib/api';
+import { FloatingToc, type TocItem } from '../layout/FloatingToc';
 import { pillButton } from '../layout/pillButton';
 import { StockHeading, StockSearchInput, stockLink } from './StockPrimitives';
 import { percent, tone } from './shared';
@@ -179,10 +180,19 @@ function StockSearch({
   );
 }
 
+const XRAY_TOC_ITEMS: readonly TocItem[] = [
+  { key: 'xray-overview', label: '行情与体检总览' },
+  { key: 'xray-health', label: '10 项财务排雷' },
+  { key: 'xray-quarterly', label: '近期业绩追踪' },
+  { key: 'xray-annual', label: '多年财报趋势' },
+  { key: 'xray-river', label: '近 3 年估值河流图' },
+  { key: 'xray-dcf', label: '反向 DCF 估值沙盒' },
+];
+
 function Hero({ stock: s }: { stock: StockXRayData }) {
   const q = s.quote;
   return (
-    <header className="xr-card xr-hero">
+    <header id="xray-overview" className="xr-card xr-hero scroll-mt-20">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -271,7 +281,7 @@ function Sandbox({ dcf }: { dcf: DCFBaseline }) {
     [marketCap, baseEarnings, defaultRate]
   );
   return (
-    <section className="xr-card">
+    <section id="xray-dcf" className="xr-card scroll-mt-20">
       <h3>反向 DCF · 当前股价需要多快的利润增长？</h3>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
         {canToggle ? (
@@ -389,13 +399,13 @@ function QuarterlySection({
 }) {
   if (!q?.reports.length)
     return (
-      <section>
+      <section id="xray-quarterly" className="scroll-mt-20">
         <h3>近期业绩追踪</h3>
         <p className="stock-note">暂无该标的的近期季报数据，可参考下方多年年报趋势。</p>
       </section>
     );
   return (
-    <section className="space-y-3">
+    <section id="xray-quarterly" className="scroll-mt-20 space-y-3">
       <h3 className="flex flex-wrap items-baseline gap-y-1">
         近期业绩追踪
         <small title={q.latestDate}>
@@ -440,7 +450,7 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
   return (
     <>
       <Hero stock={stock} />
-      <section>
+      <section id="xray-health" className="scroll-mt-20">
         <h3>
           10 项财务排雷 <small>年报截至 {latest.date}</small>
         </h3>
@@ -472,7 +482,7 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
         </div>
       </section>
       <QuarterlySection quarterly={stock.quarterly} currency={currency} />
-      <section>
+      <section id="xray-annual" className="scroll-mt-20">
         <h3 className="mb-4">多年财报趋势</h3>
         <AnnualCharts reports={stock.reports} currency={currency} />
       </section>
@@ -482,6 +492,7 @@ function SingleReport({ stock }: { stock: StockXRayData }) {
         数据来源 · 东方财富、腾讯财经　快照 {stock.fetchedAt.slice(0, 16).replace('T', ' ')} UTC ·
         缓存 12 小时
       </p>
+      <FloatingToc items={XRAY_TOC_ITEMS} ariaLabel="个股 X 光体检目录" />
     </>
   );
 }

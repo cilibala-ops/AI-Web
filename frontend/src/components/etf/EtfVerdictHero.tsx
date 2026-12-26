@@ -54,7 +54,11 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
     : `最近交易日复盘 · ${tradeDateLabel || data.tradeDate}`;
 
   return (
-    <section aria-label="今日信号结论与核心指标" className="border-b border-line">
+    <section
+      id="etf-verdict"
+      aria-label="今日信号结论与核心指标"
+      className="scroll-mt-20 border-b border-line"
+    >
       {/* Main Verdict Band */}
       <div className="px-6 py-7 sm:px-10 sm:py-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">

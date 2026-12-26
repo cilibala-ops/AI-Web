@@ -1,6 +1,7 @@
 import { ArrowLeft, Heart } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { FloatingToc, type TocItem, useSectionScrollSpy } from '../components/layout/FloatingToc';
 import { Skeleton, setReadingProgress } from '../components/layout/MotionPrimitives';
 import {
   api,
@@ -27,6 +28,22 @@ function NotePageContent({ slug }: { slug: string }) {
   const [liked, setLiked] = useState(() =>
     cached ? hasLiked('note', slug, cached.note.metricId) : false
   );
+  const tocItems = useMemo<TocItem[]>(
+    () =>
+      (note?.toc ?? []).map((item) => ({
+        key: item.id,
+        targetId: item.id,
+        label: item.text,
+        level: item.level === 3 ? 3 : 2,
+      })),
+    [note?.toc]
+  );
+  const {
+    activeKey: activeHeading,
+    showBackTop,
+    scrollToKey: scrollToHeading,
+    scrollToTop,
+  } = useSectionScrollSpy(tocItems, { enabled: tocItems.length >= 2 });
 
   useEffect(() => {
     let cancelled = false;
@@ -216,17 +233,33 @@ function NotePageContent({ slug }: { slug: string }) {
               {note.toc.length === 0 ? (
                 <p className="text-ink-faint">—</p>
               ) : (
-                note.toc.map((item) => (
-                  <a
-                    key={item.id}
-                    href={`#${item.id}`}
-                    className={`block leading-relaxed text-ink-muted transition-colors hover:text-accent ${
-                      item.level === 3 ? 'pl-3 text-xs text-ink-dim' : ''
-                    }`}
-                  >
-                    {item.text}
-                  </a>
-                ))
+                note.toc.map((item) => {
+                  const isActive = tocItems.length >= 2 && item.id === activeHeading;
+                  return (
+                    <a
+                      key={item.id}
+                      href={`#${item.id}`}
+                      aria-current={isActive ? 'location' : undefined}
+                      onClick={(e) => {
+                        if (tocItems.length >= 2) {
+                          e.preventDefault();
+                          scrollToHeading(item.id);
+                        }
+                      }}
+                      className={`block leading-relaxed transition-colors hover:text-accent ${
+                        item.level === 3 ? 'pl-3 text-xs' : ''
+                      } ${
+                        isActive
+                          ? 'font-medium text-accent'
+                          : item.level === 3
+                            ? 'text-ink-dim'
+                            : 'text-ink-muted'
+                      }`}
+                    >
+                      {item.text}
+                    </a>
+                  );
+                })
               )}
             </nav>
           </div>
@@ -253,6 +286,18 @@ function NotePageContent({ slug }: { slug: string }) {
             ))}
           </div>
         </div>
+      )}
+
+      {tocItems.length >= 2 && (
+        <FloatingToc
+          items={tocItems}
+          ariaLabel="文章目录"
+          hideAboveLg
+          activeKey={activeHeading}
+          showBackTop={showBackTop}
+          onSelect={scrollToHeading}
+          onScrollTop={scrollToTop}
+        />
       )}
     </div>
   );

@@ -254,8 +254,9 @@ export function EtfPoolTable({
 
   return (
     <section
+      id="etf-pool"
       aria-label="宽基 ETF 跟踪明细表"
-      className="border-b border-line px-6 py-8 sm:px-10 sm:py-10"
+      className="scroll-mt-20 border-b border-line px-6 py-8 sm:px-10 sm:py-10"
     >
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>

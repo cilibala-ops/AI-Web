@@ -46,6 +46,7 @@ function renderFund(fund) {
           useTheme: () => ({ themeId: 'porcelain' }),
           isWormholeTheme: (v) => v === 'wormhole' || v === 'wormhole-void',
         };
+      if (id === '../components/layout/FloatingToc') return { FloatingToc: () => null };
       return id.startsWith('.') ? {} : require(id);
     },
   });

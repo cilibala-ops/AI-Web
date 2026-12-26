@@ -583,8 +583,9 @@ export function EtfShareCharts({ charts }: { charts: ETFShareCharts }) {
 
   return (
     <section
+      id="etf-charts"
       aria-label="场内份额与加仓指数趋势"
-      className="border-b border-line px-6 py-8 sm:px-10 sm:py-10"
+      className="scroll-mt-20 border-b border-line px-6 py-8 sm:px-10 sm:py-10"
     >
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
