@@ -1150,7 +1150,7 @@ html.theme-switching * {
   .theme-switcher-popover *::-webkit-scrollbar-track {
     margin-block: 8px 14px;
   }
-  .wormhole-mobile-menu *::-webkit-scrollbar-track {
+  .nav-group-popover::-webkit-scrollbar-track {
     margin-block: 12px;
   }
   dialog[aria-labelledby="subscription-title"]::-webkit-scrollbar-track {
@@ -1339,7 +1339,6 @@ html.theme-switching * {
   /* Floating chrome: neutral body, dark inner edge and reflected light below. */
   .site-navbar,
   .theme-switcher-popover,
-  .wormhole-mobile-menu,
   .log-node,
   dialog[aria-labelledby="subscription-title"],
   .wormhole-admin > aside,
@@ -1387,7 +1386,6 @@ html.theme-switching * {
 
   /* More absorption where menus can overlap bright text or artwork. */
   .theme-switcher-popover,
-  .wormhole-mobile-menu,
   .log-node,
   dialog[aria-labelledby="subscription-title"],
   .wormhole-admin .max-w-md.bg-surface,
@@ -1889,9 +1887,7 @@ html.theme-switching * {
   .wormhole-admin :is(a, button).bg-accent.text-accent-ink,
   .wormhole-admin .log-primary,
   .wormhole-content button.bg-accent.text-accent-ink:not(.wormhole-segmented > button),
-  :is(.theme-switcher-popover, .wormhole-mobile-menu)
-    .grid.grid-cols-2.border-b
-    > button[aria-pressed="true"] {
+  .theme-switcher-popover .grid.grid-cols-2.border-b > button[aria-pressed="true"] {
     border-radius: 9999px;
     color: #fff;
     border: 1px solid var(--line-strong);
@@ -1991,22 +1987,6 @@ html.theme-switching * {
   }
   .theme-switcher-popover :is(button, button > div:first-child) {
     border-radius: 10px;
-  }
-  .wormhole-mobile-menu {
-    position: fixed;
-    z-index: 60;
-    border-radius: 20px;
-    overflow: clip;
-  }
-  .wormhole-mobile-menu button {
-    border-radius: 10px;
-  }
-  .wormhole-mobile-menu .bg-bg {
-    background: rgb(255 255 255 / 0.05);
-  }
-  .wormhole-mobile-menu a:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -3px;
   }
   .site-navbar .nav-reading-beam {
     height: 16px;
@@ -2531,30 +2511,54 @@ html.theme-switching * {
       right: 0;
     }
   }
+  @media (max-width: 1023px) {
+    .site-navbar .skin-trigger {
+      width: 36px;
+      height: 36px;
+      padding-inline: 0;
+      justify-content: center;
+      border-radius: 9999px;
+    }
+  }
   @media (max-width: 670px) {
     --wormhole-width: 90.5%;
-    scroll-padding-top: 87px;
+    scroll-padding-top: 82px;
     .site-navbar {
-      border-radius: 20px;
+      width: min(94%, 1280px);
+      border-radius: 9999px;
     }
     .wormhole-home :is(.home-radar, .home-projects, .home-writing),
     .wormhole-content > .animate-page-enter {
       border-radius: 18px;
     }
     .site-navbar > div:first-child {
-      padding-inline: 12px;
-      gap: 8px;
+      height: 50px;
+      padding-inline: 9px;
+      gap: 4px;
+    }
+    .site-navbar nav {
+      gap: 1px;
+    }
+    .site-navbar nav :is(a, .site-nav-item) {
+      height: 34px;
+      padding-inline: clamp(4.75px, 1.75vw, 10px);
+      font-size: clamp(12px, 3.25vw, 13px);
+    }
+    .wormhole-nav-pill {
+      height: 34px;
     }
     .site-navbar .skin-trigger {
-      padding-inline: 9px;
-      gap: 5px;
-      font-size: 12px;
+      width: 32px;
+      height: 32px;
+      padding-inline: 0;
+      gap: 0;
     }
     .site-brand {
       gap: 6px;
     }
     .site-brand svg {
-      width: 27px;
+      width: 26px;
+      height: 26px;
     }
     .wormhole-hero {
       display: block;
@@ -3483,7 +3487,7 @@ html.theme-switching * {
     transform: translate(-50%, -50%) scale(2.6);
   }
 }
-@media (min-width: 768px) and (max-width: 1150px) {
+@media (min-width: 671px) and (max-width: 1150px) {
   :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .site-navbar nav {
     gap: 2px;
   }

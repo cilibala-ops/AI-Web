@@ -45,27 +45,13 @@ export type NavTopEntry =
       id: 'home' | 'changelog';
       to: string;
       label: string;
+      mobileLabel?: string;
     }
   | {
       type: 'group';
       id: NavGroupDef['id'];
       group: NavGroupDef;
     };
-
-export interface MobileNavCardItem {
-  to: string;
-  icon: NavIconKey;
-  label: string;
-  shortDesc: string;
-  featured?: boolean;
-}
-
-export interface MobileNavSection {
-  id: string;
-  eyebrow: string;
-  columns: 2 | 3;
-  items: readonly MobileNavCardItem[];
-}
 
 export const INVEST_GROUP: NavGroupDef = {
   id: 'invest',
@@ -178,62 +164,14 @@ export const LAB_GROUP: NavGroupDef = {
 };
 
 /**
- * 桌面端顶栏 5 项结构：首页 · 投研 ▾ · 创作 ▾ · 实验室 ▾ · 改动日志
+ * 全端统一顶栏 5 项结构：首页 · 投研 ▾ · 创作 ▾ · 实验室 ▾ · 改动日志（窄屏简称「日志」）
  */
 export const NAV_ENTRIES: readonly NavTopEntry[] = [
   { type: 'link', id: 'home', to: '/', label: '首页' },
   { type: 'group', id: 'invest', group: INVEST_GROUP },
   { type: 'group', id: 'create', group: CREATE_GROUP },
   { type: 'group', id: 'lab', group: LAB_GROUP },
-  { type: 'link', id: 'changelog', to: '/changelog', label: '改动日志' },
-];
-
-/**
- * 移动端抽屉分组卡片布局（按三大领域集中呈现全部频道）
- */
-export const MOBILE_NAV_SECTIONS: readonly MobileNavSection[] = [
-  {
-    id: 'invest',
-    eyebrow: '投研观测',
-    columns: 2,
-    items: INVEST_GROUP.items.map(({ to, icon, label, shortDesc }) => ({
-      to,
-      icon,
-      label,
-      shortDesc,
-    })),
-  },
-  {
-    id: 'create',
-    eyebrow: '内容创作',
-    columns: 2,
-    items: CREATE_GROUP.items.map(({ to, icon, label, shortDesc }) => ({
-      to,
-      icon,
-      label,
-      shortDesc,
-    })),
-  },
-  {
-    id: 'explore',
-    eyebrow: '探索与演进',
-    columns: 2,
-    items: [
-      {
-        to: '/changelog',
-        icon: 'changelog',
-        label: '改动日志',
-        shortDesc: '星轨演进档案',
-        featured: true,
-      },
-      {
-        to: '/lab',
-        icon: 'globe',
-        label: '实验室',
-        shortDesc: '4 项交互实验',
-      },
-    ],
-  },
+  { type: 'link', id: 'changelog', to: '/changelog', label: '改动日志', mobileLabel: '日志' },
 ];
 
 export function stripQuery(to: string): string {

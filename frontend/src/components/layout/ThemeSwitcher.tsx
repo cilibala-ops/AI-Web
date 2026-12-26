@@ -126,9 +126,12 @@ export function ThemeSwitcher() {
       const popover = popoverRef.current;
       if (!trigger || !popover) return;
       const { right, bottom } = trigger.getBoundingClientRect();
-      const margin = 12;
-      const top = bottom + (wormhole ? 22 : 8);
-      const maxRight = document.documentElement.clientWidth - margin;
+      const vw = document.documentElement.clientWidth;
+      const margin = vw < 640 ? 10 : 12;
+      const hostHeader = trigger.closest<HTMLElement>('.site-navbar, header');
+      const anchorBottom = hostHeader ? hostHeader.getBoundingClientRect().bottom : bottom;
+      const top = Math.round(anchorBottom + (wormhole ? (vw < 640 ? 8 : 10) : 6));
+      const maxRight = vw - margin;
       const left = Math.max(margin, Math.min(right, maxRight) - popover.offsetWidth);
       popover.style.left = `${left}px`;
       popover.style.top = `${top}px`;
@@ -178,7 +181,7 @@ export function ThemeSwitcher() {
         aria-haspopup="dialog"
         aria-label="切换站点皮肤"
         title="切换站点皮肤 (Alt+T)"
-        className={`skin-trigger flex h-9 items-center gap-2 border px-2.5 text-xs transition-colors ${
+        className={`skin-trigger flex h-8 w-8 items-center justify-center border p-0 text-xs transition-colors sm:h-9 sm:w-9 lg:w-auto lg:justify-start lg:gap-2 lg:px-2.5 ${
           open
             ? 'border-accent bg-surface-2 text-ink'
             : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
@@ -186,20 +189,20 @@ export function ThemeSwitcher() {
       >
         {wormhole ? (
           <>
-            <Orbit className="h-4 w-4" />
-            <span className="hidden min-[370px]:inline">{theme.name}</span>
-            <ChevronDown className="h-3 w-3" />
+            <Orbit className="h-4 w-4 shrink-0" />
+            <span className="hidden lg:inline">{theme.name}</span>
+            <ChevronDown className="hidden h-3 w-3 shrink-0 lg:inline" />
           </>
         ) : (
           <>
             <span
-              className="relative flex h-3.5 w-3.5 items-center justify-center border border-line-strong"
+              className="relative hidden h-3.5 w-3.5 shrink-0 items-center justify-center border border-line-strong lg:flex"
               style={{ backgroundColor: theme.swatches[0] }}
             >
               <span className="h-1.5 w-1.5" style={{ backgroundColor: theme.swatches[2] }} />
             </span>
-            <span className="hidden text-xs font-medium text-ink sm:inline">{theme.name}</span>
-            <Palette className="h-3.5 w-3.5 text-ink-dim" />
+            <span className="hidden text-xs font-medium text-ink lg:inline">{theme.name}</span>
+            <Palette className="h-4 w-4 shrink-0 text-ink-muted lg:h-3.5 lg:w-3.5 lg:text-ink-dim" />
           </>
         )}
       </button>
@@ -212,7 +215,7 @@ export function ThemeSwitcher() {
             role="dialog"
             tabIndex={-1}
             aria-label="选择皮肤主题"
-            className="theme-switcher-popover fixed z-[60] flex w-[min(310px,90vw)] max-w-[calc(100%-24px)] flex-col overflow-hidden border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
+            className="theme-switcher-popover fixed z-[60] flex w-[min(320px,calc(100vw-20px))] max-w-[calc(100%-20px)] flex-col overflow-hidden border border-line-strong bg-bg shadow-2xl sm:w-[364px]"
           >
             <div className="flex shrink-0 items-center justify-between border-b border-line px-3.5 py-2.5">
               <div className="flex items-center gap-2 text-xs text-ink-dim">
@@ -220,7 +223,7 @@ export function ThemeSwitcher() {
                 <span>·</span>
                 <span>{themes.length} 套皮肤</span>
               </div>
-              <span className="border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted">
+              <span className="hidden border border-line px-1.5 py-0.5 font-mono text-xs text-ink-muted sm:inline">
                 Alt+T
               </span>
             </div>
@@ -271,53 +274,6 @@ export function ThemeSwitcher() {
           </div>,
           document.body
         )}
-    </div>
-  );
-}
-
-export function ThemeSwitcherMobile({ onSelected }: { onSelected?: () => void }) {
-  const { themeId, themes, setTheme } = useTheme();
-  const wormhole = isWormholeTheme(themeId);
-
-  return (
-    <div className="border-t border-line bg-surface px-5 py-4">
-      <div className="mb-2.5 flex items-center justify-between text-xs text-ink-dim">
-        <span>皮肤切换</span>
-        <span>{themes.length} 套</span>
-      </div>
-      {wormhole && <WormholeControls />}
-      <div className="grid grid-cols-2 gap-2">
-        {featuredFirst(themes).map((item) => {
-          const active = item.id === themeId;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setTheme(item.id);
-                onSelected?.();
-              }}
-              aria-pressed={active}
-              className={`${isWormholeTheme(item.id) ? 'col-span-2' : ''} flex items-center justify-between gap-2 border px-3 py-2 text-left text-xs transition-colors ${
-                active
-                  ? 'border-accent bg-surface-2 font-semibold text-ink'
-                  : 'border-line bg-bg text-ink-muted hover:border-line-strong hover:text-ink'
-              }`}
-            >
-              <span className="flex items-center gap-2 truncate">
-                <span
-                  className="flex h-3.5 w-3.5 shrink-0 items-center justify-center border border-line-strong"
-                  style={{ backgroundColor: item.swatches[0] }}
-                >
-                  <span className="h-1.5 w-1.5" style={{ backgroundColor: item.swatches[2] }} />
-                </span>
-                <span className="truncate">{item.name}</span>
-              </span>
-              {active && <Check className="h-3 w-3 shrink-0 text-accent" />}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }

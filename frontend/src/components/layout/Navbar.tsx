@@ -8,12 +8,10 @@ import {
   Code2,
   Globe2,
   Layers3,
-  Menu,
   Orbit,
   PieChart,
   Radar,
   ScanSearch,
-  X,
 } from 'lucide-react';
 import {
   type ComponentType,
@@ -33,14 +31,12 @@ import { TopProgressBar } from './MotionPrimitives';
 import {
   isGroupItemActive,
   isNavEntryActive,
-  isNavPathActive,
   isSubChipActive,
-  MOBILE_NAV_SECTIONS,
   NAV_ENTRIES,
   type NavGroupDef,
   type NavIconKey,
 } from './navConfig';
-import { ThemeSwitcher, ThemeSwitcherMobile } from './ThemeSwitcher';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import './navbar.css';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -76,28 +72,107 @@ function OnlinePill() {
   );
 }
 
-function OnlineStatusMobile({
-  locationLabel,
-  onNavigate,
-}: {
-  locationLabel: string;
-  onNavigate: () => void;
-}) {
+function PopoverOnlineBadge({ onNavigate }: { onNavigate: () => void }) {
   const { connected, onlineCount } = usePresence();
   return (
     <Link
       to="/lab?tab=globe"
       {...labGlobeIntent}
       onClick={onNavigate}
-      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 font-mono text-xs tabular-nums text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+      className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted transition-colors hover:border-line-strong hover:text-ink lg:hidden"
     >
       <span
         className={`size-1.5 shrink-0 rounded-full ${connected ? 'bg-status-open' : 'bg-ink-dim'}`}
       />
       <span>{connected ? `${onlineCount} 人同频` : '离线'}</span>
-      <span className="text-ink-dim">·</span>
-      <span className="text-ink-dim">{locationLabel}</span>
     </Link>
+  );
+}
+
+function BrandEmblem({ wormhole }: { wormhole: boolean }) {
+  if (wormhole) {
+    return (
+      <svg
+        viewBox="0 0 42 42"
+        className="h-[26px] w-[26px] shrink-0 drop-shadow-[0_0_7px_#61dafb47] sm:h-8 sm:w-8"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="brandGradient" x2="1" y2="1">
+            <stop stopColor="#f6fcff" />
+            <stop offset=".53" stopColor="#7be8ff" />
+            <stop offset="1" stopColor="#577bff" />
+          </linearGradient>
+          <linearGradient id="brandGold">
+            <stop stopColor="#ffd27d" />
+            <stop offset="1" stopColor="#ffad59" stopOpacity=".18" />
+          </linearGradient>
+        </defs>
+        <g fill="none" strokeLinecap="round">
+          <ellipse
+            cx="21"
+            cy="21"
+            rx="17"
+            ry="10.5"
+            transform="rotate(-32 21 21)"
+            stroke="url(#brandGradient)"
+            strokeWidth="1.65"
+          />
+          <ellipse
+            cx="21"
+            cy="21"
+            rx="12.5"
+            ry="7.4"
+            transform="rotate(-32 21 21)"
+            stroke="#7be8ff"
+            strokeWidth="1.25"
+            opacity=".8"
+          />
+          <path
+            d="M5 27C-1 12 24 1 34 9M37.3 15.5C42 30 18 42 8 33"
+            stroke="url(#brandGold)"
+            strokeWidth="1.35"
+          />
+          <path
+            d="M21 13.3C22 19.5 22.6 20.1 28.5 21 22.6 21.9 22 22.5 21 28.7 20 22.5 19.4 21.9 13.5 21 19.4 20.1 20 19.5 21 13.3Z"
+            fill="#d3f9ff"
+          />
+          <circle cx="34.4" cy="9.2" r="2.1" fill="#ffd27d" />
+        </g>
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 42 42" className="h-6 w-6 shrink-0 text-ink sm:hidden" aria-hidden="true">
+      <g fill="none" strokeLinecap="round">
+        <ellipse
+          cx="21"
+          cy="21"
+          rx="16.5"
+          ry="10"
+          transform="rotate(-32 21 21)"
+          stroke="currentColor"
+          strokeOpacity="0.82"
+          strokeWidth="1.7"
+        />
+        <ellipse
+          cx="21"
+          cy="21"
+          rx="11.8"
+          ry="6.8"
+          transform="rotate(-32 21 21)"
+          stroke="var(--accent)"
+          strokeOpacity="0.7"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M21 13.6C21.95 19.5 22.55 20.1 28.2 21 22.55 21.9 21.95 22.5 21 28.4 20.05 22.5 19.45 21.9 13.8 21 19.45 20.1 20.05 19.5 21 13.6Z"
+          fill="currentColor"
+        />
+        <circle cx="34" cy="9.4" r="2.1" fill="var(--accent)" />
+      </g>
+    </svg>
   );
 }
 
@@ -143,9 +218,6 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
   const { pathname, search } = location;
   const wormhole = isWormholeTheme(themeId);
   const headerRef = useRef<HTMLElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
 
   const navRef = useRef<HTMLElement>(null);
   const groupBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -179,71 +251,9 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
   useBrowserLayoutEffect(() => {
     clearCloseTimer();
     setOpenGroupId(null);
-    setOpen(false);
   }, [pathname, search, clearCloseTimer]);
 
-  function dismissMenu() {
-    setOpen(false);
-    triggerRef.current?.focus({ preventScroll: true });
-  }
-
-  // Mobile wormhole portal menu positioning & keyboard trap
-  useBrowserLayoutEffect(() => {
-    const menu = menuRef.current;
-    const header = headerRef.current;
-    if (!wormhole || !open || !menu || !header) return;
-
-    let scrollRaf = 0;
-    const position = () => {
-      scrollRaf = 0;
-      const { left, bottom, width } = header.getBoundingClientRect();
-      menu.style.left = `${left}px`;
-      menu.style.top = `${bottom + 10}px`;
-      menu.style.width = `${width}px`;
-      menu.style.maxHeight = `calc(100dvh - ${bottom + 22}px)`;
-    };
-    const onScroll = () => {
-      if (!scrollRaf) scrollRaf = window.requestAnimationFrame(position);
-    };
-    const close = () => setOpen(false);
-    const onOutside = (event: Event) => {
-      const target = event.target as Node;
-      if (!menu.contains(target) && !triggerRef.current?.contains(target)) close();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        dismissMenu();
-      } else if (event.key === 'Tab') {
-        const items = menu.querySelectorAll<HTMLElement>('a, button, input');
-        if (!items.length) return;
-        if (event.shiftKey && event.target === items[0]) {
-          event.preventDefault();
-          dismissMenu();
-        } else if (!event.shiftKey && event.target === items[items.length - 1]) {
-          dismissMenu();
-        }
-      }
-    };
-
-    position();
-    menu.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', close);
-    document.addEventListener('pointerdown', onOutside);
-    document.addEventListener('focusin', onOutside);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', close);
-      document.removeEventListener('pointerdown', onOutside);
-      document.removeEventListener('focusin', onOutside);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, wormhole]);
-
-  // Desktop grouped dropdown portal positioning, outside click & Tab order bridge
+  // Grouped dropdown portal positioning (mobile capsule-aligned & desktop trigger-centered)
   useBrowserLayoutEffect(() => {
     if (!openGroupId) return;
     const popover = groupPopoverRef.current;
@@ -254,15 +264,25 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
     let scrollRaf = 0;
     const positionPopover = () => {
       scrollRaf = 0;
-      if (window.innerWidth < 1024) {
-        setOpenGroupId(null);
+      const vw = document.documentElement.clientWidth;
+      const headerRect = header.getBoundingClientRect();
+
+      if (vw < 640) {
+        const margin = 10;
+        const top = Math.round(headerRect.bottom + (wormhole ? 8 : 6));
+        const left = Math.max(margin, Math.round(headerRect.left));
+        const right = Math.min(vw - margin, Math.round(headerRect.right));
+        popover.style.width = `${Math.max(260, right - left)}px`;
+        popover.style.left = `${left}px`;
+        popover.style.top = `${top}px`;
+        popover.style.maxHeight = `calc(100dvh - ${top + margin}px)`;
         return;
       }
+
+      popover.style.width = '';
       const triggerRect = trigger.getBoundingClientRect();
-      const headerRect = header.getBoundingClientRect();
       const margin = 12;
       const top = Math.round(headerRect.bottom + (wormhole ? 10 : 6));
-      const vw = document.documentElement.clientWidth;
       const popW = popover.offsetWidth;
       const idealLeft = triggerRect.left + triggerRect.width / 2 - popW / 2;
       const left = Math.round(Math.max(margin, Math.min(idealLeft, vw - margin - popW)));
@@ -376,155 +396,24 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         )?.group ?? null)
       : null;
 
-  const homeActive = isNavPathActive(pathname, '/');
-  const closeMobile = () => setOpen(false);
+  const brandLabel = site?.brand || '靠谱档案';
   const locationLabel = site?.location || '上海';
-
-  const mobileItems = open && (
-    <div className="divide-y divide-line-subtle">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <Link
-          to="/"
-          {...navRouteIntent('/')}
-          aria-current={homeActive ? 'page' : undefined}
-          onClick={closeMobile}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs transition-colors ${
-            homeActive
-              ? 'border-accent bg-surface-2 font-semibold text-ink'
-              : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
-          }`}
-        >
-          <span>首页</span>
-        </Link>
-        <OnlineStatusMobile locationLabel={locationLabel} onNavigate={closeMobile} />
-      </div>
-
-      <div className="space-y-3.5 px-4 py-3.5">
-        {MOBILE_NAV_SECTIONS.map((section) => (
-          <div key={section.id}>
-            <div className="mb-1.5 font-mono text-[11px] tracking-[0.14em] text-ink-dim">
-              {section.eyebrow}
-            </div>
-            <div
-              className={
-                section.columns === 3
-                  ? 'grid grid-cols-2 gap-2 min-[460px]:grid-cols-3'
-                  : 'grid grid-cols-2 gap-2'
-              }
-            >
-              {section.items.map((item, idx) => {
-                const active = isNavPathActive(pathname, item.to);
-                const Icon = NAV_ICONS[item.icon];
-                const spanFullOnNarrow =
-                  section.columns === 3 &&
-                  section.items.length % 2 === 1 &&
-                  idx === section.items.length - 1;
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    {...navRouteIntent(item.to)}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={closeMobile}
-                    className={`${spanFullOnNarrow ? 'col-span-2 min-[460px]:col-span-1' : ''} flex flex-col justify-between gap-1 rounded-xl border px-3 py-2.5 transition-colors ${
-                      active
-                        ? 'border-accent bg-surface-2 text-ink'
-                        : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span
-                        className={`truncate text-xs ${
-                          active ? 'font-semibold text-ink' : 'font-medium text-ink'
-                        }`}
-                      >
-                        {item.label}
-                      </span>
-                      <Icon
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          active
-                            ? 'text-accent'
-                            : item.featured
-                              ? 'text-status-limited'
-                              : 'text-ink-dim'
-                        }`}
-                      />
-                    </div>
-                    <span className="truncate text-[11px] text-ink-dim">{item.shortDesc}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <ThemeSwitcherMobile onSelected={wormhole ? dismissMenu : undefined} />
-    </div>
-  );
 
   return (
     <header
       ref={headerRef}
       className="site-navbar sticky top-0 z-50 border-b border-line bg-bg-header backdrop-blur-sm"
     >
-      <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 sm:px-8">
+      <div className="mx-auto flex h-12 max-w-[1280px] items-center justify-between gap-1.5 px-2.5 sm:h-14 sm:gap-3 sm:px-6 lg:px-8">
         <Link
           to="/"
           {...navRouteIntent('/')}
-          className="site-brand group flex items-baseline gap-3 text-base font-semibold tracking-[0.12em] text-ink"
+          aria-label={brandLabel}
+          title={brandLabel}
+          className="site-brand group flex shrink-0 items-center gap-2 text-base font-semibold tracking-[0.12em] text-ink sm:gap-2.5"
         >
-          {wormhole && (
-            <svg
-              viewBox="0 0 42 42"
-              className="h-8 w-8 shrink-0 drop-shadow-[0_0_7px_#61dafb47]"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="brandGradient" x2="1" y2="1">
-                  <stop stopColor="#f6fcff" />
-                  <stop offset=".53" stopColor="#7be8ff" />
-                  <stop offset="1" stopColor="#577bff" />
-                </linearGradient>
-                <linearGradient id="brandGold">
-                  <stop stopColor="#ffd27d" />
-                  <stop offset="1" stopColor="#ffad59" stopOpacity=".18" />
-                </linearGradient>
-              </defs>
-              <g fill="none" strokeLinecap="round">
-                <ellipse
-                  cx="21"
-                  cy="21"
-                  rx="17"
-                  ry="10.5"
-                  transform="rotate(-32 21 21)"
-                  stroke="url(#brandGradient)"
-                  strokeWidth="1.65"
-                />
-                <ellipse
-                  cx="21"
-                  cy="21"
-                  rx="12.5"
-                  ry="7.4"
-                  transform="rotate(-32 21 21)"
-                  stroke="#7be8ff"
-                  strokeWidth="1.25"
-                  opacity=".8"
-                />
-                <path
-                  d="M5 27C-1 12 24 1 34 9M37.3 15.5C42 30 18 42 8 33"
-                  stroke="url(#brandGold)"
-                  strokeWidth="1.35"
-                />
-                <path
-                  d="M21 13.3C22 19.5 22.6 20.1 28.5 21 22.6 21.9 22 22.5 21 28.7 20 22.5 19.4 21.9 13.5 21 19.4 20.1 20 19.5 21 13.3Z"
-                  fill="#d3f9ff"
-                />
-                <circle cx="34.4" cy="9.2" r="2.1" fill="#ffd27d" />
-              </g>
-            </svg>
-          )}
-          <span>{site?.brand || 'YELLVEN'}</span>
+          <BrandEmblem wormhole={wormhole} />
+          <span className="sr-only sm:not-sr-only">{brandLabel}</span>
           <span className="hidden text-xs font-normal tracking-wider text-ink-dim min-[1340px]:inline">
             {site?.brandSub || '个人主页与归档'}
           </span>
@@ -533,7 +422,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
         <nav
           ref={navRef}
           aria-label="主导航"
-          className="relative hidden h-full items-center lg:flex"
+          className="site-primary-nav relative flex h-full min-w-0 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:overflow-visible"
         >
           {wormhole && (
             <span
@@ -547,10 +436,9 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
             />
           )}
 
-          {NAV_ENTRIES.map((entry, index) => {
+          {NAV_ENTRIES.map((entry) => {
             const active = isNavEntryActive(pathname, entry);
-            const borderClass =
-              index === 0 ? 'border-l border-line-subtle' : 'border-l border-line-subtle';
+            const borderClass = 'sm:border-l sm:border-line-subtle';
 
             if (entry.type === 'link') {
               return (
@@ -565,15 +453,24 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                       scheduleCloseGroup();
                     }
                   }}
-                  className={`site-nav-item relative flex h-full items-center ${borderClass} whitespace-nowrap px-3.5 text-sm transition-colors xl:px-4 ${
-                    entry.id === 'changelog' ? 'border-r border-line-subtle' : ''
+                  className={`site-nav-item relative flex h-full shrink-0 items-center ${borderClass} whitespace-nowrap px-2 text-xs transition-colors sm:px-3 sm:text-[13px] lg:px-3.5 lg:text-sm xl:px-4 ${
+                    entry.id === 'changelog' ? 'sm:border-r sm:border-line-subtle' : ''
                   } ${
                     active
                       ? 'bg-surface-2 font-medium text-ink'
                       : 'text-ink-muted hover:bg-surface hover:text-ink'
                   }`}
                 >
-                  <span>{entry.label}</span>
+                  {entry.mobileLabel ? (
+                    <>
+                      <span className="sm:hidden">{entry.mobileLabel}</span>
+                      <span className="hidden sm:inline">
+                        <span>{entry.label}</span>
+                      </span>
+                    </>
+                  ) : (
+                    <span>{entry.label}</span>
+                  )}
                   {active && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-accent" />}
                 </Link>
               );
@@ -634,7 +531,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                     });
                   }
                 }}
-                className={`site-nav-item relative flex h-full cursor-pointer items-center gap-1 ${borderClass} whitespace-nowrap px-3.5 text-sm transition-colors xl:px-4 ${
+                className={`site-nav-item relative flex h-full shrink-0 cursor-pointer items-center gap-0.5 ${borderClass} whitespace-nowrap px-2 text-xs transition-colors sm:gap-1 sm:px-3 sm:text-[13px] lg:px-3.5 lg:text-sm xl:px-4 ${
                   active
                     ? 'bg-surface-2 font-medium text-ink'
                     : isOpen
@@ -644,7 +541,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
               >
                 <span>{group.label}</span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 opacity-75 transition-transform duration-200 ${
+                  className={`h-3 w-3 shrink-0 opacity-75 transition-transform duration-200 sm:h-3.5 sm:w-3.5 ${
                     isOpen ? 'rotate-180 opacity-100' : ''
                   }`}
                   aria-hidden="true"
@@ -655,7 +552,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           })}
         </nav>
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 lg:gap-3">
           <OnlinePill />
           <ThemeSwitcher />
 
@@ -663,22 +560,10 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
             <span>{locationLabel}</span>
             <LiveClock />
           </div>
-
-          <button
-            type="button"
-            ref={triggerRef}
-            aria-label={open ? '关闭菜单' : '打开菜单'}
-            aria-expanded={open}
-            aria-controls={wormhole && open ? 'wormhole-mobile-menu' : undefined}
-            onClick={() => setOpen((v) => !v)}
-            className="flex h-9 w-9 items-center justify-center border border-line text-ink lg:hidden"
-          >
-            {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </button>
         </div>
       </div>
 
-      {/* Desktop grouped dropdown popover portalled out of header backdrop root */}
+      {/* Grouped dropdown popover portalled out of header backdrop root (all viewports) */}
       {activeOpenGroup &&
         createPortal(
           <div
@@ -691,24 +576,29 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
             onPointerLeave={(event) => {
               if (event.pointerType === 'mouse') scheduleCloseGroup();
             }}
-            className={`nav-group-popover hidden lg:block ${
+            className={`nav-group-popover block ${
               activeOpenGroup.columns === 2 ? 'w-[min(456px,92vw)]' : 'w-[min(372px,92vw)]'
-            } ${wormhole ? '' : 'rounded-xl'} p-3`}
+            } ${wormhole ? '' : 'rounded-xl'} p-2.5 sm:p-3`}
           >
-            <div className="mb-2 flex items-center justify-between border-b border-line-subtle px-2 pb-2 font-mono text-xs text-ink-dim">
-              <span className="tracking-[0.14em]">{activeOpenGroup.eyebrow}</span>
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-line-subtle px-2 pb-2 font-mono text-xs text-ink-dim">
+              <div className="flex items-center gap-2">
+                <span className="tracking-[0.14em]">{activeOpenGroup.eyebrow}</span>
+                {activeOpenGroup.id === 'lab' && (
+                  <PopoverOnlineBadge onNavigate={() => setOpenGroupId(null)} />
+                )}
+              </div>
               {activeOpenGroup.hubTo ? (
                 <Link
                   to={activeOpenGroup.hubTo}
                   {...navRouteIntent(activeOpenGroup.hubTo)}
                   onClick={() => setOpenGroupId(null)}
-                  className="inline-flex items-center gap-1 text-xs text-ink-muted transition-colors hover:text-ink"
+                  className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-muted transition-colors hover:text-ink"
                 >
                   <span>{activeOpenGroup.hubLabel || '查看全部'}</span>
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
               ) : (
-                <span>共 {activeOpenGroup.items.length} 个频道</span>
+                <span className="shrink-0">共 {activeOpenGroup.items.length} 个频道</span>
               )}
             </div>
 
@@ -724,24 +614,24 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                   <div
                     key={item.to}
                     data-active={itemActive ? 'true' : undefined}
-                    className={`nav-popover-card ${wormhole ? '' : 'rounded-lg'} p-2.5`}
+                    className={`nav-popover-card ${wormhole ? '' : 'rounded-lg'} p-2 sm:p-2.5`}
                   >
                     <Link
                       to={item.to}
                       {...navRouteIntent(item.to)}
                       aria-current={itemActive ? 'page' : undefined}
                       onClick={() => setOpenGroupId(null)}
-                      className="group flex items-start gap-2.5"
+                      className="group flex items-start gap-2 sm:gap-2.5"
                     >
                       <span
-                        className={`nav-popover-icon mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center ${
+                        className={`nav-popover-icon mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center sm:h-8 sm:w-8 ${
                           wormhole ? '' : 'rounded-md'
                         }`}
                       >
-                        <Icon className="h-4 w-4" />
+                        <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2">
+                        <span className="flex items-center justify-between gap-1.5">
                           <span className="truncate text-[13px] font-semibold text-ink">
                             {item.label}
                           </span>
@@ -754,14 +644,25 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                             />
                           )}
                         </span>
-                        <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-ink-muted">
-                          {item.desc}
-                        </span>
+                        {activeOpenGroup.columns === 2 ? (
+                          <>
+                            <span className="mt-0.5 block truncate text-[11px] leading-snug text-ink-muted sm:hidden">
+                              {item.shortDesc}
+                            </span>
+                            <span className="mt-0.5 hidden line-clamp-2 text-xs leading-snug text-ink-muted sm:block">
+                              {item.desc}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-ink-muted">
+                            {item.desc}
+                          </span>
+                        )}
                       </span>
                     </Link>
 
                     {item.chips && item.chips.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5 pl-[42px]">
+                      <div className="mt-2 flex flex-wrap gap-1.5 pl-9 sm:pl-[42px]">
                         {item.chips.map((chip) => {
                           const chipActive = isSubChipActive(pathname, search, chip, item);
                           return (
@@ -770,7 +671,7 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
                               to={chip.to}
                               {...navRouteIntent(chip.to)}
                               onClick={() => setOpenGroupId(null)}
-                              className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors ${
+                              className={`rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors sm:py-0.5 ${
                                 chipActive
                                   ? 'border-accent bg-accent-soft font-medium text-ink'
                                   : 'border-line text-ink-muted hover:border-line-strong hover:text-ink'
@@ -789,25 +690,6 @@ export function Navbar({ site }: { site: SiteConfig | null }) {
           </div>,
           document.body
         )}
-
-      {open &&
-        (wormhole ? (
-          createPortal(
-            <div ref={menuRef} id="wormhole-mobile-menu" className="wormhole-mobile-menu lg:hidden">
-              <nav
-                aria-label="移动导航"
-                className="max-h-[inherit] overflow-y-auto overscroll-contain rounded-[inherit]"
-              >
-                {mobileItems}
-              </nav>
-            </div>,
-            document.body
-          )
-        ) : (
-          <div className="max-h-[calc(100dvh-90px)] overflow-y-auto border-t border-line bg-bg lg:hidden">
-            <nav aria-label="移动导航">{mobileItems}</nav>
-          </div>
-        ))}
 
       <TopProgressBar variant="navbar" />
     </header>
