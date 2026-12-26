@@ -171,7 +171,7 @@ export function EtfPage() {
               type="button"
               disabled={refreshing || cooldown > 0}
               onClick={handleLiveRefresh}
-              className="group inline-flex items-center gap-3 rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-left transition-all hover:border-accent/50 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+              className="etf-hero-action group inline-flex items-center gap-3 rounded-xl border border-line bg-surface/80 px-3.5 py-2.5 text-left transition-all hover:border-accent/50 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-accent/20 bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />

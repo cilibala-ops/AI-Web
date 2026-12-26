@@ -132,6 +132,28 @@ export function formatChartMonth(dateStr: string): string {
   return `${dateStr.slice(2, 4)}/${dateStr.slice(5, 7)}`;
 }
 
+export function formatChartAxisDate(dateStr: string, spanDays: number): string {
+  if (!dateStr || dateStr.length < 10) return dateStr;
+  if (spanDays > 160) {
+    return `${dateStr.slice(2, 4)}/${dateStr.slice(5, 7)}`;
+  }
+  return dateStr.slice(5, 10);
+}
+
+export function formatDateSpan(firstDate: string, lastDate: string): string {
+  if (!firstDate || !lastDate) return '';
+  if (firstDate.slice(0, 4) === lastDate.slice(0, 4) && lastDate.length >= 10) {
+    return `${firstDate} ~ ${lastDate.slice(5, 10)}`;
+  }
+  return `${firstDate} ~ ${lastDate}`;
+}
+
+export function formatAxisNumber(v: number): string {
+  if (!Number.isFinite(v)) return '0';
+  if (Math.abs(v - Math.round(v)) < 1e-6) return String(Math.round(v));
+  return v.toFixed(1);
+}
+
 export function formatSyncTimestamp(iso?: string): string {
   if (!iso) return '等待同步';
   const d = new Date(iso);

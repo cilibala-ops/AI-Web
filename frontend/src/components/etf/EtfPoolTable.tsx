@@ -33,15 +33,15 @@ function TurnoverSparkline({
   if (!points.length) {
     return <span className="font-mono text-[11px] text-ink-faint">—</span>;
   }
-  const W = 96;
-  const H = 26;
+  const W = 78;
+  const H = 24;
   let maxVal = 0.01;
   for (const pt of points) {
     if (pt.turnoverYi > maxVal) maxVal = pt.turnoverYi;
   }
   const n = points.length;
   const step = W / Math.max(1, n);
-  const barW = Math.max(1.4, step - 1);
+  const barW = Math.max(1.2, step - 0.8);
 
   return (
     <svg
@@ -61,7 +61,7 @@ function TurnoverSparkline({
             y={(H - h).toFixed(1)}
             width={barW.toFixed(1)}
             height={h.toFixed(1)}
-            rx={0.6}
+            rx={0.5}
             fill={isLast ? (isHot ? 'var(--gain)' : 'var(--accent)') : 'var(--line-strong)'}
             fillOpacity={isLast ? 1 : 0.72}
           >
@@ -104,9 +104,9 @@ function ETFRow({
 
   return (
     <tr className="etf-data-row border-t border-line-subtle transition-colors">
-      <td className="px-4 py-3 align-middle">
-        <div className="flex items-center gap-2">
-          <span className="truncate font-medium text-ink">{item.name}</span>
+      <td className="whitespace-nowrap py-2.5 pr-2.5 pl-4 align-middle">
+        <div className="flex items-center gap-1.5">
+          <span className="font-medium text-ink">{item.name}</span>
           <span
             className={`shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[10px] leading-none ${
               item.group === 'core'
@@ -114,7 +114,7 @@ function ETFRow({
                 : 'border-line bg-surface-2 text-ink-dim'
             }`}
           >
-            {item.group === 'core' ? '汪汪队' : '观察'}
+            {item.group === 'core' ? '核心' : '观察'}
           </span>
         </div>
         <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-ink-dim">
@@ -124,17 +124,19 @@ function ETFRow({
         </div>
       </td>
 
-      <td className="px-3 py-3 align-middle text-xs text-ink-muted">{item.indexName}</td>
+      <td className="whitespace-nowrap px-2.5 py-2.5 align-middle text-xs text-ink-muted">
+        {item.indexName}
+      </td>
 
-      <td className="px-3 py-3 text-right align-middle font-mono text-xs tabular-nums text-ink-2">
+      <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle font-mono text-xs tabular-nums text-ink-2">
         {item.scaleYi > 0 ? item.scaleYi.toFixed(1) : '—'}
       </td>
 
-      <td className="px-3 py-3 text-right align-middle font-mono text-xs font-semibold tabular-nums text-ink">
+      <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle font-mono text-xs font-semibold tabular-nums text-ink">
         {item.turnoverYi > 0 ? item.turnoverYi.toFixed(2) : '—'}
       </td>
 
-      <td className="px-3 py-3 text-right align-middle">
+      <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle">
         <div className="flex flex-col items-end gap-1">
           <span
             className={`font-mono text-xs font-semibold tabular-nums ${
@@ -143,7 +145,7 @@ function ETFRow({
           >
             {item.ratio > 0 ? `${item.ratio.toFixed(2)}×` : '—'}
           </span>
-          <div className="h-1 w-14 overflow-hidden rounded-full bg-line" aria-hidden="true">
+          <div className="h-1 w-12 overflow-hidden rounded-full bg-line" aria-hidden="true">
             <div className={`h-full rounded-full ${barTone}`} style={{ width: `${ratioPct}%` }} />
           </div>
           {isIntraday && item.rawDailyRatio > 0 && (
@@ -155,19 +157,19 @@ function ETFRow({
       </td>
 
       <td
-        className={`px-3 py-3 text-right align-middle font-mono text-xs font-medium tabular-nums ${signedTone(item.activeNetBuyYi)}`}
+        className={`whitespace-nowrap px-2.5 py-2.5 text-right align-middle font-mono text-xs font-medium tabular-nums ${signedTone(item.activeNetBuyYi)}`}
       >
         {item.turnoverYi > 0 ? formatSignedYi(item.activeNetBuyYi, 2) : '—'}
       </td>
 
       <td
-        className={`px-3 py-3 text-right align-middle font-mono text-xs font-medium tabular-nums ${signedTone(item.changePct)}`}
+        className={`whitespace-nowrap px-2.5 py-2.5 text-right align-middle font-mono text-xs font-medium tabular-nums ${signedTone(item.changePct)}`}
       >
         {item.price > 0 ? formatSignedPct(item.changePct, 2) : '—'}
       </td>
 
-      <td className="px-3 py-3 text-right align-middle">
-        <div className="flex items-center justify-end gap-1.5 font-mono text-xs tabular-nums text-ink-2">
+      <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle">
+        <div className="flex items-center justify-end gap-1 font-mono text-xs tabular-nums text-ink-2">
           {item.shareSource === 'sse' && (
             <span
               title="数据来自上交所官方日份额统计"
@@ -183,11 +185,11 @@ function ETFRow({
         </div>
       </td>
 
-      <td className="px-3 py-3 text-right align-middle">
+      <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle">
         <TurnoverSparkline points={item.sparkline} isHot={isHot} />
       </td>
 
-      <td className="px-4 py-3 text-right align-middle font-mono text-xs tabular-nums text-ink-muted">
+      <td className="whitespace-nowrap py-2.5 pr-4 pl-2.5 text-right align-middle font-mono text-xs tabular-nums text-ink-muted">
         {item.huijinSharesYi !== null && item.huijinSharesYi !== undefined
           ? item.huijinSharesYi.toFixed(1)
           : '—'}
@@ -244,6 +246,11 @@ export function EtfPoolTable({
   );
 
   const visibleTotal = grouped.core.length + grouped.watch.length;
+  const compactRatioHeader = isIntraday
+    ? '同时点倍数'
+    : ratioLabel === '较20日均额'
+      ? '较20日均'
+      : ratioLabel;
 
   return (
     <section
@@ -281,7 +288,9 @@ export function EtfPoolTable({
                   aria-pressed={active}
                   onClick={() => setScope(key)}
                   className={`relative z-[1] whitespace-nowrap px-3 py-1.5 text-xs transition-colors ${
-                    active ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink'
+                    active
+                      ? 'bg-accent font-semibold text-accent-ink'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   {label}
@@ -290,38 +299,35 @@ export function EtfPoolTable({
             })}
           </SegmentedNav>
 
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-muted">
-            <span className="shrink-0 text-ink-dim">排序</span>
-            <select
-              aria-label="表格排序方式"
-              value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as ETFSortKey)}
-              className="bg-transparent font-medium text-ink focus:outline-none"
-            >
-              <option value="default">汇金历史持仓优先</option>
-              <option value="turnover">今日成交额</option>
-              <option value="ratio">放量倍数</option>
-              <option value="netBuy">主动净买入</option>
-              <option value="scale">最新规模</option>
-            </select>
-          </label>
+          <select
+            aria-label="表格排序方式"
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value as ETFSortKey)}
+            className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs text-ink-2 transition-colors hover:border-line-strong hover:text-ink focus:border-accent focus:outline-none"
+          >
+            <option value="default">排序：汇金持仓优先</option>
+            <option value="turnover">排序：今日成交额</option>
+            <option value="ratio">排序：放量倍数</option>
+            <option value="netBuy">排序：主动净买入</option>
+            <option value="scale">排序：最新规模</option>
+          </select>
 
           <div className="relative flex items-center">
-            <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-dim" />
+            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-ink-dim" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜代码 / 名称 / 指数"
               aria-label="搜索 ETF 代码、名称或跟踪指数"
-              className="w-48 rounded-lg border border-line bg-surface/80 py-1.5 pr-7 pl-8 text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none sm:w-56"
+              className="w-44 rounded-full border border-line bg-surface/80 py-1.5 pr-7 pl-8 text-xs text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none sm:w-52"
             />
             {query && (
               <button
                 type="button"
                 aria-label="清空搜索"
                 onClick={() => setQuery('')}
-                className="absolute right-2 text-ink-dim hover:text-ink"
+                className="absolute right-2.5 text-ink-dim hover:text-ink"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -329,16 +335,25 @@ export function EtfPoolTable({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink-muted select-none">
-            <input
-              type="checkbox"
-              checked={autoRefresh}
-              onChange={(e) => onToggleAutoRefresh(e.target.checked)}
-              className="h-3.5 w-3.5 accent-accent"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoRefresh}
+            onClick={() => onToggleAutoRefresh(!autoRefresh)}
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition-colors ${
+              autoRefresh
+                ? 'border-line-strong bg-surface text-ink'
+                : 'border-line bg-surface/60 text-ink-dim hover:text-ink-muted'
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                autoRefresh ? 'bg-status-open' : 'bg-ink-faint'
+              }`}
             />
-            <span>盘中自动刷新</span>
-          </label>
+            <span>盘中自动刷新 · {autoRefresh ? '开' : '关'}</span>
+          </button>
 
           <button
             type="button"
@@ -357,29 +372,29 @@ export function EtfPoolTable({
       {/* Rounded Overflow-Clipped Scrollable Table */}
       <div className="etf-table-shell">
         <div className="overflow-x-auto">
-          <table className="etf-table w-full min-w-[1040px] border-collapse text-left text-xs">
+          <table className="etf-table w-full min-w-[920px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-line font-mono text-[11px] font-medium text-ink-dim">
-                <th className="px-4 py-3 text-left">ETF</th>
-                <th className="px-3 py-3 text-left">跟踪指数</th>
-                <th className="px-3 py-3 text-right">规模(亿)</th>
-                <th className="px-3 py-3 text-right">成交额(亿)</th>
-                <th className="px-3 py-3 text-right">{ratioLabel}</th>
+                <th className="py-3 pr-2.5 pl-4 text-left">ETF</th>
+                <th className="px-2.5 py-3 text-left">跟踪指数</th>
+                <th className="px-2.5 py-3 text-right">规模(亿)</th>
+                <th className="px-2.5 py-3 text-right">成交额(亿)</th>
+                <th className="px-2.5 py-3 text-right">{compactRatioHeader}</th>
                 <th
-                  className="px-3 py-3 text-right"
+                  className="px-2.5 py-3 text-right"
                   title="主动净买入估算 = (外盘 - 内盘) ÷ (外盘 + 内盘) × 成交额"
                 >
                   主动净买入①
                 </th>
-                <th className="px-3 py-3 text-right">涨跌</th>
+                <th className="px-2.5 py-3 text-right">涨跌</th>
                 <th
-                  className="px-3 py-3 text-right"
+                  className="px-2.5 py-3 text-right"
                   title="场内最新份额（亿份）及相对上一已记录交易日的估算净申赎金额"
                 >
                   份额(亿份)②
                 </th>
-                <th className="px-3 py-3 text-right">近 30 日成交额</th>
-                <th className="px-4 py-3 text-right">汇金持仓(25年报·亿份)</th>
+                <th className="px-2.5 py-3 text-right">近30日成交</th>
+                <th className="py-3 pr-4 pl-2.5 text-right">汇金25年报(亿份)</th>
               </tr>
             </thead>
             <tbody>
@@ -396,7 +411,7 @@ export function EtfPoolTable({
                       <tr className="etf-group-row border-t border-line-subtle">
                         <td
                           colSpan={10}
-                          className="px-4 py-2 font-mono text-[11px] font-medium tracking-[0.08em] text-ink-muted"
+                          className="px-4 py-2 font-mono text-[11px] font-medium tracking-[0.06em] text-ink-muted"
                         >
                           汪汪队重点关注（{grouped.core.length} 只 · 计入今日上班信号汇总）
                         </td>
@@ -418,7 +433,7 @@ export function EtfPoolTable({
                       <tr className="etf-group-row border-t border-line">
                         <td
                           colSpan={10}
-                          className="px-4 py-2 font-mono text-[11px] font-medium tracking-[0.08em] text-ink-muted"
+                          className="px-4 py-2 font-mono text-[11px] font-medium tracking-[0.06em] text-ink-muted"
                         >
                           扩展观察（{grouped.watch.length} 只 · 仅作横向对照，不计入信号汇总）
                         </td>
@@ -439,21 +454,21 @@ export function EtfPoolTable({
 
               {/* Always-present Core Pool Summary Row */}
               <tr className="etf-summary-row border-t-2 border-line font-semibold">
-                <td className="px-4 py-3.5 text-ink">
+                <td className="whitespace-nowrap py-3.5 pr-2.5 pl-4 text-ink">
                   汪汪队合计
                   <span className="ml-2 font-mono text-[11px] font-normal text-ink-dim">
                     {coreSummary.count} 只核心
                   </span>
                 </td>
-                <td className="px-3 py-3.5 text-ink-dim">核心宽基汇总</td>
-                <td className="px-3 py-3.5 text-right font-mono tabular-nums text-ink">
+                <td className="whitespace-nowrap px-2.5 py-3.5 text-ink-dim">核心宽基汇总</td>
+                <td className="whitespace-nowrap px-2.5 py-3.5 text-right font-mono tabular-nums text-ink">
                   {coreSummary.scaleYi > 0 ? coreSummary.scaleYi.toFixed(1) : '—'}
                 </td>
-                <td className="px-3 py-3.5 text-right font-mono tabular-nums text-ink">
+                <td className="whitespace-nowrap px-2.5 py-3.5 text-right font-mono tabular-nums text-ink">
                   {coreSummary.turnoverYi > 0 ? coreSummary.turnoverYi.toFixed(2) : '—'}
                 </td>
                 <td
-                  className={`px-3 py-3.5 text-right font-mono tabular-nums ${
+                  className={`whitespace-nowrap px-2.5 py-3.5 text-right font-mono tabular-nums ${
                     coreSummary.ratio >= strongRatio
                       ? 'text-gain'
                       : coreSummary.ratio >= midRatio
@@ -464,18 +479,18 @@ export function EtfPoolTable({
                   {coreSummary.ratio > 0 ? `${coreSummary.ratio.toFixed(2)}×` : '—'}
                 </td>
                 <td
-                  className={`px-3 py-3.5 text-right font-mono tabular-nums ${signedTone(coreSummary.activeNetBuyYi)}`}
+                  className={`whitespace-nowrap px-2.5 py-3.5 text-right font-mono tabular-nums ${signedTone(coreSummary.activeNetBuyYi)}`}
                 >
                   {coreSummary.turnoverYi > 0 ? formatSignedYi(coreSummary.activeNetBuyYi, 2) : '—'}
                 </td>
                 <td
-                  className={`px-3 py-3.5 text-right font-mono tabular-nums ${signedTone(coreSummary.weightedChangePct)}`}
+                  className={`whitespace-nowrap px-2.5 py-3.5 text-right font-mono tabular-nums ${signedTone(coreSummary.weightedChangePct)}`}
                 >
                   {coreSummary.scaleYi > 0
                     ? formatSignedPct(coreSummary.weightedChangePct, 2)
                     : '—'}
                 </td>
-                <td className="px-3 py-3.5 text-right font-mono tabular-nums text-ink">
+                <td className="whitespace-nowrap px-2.5 py-3.5 text-right font-mono tabular-nums text-ink">
                   <div>
                     {coreSummary.totalSharesYi > 0 ? coreSummary.totalSharesYi.toFixed(2) : '—'}
                   </div>
@@ -487,13 +502,13 @@ export function EtfPoolTable({
                     </div>
                   )}
                 </td>
-                <td className="px-3 py-3.5 text-right font-mono text-[11px] font-normal text-ink-dim">
-                  20 日均{' '}
+                <td className="whitespace-nowrap px-2.5 py-3.5 text-right font-mono text-[11px] font-normal text-ink-dim">
+                  日均{' '}
                   {coreSummary.avg20TurnoverYi > 0
                     ? `${coreSummary.avg20TurnoverYi.toFixed(1)} 亿`
                     : '—'}
                 </td>
-                <td className="px-4 py-3.5 text-right font-mono tabular-nums text-ink-2">
+                <td className="whitespace-nowrap py-3.5 pr-4 pl-2.5 text-right font-mono tabular-nums text-ink-2">
                   {coreSummary.huijinTotalYi > 0 ? coreSummary.huijinTotalYi.toFixed(1) : '—'}
                 </td>
               </tr>

@@ -8,6 +8,28 @@ function verdictTitleTone(level: ETFPublicDashboard['verdict']['level']): string
   return 'text-ink';
 }
 
+function verdictBadgeMeta(level: ETFPublicDashboard['verdict']['level']): {
+  label: string;
+  cls: string;
+} {
+  if (level === 'hot') {
+    return {
+      label: '放量强信号',
+      cls: 'border-gain/40 bg-gain/12 text-gain',
+    };
+  }
+  if (level === 'mid') {
+    return {
+      label: '温和放量',
+      cls: 'border-status-limited/40 bg-status-limited/12 text-status-limited',
+    };
+  }
+  return {
+    label: '量价平静',
+    cls: 'border-line-strong bg-surface-2/80 text-ink-muted',
+  };
+}
+
 function ratioFillClass(level: ETFPublicDashboard['verdict']['level']): string {
   if (level === 'hot') return 'bg-gain';
   if (level === 'mid') return 'bg-status-limited';
@@ -24,7 +46,9 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
   const { verdict, thresholds, marketState, tradeDateLabel, coreSummary } = data;
   const isIntraday = marketState === 'live' || marketState === 'lunch';
   const ratioPct = ratioBarPercent(verdict.ratio, 2.5);
-  const thresholdPct = ratioBarPercent(thresholds.strongRatio, 2.5);
+  const midPct = ratioBarPercent(thresholds.midRatio, 2.5);
+  const strongPct = ratioBarPercent(thresholds.strongRatio, 2.5);
+  const badge = verdictBadgeMeta(verdict.level);
   const contextLabel = isIntraday
     ? `盘中实时评估 · ${tradeDateLabel || data.tradeDate}`
     : `最近交易日复盘 · ${tradeDateLabel || data.tradeDate}`;
@@ -32,13 +56,18 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
   return (
     <section aria-label="今日信号结论与核心指标" className="border-b border-line">
       {/* Main Verdict Band */}
-      <div data-level={verdict.level} className="etf-verdict-card px-6 py-7 sm:px-10 sm:py-8">
+      <div className="px-6 py-7 sm:px-10 sm:py-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs tracking-[0.14em] text-ink-dim">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-xs tracking-[0.12em] text-ink-dim">
               <span>01 / 今日信号研判</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums text-ink-muted">{contextLabel}</span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[11px] font-medium tracking-normal ${badge.cls}`}
+              >
+                {badge.label}
+              </span>
             </div>
 
             <h2
@@ -53,7 +82,7 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
 
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-dim">
               <span>
-                口径仅汇总{' '}
+                汇总{' '}
                 <strong className="font-mono font-medium text-ink-2">{coreSummary.count}</strong>{' '}
                 只核心宽基
               </span>
@@ -78,21 +107,23 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
             </div>
           </div>
 
-          {/* Right Framed Amplification Callout */}
-          <div className="flex shrink-0 items-center justify-between gap-5 rounded-xl border border-dashed border-line-strong bg-surface/80 px-5 py-4 lg:min-w-[200px] lg:flex-col lg:items-end lg:justify-center lg:gap-1.5">
-            <div className="font-mono text-xs tracking-[0.12em] text-ink-dim">
-              {verdict.ratioLabel}
+          {/* Right Framed Core Pool Scale & Signal Reference */}
+          <div className="flex shrink-0 items-center justify-between gap-5 rounded-xl border border-dashed border-line-strong bg-surface/80 px-5 py-4 lg:min-w-[216px] lg:flex-col lg:items-end lg:justify-center lg:gap-1.5">
+            <div className="font-mono text-xs tracking-[0.1em] text-ink-dim">
+              {isIntraday ? '同时点放量倍数' : '较 20 日均额'}
             </div>
             <div
               className={`font-mono text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${verdictTitleTone(verdict.level)}`}
             >
               {verdict.ratio > 0 ? `${verdict.ratio.toFixed(2)}×` : '—'}
             </div>
-            {isIntraday && verdict.rawDailyRatio > 0 && (
-              <div className="font-mono text-[11px] tabular-nums text-ink-dim">
-                已达全天日均 {verdict.rawDailyRatio.toFixed(2)}×
-              </div>
-            )}
+            <div className="font-mono text-[11px] tabular-nums text-ink-dim">
+              {isIntraday && verdict.rawDailyRatio > 0
+                ? `已达全天日均 ${verdict.rawDailyRatio.toFixed(2)}×`
+                : coreSummary.scaleYi > 0
+                  ? `核心池规模 ${coreSummary.scaleYi.toFixed(0)} 亿`
+                  : `阈值 ${thresholds.midRatio.toFixed(1)}× / ${thresholds.strongRatio.toFixed(1)}×`}
+            </div>
           </div>
         </div>
       </div>
@@ -100,7 +131,7 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
       {/* Seamless 4-Column Telemetry KPI Bar */}
       <div className="grid divide-y divide-line border-t border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         <div className="px-6 py-5 sm:px-7">
-          <div className="font-mono text-xs tracking-[0.12em] text-ink-dim">汪汪队合计成交额</div>
+          <div className="font-mono text-xs tracking-[0.1em] text-ink-dim">汪汪队合计成交额</div>
           <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
             {verdict.totalTurnoverYi > 0 ? `${verdict.totalTurnoverYi.toFixed(1)} 亿` : '—'}
           </div>
@@ -111,35 +142,40 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
         </div>
 
         <div className="px-6 py-5 sm:px-7">
-          <div className="flex items-center justify-between font-mono text-xs tracking-[0.12em] text-ink-dim">
+          <div className="flex items-center justify-between gap-2 font-mono text-xs tracking-[0.08em] text-ink-dim">
             <span>成交额放大倍数</span>
             <span className="tabular-nums text-ink-muted">
-              强信号 {thresholds.strongRatio.toFixed(1)}×
+              {thresholds.midRatio.toFixed(1)}× / {thresholds.strongRatio.toFixed(1)}×
             </span>
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
             {verdict.ratio > 0 ? `${verdict.ratio.toFixed(2)}×` : '—'}
           </div>
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-2.5 flex items-center gap-2.5">
             <div className="etf-ratio-track flex-1" aria-hidden="true">
               <div
                 className={`etf-ratio-fill ${ratioFillClass(verdict.level)}`}
                 style={{ width: `${ratioPct.toFixed(1)}%` }}
               />
               <span
-                className="etf-ratio-threshold"
-                style={{ left: `${thresholdPct.toFixed(1)}%` }}
+                className="etf-ratio-threshold bg-status-limited/85"
+                style={{ left: `${midPct.toFixed(1)}%` }}
+                title={`温和放量阈值 ${thresholds.midRatio.toFixed(1)}×`}
+              />
+              <span
+                className="etf-ratio-threshold bg-gain/90"
+                style={{ left: `${strongPct.toFixed(1)}%` }}
                 title={`强信号阈值 ${thresholds.strongRatio.toFixed(1)}×`}
               />
             </div>
-            <span className="font-mono text-[11px] tabular-nums text-ink-dim">
+            <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-dim">
               {isIntraday ? `进度 ${verdict.expectedProgressPct.toFixed(0)}%` : '全天口径'}
             </span>
           </div>
         </div>
 
         <div className="px-6 py-5 sm:px-7">
-          <div className="font-mono text-xs tracking-[0.12em] text-ink-dim">合计主动净买入</div>
+          <div className="font-mono text-xs tracking-[0.1em] text-ink-dim">合计主动净买入</div>
           <div
             className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${signedTone(verdict.totalNetBuyYi)}`}
           >
@@ -149,7 +185,7 @@ export function EtfVerdictHero({ data }: { data: ETFPublicDashboard }) {
         </div>
 
         <div className="px-6 py-5 sm:px-7">
-          <div className="font-mono text-xs tracking-[0.12em] text-ink-dim">池内加权涨跌</div>
+          <div className="font-mono text-xs tracking-[0.1em] text-ink-dim">池内加权涨跌</div>
           <div
             className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${signedTone(verdict.weightedChangePct)}`}
           >

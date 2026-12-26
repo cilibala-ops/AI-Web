@@ -22,6 +22,9 @@ const {
   formatSignedPct,
   formatShortDate,
   formatChartMonth,
+  formatChartAxisDate,
+  formatDateSpan,
+  formatAxisNumber,
 } = etfMath;
 
 test('sliceAndRebaseShareSeries rebases window start to 100 via chain-linked dailyRate', () => {
@@ -159,6 +162,12 @@ test('ETF formatting helpers handle edge numbers and dates safely', () => {
   assert.equal(formatSignedPct(-0.7), '-0.70%');
   assert.equal(formatShortDate('2026-12-25'), '12-25');
   assert.equal(formatChartMonth('2026-12-25'), '26/12');
+  assert.equal(formatChartAxisDate('2026-12-25', 60), '12-25');
+  assert.equal(formatChartAxisDate('2026-12-25', 240), '26/12');
+  assert.equal(formatDateSpan('2026-09-24', '2026-12-25'), '2026-09-24 ~ 12-25');
+  assert.equal(formatDateSpan('2025-12-25', '2026-12-25'), '2025-12-25 ~ 2026-12-25');
+  assert.equal(formatAxisNumber(150.0), '150');
+  assert.equal(formatAxisNumber(12.5), '12.5');
 });
 
 test('ETF domain UI files obey semantic-token and Simplified-Chinese rules', () => {

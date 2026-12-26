@@ -3,7 +3,9 @@ import type { ETFChartRange, ETFShareCharts } from '../../lib/etfTypes';
 import { SegmentedNav } from '../layout/SegmentedNav';
 import {
   CHART_RANGE_LABELS,
-  formatChartMonth,
+  formatAxisNumber,
+  formatChartAxisDate,
+  formatDateSpan,
   type RebasedSharePoint,
   sliceAndRebaseShareSeries,
 } from './etfMath';
@@ -29,8 +31,8 @@ function RangeSwitch({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(r)}
-            className={`relative z-[1] whitespace-nowrap px-3 py-1 font-mono text-xs transition-colors ${
-              active ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink'
+            className={`relative z-[1] whitespace-nowrap px-2.5 py-1 font-mono text-xs transition-colors ${
+              active ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-muted hover:text-ink'
             }`}
           >
             {CHART_RANGE_LABELS[r]}
@@ -41,26 +43,38 @@ function RangeSwitch({
   );
 }
 
-function niceTickStep(span: number): number {
+function niceTickStep(span: number, targetTicks = 4): number {
   if (!Number.isFinite(span) || span <= 0) return 10;
-  const rough = span / 4;
+  const rough = span / Math.max(1, targetTicks);
   const pow = 10 ** Math.floor(Math.log10(rough));
   const norm = rough / pow;
   if (norm <= 1) return pow;
   if (norm <= 2) return 2 * pow;
+  if (norm <= 2.5) return 2.5 * pow;
   if (norm <= 5) return 5 * pow;
   return 10 * pow;
 }
 
-function xTickIndices(n: number): number[] {
-  if (n <= 1) return [0];
-  if (n <= 5) return Array.from({ length: n }, (_, i) => i);
-  const count = 5;
-  const out = new Set<number>([0, n - 1]);
-  for (let i = 1; i < count - 1; i++) {
-    out.add(Math.round((i * (n - 1)) / (count - 1)));
+function xTickIndices(series: readonly RebasedSharePoint[]): { idx: number; label: string }[] {
+  const n = series.length;
+  if (n === 0) return [];
+  if (n === 1) return [{ idx: 0, label: formatChartAxisDate(series[0].date, 1) }];
+  const desired = Math.min(5, n);
+  const rawIndices = new Set<number>([0, n - 1]);
+  for (let i = 1; i < desired - 1; i++) {
+    rawIndices.add(Math.round((i * (n - 1)) / (desired - 1)));
   }
-  return Array.from(out).sort((a, b) => a - b);
+  const sorted = Array.from(rawIndices).sort((a, b) => a - b);
+  const seen = new Set<string>();
+  const out: { idx: number; label: string }[] = [];
+  for (const idx of sorted) {
+    const label = formatChartAxisDate(series[idx].date, n);
+    if (!seen.has(label)) {
+      seen.add(label);
+      out.push({ idx, label });
+    }
+  }
+  return out;
 }
 
 function DailyShareDeltaChart({
@@ -75,32 +89,44 @@ function DailyShareDeltaChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const W = 560;
   const H = 228;
-  const pad = { top: 18, right: 16, bottom: 28, left: 50 };
+  const pad = { top: 18, right: 16, bottom: 28, left: 48 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  const { maxAbs, ticks } = useMemo(() => {
-    let m = 5;
+  // Tight asymmetric bounds around 0 so heavily positive or negative series fill the plot cleanly.
+  const { minY, maxY, ticks } = useMemo(() => {
+    let hi = 5;
+    let lo = 0;
     for (const pt of series) {
-      const a = Math.abs(pt.deltaYiFen);
-      if (a > m) m = a;
+      if (pt.deltaYiFen > hi) hi = pt.deltaYiFen;
+      if (pt.deltaYiFen < lo) lo = pt.deltaYiFen;
     }
-    const step = niceTickStep(m * 2);
-    const bound = Math.max(step, Math.ceil(m / step) * step);
+    const span = Math.max(10, hi - lo);
+    const step = niceTickStep(span, 5);
+    const top = Math.max(step, Math.ceil((hi * 1.03) / step) * step);
+    const bottom = lo < -1e-6 ? Math.floor((lo * 1.08) / step) * step : 0;
+    const tList: number[] = [];
+    for (let v = bottom; v <= top + step * 0.01; v += step) {
+      tList.push(Math.round(v * 100) / 100);
+    }
+    if (!tList.includes(0)) tList.push(0);
+    tList.sort((a, b) => a - b);
     return {
-      maxAbs: bound,
-      ticks: [-bound, -bound / 2, 0, bound / 2, bound],
+      minY: bottom,
+      maxY: top,
+      ticks: tList,
     };
   }, [series]);
 
-  const yOf = (val: number) => pad.top + ((maxAbs - val) / (2 * maxAbs)) * plotH;
+  const ySpan = Math.max(1, maxY - minY);
+  const yOf = (val: number) => pad.top + ((maxY - val) / ySpan) * plotH;
   const zeroY = yOf(0);
   const n = series.length;
   const slotW = n > 0 ? plotW / n : plotW;
-  const barW = Math.max(2, Math.min(12, slotW * 0.68));
+  const barW = Math.max(2, Math.min(11, slotW * 0.68));
   const xCenter = (i: number) => pad.left + (i + 0.5) * slotW;
   const hovered = hoverIdx !== null && hoverIdx < series.length ? series[hoverIdx] : null;
-  const xTicks = useMemo(() => xTickIndices(n), [n]);
+  const xTicks = useMemo(() => xTickIndices(series), [series]);
 
   const firstDate = series[0]?.date ?? '';
   const lastDate = series[series.length - 1]?.date ?? '';
@@ -110,8 +136,10 @@ function DailyShareDeltaChart({
       <div className="flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-ink">汪汪队每日份额变化估算</h3>
-          <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-ink-dim">
-            {n >= 2 ? `${firstDate} ~ ${lastDate} · ${n} 日 · 亿份` : '等待连续交易日份额数据累积'}
+          <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink-dim">
+            {n >= 2
+              ? `${formatDateSpan(firstDate, lastDate)}（${n} 日 · 亿份）`
+              : '等待连续交易日份额数据累积'}
           </p>
         </div>
         <div className="shrink-0">
@@ -146,7 +174,7 @@ function DailyShareDeltaChart({
                     y2={y}
                     stroke={isZero ? 'var(--line-strong)' : 'var(--line-subtle)'}
                     strokeDasharray={isZero ? undefined : '2 3'}
-                    strokeWidth={isZero ? 1.1 : 1}
+                    strokeWidth={isZero ? 1.15 : 1}
                   />
                   <text
                     x={pad.left - 8}
@@ -155,7 +183,7 @@ function DailyShareDeltaChart({
                     fill="var(--ink-dim)"
                     className="font-mono text-[10px] tabular-nums"
                   >
-                    {t === 0 ? '0' : t > 0 ? `+${t.toFixed(0)}` : t.toFixed(0)}
+                    {t === 0 ? '0' : t > 0 ? `+${formatAxisNumber(t)}` : formatAxisNumber(t)}
                   </text>
                 </g>
               );
@@ -205,22 +233,18 @@ function DailyShareDeltaChart({
               />
             )}
 
-            {xTicks.map((idx) => {
-              const pt = series[idx];
-              if (!pt) return null;
-              return (
-                <text
-                  key={pt.date}
-                  x={xCenter(idx)}
-                  y={H - 6}
-                  textAnchor="middle"
-                  fill="var(--ink-dim)"
-                  className="font-mono text-[10px] tabular-nums"
-                >
-                  {formatChartMonth(pt.date)}
-                </text>
-              );
-            })}
+            {xTicks.map(({ idx, label }) => (
+              <text
+                key={`${idx}-${label}`}
+                x={xCenter(idx)}
+                y={H - 6}
+                textAnchor={idx === 0 ? 'start' : idx === n - 1 ? 'end' : 'middle'}
+                fill="var(--ink-dim)"
+                className="font-mono text-[10px] tabular-nums"
+              >
+                {label}
+              </text>
+            ))}
           </svg>
 
           {hovered && hoverIdx !== null && (
@@ -262,7 +286,7 @@ function DailyShareDeltaChart({
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3 text-[11px] text-ink-dim">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-subtle pt-3 text-[11px] text-ink-dim">
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-xs bg-gain" />
@@ -273,7 +297,7 @@ function DailyShareDeltaChart({
             <span>净赎回（减仓方向）</span>
           </span>
         </div>
-        <span>汇总核心宽基池日度份额变动</span>
+        <span>核心宽基池日度份额变动</span>
       </div>
     </div>
   );
@@ -292,10 +316,11 @@ function AddingIndexChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const W = 560;
   const H = 228;
-  const pad = { top: 18, right: 18, bottom: 28, left: 50 };
+  const pad = { top: 18, right: 18, bottom: 28, left: 48 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
+  // Tight bounds anchored closely to data min/max without unnecessary low empty padding.
   const { minY, maxY, ticks } = useMemo(() => {
     let lo = 100;
     let hi = 100;
@@ -303,15 +328,18 @@ function AddingIndexChart({
       if (pt.rebasedIndex < lo) lo = pt.rebasedIndex;
       if (pt.rebasedIndex > hi) hi = pt.rebasedIndex;
     }
-    const span = Math.max(2, hi - lo);
-    const step = niceTickStep(span);
-    const lowBound = Math.floor((lo - span * 0.12) / step) * step;
-    const highBound = Math.ceil((hi + span * 0.12) / step) * step;
-    const mid = (lowBound + highBound) / 2;
+    const span = Math.max(4, hi - lo);
+    const step = niceTickStep(span, 4);
+    const lowBound = Math.floor(lo / step) * step;
+    const highBound = Math.ceil((hi + span * 0.04) / step) * step;
+    const tList: number[] = [];
+    for (let v = lowBound; v <= highBound + step * 0.01; v += step) {
+      tList.push(Math.round(v * 100) / 100);
+    }
     return {
       minY: lowBound,
       maxY: Math.max(lowBound + 1, highBound),
-      ticks: [lowBound, (lowBound + mid) / 2, mid, (mid + highBound) / 2, highBound],
+      ticks: tList,
     };
   }, [series]);
 
@@ -332,14 +360,14 @@ function AddingIndexChart({
 
   const hovered = hoverIdx !== null && hoverIdx < series.length ? series[hoverIdx] : null;
   const latest = series[series.length - 1] ?? null;
-  const xTicks = useMemo(() => xTickIndices(n), [n]);
+  const xTicks = useMemo(() => xTickIndices(series), [series]);
 
   return (
     <div className="etf-chart-card flex flex-col p-5">
       <div className="flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-ink">汪汪队加仓指数估算</h3>
-          <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-ink-dim">
+          <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink-dim">
             {latest && n >= 2
               ? `基期 = 100 · 最新 ${latest.rebasedIndex.toFixed(2)}（${latest.rebasedIndex >= 100 ? '+' : ''}${(latest.rebasedIndex - 100).toFixed(2)}）`
               : '以窗口首日为基期 100 链式刻画净申赎趋势'}
@@ -372,10 +400,10 @@ function AddingIndexChart({
               </linearGradient>
             </defs>
 
-            {ticks.map((t, i) => {
+            {ticks.map((t) => {
               const y = yOf(t);
               return (
-                <g key={i}>
+                <g key={t}>
                   <line
                     x1={pad.left}
                     x2={W - pad.right}
@@ -392,7 +420,7 @@ function AddingIndexChart({
                     fill="var(--ink-dim)"
                     className="font-mono text-[10px] tabular-nums"
                   >
-                    {t.toFixed(1)}
+                    {formatAxisNumber(t)}
                   </text>
                 </g>
               );
@@ -413,7 +441,7 @@ function AddingIndexChart({
                 />
                 <text
                   x={W - pad.right - 2}
-                  y={base100Y - 4}
+                  y={Math.max(pad.top + 11, base100Y - 5)}
                   textAnchor="end"
                   fill="var(--ink-dim)"
                   className="font-mono text-[10px]"
@@ -482,22 +510,18 @@ function AddingIndexChart({
               />
             ))}
 
-            {xTicks.map((idx) => {
-              const pt = series[idx];
-              if (!pt) return null;
-              return (
-                <text
-                  key={pt.date}
-                  x={xOf(idx)}
-                  y={H - 6}
-                  textAnchor="middle"
-                  fill="var(--ink-dim)"
-                  className="font-mono text-[10px] tabular-nums"
-                >
-                  {formatChartMonth(pt.date)}
-                </text>
-              );
-            })}
+            {xTicks.map(({ idx, label }) => (
+              <text
+                key={`${idx}-${label}`}
+                x={xOf(idx)}
+                y={H - 6}
+                textAnchor={idx === 0 ? 'start' : idx === n - 1 ? 'end' : 'middle'}
+                fill="var(--ink-dim)"
+                className="font-mono text-[10px] tabular-nums"
+              >
+                {label}
+              </text>
+            ))}
           </svg>
 
           {hovered && hoverIdx !== null && (
@@ -536,9 +560,9 @@ function AddingIndexChart({
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3 text-[11px] text-ink-dim">
-        <span>窗口首日锚定 100 · 未日更份额自动顺延防跳变</span>
-        <span>仅刻画方向与幅度，不作持仓比例锚定</span>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-subtle pt-3 text-[11px] text-ink-dim">
+        <span>首日锚定 100 · 未日更份额自动顺延</span>
+        <span>仅刻画方向与幅度，不作持仓锚定</span>
       </div>
     </div>
   );
