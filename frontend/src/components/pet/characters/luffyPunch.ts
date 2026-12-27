@@ -1,3 +1,4 @@
+import { type BodyPose, bodyPoint, paintBody } from './luffyBody';
 import type { LuffySpriteKey, LuffySpriteSpec } from './luffySprites';
 
 // Sheet measurements are in source pixels, before scale, mirror and body tilt.
@@ -112,6 +113,16 @@ export function punchMotion(key: LuffySpriteKey, t: number) {
   const cycle = ((t - start) / (release - start)) * (beats ?? 1);
   const phase = cycle - Math.floor(cycle);
   const hold = rig.slam ? 0.055 : 0.07;
+  // Stop the body for 50–65 ms on heavy hits, while ink and air keep moving.
+  const stop = beats ? 0 : rig.slam ? 0.023 : 0.021;
+  const age = t - hit;
+  const frozen = !beats && age >= 0 && age < stop;
+  const shake =
+    beats || age < stop || age >= 0.105
+      ? 0
+      : Math.sin((age - stop) * 175) *
+        (1 - unit((age - stop) / 0.084)) ** 2 *
+        (rig.slam ? 4.6 : 2.7);
   const extension = beats
     ? ease(phase / 0.38) * (1 - ease((phase - 0.46) / 0.54))
     : ease((t - start) / (hit - start)) * (1 - ease((t - hit - hold) / (release - hit - hold)));
@@ -121,8 +132,10 @@ export function punchMotion(key: LuffySpriteKey, t: number) {
   const returning = t > hit + hold;
   const impact = beats ? (phase - 0.38) / 0.58 : (t - hit) / 0.19;
   const recoil =
-    active && impact > 0 && impact < 1 ? Math.sin(impact * Math.PI * 2) * (1 - impact) : 0;
-  return { rig, active, windup, reach, impact, recoil, cycle, returning };
+    active && impact > 0 && impact < 1 && !frozen
+      ? Math.sin(impact * Math.PI * 2) * (1 - impact)
+      : 0;
+  return { rig, active, windup, reach, impact, recoil, cycle, returning, frozen, shake, time: t };
 }
 
 type Motion = NonNullable<ReturnType<typeof punchMotion>>;
@@ -243,6 +256,10 @@ function drawArm(
   const [hx, hy] = points[points.length - 1];
   const [px, py] = points[points.length - 2];
   const angle = Math.atan2(hy - py, hx - px);
+  // Ease the fist around each corner instead of snapping its orientation.
+  const bearing = rig.bend
+    ? -1.82 * ease((extension - 0.36) / 0.09) * (1 - ease((extension - 0.62) / 0.09))
+    : angle;
   const size =
     rig.size *
     (rig.slam
@@ -354,7 +371,7 @@ function drawArm(
 
   ctx.save();
   ctx.translate(hx, hy);
-  ctx.rotate(rig.slam ? angle - 0.4 : angle);
+  ctx.rotate(rig.slam ? angle - 0.4 : bearing);
   if (rig.twin && hy > py) ctx.scale(1, -1);
   const [frame, fx, fy, w, h] = rig.hand;
   const height = (size * h) / w;
@@ -372,33 +389,22 @@ export function drawPunch(
   spec: LuffySpriteSpec,
   motion: Motion,
   span: number,
-  ink: Ink
+  ink: Ink,
+  pose: BodyPose
 ) {
   const { rig, cycle, reach, impact } = motion;
   const scale = spec.height / spec.frameH;
   const left = -spec.frameW * (spec.anchorX ?? 0.5) * scale;
   const top = -spec.height + (spec.floorOffset ?? 0);
-  const x = left + rig.cut * scale;
-  const y = top + rig.wristY * scale;
-  if (rig.skin && rig.beats) drawSteam(ctx, ink, 0.16 + (cycle / rig.beats) * 0.77);
-  // Preserve the entire lower body while masking the baked-in fist and speed marks.
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(left, top, x - left, spec.height);
-  if (!rig.slam) ctx.rect(x, y + 32, rig.giant ? 28 : 18, spec.height);
-  ctx.clip();
-  ctx.drawImage(
-    img,
-    rig.body * spec.frameW,
-    0,
-    spec.frameW,
-    spec.frameH,
-    left,
+  const { x, y } = bodyPoint(
+    left + rig.cut * scale,
+    top + rig.wristY * scale,
     top,
-    spec.frameW * scale,
-    spec.height
+    spec.height,
+    pose
   );
-  ctx.restore();
+  if (rig.skin && rig.beats) drawSteam(ctx, ink, 0.16 + (cycle / rig.beats) * 0.77);
+  paintBody(ctx, img, spec, rig.body, pose, rig);
   const laneAt = (beat: number) => Math.sin(beat * 2.4);
   const mainLane = rig.beats ? laneAt(Math.floor(cycle)) : 1;
   const contact = armPath(rig, x - 2, y, span, 1, mainLane);
@@ -467,6 +473,33 @@ export function drawPunch(
     ctx.restore();
   }
 
+  // Only the accelerating gauntlet leaves successive exposures.
+  if (!rig.beats && !rig.twin && !motion.returning && reach > 0.24 && impact < 0.12) {
+    const [frame, fx, fy, w, h] = rig.hand;
+    const opacity = (1 - ease(impact / 0.12)) * ease((reach - 0.24) / 0.48);
+    for (const fraction of [0.52, 0.76]) {
+      const path = armPath(rig, x - 2, y, span, reach * fraction, mainLane);
+      const [ex, ey] = path[path.length - 1];
+      const [px, py] = path[path.length - 2];
+      const size = rig.size * (0.54 + fraction * 0.42);
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(Math.atan2(ey - py, ex - px) - (rig.slam ? 0.4 : 0));
+      ctx.globalAlpha *= fraction * opacity * 0.44;
+      ctx.drawImage(
+        img,
+        frame * spec.frameW + fx,
+        fy,
+        w,
+        h,
+        -size * 0.5,
+        ((-size * h) / w) * 0.5,
+        size,
+        (size * h) / w
+      );
+      ctx.restore();
+    }
+  }
   const count = rig.beats ? 4 : rig.twin ? 2 : 1;
   for (let i = count - 1; i >= 0; i--) {
     const lane = rig.beats ? laneAt(Math.floor(cycle + i / count) + i) : i ? -1 : 1;
@@ -561,6 +594,48 @@ export function drawSteam(ctx: CanvasRenderingContext2D, ink: Ink, t: number) {
     ctx.fillStyle = ink.rim;
     ctx.fill();
     ctx.restore();
+  }
+  ctx.restore();
+}
+
+// Short, local brush strokes converge on the shoulder during compression.
+// A torn white wake expands in the opposite direction on release.
+export function drawPressure(ctx: CanvasRenderingContext2D, ink: Ink, motion: Motion) {
+  const { windup, reach, cycle, rig, time, impact } = motion;
+  if (windup > 0.06 && !rig.beats) {
+    ctx.save();
+    ctx.translate(rig.giant ? -24 : 0, rig.slam ? -102 : -66);
+    ctx.scale(1, 0.8);
+    for (let i = 0; i < 15; i++) {
+      const p = (time * 5 + i * 0.618) % 1;
+      const r = 34 + 42 * (1 - p);
+      ctx.rotate((2 * Math.PI) / 15);
+      ctx.globalAlpha = windup * Math.sin(Math.PI * p) * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(r + 10 + (i % 5) * 5, -2);
+      ctx.lineTo(r + 9, 1);
+      ctx.fillStyle = i % 3 === 0 ? ink.rim : ink.light;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  if (!motion.active || reach < 0.15 || motion.returning) return;
+  ctx.save();
+  ctx.translate(-8, rig.slam ? -84 : -60);
+  ctx.globalAlpha = reach * (1 - ease(impact * 1.65)) * 0.84;
+  for (let i = 0; i < 6; i++) {
+    const side = i % 2 ? 1 : -1;
+    const dist = 42 + ((i * 13) % 54) + 12 * reach;
+    const y = side * (14 + (i % 3) * 8 + Math.sin(cycle * 18 + i) * 4);
+    ctx.beginPath();
+    ctx.moveTo(-15, y);
+    ctx.quadraticCurveTo(-48, y * 1.27, -dist, y * 1.68);
+    ctx.lineTo(-dist * 0.6, y * 1.04);
+    ctx.lineTo(-dist * 0.72, y * 1.15);
+    ctx.quadraticCurveTo(-36, y * 1.12, -15, y);
+    ctx.fillStyle = i % 3 === 0 && !rig.skin ? ink.rim : ink.light;
+    ctx.fill();
   }
   ctx.restore();
 }

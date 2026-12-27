@@ -1039,12 +1039,26 @@ test('AstroBotSvg renders Proposal A articulated forms, mid-transform rigs, walk
   assert.doesNotMatch(petCss, /drop-shadow\(/);
 });
 
+const gait = {};
+vm.runInNewContext(
+  ts.transpileModule(source('components/pet/characters/luffyRun.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText,
+  { exports: gait }
+);
+const body = {};
+vm.runInNewContext(
+  ts.transpileModule(source('components/pet/characters/luffyBody.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText,
+  { exports: body }
+);
 const arm = {};
 vm.runInNewContext(
   ts.transpileModule(source('components/pet/characters/luffyPunch.ts'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText,
-  { exports: arm }
+  { exports: arm, require: (id) => (id === './luffyBody' ? body : undefined) }
 );
 
 function loadLuffyRenderer() {
@@ -1072,7 +1086,15 @@ function loadLuffyRenderer() {
   vm.runInNewContext(outputText, {
     exports: components,
     require: (id) =>
-      id === './luffySprites' ? spritesMod : id === './luffyPunch' ? arm : baseRequire(id),
+      id === './luffySprites'
+        ? spritesMod
+        : id === './luffyPunch'
+          ? arm
+          : id === './luffyBody'
+            ? body
+            : id === './luffyRun'
+              ? gait
+              : baseRequire(id),
   });
   const vfxCode = ts.transpileModule(source('components/pet/characters/LuffyStageVfx.tsx'), {
     compilerOptions: {
@@ -1664,4 +1686,82 @@ test('thrown lightning leaves the hand before the ground shock starts', () => {
   const markup = renderLuffyVfx({ skillId: 'luffy-g5-lightning', progress: 0.72 });
   assert.match(markup, /data-vfx-part="hurled-bolt"/);
   assert.doesNotMatch(markup, /data-vfx-part="ground-blast"/);
+});
+
+test('the running rig preserves bone lengths and plant position across the full stride', () => {
+  const spec = luffySprites['f1-run'];
+  const stride = (spec.strideStepPx * spec.frames * spec.frameH) / spec.height;
+  const start = gait.runningLeg(0, stride);
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-7);
+  for (let i = 0; i <= 360; i++) {
+    const phase = i / 360;
+    const leg = gait.runningLeg(phase, stride);
+    close(Math.hypot(leg.kneeX - leg.hipX, leg.kneeY - leg.hipY), 33);
+    close(Math.hypot(leg.kneeX - leg.ankleX, leg.kneeY - leg.ankleY), 42);
+    close(leg.hipY, gait.runningLeg((phase + 0.5) % 1, stride).hipY);
+    if (phase <= 0.34) {
+      close(leg.ankleX + phase * stride, start.ankleX);
+      close(leg.ankleY, start.ankleY);
+    }
+    if (i === 360) for (const k of Object.keys(start)) close(leg[k], start[k]);
+  }
+});
+
+test('the windup flexes the knees and shoulder without sliding the front boot or folding body triangles', () => {
+  for (const [key, spec] of Object.entries(luffySprites)) {
+    if (!arm.punchMotion(key, 0)) continue;
+    const h = spec.height;
+    const w = (h * spec.frameW) / spec.frameH;
+    let minX = Infinity,
+      maxX = -Infinity;
+    for (let i = 0; i <= 100; i++) {
+      const t = i / 100;
+      const joints = body.strikePose(t, arm.punchMotion(key, t));
+      const at = (x, y) =>
+        body.bodyPoint(w * (x / 5 - spec.anchorX), h * (y / 7 - 1), -h, h, joints);
+      const boot = at(4, 7);
+      assert.equal(boot.y, 0);
+      assert.equal(boot.x, w * (0.8 - spec.anchorX));
+      minX = Math.min(minX, at(3, 2).x);
+      maxX = Math.max(maxX, at(3, 2).x);
+      for (let x = 0; x < 5; x++)
+        for (let y = 0; y < 7; y++) {
+          const a = at(x, y),
+            b = at(x + 1, y),
+            c = at(x, y + 1),
+            d = at(x + 1, y + 1);
+          const area = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (r.x - p.x) * (q.y - p.y);
+          assert.ok(Math.min(area(a, b, c), area(d, c, b)) > 0, key + ' inverted at ' + t);
+        }
+    }
+    assert.ok(maxX - minX > 10, key + ' shoulder should follow through');
+  }
+});
+
+test('heavy punches hold the body at contact, then recoil while the effect clock continues', () => {
+  for (const key of [
+    'f1-g3-gigant-pistol',
+    'f2-kong-gun',
+    'f2-culverin',
+    'f2-leo-bazooka',
+    'f3-bajrang',
+  ]) {
+    const { hit } = arm.punchMotion(key, 0).rig;
+    const contact = arm.punchMotion(key, hit);
+    const pause = arm.punchMotion(key, hit + 0.018);
+    const kick = arm.punchMotion(key, hit + 0.034);
+    assert.equal(pause.frozen, true);
+    assert.deepEqual(body.strikePose(hit, contact), body.strikePose(hit + 0.018, pause));
+    assert.ok(pause.impact > contact.impact);
+    assert.equal(kick.frozen, false);
+    assert.notEqual(kick.shake, 0);
+  }
+  assert.equal(arm.punchMotion('f1-g2-jet-pistol', 0.18).frozen, false);
+});
+
+test('steam shifts the shoulders while keeping the planted hand still', () => {
+  const poses = [0.25, 0.35, 0.45, 0.55].map((t) => body.actionPose('f1-g2-steam', t, 0));
+  const sample = (p, y) => body.bodyPoint(-8, y, -105, 105, p);
+  for (const p of poses) assert.equal(sample(p, 0).y, 0);
+  assert.ok(Math.abs(sample(poses[1], -55).y - sample(poses[2], -55).y) > 5);
 });

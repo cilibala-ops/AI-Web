@@ -1,6 +1,8 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PetActionId, PetCharacterRenderProps, PetFormId, PetSkillId } from '../types';
-import { drawPunch, drawSteam, type Ink, punchMotion, readInk } from './luffyPunch';
+import { actionPose, type BodyPose, paintBody, strikePose } from './luffyBody';
+import { drawPressure, drawPunch, drawSteam, type Ink, punchMotion, readInk } from './luffyPunch';
+import { paintRun } from './luffyRun';
 import {
   LUFFY_ALL_SPRITE_KEYS,
   LUFFY_FORM_PRELOAD,
@@ -143,15 +145,6 @@ function resolveSkillFramePos(skillId: PetSkillId, t: number): number {
       }
       return 4 + ((p - 0.86) / 0.14) * 1.4;
     }
-    case 'luffy-g5-jump-rope': {
-      // Crouch grab rubber floor (0) -> energetic continuous somersault flips (1->2->3->4) -> float (5)
-      if (p < 0.12) return (p / 0.12) * 1.0;
-      if (p < 0.86) {
-        const flip = ((p - 0.12) / 0.74) * 8;
-        return 1 + (flip % 4);
-      }
-      return 4 + ((p - 0.86) / 0.14) * 1.4;
-    }
     case 'luffy-g5-toon-pop': {
       // Curious -> startled -> comic popping eyeballs loop (2->3->2->3) -> cry-laugh (4) -> idle (5)
       if (p < 0.2) return (p / 0.2) * 2.0;
@@ -189,6 +182,7 @@ interface ResolvedPose {
   key: LuffySpriteKey;
   frameIdx: number;
   steam?: number;
+  body?: BodyPose;
   punch?: ReturnType<typeof punchMotion>;
   tx: number;
   ty: number;
@@ -213,6 +207,7 @@ function resolvePose(
   const t = clamp(progress);
   let key: LuffySpriteKey = form === 3 ? 'f3-idle' : form === 2 ? 'f2-idle' : 'f1-idle';
   let framePos = 0;
+  let body: BodyPose | undefined;
   let punch: ReturnType<typeof punchMotion>;
   let tx = 0;
   let ty = 0;
@@ -248,20 +243,15 @@ function resolvePose(
     const rawStep = Math.max(0, distance) / stepPx;
     framePos = rawStep % spec.frames;
     const phase = framePos / spec.frames;
+    if (form !== 1) body = actionPose(key, t, phase);
     dustPhase = rawStep;
-    if (form === 1) {
-      const bounce = Math.abs(Math.sin(phase * Math.PI * 2));
-      ty = -bounce * 3.4;
-      rot = 2.8;
-      sx = 1.02 - bounce * 0.03;
-      sy = 0.98 + bounce * 0.03;
-    } else if (form === 2) {
+    if (form === 2) {
       const arc = Math.abs(Math.sin(phase * Math.PI));
       ty = -arc * 10.5;
       sx = 1.06 - arc * 0.11;
       sy = 0.94 + arc * 0.11;
       rot = 2.4 * Math.cos(phase * Math.PI * 2);
-    } else {
+    } else if (form === 3) {
       ty = -3.2 - Math.sin(phase * Math.PI * 2) * 2.8;
       rot = 3.8;
     }
@@ -269,14 +259,16 @@ function resolvePose(
     key = SKILL_SPRITE_MAP[skillId];
     framePos = resolveSkillFramePos(skillId, t);
     punch = punchMotion(key, t);
+    body = punch ? strikePose(t, punch) : actionPose(key, t, 0);
     if (punch) {
       const { reach, windup, recoil, rig } = punch;
       const load = windup * (1 - 0.06 * Math.sin(t * 42));
-      tx = -6 * load + (rig.beats ? 5 : 11) * reach - 4 * recoil;
-      ty = rig.slam ? -6 * load + 3 * reach : 0;
-      rot = -5 * load + 3 * reach;
+      const shake = punch.shake;
+      tx = -3 * load + (rig.beats ? 2 : 6) * reach - 3 * recoil + shake;
+      ty = (rig.slam ? -6 * load + 3 * reach : 0) - Math.abs(shake) * 0.7;
+      rot = -1.4 * load + 0.8 * reach;
       sx = 1 - 0.07 * load + 0.045 * reach;
-      sy = 1 + 0.04 * load - 0.035 * reach;
+      sy = 1 + 0.02 * load - 0.015 * reach;
       if (punch.returning && !punch.active && !rig.beats) {
         // Return to the relaxed pose without flashing a second baked-in punch.
         const settle = Math.sin(Math.PI * seg(t, 0.84, 1));
@@ -290,13 +282,25 @@ function resolvePose(
       const rise = smoothstep(seg(t, 0.7, 0.84)) - smoothstep(seg(t, 0.84, 1));
       sy = 1 + crouch * (t < 0.14 ? -0.15 : 0.11) + pump * 0.043 + rise * 0.07;
       sx = 1 + crouch * 0.09 - pump * 0.03 - rise * 0.04;
-      rot = pump * 1.6;
+      rot = 0;
     } else if (skillId === 'luffy-g3-balloon') {
       const swell = Math.sin(Math.PI * seg(t, 0.18, 0.84));
       const squish = Math.sin(t * Math.PI * 10) * swell;
       sx = 1 + squish * 0.055;
       sy = 1 - squish * 0.045;
       rot = Math.sin(t * Math.PI * 6) * 5.5 * swell;
+    } else if (skillId === 'luffy-g5-jump-rope') {
+      // Complete a turn during each airborne arc. The inverted drawing
+      // already contributes half a turn at the apex.
+      const jump = t < 0.53 ? seg(t, 0.16, 0.5) : seg(t, 0.56, 0.94);
+      const turn = smoothstep(jump);
+      if (jump > 0 && jump < 1) {
+        framePos = turn < 0.09 ? 1 : turn < 0.33 ? 2 : turn < 0.69 ? 3 : 4;
+        rot = turn * 360 - (framePos === 3 ? 180 : 0);
+        const tuck = Math.sin(jump * Math.PI);
+        sx = 1 - 0.08 * tuck;
+        sy = 1 - 0.08 * tuck;
+      } else framePos = t > 0.93 ? 5 : 0;
     } else if (skillId === 'luffy-g5-drums') {
       rot = Math.sin(t * Math.PI * 8) * 5.5;
       const beat = Math.abs(Math.sin(t * Math.PI * 8));
@@ -319,8 +323,12 @@ function resolvePose(
     // Breathing, elastic bounce and buoyant float are time-based.
     key = form === 3 ? 'f3-idle' : form === 2 ? 'f2-idle' : 'f1-idle';
     const spec = LUFFY_SPRITES[key];
+    body = actionPose(key, t, idleSec);
     const fps = spec.idleFps ?? 4.5;
-    framePos = (idleSec * fps) % spec.frames;
+    // The source idle drawings differ by up to 30 px at the shoulders.
+    // Keep a registered stance and animate the joints, with a short blink.
+    const blink = idleSec % 3.65 > 3.53;
+    framePos = form === 1 ? (blink ? 2 : 0) : form === 2 ? 1 : blink ? 2 : 1;
     if (form === 1) {
       const b = Math.sin(idleSec * 2.6);
       sy = 1 + b * 0.014;
@@ -328,8 +336,8 @@ function resolvePose(
       ty = -1.1 * (0.5 - 0.5 * Math.cos(idleSec * 2.6));
     } else if (form === 2) {
       const cycle = ((idleSec * fps) / spec.frames) % 1;
-      const hop = Math.sin(cycle * Math.PI);
-      ty = -hop * 6.2;
+      const hop = Math.sin(cycle * Math.PI) ** 2;
+      ty = -hop * 10;
       sx = 1.045 - hop * 0.08;
       sy = 0.955 + hop * 0.085;
     } else {
@@ -344,6 +352,7 @@ function resolvePose(
   return {
     key,
     frameIdx,
+    body,
     steam: key === 'f1-g2-steam' ? t : undefined,
     punch,
     tx,
@@ -389,9 +398,10 @@ function drawPose(
   }
   ctx.translate(pose.tx, pose.ty);
   if (pose.rot) {
-    ctx.translate(0, -44);
+    const pivot = pose.key === 'f3-jump-rope' ? spec.height / 2 : 44;
+    ctx.translate(0, -pivot);
     ctx.rotate((pose.rot * Math.PI) / 180);
-    ctx.translate(0, 44);
+    ctx.translate(0, pivot);
   }
   if (pose.sx !== 1 || pose.sy !== 1) {
     ctx.scale(pose.sx, pose.sy);
@@ -414,14 +424,27 @@ function drawPose(
     }
   }
 
+  if (
+    pose.key === 'f1-run' &&
+    pose.dustPhase !== undefined &&
+    !reduced &&
+    typeof Path2D !== 'undefined'
+  ) {
+    paintRun(ctx, img, spec, pose.dustPhase);
+    ctx.restore();
+    return;
+  }
+  if (pose.punch && !reduced) drawPressure(ctx, ink, pose.punch);
   if (pose.steam !== undefined && !reduced) drawSteam(ctx, ink, pose.steam);
-  if (pose.punch?.active && !reduced) {
-    drawPunch(ctx, img, spec, pose.punch, span, ink);
+  if (pose.punch?.active && pose.body && !reduced) {
+    drawPunch(ctx, img, spec, pose.punch, span, ink, pose.body);
+  } else if (pose.body && !reduced) {
+    const frame = pose.punch?.returning && !pose.punch.active ? spec.frames - 1 : pose.frameIdx;
+    paintBody(ctx, img, spec, frame, pose.body);
   } else {
     ctx.drawImage(
       img,
-      (pose.punch?.returning && !pose.punch.active && !reduced ? spec.frames - 1 : pose.frameIdx) *
-        spec.frameW,
+      pose.frameIdx * spec.frameW,
       0,
       spec.frameW,
       spec.frameH,
@@ -460,13 +483,14 @@ export const LuffySvg = memo(function LuffySvg({
 
   const compactSleep = action === 'sleep' && petHeight <= 40;
   const svgScale = petHeight / 78;
+  const gaitDistance = svgScale > 0 ? distance / svgScale : 0;
   // Deterministic SSR & attribute pose snapshot
   const staticPose = resolvePose(
     form,
     action,
     direction,
     progress,
-    distance,
+    gaitDistance,
     0,
     skillId,
     transformFrom,
