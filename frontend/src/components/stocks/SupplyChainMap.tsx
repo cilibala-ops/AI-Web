@@ -66,10 +66,10 @@ function Topology({ chain }: { chain: SupplyChain }) {
   return (
     <div className="stock-map">
       <div className="overflow-x-auto" role="region" aria-label="三层产业链传导图，可左右滚动">
-        <div className="min-w-[590px] p-4 sm:p-6">
+        <div className="min-w-[620px] p-4 sm:p-6">
           <div className="flex justify-between text-center text-xs text-ink-muted">
             {['海外核心龙头', '关键环节 / 港股联动', 'A 股核心映射'].map((label, i) => (
-              <span key={label} className="w-[24%]">
+              <span key={label} className="w-[24%] whitespace-nowrap">
                 <span className="mr-1 font-mono text-accent">0{i + 1}</span> {label}
               </span>
             ))}

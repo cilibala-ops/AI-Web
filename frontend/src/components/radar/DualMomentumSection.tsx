@@ -147,9 +147,9 @@ export function DualMomentumSection({
             {/* Allocation & Cross-Border Premium Gauges */}
             <div className="mt-4 grid grid-cols-1 gap-3 border-t border-line-subtle pt-4 sm:grid-cols-2">
               <div className="space-y-2 rounded-xl border border-line-subtle bg-bg/50 p-3.5">
-                <div className="flex items-center justify-between font-mono text-xs">
-                  <span className="text-ink-dim">波动率目标仓位</span>
-                  <span className="font-semibold text-ink tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono text-xs">
+                  <span className="whitespace-nowrap text-ink-dim">波动率目标仓位</span>
+                  <span className="whitespace-nowrap font-semibold text-ink tabular-nums">
                     策略 {curWeightPct}% / {cashDisplayName} {100 - curWeightPct}%
                   </span>
                 </div>
@@ -208,7 +208,7 @@ export function DualMomentumSection({
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse font-mono text-xs tabular-nums">
+              <table className="w-full border-collapse whitespace-nowrap font-mono text-xs tabular-nums">
                 <thead>
                   <tr className="border-b border-line-subtle bg-bg/40 text-xs text-ink-dim">
                     <th className="px-3.5 py-2.5 text-left font-normal">标的</th>
@@ -289,8 +289,11 @@ export function DualMomentumSection({
             {/* Open leg headline */}
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <div className="font-mono text-xs text-ink-dim">
-                  模拟实盘账户 · {data.backtest.from} ~ {data.backtest.to}
+                <div className="flex flex-wrap items-center gap-x-1.5 font-mono text-xs text-ink-dim">
+                  <span>模拟实盘账户 ·</span>
+                  <span className="whitespace-nowrap">
+                    {data.backtest.from} ~ {data.backtest.to}
+                  </span>
                 </div>
                 {data.liveLeg && (
                   <div className="mt-1.5 flex flex-wrap items-baseline gap-2.5">
@@ -308,7 +311,7 @@ export function DualMomentumSection({
                 )}
               </div>
               {data.liveLeg && (
-                <div className="text-right font-mono text-xs text-ink-muted">
+                <div className="text-left font-mono text-xs text-ink-muted sm:text-right">
                   <div className="font-sans font-medium text-ink">
                     当前持仓 {localizeRadarText(data.liveLeg.name)}
                   </div>
@@ -345,7 +348,7 @@ export function DualMomentumSection({
               </div>
               <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
                 <div className="font-mono text-[11px] text-ink-dim">夏普 / 卡玛</div>
-                <div className="mt-1 font-mono text-base font-semibold tabular-nums text-ink">
+                <div className="mt-1 whitespace-nowrap font-mono text-[15px] font-semibold tabular-nums text-ink sm:text-base">
                   {fmtNum(activeMetrics.sharpe, 2)} / {fmtNum(activeMetrics.calmar, 2)}
                 </div>
               </div>
@@ -366,11 +369,11 @@ export function DualMomentumSection({
           {/* Tabbed Sub-ledger */}
           <div className="overflow-hidden rounded-xl border border-line bg-surface/80">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface-2/60 px-4 py-2.5">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setLedgerTab('legs')}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs transition-all ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs transition-all ${
                     ledgerTab === 'legs'
                       ? 'bg-accent font-semibold text-accent-ink'
                       : 'border border-line bg-bg/70 text-ink-muted hover:text-ink'
@@ -382,7 +385,7 @@ export function DualMomentumSection({
                 <button
                   type="button"
                   onClick={() => setLedgerTab('trades')}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs transition-all ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs transition-all ${
                     ledgerTab === 'trades'
                       ? 'bg-accent font-semibold text-accent-ink'
                       : 'border border-line bg-bg/70 text-ink-muted hover:text-ink'

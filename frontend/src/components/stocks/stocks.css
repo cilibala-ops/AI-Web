@@ -448,7 +448,7 @@
 
 @media (max-width: 640px) {
   .stock-table :is(th, td) {
-    padding: 0.75rem;
+    padding: 0.65rem 0.6rem;
   }
   .xr-light {
     padding: 0.8rem 1rem;

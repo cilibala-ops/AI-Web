@@ -165,7 +165,7 @@ export function ManagerDetail({ manager }: { manager: StocksManager }) {
                           {h.putCall === 'PUT' ? '看跌' : '看涨'}期权
                         </span>
                       )}
-                      <span className="mt-1 block max-w-36 truncate text-xs text-ink-muted sm:max-w-56">
+                      <span className="mt-1 block max-w-28 truncate text-xs text-ink-muted sm:max-w-56">
                         {h.name}
                       </span>
                     </td>
@@ -307,9 +307,9 @@ export function Superinvestor13F() {
                 className="stock-manager"
                 onClick={() => setSelected(m.cik)}
               >
-                <span className="flex flex-wrap items-center justify-between gap-1 font-semibold">
-                  {m.name}
-                  <small className="pill-accent-soft rounded-full border px-2 py-0.5 text-[11px] font-medium">
+                <span className="flex flex-col items-start gap-1 font-semibold sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <span className="truncate">{m.name}</span>
+                  <small className="pill-accent-soft shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium">
                     {m.style}
                   </small>
                 </span>

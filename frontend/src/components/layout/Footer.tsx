@@ -35,7 +35,7 @@ export function Footer({ site }: { site: SiteConfig | null }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-5">
-          <div className="flex items-center gap-1.5" aria-label="快捷切换皮肤">
+          <div className="flex items-center gap-2 sm:gap-1.5" aria-label="快捷切换皮肤">
             {themes.map((item) => {
               const active = item.id === theme.id;
               return (
@@ -45,14 +45,17 @@ export function Footer({ site }: { site: SiteConfig | null }) {
                   onClick={() => setTheme(item.id)}
                   title={`${item.name} · ${item.tagline}`}
                   aria-label={`切换到${item.name}`}
-                  className={`flex h-4 w-4 items-center justify-center border transition-transform hover:scale-110 ${
+                  className={`flex h-6 w-6 items-center justify-center border transition-transform hover:scale-110 sm:h-4 sm:w-4 ${
                     active
                       ? 'border-accent ring-1 ring-accent'
                       : 'border-line-strong opacity-75 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: item.swatches[0] }}
                 >
-                  <span className="h-1.5 w-1.5" style={{ backgroundColor: item.swatches[2] }} />
+                  <span
+                    className="h-2 w-2 sm:h-1.5 sm:w-1.5"
+                    style={{ backgroundColor: item.swatches[2] }}
+                  />
                 </button>
               );
             })}

@@ -170,7 +170,7 @@ function ProjectPageContent({ slug }: { slug: string }) {
             <button
               type="button"
               onClick={handleLike}
-              className={`ml-auto inline-flex items-center gap-1.5 border px-3.5 py-2 font-mono text-xs transition-colors ${
+              className={`inline-flex items-center gap-1.5 border px-3.5 py-2 font-mono text-xs transition-colors sm:ml-auto ${
                 liked
                   ? 'border-accent bg-accent font-semibold text-accent-ink'
                   : 'border-line-strong text-ink-2 hover:border-accent hover:text-ink'

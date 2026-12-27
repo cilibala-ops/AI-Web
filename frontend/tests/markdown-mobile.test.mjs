@@ -107,3 +107,33 @@ test('Detail, radar, and home grid containers prevent implicit auto-column mobil
     /className="min-w-0 divide-y divide-line-subtle bg-surface sm:col-span-2"/
   );
 });
+
+test('Site-wide mobile adaptation guards prevent orbit overlap, cramped KPIs, and clipped tabs', () => {
+  const css = readFileSync(path.join(srcRoot, 'index.css'), 'utf8');
+  assert.match(
+    css,
+    /\.wormhole-orbit \.log-node\s*\{\s*max-width:\s*min\(220px,\s*calc\(50% - 6px\)\);/
+  );
+
+  const fedCycle = readFileSync(path.join(srcRoot, 'components/radar/FedCycleSection.tsx'), 'utf8');
+  assert.match(fedCycle, /className="grid grid-cols-2 gap-2\.5 sm:grid-cols-3"/);
+  assert.match(
+    fedCycle,
+    /col-span-2 min-w-0 rounded-xl border border-line-subtle bg-bg\/50 p-3 sm:col-span-1/
+  );
+  assert.match(fedCycle, /table className="w-full border-collapse whitespace-nowrap font-mono/);
+
+  const dualMomentum = readFileSync(
+    path.join(srcRoot, 'components/radar/DualMomentumSection.tsx'),
+    'utf8'
+  );
+  assert.match(dualMomentum, /table className="w-full border-collapse whitespace-nowrap font-mono/);
+
+  const stocksPage = readFileSync(path.join(srcRoot, 'pages/StocksPage.tsx'), 'utf8');
+  assert.match(stocksPage, /mobileLabel:\s*'13F 持仓'/);
+  assert.match(stocksPage, /mobileLabel:\s*'产业链·财报'/);
+
+  const fundsPage = readFileSync(path.join(srcRoot, 'pages/FundsPage.tsx'), 'utf8');
+  assert.match(fundsPage, /grid-cols-2 gap-x-3 gap-y-2 rounded-lg[\s\S]*sm:grid-cols-4 lg:hidden/);
+  assert.match(fundsPage, /tr className="border-b border-line-subtle whitespace-nowrap/);
+});

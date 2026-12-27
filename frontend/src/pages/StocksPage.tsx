@@ -9,9 +9,27 @@ import { isWormholeTheme, useTheme } from '../lib/theme';
 import '../components/stocks/stocks.css';
 
 const tabs = [
-  { id: '13f', label: '大佬 13F 持仓', icon: Landmark, panel: Superinvestor13F },
-  { id: 'chain', label: '产业链传导 & 财报日历', icon: Network, panel: SupplyChainMap },
-  { id: 'xray', label: '个股 X 光机', icon: ScanSearch, panel: StockXRay },
+  {
+    id: '13f',
+    label: '大佬 13F 持仓',
+    mobileLabel: '13F 持仓',
+    icon: Landmark,
+    panel: Superinvestor13F,
+  },
+  {
+    id: 'chain',
+    label: '产业链传导 & 财报日历',
+    mobileLabel: '产业链·财报',
+    icon: Network,
+    panel: SupplyChainMap,
+  },
+  {
+    id: 'xray',
+    label: '个股 X 光机',
+    mobileLabel: '个股 X 光机',
+    icon: ScanSearch,
+    panel: StockXRay,
+  },
 ];
 
 export function StocksPage() {
@@ -49,7 +67,7 @@ export function StocksPage() {
             </p>
           </div>
           <SegmentedNav label="研报模块" activeId={tab.id}>
-            {tabs.map(({ id, label, icon: Icon }) => (
+            {tabs.map(({ id, label, mobileLabel, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -67,14 +85,15 @@ export function StocksPage() {
                     return next;
                   })
                 }
-                className={`relative z-[1] flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs transition-colors sm:px-4 ${
+                className={`relative z-[1] flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-2 text-xs transition-colors sm:px-4 ${
                   tab.id === id
                     ? 'bg-accent font-semibold text-accent-ink'
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 <Icon size={15} aria-hidden="true" className="hidden sm:block" />
-                {label}
+                <span className="sm:hidden">{mobileLabel}</span>
+                <span className="hidden sm:inline">{label}</span>
               </button>
             ))}
           </SegmentedNav>

@@ -2658,13 +2658,16 @@ html.theme-switching * {
     .beacon {
       display: none;
     }
+    .wormhole-orbit .log-node {
+      max-width: min(220px, calc(50% - 6px));
+    }
     .wormhole-orbit .log-node.cyan {
-      bottom: 15%;
-      right: 1%;
+      bottom: 12%;
+      right: 0;
     }
     .wormhole-orbit .log-node.gold {
-      bottom: 22%;
-      left: 1%;
+      bottom: 25%;
+      left: 0;
       right: auto;
     }
     .wormhole-hud {

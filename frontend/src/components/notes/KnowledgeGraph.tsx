@@ -1573,7 +1573,8 @@ export function KnowledgeGraph({
             >
               <Tags className="h-3.5 w-3.5" />
               <span>
-                {showSharedTags ? '隐藏共享标签' : `展开共享标签 (${summaryStats.sharedTagCount})`}
+                <span className="hidden sm:inline">{showSharedTags ? '隐藏' : '展开'}</span>
+                {showSharedTags ? '共享标签' : `共享标签 (${summaryStats.sharedTagCount})`}
               </span>
             </button>
           )}

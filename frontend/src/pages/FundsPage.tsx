@@ -471,41 +471,41 @@ const FundRow = memo(function FundRow({
         </div>
 
         {/* Mobile / Tablet Compact Stat Grid */}
-        <div className="grid grid-cols-4 gap-2 rounded-lg border border-line-subtle bg-surface/70 px-3 py-2 font-mono text-xs tabular-nums lg:hidden">
-          <div>
-            <div className="text-xs text-ink-dim">代销限额</div>
-            <div className="mt-0.5 font-medium text-ink">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-line-subtle bg-surface/70 px-3 py-2 font-mono text-xs tabular-nums sm:grid-cols-4 lg:hidden">
+          <div className="min-w-0">
+            <div className="text-[11px] text-ink-dim sm:text-xs">代销限额</div>
+            <div className="mt-0.5 whitespace-nowrap font-medium text-ink">
               {formatAgencyLimitCell(fund.status, fund.effectiveDailyLimit)}
             </div>
           </div>
-          <div>
-            <div className="text-xs text-ink-dim">直销限额</div>
-            <div className="mt-0.5 flex items-center gap-1 font-medium text-ink">
+          <div className="min-w-0">
+            <div className="text-[11px] text-ink-dim sm:text-xs">直销限额</div>
+            <div className="mt-0.5 flex items-center gap-1 whitespace-nowrap font-medium text-ink">
               <span>{formatDirectLimitCell(fund.status, fund.directDailyLimit)}</span>
-              {advBadge && <span className="text-[9px] text-accent">{advBadge}</span>}
+              {advBadge && <span className="text-[10px] text-accent">{advBadge}</span>}
             </div>
           </div>
-          <div>
-            <div className="text-xs text-ink-dim">跟踪误差</div>
-            <div className="mt-0.5 text-ink-body">
+          <div className="min-w-0">
+            <div className="text-[11px] text-ink-dim sm:text-xs">跟踪误差</div>
+            <div className="mt-0.5 whitespace-nowrap text-ink-body">
               {fund.trackingError !== null && fund.trackingError !== undefined
                 ? `${fund.trackingError.toFixed(2)}%`
                 : '--'}
             </div>
           </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs text-ink-dim">手续费</div>
+          <div className="flex min-w-0 items-center justify-between gap-1">
+            <div className="min-w-0">
+              <div className="text-[11px] text-ink-dim sm:text-xs">手续费</div>
               <div
-                className={`mt-0.5 ${zeroFee ? 'font-medium text-status-open' : 'text-ink-body'}`}
+                className={`mt-0.5 whitespace-nowrap ${zeroFee ? 'font-medium text-status-open' : 'text-ink-body'}`}
               >
                 {formatFeeCell(fund.feeRate)}
               </div>
             </div>
             {isOpen ? (
-              <ChevronUp className="h-3.5 w-3.5 text-ink-dim" />
+              <ChevronUp className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-ink-dim" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-dim" />
             )}
           </div>
         </div>
@@ -667,9 +667,9 @@ const FundRow = memo(function FundRow({
             </div>
 
             <div className="mt-3 overflow-x-auto rounded-xl border border-line-subtle bg-bg/50 px-4 py-2">
-              <table className="w-full min-w-[520px] text-left text-xs">
+              <table className="w-full min-w-[540px] text-left text-xs">
                 <thead>
-                  <tr className="border-b border-line-subtle text-xs font-medium text-ink-muted">
+                  <tr className="border-b border-line-subtle whitespace-nowrap text-xs font-medium text-ink-muted">
                     <th className="py-2 pr-4 font-normal">日期</th>
                     <th className="py-2 pr-4 font-normal">申购状态</th>
                     <th className="py-2 pr-4 font-normal">代销额度</th>
@@ -680,20 +680,20 @@ const FundRow = memo(function FundRow({
                 <tbody className="divide-y divide-line-subtle/60">
                   {/* Current Node */}
                   <tr>
-                    <td className="py-3 pr-4 font-mono tabular-nums text-ink">
+                    <td className="whitespace-nowrap py-3 pr-4 font-mono tabular-nums text-ink">
                       <span className="mr-2.5 inline-block h-2 w-2 rounded-full bg-accent ring-4 ring-accent/15 align-middle" />
                       {formatDateOnly(fund.fetchedAt)}
                     </td>
-                    <td className="py-3 pr-4 font-medium text-ink">
+                    <td className="whitespace-nowrap py-3 pr-4 font-medium text-ink">
                       {statusPlainLabel(fund.status)}
                     </td>
-                    <td className="py-3 pr-4 font-mono font-medium tabular-nums text-ink">
+                    <td className="whitespace-nowrap py-3 pr-4 font-mono font-medium tabular-nums text-ink">
                       {formatAgencyLimitCell(fund.status, fund.effectiveDailyLimit)}
                     </td>
-                    <td className="py-3 pr-4 font-mono font-medium tabular-nums text-ink">
+                    <td className="whitespace-nowrap py-3 pr-4 font-mono font-medium tabular-nums text-ink">
                       {formatDirectLimitCell(fund.status, fund.directDailyLimit)}
                     </td>
-                    <td className="py-3">
+                    <td className="min-w-[10rem] py-3">
                       <span className="pill-accent-soft rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium">
                         当前
                       </span>
@@ -706,20 +706,22 @@ const FundRow = memo(function FundRow({
                     const direct = isDirectEvent(ev);
                     return (
                       <tr key={ev.id} className="text-ink-muted">
-                        <td className="py-2.5 pr-4 font-mono tabular-nums">
+                        <td className="whitespace-nowrap py-2.5 pr-4 font-mono tabular-nums">
                           <span className="mr-2.5 inline-block h-1.5 w-1.5 rounded-full bg-line-strong align-middle" />
                           {formatDateOnly(ev.detectedAt)}
                         </td>
-                        <td className="py-2.5 pr-4">{statusPlainLabel(ev.newStatus)}</td>
-                        <td className="py-2.5 pr-4 font-mono tabular-nums">
+                        <td className="whitespace-nowrap py-2.5 pr-4">
+                          {statusPlainLabel(ev.newStatus)}
+                        </td>
+                        <td className="whitespace-nowrap py-2.5 pr-4 font-mono tabular-nums">
                           {direct || unknownInitialChannel(ev)
                             ? '—'
                             : formatAgencyLimitCell(ev.newStatus, ev.newLimit)}
                         </td>
-                        <td className="py-2.5 pr-4 font-mono tabular-nums">
+                        <td className="whitespace-nowrap py-2.5 pr-4 font-mono tabular-nums">
                           {direct ? formatDirectLimitCell(ev.newStatus, ev.newLimit) : '—'}
                         </td>
-                        <td className="py-2.5">
+                        <td className="min-w-[10rem] py-2.5">
                           <span
                             className={`mr-2 inline-block rounded-full border px-2 py-0.5 font-mono text-xs ${badge.cls}`}
                           >

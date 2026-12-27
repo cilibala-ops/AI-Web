@@ -416,7 +416,8 @@ function Flight({ orbit, entries, index, open, paused, go, children }: FlightPro
       />
       <div className="log-hud font-mono" aria-hidden="true">
         <span>
-          {index === 0 ? '最新' : index === entries.length - 1 ? '最早' : '航点'}　
+          {index === 0 ? '最新' : index === entries.length - 1 ? '最早' : '航点'}
+          {' · '}
           {entries[index].date}
         </span>
         <span className="log-position" />

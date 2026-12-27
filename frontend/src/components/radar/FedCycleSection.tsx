@@ -102,36 +102,42 @@ export function FedCycleSection({
         {/* Top Summary Row + Timeline */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="flex min-w-0 flex-col justify-between space-y-4 rounded-xl border border-line bg-surface/80 p-5 lg:col-span-5">
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <div className="min-w-0 rounded-xl border border-line-subtle bg-bg/50 p-3">
                 <div className="font-mono text-[11px] text-ink-dim">近十年加息</div>
-                <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-gain">
+                <div className="mt-1 whitespace-nowrap font-mono text-lg font-semibold tabular-nums text-gain">
                   {data.hikeCount} 次
                 </div>
-                <div className="font-mono text-[11px] text-ink-muted">+{data.hikeBps} 基点</div>
+                <div className="whitespace-nowrap font-mono text-[11px] text-ink-muted">
+                  +{data.hikeBps} 基点
+                </div>
               </div>
-              <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
+              <div className="min-w-0 rounded-xl border border-line-subtle bg-bg/50 p-3">
                 <div className="font-mono text-[11px] text-ink-dim">近十年降息</div>
-                <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-loss">
+                <div className="mt-1 whitespace-nowrap font-mono text-lg font-semibold tabular-nums text-loss">
                   {data.cutCount} 次
                 </div>
-                <div className="font-mono text-[11px] text-ink-muted">-{data.cutBps} 基点</div>
+                <div className="whitespace-nowrap font-mono text-[11px] text-ink-muted">
+                  -{data.cutBps} 基点
+                </div>
               </div>
-              <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
+              <div className="col-span-2 min-w-0 rounded-xl border border-line-subtle bg-bg/50 p-3 sm:col-span-1">
                 <div className="font-mono text-[11px] text-ink-dim">峰值区间</div>
-                <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-status-limited">
+                <div className="mt-1 whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-status-limited">
                   {data.peakRange}
                 </div>
-                <div className="font-mono text-[11px] text-ink-muted">{data.span}</div>
+                <div className="whitespace-nowrap font-mono text-[11px] text-ink-muted">
+                  {data.span}
+                </div>
               </div>
             </div>
 
             <div className="space-y-2.5 border-t border-line-subtle pt-4 font-mono text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-ink-dim">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-ink-dim">
                   <CalendarClock className="h-3.5 w-3.5" /> 下次议息会议
                 </span>
-                <span className="font-semibold tabular-nums text-ink">
+                <span className="whitespace-nowrap font-semibold tabular-nums text-ink">
                   {data.nextMeeting || '待维护'}
                   {data.nextMeetingDays !== null && (
                     <span className="ml-1.5 font-normal text-ink-muted">
@@ -141,9 +147,9 @@ export function FedCycleSection({
                 </span>
               </div>
               {data.effr && (
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span className="text-ink-dim">纽约联储有效利率（{data.effr.date}）</span>
-                  <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-ink">
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold tabular-nums text-ink">
                     {data.effr.rate.toFixed(2)}%
                     {data.effr.state === 'in' ? (
                       <CheckCircle2 className="h-3.5 w-3.5 text-loss" />
@@ -191,14 +197,14 @@ export function FedCycleSection({
             )}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse font-mono text-xs tabular-nums">
+            <table className="w-full border-collapse whitespace-nowrap font-mono text-xs tabular-nums">
               <thead>
                 <tr className="border-b border-line-subtle bg-bg/40 text-xs text-ink-dim">
-                  <th className="px-4 py-2.5 text-left font-normal">序号</th>
+                  <th className="px-3 py-2.5 text-left font-normal sm:px-4">序号</th>
                   <th className="px-3 py-2.5 text-left font-normal">生效日期</th>
                   <th className="px-3 py-2.5 text-left font-normal">方向</th>
                   <th className="px-3 py-2.5 text-right font-normal">调整幅度</th>
-                  <th className="px-4 py-2.5 text-right font-normal">调整后目标区间</th>
+                  <th className="px-3 py-2.5 text-right font-normal sm:px-4">调整后目标区间</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-subtle">
@@ -210,7 +216,7 @@ export function FedCycleSection({
                       key={`${m.date}-${seq}`}
                       className="transition-colors hover:bg-surface-hover/80"
                     >
-                      <td className="px-4 py-2.5 text-ink-dim">{seq}</td>
+                      <td className="px-3 py-2.5 text-ink-dim sm:px-4">{seq}</td>
                       <td className="px-3 py-2.5 text-ink-2">{m.date}</td>
                       <td className="px-3 py-2.5">
                         <span
