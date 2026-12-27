@@ -12,6 +12,12 @@
   --pet-mecha-outline: #1b2538;
   --pet-mecha-glow: rgba(68, 250, 255, 0.42);
 
+  --pet-luffy-cloud-light: rgb(255 251 244);
+  --pet-luffy-haki: rgb(39 22 35);
+  --pet-luffy-haki-edge: rgb(166 63 74);
+  --pet-luffy-skin: rgb(242 135 116);
+  --pet-luffy-skin-hi: rgb(255 218 186);
+
   /* Luffy theme-adaptive ink & aura tokens (dark default) */
   --pet-luffy-outline: #1f1412;
   --pet-luffy-g5-outline: #3f2b68;

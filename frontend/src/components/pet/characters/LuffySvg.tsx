@@ -1,5 +1,6 @@
-import { memo, useEffect, useId, useRef, useState } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PetActionId, PetCharacterRenderProps, PetFormId, PetSkillId } from '../types';
+import { drawPunch, drawSteam, type Ink, punchMotion, readInk } from './luffyPunch';
 import {
   LUFFY_ALL_SPRITE_KEYS,
   LUFFY_FORM_PRELOAD,
@@ -11,11 +12,9 @@ import {
 // Keep soles planted cleanly at POSE_FLOOR (74) to match Astro-Bot ground alignment.
 const POSE_FLOOR = 74;
 const GROUND_Y = 77.5;
-// Logical SVG coordinate canvas size centered on Luffy (originX = 140 -> SVG x=34, floorY = 209.5 -> SVG y=77.5)
-const CANVAS_SVG_W = 280;
+// The larger backing store is only needed during a punch, including downward strikes.
 const CANVAS_SVG_H = 210;
-const CANVAS_ORIGIN_X = CANVAS_SVG_W / 2;
-const CANVAS_FLOOR_Y = CANVAS_SVG_H - (78 - GROUND_Y);
+const usePaintEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
@@ -105,113 +104,92 @@ const SKILL_SPRITE_MAP: Record<PetSkillId, LuffySpriteKey> = {
   'luffy-g5-toon-pop': 'f3-toon-pop',
 };
 
-/**
- * Maps normalized progress [0..1] to a CONTINUOUS floating-point frame cursor [0..5.99]
- * so the 60 FPS canvas engine smoothly cross-blends adjacent keyframes AND loops active
- * peak beats (chewing, steam surge, 16 FPS punch barrages, bounce, dancing) without 2 FPS freezes.
- */
-function resolveSkillFramePos(
-  skillId: PetSkillId,
-  t: number
-): { pos: number; loopStart?: number; loopLen?: number } {
+// Pose changes are cuts. Continuous weight shifts and the articulated arm run
+// on the same simulation timeline, independent of the number of drawings.
+function resolveSkillFramePos(skillId: PetSkillId, t: number): number {
   const p = clamp(t);
   switch (skillId) {
     case 'luffy-g2-jet-pistol':
-    case 'luffy-g4-kong-organ': {
-      // Crisp wind-up (0->1) -> blistering ~16 FPS multi-punch barrage cycling 2->3->4 -> recoil (5)
-      if (p < 0.1) return { pos: (p / 0.1) * 1.0 };
-      if (p < 0.18) return { pos: 1.0 + ((p - 0.1) / 0.08) * 1.0 };
-      if (p < 0.86) {
-        const beat = ((p - 0.18) / 0.68) * 14;
-        return { pos: 2 + (beat % 3), loopStart: 2, loopLen: 3 };
-      }
-      return { pos: 4 + ((p - 0.86) / 0.14) * 1.4 };
-    }
+    case 'luffy-g4-kong-organ':
+      return p < 0.13 ? 0 : p < 0.2 ? 1 : p < 0.88 ? 2 + (Math.floor((p - 0.2) * 12) % 3) : 5;
     case 'luffy-eat-meat': {
       // Grab meat (0->1) -> lively rhythmic chewing loop (2->3->2->3) -> bone happy rub (4->5)
-      if (p < 0.22) return { pos: (p / 0.22) * 2.0 };
+      if (p < 0.22) return (p / 0.22) * 2.0;
       if (p < 0.72) {
         const chew = ((p - 0.22) / 0.5) * 6;
-        return { pos: 2 + (chew % 2), loopStart: 2, loopLen: 2 };
+        return 2 + (chew % 2);
       }
-      return { pos: 4 + ((p - 0.72) / 0.28) * 1.4 };
+      return 4 + ((p - 0.72) / 0.28) * 1.4;
     }
     case 'luffy-g2-steam': {
-      // Crouch (0->1) -> pink flush & billowing steam surge (2->3->4->2->3) -> upright (5)
-      if (p < 0.24) return { pos: (p / 0.24) * 2.0 };
-      if (p < 0.78) {
-        const surge = ((p - 0.24) / 0.54) * 5;
-        return { pos: 2 + (surge % 3), loopStart: 2, loopLen: 3 };
-      }
-      return { pos: 4 + ((p - 0.78) / 0.22) * 1.4 };
+      // A single compression and release. Don't jump back to a crouch from the standing pose.
+      return p < 0.14 ? 0 : p < 0.28 ? 1 : p < 0.48 ? 2 : p < 0.77 ? 3 : p < 0.91 ? 4 : 5;
     }
     case 'luffy-g3-balloon': {
       // Inhale & swell (0->2) -> playful bouncing balloon loop (2->3->2->3) -> air-jet deflate & grin (4->5)
-      if (p < 0.24) return { pos: (p / 0.24) * 2.0 };
+      if (p < 0.24) return (p / 0.24) * 2.0;
       if (p < 0.74) {
         const bob = ((p - 0.24) / 0.5) * 5;
-        return { pos: 2 + (bob % 2), loopStart: 2, loopLen: 2 };
+        return 2 + (bob % 2);
       }
-      return { pos: 4 + ((p - 0.74) / 0.26) * 1.4 };
+      return 4 + ((p - 0.74) / 0.26) * 1.4;
     }
     case 'luffy-g5-drums': {
       // Clutch belly (0) -> joyful 10 FPS laughing dance loop (1->2->3->4->1->2->3->4) -> float idle (5)
-      if (p < 0.1) return { pos: (p / 0.1) * 1.0 };
+      if (p < 0.1) return (p / 0.1) * 1.0;
       if (p < 0.86) {
         const dance = ((p - 0.1) / 0.76) * 10;
-        return { pos: 1 + (dance % 4), loopStart: 1, loopLen: 4 };
+        return 1 + (dance % 4);
       }
-      return { pos: 4 + ((p - 0.86) / 0.14) * 1.4 };
+      return 4 + ((p - 0.86) / 0.14) * 1.4;
     }
     case 'luffy-g5-jump-rope': {
       // Crouch grab rubber floor (0) -> energetic continuous somersault flips (1->2->3->4) -> float (5)
-      if (p < 0.12) return { pos: (p / 0.12) * 1.0 };
+      if (p < 0.12) return (p / 0.12) * 1.0;
       if (p < 0.86) {
         const flip = ((p - 0.12) / 0.74) * 8;
-        return { pos: 1 + (flip % 4), loopStart: 1, loopLen: 4 };
+        return 1 + (flip % 4);
       }
-      return { pos: 4 + ((p - 0.86) / 0.14) * 1.4 };
+      return 4 + ((p - 0.86) / 0.14) * 1.4;
     }
     case 'luffy-g5-toon-pop': {
       // Curious -> startled -> comic popping eyeballs loop (2->3->2->3) -> cry-laugh (4) -> idle (5)
-      if (p < 0.2) return { pos: (p / 0.2) * 2.0 };
+      if (p < 0.2) return (p / 0.2) * 2.0;
       if (p < 0.68) {
         const jolt = ((p - 0.2) / 0.48) * 6;
-        return { pos: 2 + (jolt % 2), loopStart: 2, loopLen: 2 };
+        return 2 + (jolt % 2);
       }
-      return { pos: 4 + ((p - 0.68) / 0.32) * 1.4 };
+      return 4 + ((p - 0.68) / 0.32) * 1.4;
     }
     case 'luffy-g5-lightning': {
       // Synced 1:1 with LuffyStageVfx thunderclouds -> sky bolt catch -> flex -> aim -> diagonal hurl -> settle
-      if (p < 0.2) return { pos: (p / 0.2) * 1.0 };
-      if (p < 0.44) return { pos: 1.0 + ((p - 0.2) / 0.24) * 1.0 };
-      if (p < 0.58) return { pos: 2.0 + ((p - 0.44) / 0.14) * 1.0 };
-      if (p < 0.68) return { pos: 3.0 + ((p - 0.58) / 0.1) * 1.0 };
-      if (p < 0.88) return { pos: 4.0 + ((p - 0.68) / 0.2) * 0.65 };
-      return { pos: 4.65 + ((p - 0.88) / 0.12) * 0.8 };
+      if (p < 0.2) return (p / 0.2) * 1.0;
+      if (p < 0.44) return 1.0 + ((p - 0.2) / 0.24) * 1.0;
+      if (p < 0.58) return 2.0 + ((p - 0.44) / 0.14) * 1.0;
+      if (p < 0.68) return 3.0 + ((p - 0.58) / 0.1) * 1.0;
+      if (p < 0.88) return 4.0 + ((p - 0.68) / 0.2) * 0.65;
+      return 4.65 + ((p - 0.88) / 0.12) * 0.8;
     }
     case 'luffy-g5-bajrang': {
-      if (p < 0.15) return { pos: (p / 0.15) * 1.0 };
-      if (p < 0.32) return { pos: 1.0 + ((p - 0.15) / 0.17) * 1.0 };
-      if (p < 0.52) return { pos: 2.0 + ((p - 0.32) / 0.2) * 0.9 };
-      if (p < 0.64) return { pos: 2.9 + ((p - 0.52) / 0.12) * 1.1 };
-      if (p < 0.86) return { pos: 4.0 + ((p - 0.64) / 0.22) * 0.6 };
-      return { pos: 4.6 + ((p - 0.86) / 0.14) * 0.9 };
+      if (p < 0.15) return (p / 0.15) * 1.0;
+      if (p < 0.32) return 1.0 + ((p - 0.15) / 0.17) * 1.0;
+      if (p < 0.52) return 2.0 + ((p - 0.32) / 0.2) * 0.9;
+      if (p < 0.64) return 2.9 + ((p - 0.52) / 0.12) * 1.1;
+      if (p < 0.86) return 4.0 + ((p - 0.64) / 0.22) * 0.6;
+      return 4.6 + ((p - 0.86) / 0.14) * 0.9;
     }
     default: {
       // Elephant Gun / Kong Gun / Culverin / Leo Bazooka: crisp continuous 0 -> 5.4 progression
-      return { pos: p * 5.4 };
+      return p * 5.4;
     }
   }
 }
 
 interface ResolvedPose {
   key: LuffySpriteKey;
-  framePos: number;
   frameIdx: number;
-  loop: boolean;
-  loopStart?: number;
-  loopLen?: number;
+  steam?: number;
+  punch?: ReturnType<typeof punchMotion>;
   tx: number;
   ty: number;
   rot: number;
@@ -235,9 +213,7 @@ function resolvePose(
   const t = clamp(progress);
   let key: LuffySpriteKey = form === 3 ? 'f3-idle' : form === 2 ? 'f2-idle' : 'f1-idle';
   let framePos = 0;
-  let loop = false;
-  let loopStart: number | undefined;
-  let loopLen: number | undefined;
+  let punch: ReturnType<typeof punchMotion>;
   let tx = 0;
   let ty = 0;
   let rot = 0;
@@ -271,7 +247,6 @@ function resolvePose(
     const stepPx = spec.strideStepPx ?? 9.5;
     const rawStep = Math.max(0, distance) / stepPx;
     framePos = rawStep % spec.frames;
-    loop = true;
     const phase = framePos / spec.frames;
     dustPhase = rawStep;
     if (form === 1) {
@@ -285,36 +260,37 @@ function resolvePose(
       ty = -arc * 10.5;
       sx = 1.06 - arc * 0.11;
       sy = 0.94 + arc * 0.11;
-      rot = 2.4 * Math.cos(phase * Math.PI);
+      rot = 2.4 * Math.cos(phase * Math.PI * 2);
     } else {
       ty = -3.2 - Math.sin(phase * Math.PI * 2) * 2.8;
       rot = 3.8;
     }
   } else if (action === 'skill' && skillId) {
     key = SKILL_SPRITE_MAP[skillId];
-    const resolved = resolveSkillFramePos(skillId, t);
-    framePos = resolved.pos;
-    if (resolved.loopStart !== undefined && resolved.loopLen !== undefined) {
-      loop = true;
-      loopStart = resolved.loopStart;
-      loopLen = resolved.loopLen;
-    }
-    // 60 FPS continuous anime kinetic motion layered over the multi-frame art
-    if (skillId === 'luffy-g2-jet-pistol' || skillId === 'luffy-g4-kong-organ') {
-      if (t > 0.16 && t < 0.86) {
-        tx = 3.2 + Math.sin(t * 130) * 1.8;
-        ty = Math.cos(t * 95) * 1.1;
+    framePos = resolveSkillFramePos(skillId, t);
+    punch = punchMotion(key, t);
+    if (punch) {
+      const { reach, windup, recoil, rig } = punch;
+      const load = windup * (1 - 0.06 * Math.sin(t * 42));
+      tx = -6 * load + (rig.beats ? 5 : 11) * reach - 4 * recoil;
+      ty = rig.slam ? -6 * load + 3 * reach : 0;
+      rot = -5 * load + 3 * reach;
+      sx = 1 - 0.07 * load + 0.045 * reach;
+      sy = 1 + 0.04 * load - 0.035 * reach;
+      if (punch.returning && !punch.active && !rig.beats) {
+        // Return to the relaxed pose without flashing a second baked-in punch.
+        const settle = Math.sin(Math.PI * seg(t, 0.84, 1));
+        sy -= 0.065 * settle;
+        sx += 0.045 * settle;
+        tx -= 3 * settle;
       }
-    } else if (skillId === 'luffy-g3-gigant-pistol') {
-      const swing = smoothstep(seg(t, 0.44, 0.62)) * (1 - smoothstep(seg(t, 0.84, 0.98)));
-      tx = swing * 6.5 + (t > 0.56 && t < 0.82 ? Math.sin(t * 135) * 1.2 : 0);
-      sx = 1 + swing * 0.04;
-    } else if (skillId === 'luffy-g4-kong-gun' || skillId === 'luffy-g4-leo-bazooka') {
-      const coil = smoothstep(seg(t, 0.12, 0.34)) * (1 - smoothstep(seg(t, 0.34, 0.42)));
-      const blast = smoothstep(seg(t, 0.36, 0.52)) * (1 - smoothstep(seg(t, 0.78, 0.96)));
-      tx = -coil * 3.8 + blast * 7.5 + (coil > 0.3 ? Math.sin(t * 160) * 1.1 : 0);
-      sx = 1 - coil * 0.05 + blast * 0.05;
-      sy = 1 + coil * 0.04 - blast * 0.03;
+    } else if (skillId === 'luffy-g2-steam') {
+      const crouch = smoothstep(seg(t, 0, 0.14)) - smoothstep(seg(t, 0.14, 0.22));
+      const pump = Math.sin(t * Math.PI * 10) * Math.sin(Math.PI * seg(t, 0.18, 0.82));
+      const rise = smoothstep(seg(t, 0.7, 0.84)) - smoothstep(seg(t, 0.84, 1));
+      sy = 1 + crouch * (t < 0.14 ? -0.15 : 0.11) + pump * 0.043 + rise * 0.07;
+      sx = 1 + crouch * 0.09 - pump * 0.03 - rise * 0.04;
+      rot = pump * 1.6;
     } else if (skillId === 'luffy-g3-balloon') {
       const swell = Math.sin(Math.PI * seg(t, 0.18, 0.84));
       const squish = Math.sin(t * Math.PI * 10) * swell;
@@ -331,10 +307,6 @@ function resolvePose(
       const hurl = smoothstep(seg(t, 0.68, 0.82)) * (1 - smoothstep(seg(t, 0.88, 0.99)));
       tx = -aim * 3.5 + hurl * 7;
       rot = -aim * 6 + hurl * 7;
-    } else if (skillId === 'luffy-g5-bajrang') {
-      const plunge = smoothstep(seg(t, 0.54, 0.72)) * (1 - smoothstep(seg(t, 0.86, 0.99)));
-      tx = plunge * 6 + (t > 0.66 && t < 0.86 ? Math.sin(t * 145) * 1.4 : 0);
-      ty = -smoothstep(seg(t, 0.15, 0.52)) * 6 + plunge * 5;
     } else if (skillId === 'luffy-g5-toon-pop' && t > 0.2 && t < 0.68) {
       tx = Math.sin(t * 150) * 1.4;
       sy = 1 + Math.sin(t * 90) * 0.03;
@@ -344,10 +316,9 @@ function resolvePose(
       rot = chomp * 1.8;
     }
   } else {
-    // True 60 FPS animated idle (breathing / Boundman elastic bounce / Gear 5 buoyant float)
+    // Breathing, elastic bounce and buoyant float are time-based.
     key = form === 3 ? 'f3-idle' : form === 2 ? 'f2-idle' : 'f1-idle';
     const spec = LUFFY_SPRITES[key];
-    loop = true;
     const fps = spec.idleFps ?? 4.5;
     framePos = (idleSec * fps) % spec.frames;
     if (form === 1) {
@@ -372,11 +343,9 @@ function resolvePose(
   const frameIdx = Math.max(0, Math.min(spec.frames - 1, Math.floor(framePos)));
   return {
     key,
-    framePos,
     frameIdx,
-    loop,
-    loopStart,
-    loopLen,
+    steam: key === 'f1-g2-steam' ? t : undefined,
+    punch,
     tx,
     ty,
     rot,
@@ -387,46 +356,25 @@ function resolvePose(
   };
 }
 
-function drawBlendedStrip(
+function drawPose(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   spec: LuffySpriteSpec,
   pose: ResolvedPose,
-  alpha: number,
-  svgScale: number,
   tilt: number,
   squashScaleX: number,
   squashScaleY: number,
-  reduced: boolean
+  reduced: boolean,
+  span: number,
+  ink: Ink
 ) {
-  if (alpha <= 0.01) return;
   const renderH = spec.height;
   const renderW = (renderH * spec.frameW) / spec.frameH;
   const anchorX = spec.anchorX ?? 0.5;
   const drawX = -renderW * anchorX;
   const drawY = -renderH + (spec.floorOffset ?? 0);
 
-  const floorIdx = Math.max(0, Math.min(spec.frames - 1, Math.floor(pose.framePos)));
-  const frac = pose.framePos - Math.floor(pose.framePos);
-  let nextIdx = floorIdx;
-  if (pose.loop) {
-    if (pose.loopStart !== undefined && pose.loopLen !== undefined) {
-      const offset = (floorIdx - pose.loopStart + pose.loopLen) % pose.loopLen;
-      nextIdx = pose.loopStart + ((offset + 1) % pose.loopLen);
-    } else {
-      nextIdx = (floorIdx + 1) % spec.frames;
-    }
-  } else {
-    nextIdx = Math.min(spec.frames - 1, floorIdx + 1);
-  }
-
-  // Keep each drawn keyframe 100% crisp for 50% of its beat, then optically cross-blend into next frame
-  const blend = !reduced && nextIdx !== floorIdx ? smoothstep(seg(frac, 0.5, 1.0)) : 0;
-
   ctx.save();
-  ctx.translate(CANVAS_ORIGIN_X * svgScale, CANVAS_FLOOR_Y * svgScale);
-  ctx.scale(svgScale, svgScale);
-
   // Chassis bounce squash & flight tilt (matching SVG coordinate transforms)
   if (squashScaleX !== 1 || squashScaleY !== 1) {
     ctx.scale(squashScaleX, squashScaleY);
@@ -457,8 +405,8 @@ function drawBlendedStrip(
       const py = -3 - p * 12;
       const r = 3.2 + p * 4.5;
       ctx.save();
-      ctx.globalAlpha = alpha * (1 - p) * 0.34;
-      ctx.fillStyle = '#e2e8f0';
+      ctx.globalAlpha = (1 - p) * 0.34;
+      ctx.fillStyle = ink.light;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
@@ -466,36 +414,14 @@ function drawBlendedStrip(
     }
   }
 
-  if (blend > 0.01) {
-    ctx.globalAlpha = alpha * (1 - blend * 0.5);
-    ctx.drawImage(
-      img,
-      floorIdx * spec.frameW,
-      0,
-      spec.frameW,
-      spec.frameH,
-      drawX,
-      drawY,
-      renderW,
-      renderH
-    );
-    ctx.globalAlpha = alpha * blend;
-    ctx.drawImage(
-      img,
-      nextIdx * spec.frameW,
-      0,
-      spec.frameW,
-      spec.frameH,
-      drawX,
-      drawY,
-      renderW,
-      renderH
-    );
+  if (pose.steam !== undefined && !reduced) drawSteam(ctx, ink, pose.steam);
+  if (pose.punch?.active && !reduced) {
+    drawPunch(ctx, img, spec, pose.punch, span, ink);
   } else {
-    ctx.globalAlpha = alpha;
     ctx.drawImage(
       img,
-      floorIdx * spec.frameW,
+      (pose.punch?.returning && !pose.punch.active && !reduced ? spec.frames - 1 : pose.frameIdx) *
+        spec.frameW,
       0,
       spec.frameW,
       spec.frameH,
@@ -517,6 +443,7 @@ export const LuffySvg = memo(function LuffySvg({
   transformTo,
   y,
   petHeight,
+  forwardSpace = 320,
   progress,
   distance = 0,
   reduced = false,
@@ -533,9 +460,6 @@ export const LuffySvg = memo(function LuffySvg({
 
   const compactSleep = action === 'sleep' && petHeight <= 40;
   const svgScale = petHeight / 78;
-  const canvasCssW = Math.round(CANVAS_SVG_W * svgScale);
-  const canvasCssH = Math.round(CANVAS_SVG_H * svgScale);
-
   // Deterministic SSR & attribute pose snapshot
   const staticPose = resolvePose(
     form,
@@ -549,267 +473,108 @@ export const LuffySvg = memo(function LuffySvg({
     transformTo
   );
   const spec = LUFFY_SPRITES[staticPose.key];
+  const wide = Boolean(staticPose.punch && !reduced);
+  const canvasW = wide ? 760 : 280;
+  const extra = wide ? 50 : 0;
+  const canvasCssW = Math.round(canvasW * svgScale);
+  const canvasCssH = Math.round((CANVAS_SVG_H + extra * 2) * svgScale);
   const renderH = compactSleep ? 68 : spec.height;
   const renderW = (renderH * spec.frameW) / spec.frameH;
   const anchorX = spec.anchorX ?? 0.5;
   const imgX = 34 - renderW * anchorX;
   const imgY = POSE_FLOOR - renderH + (compactSleep ? 4 : (spec.floorOffset ?? 0));
 
-  // Keep latest props in a ref so the 60 FPS canvas loop runs smoothly with zero teardown/restart
-  const propsRef = useRef({
-    action,
-    direction,
-    form,
-    skillId,
-    transformFrom,
-    transformTo,
-    petHeight,
-    progress,
-    distance,
-    reduced,
-    tilt,
-    bounceX,
-    bounceY,
-  });
-  propsRef.current = {
-    action,
-    direction,
-    form,
-    skillId,
-    transformFrom,
-    transformTo,
-    petHeight,
-    progress,
-    distance,
-    reduced,
-    tilt,
-    bounceX,
-    bounceY,
-  };
-
-  // Eagerly preload & GPU-decode all 25 Luffy strips so NO action/transform ever shows blank!
   useEffect(() => {
-    if (action === 'sleep') return;
-    warmAllLuffyStrips(form);
+    if (action !== 'sleep') warmAllLuffyStrips(form);
   }, [action, form]);
 
-  // Persistent 60 FPS GPU-accelerated Canvas renderer with sub-frame cross-blend & 170ms action morph
-  useEffect(() => {
-    if (compactSleep) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  const lastReady = useRef<ResolvedPose | null>(null);
+  const painted = useRef(false);
+  const inkCache = useRef<{ theme: string | undefined; ink: Ink } | null>(null);
 
-    let disposed = false;
-    let rafId = 0;
-    let paintedOnce = false;
-    const originMs = performance.now();
-    let lastReadyPose: ResolvedPose | null = null;
-    let outgoing: { pose: ResolvedPose; startedAt: number } | null = null;
-    let activeKey: LuffySpriteKey | null = null;
-
-    const resizeBacking = (heightPx: number) => {
-      const scale = heightPx / 78;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.max(1, Math.round(CANVAS_SVG_W * scale * dpr));
-      const h = Math.max(1, Math.round(CANVAS_SVG_H * scale * dpr));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      return { scale, dpr };
-    };
-
-    const paint = (now: number) => {
-      if (disposed) return;
-      const p = propsRef.current;
-      const idleSec = p.reduced ? 0 : (now - originMs) / 1000;
-      const targetPose = resolvePose(
-        p.form,
-        p.action,
-        p.direction,
-        p.progress,
-        p.distance,
-        idleSec,
-        p.skillId,
-        p.transformFrom,
-        p.transformTo
-      );
-
-      const targetEntry = ensureStrip(targetPose.key, () => {
-        if (!disposed && !rafId) paint(performance.now());
-      });
-
-      // Bulletproof no-blank guarantee: if target PNG is still decoding, keep showing last ready pose
-      const drawPose = targetEntry?.ready ? targetPose : lastReadyPose;
-      const drawEntry = drawPose ? stripCache.get(drawPose.key) : null;
-      if (!drawPose || !drawEntry?.ready) return;
-
-      // Detect smooth action-to-action strip switch (170ms seamless morph, disabled under reduced-motion)
-      if (activeKey && activeKey !== drawPose.key && lastReadyPose && !p.reduced) {
-        outgoing = { pose: { ...lastReadyPose }, startedAt: now };
-      }
-      activeKey = drawPose.key;
-      lastReadyPose = drawPose;
-
-      const { scale, dpr } = resizeBacking(p.petHeight);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, CANVAS_SVG_W * scale, CANVAS_SVG_H * scale);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-
-      const sxBounce = rebound(p.bounceX);
-      const syBounce = rebound(p.bounceY);
-      const chassisSx = 1 - 0.19 * sxBounce + 0.11 * syBounce;
-      const chassisSy = 1 - 0.19 * syBounce + 0.11 * sxBounce;
-
-      let incomingAlpha = 1;
-      if (outgoing && !p.reduced) {
-        const u = smoothstep(clamp((now - outgoing.startedAt) / 170));
-        if (u >= 1) {
-          outgoing = null;
-        } else {
-          const outEntry = stripCache.get(outgoing.pose.key);
-          if (outEntry?.ready) {
-            drawBlendedStrip(
-              ctx,
-              outEntry.img,
-              LUFFY_SPRITES[outgoing.pose.key],
-              outgoing.pose,
-              1 - u,
-              scale,
-              p.tilt,
-              chassisSx,
-              chassisSy,
-              true
-            );
-          }
-          incomingAlpha = Math.max(0.18, u);
-        }
-      } else {
-        outgoing = null;
-      }
-
-      drawBlendedStrip(
-        ctx,
-        drawEntry.img,
-        LUFFY_SPRITES[drawPose.key],
-        drawPose,
-        incomingAlpha,
-        scale,
-        p.tilt,
-        chassisSx,
-        chassisSy,
-        p.reduced
-      );
-
-      if (!paintedOnce) {
-        paintedOnce = true;
-        setCanvasReady(true);
-      }
-    };
-
-    const loop = (now: number) => {
-      rafId = 0;
-      if (disposed) return;
-      paint(now);
-      const p = propsRef.current;
-      if (!document.hidden && !p.reduced && p.action !== 'sleep') {
-        rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    const startLoop = () => {
-      if (disposed || rafId) return;
-      paint(performance.now());
-      const p = propsRef.current;
-      if (!document.hidden && !p.reduced && p.action !== 'sleep') {
-        rafId = requestAnimationFrame(loop);
-      }
-    };
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-      } else {
-        startLoop();
-      }
-    };
-
-    document.addEventListener('visibilitychange', onVisibility);
-    startLoop();
-
-    return () => {
-      disposed = true;
-      document.removeEventListener('visibilitychange', onVisibility);
-      if (rafId) cancelAnimationFrame(rafId);
-      setCanvasReady(false);
-    };
-  }, [compactSleep, reduced, action === 'sleep']);
-
-  // Trigger an immediate paint whenever static reduced-motion/sleep props change
-  useEffect(() => {
-    if (compactSleep || (!reduced && action !== 'sleep')) return;
+  // SitePet owns the walk/skill/transform clock. Paint those poses in the same
+  // commit as the stage and speech bubble. Only ambient poses need a local RAF.
+  usePaintEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const pose = resolvePose(
-      form,
-      action,
-      direction,
-      progress,
-      distance,
-      0,
-      skillId,
-      transformFrom,
-      transformTo
-    );
-    const draw = () => {
+    if (!canvas || !ctx || compactSleep || svgScale <= 0) {
+      painted.current = false;
+      setCanvasReady(false);
+      return;
+    }
+    const ambient = !reduced && (action === 'idle' || action === 'dragged' || action === 'dizzy');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(canvasCssW * dpr));
+    const h = Math.max(1, Math.round(canvasCssH * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const theme = document.documentElement.dataset.theme;
+    if (!inkCache.current || inkCache.current.theme !== theme) {
+      inkCache.current = { theme, ink: readInk(canvas) };
+    }
+    const { ink } = inkCache.current;
+    const span = Math.max(0, (forwardSpace - 22) / svgScale);
+    let frame = 0;
+    const paint = (now: number) => {
+      const target = ambient
+        ? resolvePose(form, action, direction, progress, distance, now / 1000)
+        : staticPose;
+      if (stripCache.get(target.key)?.ready) lastReady.current = target;
+      const pose = lastReady.current;
+      if (!pose) return;
       const entry = stripCache.get(pose.key);
       if (!entry?.ready) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.max(1, Math.round(CANVAS_SVG_W * svgScale * dpr));
-      const h = Math.max(1, Math.round(CANVAS_SVG_H * svgScale * dpr));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, CANVAS_SVG_W * svgScale, CANVAS_SVG_H * svgScale);
-      drawBlendedStrip(
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, w, h);
+      ctx.setTransform(
+        dpr * svgScale,
+        0,
+        0,
+        dpr * svgScale,
+        w / 2,
+        h - (extra + 0.5) * dpr * svgScale
+      );
+      const bx = rebound(bounceX);
+      const by = rebound(bounceY);
+      drawPose(
         ctx,
         entry.img,
         LUFFY_SPRITES[pose.key],
         pose,
-        1,
-        svgScale,
         tilt,
-        1,
-        1,
-        true
+        1 - 0.19 * bx + 0.11 * by,
+        1 - 0.19 * by + 0.11 * bx,
+        reduced,
+        span,
+        ink
       );
-      setCanvasReady(true);
+      if (!painted.current) {
+        painted.current = true;
+        setCanvasReady(true);
+      }
     };
-    const entry = ensureStrip(pose.key, draw);
-    if (entry?.ready) draw();
-  }, [
-    compactSleep,
-    reduced,
-    action,
-    form,
-    direction,
-    progress,
-    distance,
-    skillId,
-    transformFrom,
-    transformTo,
-    svgScale,
-    tilt,
-  ]);
+    const onReady = () => paint(performance.now());
+    const entry = ensureStrip(staticPose.key, onReady);
+    const loop = (now: number) => {
+      paint(now);
+      frame = requestAnimationFrame(loop);
+    };
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      if (document.hidden) return;
+      if (ambient) loop(performance.now());
+      else paint(performance.now());
+    };
+    sync();
+    if (ambient || document.hidden) document.addEventListener('visibilitychange', sync);
+    return () => {
+      entry?.listeners.delete(onReady);
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  });
 
   const altitude = (y * 78) / petHeight;
   const shadow = 1 / (1 + y / 130);
@@ -967,7 +732,7 @@ export const LuffySvg = memo(function LuffySvg({
           style={{
             position: 'absolute',
             left: '50%',
-            bottom: 0,
+            bottom: -extra * svgScale,
             width: canvasCssW,
             height: canvasCssH,
             transform: 'translateX(-50%)',

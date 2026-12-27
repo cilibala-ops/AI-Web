@@ -143,6 +143,7 @@ export interface PetCharacterRenderProps {
   petHeight: number;
   progress: number;
   distance?: number;
+  forwardSpace?: number;
   reduced?: boolean;
   thrusterActive: boolean;
   jetpackVariant?: PetJetpackVariant;

@@ -48,7 +48,8 @@ export function PetSpeechBubble({
         ? 8
         : 0;
 
-  const preferredBottom = y + petHeight + 10 + crownOffset;
+  const clearance = skillId === 'luffy-g5-bajrang' ? 72 : skillId === 'luffy-g4-culverin' ? 24 : 0;
+  const preferredBottom = y + petHeight + 10 + crownOffset + (clearance * petHeight) / 78;
   const bottom = Math.min(preferredBottom, Math.max(12, viewport.height - 76));
 
   return (

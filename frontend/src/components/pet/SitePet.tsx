@@ -695,6 +695,9 @@ export default function SitePet() {
               petHeight={petHeight}
               progress={activeProgress}
               distance={walkDistance}
+              forwardSpace={
+                (pet.direction === 'left' ? pet.x : width - pet.x - petWidth) + petWidth / 2
+              }
               reduced={reduced}
               bounceX={pet.bounceX?.elapsed}
               bounceY={pet.bounceY?.elapsed}
@@ -704,20 +707,26 @@ export default function SitePet() {
               thrusterActive={pet.thrusterActive}
             />
           </button>
-          {isLuffy && !reduced && (pet.action === 'skill' || pet.action === 'transform') && (
-            <LuffyStageVfx
-              action={pet.action}
-              form={pet.form}
-              skillId={pet.skillId}
-              transformFrom={pet.transformFrom}
-              transformTo={pet.transformTo}
-              direction={pet.direction}
-              x={pet.x}
-              y={pet.y}
-              progress={activeProgress}
-              viewport={viewport}
-            />
-          )}
+          {isLuffy &&
+            !reduced &&
+            (pet.action === 'transform' ||
+              (pet.action === 'skill' &&
+                (pet.form === 3 ||
+                  pet.skillId === 'luffy-eat-meat' ||
+                  pet.skillId === 'luffy-g3-balloon'))) && (
+              <LuffyStageVfx
+                action={pet.action}
+                form={pet.form}
+                skillId={pet.skillId}
+                transformFrom={pet.transformFrom}
+                transformTo={pet.transformTo}
+                direction={pet.direction}
+                x={pet.x}
+                y={pet.y}
+                progress={activeProgress}
+                viewport={viewport}
+              />
+            )}
           {menu ? (
             <PetActionMenu
               showTerminal={!pathname.startsWith('/admin')}

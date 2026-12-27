@@ -90,21 +90,10 @@ export const LuffyStageVfx = memo(function LuffyStageVfx({
           <stop offset=".4" stopColor="#fde047" stopOpacity=".65" />
           <stop offset="1" stopColor="#f59e0b" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id={id + '-haki-blast'}>
-          <stop stopColor="#ffffff" stopOpacity=".9" />
-          <stop offset=".35" stopColor="#f43f5e" stopOpacity=".65" />
-          <stop offset=".75" stopColor="#1e1b4b" stopOpacity=".3" />
-          <stop offset="1" stopColor="#1e1b4b" stopOpacity="0" />
-        </radialGradient>
         <radialGradient id={id + '-nika-sun'}>
           <stop stopColor="#fef08a" stopOpacity=".42" />
           <stop offset=".5" stopColor="#c084fc" stopOpacity=".22" />
           <stop offset="1" stopColor="#c084fc" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={id + '-steam-puff'}>
-          <stop stopColor="#ffffff" stopOpacity=".85" />
-          <stop offset=".65" stopColor="#e2e8f0" stopOpacity=".45" />
-          <stop offset="1" stopColor="#cbd5e1" stopOpacity="0" />
         </radialGradient>
       </defs>
 
@@ -114,7 +103,7 @@ export const LuffyStageVfx = memo(function LuffyStageVfx({
           id={id}
           cx={cx}
           headY={headY}
-          bodyY={bodyY}
+          scale={petHeight / 78}
           floorY={floorY}
           width={width}
           height={height}
@@ -129,7 +118,6 @@ export const LuffyStageVfx = memo(function LuffyStageVfx({
           id={id}
           cx={cx}
           headY={headY}
-          floorY={floorY}
           width={width}
           height={height}
           dir={dir}
@@ -152,30 +140,6 @@ export const LuffyStageVfx = memo(function LuffyStageVfx({
         <ToonShockVfx cx={cx} bodyY={bodyY} t={t} />
       )}
 
-      {/* --- Gear 4: 猿王枪 / 群鸦炮 / 大蛇炮 / 狮子火箭炮 (Full-reach shockwave cannons & zigzag beams!) --- */}
-      {action === 'skill' && skillId === 'luffy-g4-kong-gun' && (
-        <DirectionalShockwaveVfx id={id} cx={cx} bodyY={bodyY} dir={dir} t={t} variant="kong" />
-      )}
-      {action === 'skill' && skillId === 'luffy-g4-kong-organ' && (
-        <BarrageImpactVfx id={id} cx={cx} bodyY={bodyY} dir={dir} t={t} color="#f43f5e" />
-      )}
-      {action === 'skill' && skillId === 'luffy-g4-culverin' && (
-        <CulverinTrailVfx id={id} cx={cx} bodyY={bodyY} dir={dir} t={t} />
-      )}
-      {action === 'skill' && skillId === 'luffy-g4-leo-bazooka' && (
-        <DirectionalShockwaveVfx id={id} cx={cx} bodyY={bodyY} dir={dir} t={t} variant="leo" />
-      )}
-
-      {/* --- Form 1: 二档蒸汽 / 喷气乱打 / 三档象枪 / 橡胶大气球 / 大口啃肉 --- */}
-      {action === 'skill' && skillId === 'luffy-g2-steam' && (
-        <Gear2SteamStageVfx id={id} cx={cx} floorY={floorY} bodyY={bodyY} t={t} />
-      )}
-      {action === 'skill' && skillId === 'luffy-g2-jet-pistol' && (
-        <BarrageImpactVfx id={id} cx={cx} bodyY={bodyY} dir={dir} t={t} color="#fb7185" />
-      )}
-      {action === 'skill' && skillId === 'luffy-g3-gigant-pistol' && (
-        <DirectionalShockwaveVfx id={id} cx={cx} bodyY={bodyY} dir={dir} t={t} variant="elephant" />
-      )}
       {action === 'skill' && skillId === 'luffy-g3-balloon' && (
         <BalloonWaveVfx cx={cx} bodyY={bodyY} floorY={floorY} t={t} />
       )}
@@ -246,7 +210,7 @@ function LightningWeatherVfx({
   id,
   cx,
   headY,
-  bodyY,
+  scale,
   floorY,
   width,
   height,
@@ -256,7 +220,7 @@ function LightningWeatherVfx({
   id: string;
   cx: number;
   headY: number;
-  bodyY: number;
+  scale: number;
   floorY: number;
   width: number;
   height: number;
@@ -277,15 +241,17 @@ function LightningWeatherVfx({
   const strikeIn = seg(t, 0.2, 0.3);
   const strikeFade = 1 - seg(t, 0.44, 0.54);
   const strikeVis = strikeIn * strikeFade;
-  const handX = cx + dir * 12;
-  const handY = headY - 6;
+  // Palm anchors on the catch, grip, wind-up and throwing drawings.
+  const [dx, dy] = t < 0.44 ? [29, -6] : t < 0.58 ? [24, 13] : t < 0.68 ? [-37, -5] : [38, 34];
+  const handX = cx + dir * dx * scale;
+  const handY = headY + dy * scale;
 
   // Held crackling lightning charge while Luffy laughs & aims diagonally down (Frames 2-3: 0.44..0.68)
   const holdVis = seg(t, 0.42, 0.5) * (1 - seg(t, 0.66, 0.72));
 
   // Blazing hurled spear plunges diagonally from Luffy's hand to the floor (Frame 4: 0.62..0.78)
-  const hurlP = easeOutCubic(seg(t, 0.62, 0.78));
-  const impactP = seg(t, 0.68, 0.98);
+  const hurlP = easeOutCubic(seg(t, 0.68, 0.76));
+  const impactP = seg(t, 0.76, 0.98);
   const impactX = clamp(cx + dir * Math.min(250, width * 0.28), 44, width - 44);
   const impactY = floorY - 6;
 
@@ -437,9 +403,9 @@ function LightningWeatherVfx({
         <g data-vfx-part="hurled-bolt" opacity={n2(1 - seg(impactP, 0.42, 0.82))}>
           {(() => {
             const x1 = lerp(handX, impactX, Math.max(0, hurlP - 0.62));
-            const y1 = lerp(bodyY - 30, impactY, Math.max(0, hurlP - 0.62));
+            const y1 = lerp(handY, impactY, Math.max(0, hurlP - 0.62));
             const x2 = lerp(handX, impactX, hurlP);
-            const y2 = lerp(bodyY - 30, impactY, hurlP);
+            const y2 = lerp(handY, impactY, hurlP);
             const mx1 = lerp(x1, x2, 0.33) + dir * 16;
             const my1 = lerp(y1, y2, 0.33) - 18;
             const mx2 = lerp(x1, x2, 0.66) - dir * 14;
@@ -532,7 +498,6 @@ function BajrangWeatherVfx({
   id,
   cx,
   headY,
-  floorY,
   width,
   height,
   dir,
@@ -541,7 +506,6 @@ function BajrangWeatherVfx({
   id: string;
   cx: number;
   headY: number;
-  floorY: number;
   width: number;
   height: number;
   dir: number;
@@ -549,8 +513,8 @@ function BajrangWeatherVfx({
 }) {
   const cloudAlpha = smooth(seg(t, 0, 0.22)) * (1 - smooth(seg(t, 0.86, 1)));
   const cloudY = clamp(Math.min(height * 0.18, headY - 250), 76, Math.max(76, headY - 150));
-  const impactX = clamp(cx + dir * 110, 48, width - 48);
-  const smashP = seg(t, 0.6, 0.96);
+
+  const smashP = seg(t, 0.61, 0.96);
   const hakiArc = t > 0.18 && t < 0.88;
 
   return (
@@ -589,35 +553,6 @@ function BajrangWeatherVfx({
               </g>
             );
           })}
-        </g>
-      )}
-      {/* Colossal ground smash shockwave */}
-      {smashP > 0.01 && smashP < 0.99 && (
-        <g opacity={n2(1 - smashP)}>
-          <circle
-            cx={n2(impactX)}
-            cy={n2(floorY - 12)}
-            r={n2(28 + easeOutCubic(smashP) * 110)}
-            fill={`url(#${id}-haki-blast)`}
-          />
-          <ellipse
-            cx={n2(impactX)}
-            cy={n2(floorY - 4)}
-            rx={n2(30 + easeOutCubic(smashP) * 155)}
-            ry={n2(8 + easeOutCubic(smashP) * 28)}
-            fill="none"
-            stroke="#f43f5e"
-            strokeWidth={n2(lerp(5, 0.9, smashP))}
-          />
-          <ellipse
-            cx={n2(impactX)}
-            cy={n2(floorY - 4)}
-            rx={n2(18 + easeOutCubic(smashP) * 110)}
-            ry={n2(5 + easeOutCubic(smashP) * 18)}
-            fill="none"
-            stroke="#fef08a"
-            strokeWidth="2"
-          />
         </g>
       )}
     </g>
@@ -753,200 +688,6 @@ function ToonShockVfx({ cx, bodyY, t }: { cx: number; bodyY: number; t: number }
       >
         ?
       </text>
-    </g>
-  );
-}
-
-function DirectionalShockwaveVfx({
-  id,
-  cx,
-  bodyY,
-  dir,
-  t,
-  variant,
-}: {
-  id: string;
-  cx: number;
-  bodyY: number;
-  dir: number;
-  t: number;
-  variant: 'kong' | 'leo' | 'elephant';
-}) {
-  const start = variant === 'elephant' ? 0.54 : 0.38;
-  const p = seg(t, start, 0.92);
-  if (p <= 0.01 || p >= 0.99) return null;
-  const travel = easeOutCubic(p) * (variant === 'elephant' ? 190 : 240);
-  const bx = cx + dir * (48 + travel);
-  const by = bodyY - 8;
-  return (
-    <g opacity={n2(1 - p)}>
-      <circle cx={n2(bx)} cy={n2(by)} r={n2(22 + p * 44)} fill={`url(#${id}-haki-blast)`} />
-      {[0, -28].map((offset, idx) => (
-        <ellipse
-          key={idx}
-          cx={n2(bx + dir * offset)}
-          cy={n2(by)}
-          rx={n2(8 + p * 18)}
-          ry={n2((variant === 'leo' ? 32 : 24) + p * 42)}
-          fill="none"
-          stroke={idx === 0 ? '#f43f5e' : '#ffffff'}
-          strokeWidth={n2(lerp(4.2, 0.8, p))}
-        />
-      ))}
-      {[-22, 0, 22].map((dy) => (
-        <line
-          key={dy}
-          x1={n2(cx + dir * 32)}
-          y1={n2(by + dy)}
-          x2={n2(bx - dir * 12)}
-          y2={n2(by + dy * 1.4)}
-          stroke="#ffffff"
-          strokeWidth="1.8"
-          opacity=".65"
-        />
-      ))}
-    </g>
-  );
-}
-
-function BarrageImpactVfx({
-  id,
-  cx,
-  bodyY,
-  dir,
-  t,
-  color,
-}: {
-  id: string;
-  cx: number;
-  bodyY: number;
-  dir: number;
-  t: number;
-  color: string;
-}) {
-  const active = seg(t, 0.18, 0.84);
-  if (active <= 0.01 || active >= 0.99) return null;
-  return (
-    <g>
-      {[0, 1, 2, 3, 4].map((i) => {
-        const phase = (t * 6.5 + i * 0.23) % 1;
-        const ix = cx + dir * (78 + i * 26 + phase * 36);
-        const iy = bodyY - 32 + ((i * 29) % 62);
-        return (
-          <g key={i} opacity={n2((1 - phase) * 0.9)}>
-            <circle
-              cx={n2(ix)}
-              cy={n2(iy)}
-              r={n2(8 + phase * 22)}
-              fill={`url(#${id}-steam-puff)`}
-            />
-            <ellipse
-              cx={n2(ix)}
-              cy={n2(iy)}
-              rx={n2(5 + phase * 10)}
-              ry={n2(11 + phase * 20)}
-              fill="none"
-              stroke={color}
-              strokeWidth="2.2"
-            />
-          </g>
-        );
-      })}
-    </g>
-  );
-}
-
-function CulverinTrailVfx({
-  id,
-  cx,
-  bodyY,
-  dir,
-  t,
-}: {
-  id: string;
-  cx: number;
-  bodyY: number;
-  dir: number;
-  t: number;
-}) {
-  const p = seg(t, 0.24, 0.88);
-  if (p <= 0.01 || p >= 0.99) return null;
-  const p0x = cx + dir * 40;
-  const p0y = bodyY - 8;
-  const p1x = cx + dir * 125;
-  const p1y = bodyY - 8;
-  const p2x = cx + dir * 125;
-  const p2y = bodyY - 96;
-  const p3x = cx + dir * 215;
-  const p3y = bodyY - 96;
-  const alpha = 1 - seg(p, 0.65, 1);
-  return (
-    <g opacity={n2(alpha)}>
-      <path
-        d={`M${n2(p0x)} ${n2(p0y)} L${n2(p1x)} ${n2(p1y)} L${n2(p2x)} ${n2(p2y)} L${n2(p3x)} ${n2(p3y)}`}
-        fill="none"
-        stroke="#f43f5e"
-        strokeWidth="4"
-        strokeDasharray="10 6"
-      />
-      {[
-        [p1x, p1y],
-        [p2x, p2y],
-      ].map(([px, py], i) => (
-        <circle
-          key={i}
-          cx={n2(px)}
-          cy={n2(py)}
-          r={n2(12 + p * 14)}
-          fill="none"
-          stroke="#facc15"
-          strokeWidth="2.4"
-        />
-      ))}
-      <circle cx={n2(p3x)} cy={n2(p3y)} r={n2(16 + p * 34)} fill={`url(#${id}-haki-blast)`} />
-    </g>
-  );
-}
-
-function Gear2SteamStageVfx({
-  id,
-  cx,
-  floorY,
-  bodyY,
-  t,
-}: {
-  id: string;
-  cx: number;
-  floorY: number;
-  bodyY: number;
-  t: number;
-}) {
-  const steam = Math.sin(Math.PI * seg(t, 0.15, 0.94));
-  if (steam <= 0.02) return null;
-  return (
-    <g opacity={n2(steam * 0.85)}>
-      <ellipse
-        cx={n2(cx)}
-        cy={n2(floorY - 4)}
-        rx={n2(36 + steam * 68)}
-        ry={n2(8 + steam * 12)}
-        fill="none"
-        stroke="#fb7185"
-        strokeWidth="2.2"
-      />
-      {[-54, -24, 18, 52].map((dx, i) => {
-        const lift = ((t * 2.2 + i * 0.25) % 1) * 110;
-        return (
-          <circle
-            key={dx}
-            cx={n2(cx + dx)}
-            cy={n2(bodyY + 24 - lift)}
-            r={n2(14 + (i % 2) * 8)}
-            fill={`url(#${id}-steam-puff)`}
-            opacity={n2(1 - lift / 110)}
-          />
-        );
-      })}
     </g>
   );
 }

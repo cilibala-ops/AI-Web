@@ -1039,6 +1039,14 @@ test('AstroBotSvg renders Proposal A articulated forms, mid-transform rigs, walk
   assert.doesNotMatch(petCss, /drop-shadow\(/);
 });
 
+const arm = {};
+vm.runInNewContext(
+  ts.transpileModule(source('components/pet/characters/luffyPunch.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText,
+  { exports: arm }
+);
+
 function loadLuffyRenderer() {
   const baseRequire = createRequire(import.meta.url);
   const spritesCode = ts.transpileModule(source('components/pet/characters/luffySprites.ts'), {
@@ -1063,7 +1071,8 @@ function loadLuffyRenderer() {
   const components = {};
   vm.runInNewContext(outputText, {
     exports: components,
-    require: (id) => (id === './luffySprites' ? spritesMod : baseRequire(id)),
+    require: (id) =>
+      id === './luffySprites' ? spritesMod : id === './luffyPunch' ? arm : baseRequire(id),
   });
   const vfxCode = ts.transpileModule(source('components/pet/characters/LuffyStageVfx.tsx'), {
     compilerOptions: {
@@ -1569,4 +1578,90 @@ test('LuffySvg renders all 25 multi-frame strips, distance-locked running, 14 sk
       `expected clamped bottom ${bottom} <= ${desktop.height - 76}`
     );
   }
+});
+
+test('all seven elastic attacks extend continuously from a fixed sleeve and retract within the viewport', () => {
+  const keys = [
+    'f1-g2-jet-pistol',
+    'f1-g3-gigant-pistol',
+    'f2-kong-gun',
+    'f2-kong-organ',
+    'f2-culverin',
+    'f2-leo-bazooka',
+    'f3-bajrang',
+  ];
+  for (const key of keys) {
+    const spec = luffySprites[key];
+    const { rig } = arm.punchMotion(key, 0);
+    const [frame, fx, fy, w, h] = rig.hand;
+    assert.ok(frame < spec.frames && fx + w <= spec.frameW && fy + h <= spec.frameH);
+    const lengths = new Set();
+    let hits = 0;
+    let lastImpact = -1;
+    for (let i = 0; i <= 500; i++) {
+      const { active, reach, impact, returning } = arm.punchMotion(key, i / 500);
+      assert.ok(reach >= 0 && reach <= 1);
+      if (!active) {
+        assert.equal(reach, 0);
+        continue;
+      }
+      if (impact >= 0 && lastImpact < 0) hits++;
+      lastImpact = impact;
+      lengths.add(reach.toFixed(3));
+      for (const span of [105, 300]) {
+        const points = arm.armPath(rig, 17, -63, span, reach, 0, returning);
+        assert.equal(points[0][0], 17);
+        assert.equal(points[0][1], -63);
+        assert.ok(points.flat().every(Number.isFinite));
+        assert.ok(points.at(-1)[0] + rig.size / 2 <= span, key);
+      }
+    }
+    assert.equal(hits, rig.beats ?? 1, key);
+    assert.ok(lengths.size > 28, key);
+    assert.equal(arm.punchMotion(key, 1).active, false);
+  }
+  assert.equal(arm.punchMotion('f1-g2-steam', 0.5), undefined);
+});
+
+test('Culverin traces both bends, Leo splits the arms, and Bajrang drops from overhead', () => {
+  const path = (key, amount, lane = 0) =>
+    arm.armPath(arm.punchMotion(key, 0.5).rig, 18, -66, 290, amount, lane);
+  const bend = 'f2-culverin';
+  assert.deepEqual(
+    [0.2, 0.55, 0.9].map((t) => path(bend, t).length),
+    [2, 3, 4]
+  );
+  for (const corner of [0.4, 0.66]) {
+    const [x, y] = path(bend, corner).at(-1);
+    const [nx, ny] = path(bend, corner + 0.0001).at(-1);
+    assert.ok(Math.hypot(nx - x, ny - y) < 0.1);
+  }
+  const palm = 'f2-leo-bazooka';
+  assert.ok(path(palm, 1, 1).at(-1)[1] - path(palm, 1, -1).at(-1)[1] >= 30);
+  assert.ok(path('f3-bajrang', 1).at(-1)[1] - path('f3-bajrang', 0).at(-1)[1] > 100);
+});
+
+test('steam builds without snapping back into a crouch and reduced motion skips the expanded canvas', () => {
+  const frames = Array.from({ length: 61 }, (_, i) =>
+    Number(
+      renderLuffy('skill', 'left', {
+        skillId: 'luffy-g2-steam',
+        progress: i / 60,
+      }).match(/data-frame="(\d+)"/)[1]
+    )
+  );
+  assert.deepEqual([...new Set(frames)], [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(
+    frames,
+    [...frames].sort((a, b) => a - b)
+  );
+  const punch = { skillId: 'luffy-g3-gigant-pistol', progress: 0.56 };
+  assert.match(renderLuffy('skill', 'left', punch), /width:760px/);
+  assert.match(renderLuffy('skill', 'left', { ...punch, reduced: true }), /width:280px/);
+});
+
+test('thrown lightning leaves the hand before the ground shock starts', () => {
+  const markup = renderLuffyVfx({ skillId: 'luffy-g5-lightning', progress: 0.72 });
+  assert.match(markup, /data-vfx-part="hurled-bolt"/);
+  assert.doesNotMatch(markup, /data-vfx-part="ground-blast"/);
 });
