@@ -934,3 +934,14 @@ test('earnings readouts distinguish zero wins from unavailable comparisons', () 
     assert.doesNotMatch(sparse, /undefined|NaN|Infinity|平时的|0 \/ 0 次/);
   }
 });
+
+test('13F consensus renders stacked mobile cards and wide-column desktop table', () => {
+  const html = render('13f');
+  assert.match(
+    html,
+    /class="stock-consensus-list divide-y divide-line-subtle overflow-hidden md:hidden"/
+  );
+  assert.match(html, /2 家机构/);
+  assert.match(html, /class="stock-table hidden md:block"/);
+  assert.match(html, /class="flex min-w-\[24rem\] flex-wrap gap-2"/);
+});

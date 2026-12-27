@@ -48,10 +48,12 @@ function HoldingCode({ ticker, cusip }: { ticker: string; cusip: string }) {
   );
 }
 
-function Action({ action }: { action: HoldingAction }) {
+function Action({ action, compact = false }: { action: HoldingAction; compact?: boolean }) {
   return (
     <span
-      className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${actionStyles[action]}`}
+      className={`inline-flex shrink-0 rounded-full border font-medium ${
+        compact ? 'px-1.5 py-px text-[11px] leading-tight' : 'px-2 py-0.5 text-xs'
+      } ${actionStyles[action]}`}
     >
       {action === 'NEW' ? '新建' : actions[action]}
     </span>
@@ -163,7 +165,7 @@ export function ManagerDetail({ manager }: { manager: StocksManager }) {
                           {h.putCall === 'PUT' ? '看跌' : '看涨'}期权
                         </span>
                       )}
-                      <span className="mt-1 block max-w-56 truncate text-xs text-ink-muted">
+                      <span className="mt-1 block max-w-36 truncate text-xs text-ink-muted sm:max-w-56">
                         {h.name}
                       </span>
                     </td>
@@ -262,7 +264,7 @@ export function Superinvestor13F() {
           </button>
         </div>
       </div>
-      <dl className="my-6 grid divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface/80 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+      <dl className="my-6 grid grid-cols-1 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface/80 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
         {[
           ['最新报告期', quarter(latest || '')],
           ['已同步机构', (data?.synced ?? 0) + ' / ' + (managers.length || 10)],
@@ -355,7 +357,70 @@ export function Superinvestor13F() {
                   真重仓共识综合持有家数、平均仓位和新建或加仓家数。
                 </span>
               </div>
-              <div className="stock-table">
+              <div className="stock-consensus-list divide-y divide-line-subtle overflow-hidden md:hidden">
+                {list.slice(0, limit).map((item, index) => (
+                  <article key={item.cusip} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <span className="mt-1 shrink-0 font-mono text-xs tabular-nums text-ink-dim">
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0">
+                          <HoldingCode ticker={item.ticker} cusip={item.cusip} />
+                          <span
+                            className="mt-1 block truncate text-xs text-ink-muted"
+                            title={item.name}
+                          >
+                            {item.name}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-line bg-surface-2/80 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink">
+                        {item.holderCount} 家机构
+                      </span>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-2 rounded-lg border border-line-subtle bg-surface-2/60 px-3 py-2 text-xs">
+                      <div>
+                        <dt className="text-[11px] text-ink-dim">平均仓位</dt>
+                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-ink">
+                          {percent(item.avgWeightPct, false)}
+                        </dd>
+                      </div>
+                      <div className="text-right">
+                        <dt className="text-[11px] text-ink-dim">合计市值</dt>
+                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-ink">
+                          {usd(item.totalValueUSD)}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {item.holders.map((h) => (
+                        <button
+                          key={h.cik}
+                          type="button"
+                          onClick={() => {
+                            setSelected(h.cik);
+                            setFromRanking(true);
+                          }}
+                          title={quarter(managers.find((m) => m.cik === h.cik)?.reportDate ?? '')}
+                          className="stock-holder-chip"
+                        >
+                          <span className="flex min-w-0 items-center justify-between gap-1">
+                            <span className="truncate text-xs font-medium text-ink-2">
+                              {h.name}
+                            </span>
+                            <Action action={h.action} compact />
+                          </span>
+                          <span className="mt-1 block font-mono text-[11px] tabular-nums text-ink-muted">
+                            仓位 {percent(h.weightPct, false)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="stock-table hidden md:block">
                 <table>
                   <thead className="bg-surface-2/80 font-mono text-xs text-ink-dim">
                     <tr>
@@ -369,7 +434,7 @@ export function Superinvestor13F() {
                   <tbody className="divide-y divide-line-subtle text-xs">
                     {list.slice(0, limit).map((item, index) => (
                       <tr key={item.cusip} className="hover:bg-surface-hover/70">
-                        <td>
+                        <td className="align-top">
                           <div className="flex items-center gap-3">
                             <span className="font-mono text-xs text-ink-dim">
                               {String(index + 1).padStart(2, '0')}
@@ -385,18 +450,21 @@ export function Superinvestor13F() {
                             </div>
                           </div>
                         </td>
-                        <td className="font-mono tabular-nums">
+                        <td className="align-top font-mono tabular-nums">
                           <strong>{item.holderCount}</strong>
                         </td>
-                        <td className="font-mono tabular-nums">
+                        <td className="align-top font-mono tabular-nums">
                           {percent(item.avgWeightPct, false)}
                         </td>
-                        <td className="font-mono tabular-nums">{usd(item.totalValueUSD)}</td>
-                        <td>
-                          <div className="flex min-w-60 flex-wrap gap-2">
+                        <td className="align-top font-mono tabular-nums">
+                          {usd(item.totalValueUSD)}
+                        </td>
+                        <td className="align-top">
+                          <div className="flex min-w-[24rem] flex-wrap gap-2">
                             {item.holders.map((h) => (
                               <button
                                 key={h.cik}
+                                type="button"
                                 onClick={() => {
                                   setSelected(h.cik);
                                   setFromRanking(true);

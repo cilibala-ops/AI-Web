@@ -30,6 +30,7 @@
 
 .stock-manager,
 .stock-table,
+.stock-consensus-list,
 .stock-map,
 .stock-event,
 .xr-card,
@@ -43,8 +44,20 @@
   padding: clamp(0.75rem, 1.4vw, 1.25rem);
   text-align: left;
 }
-.stock-manager:hover {
+.stock-manager:hover,
+.stock-holder-chip:hover {
   border-color: var(--line-strong);
+}
+.stock-holder-chip {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background-color: color-mix(in oklab, var(--surface-2) 72%, transparent);
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
 }
 .stock-manager[aria-pressed="true"],
 .stock-node[data-active="true"] {
@@ -402,9 +415,26 @@
 }
 
 :is([data-theme="wormhole"], [data-theme="wormhole-void"]) .stocks {
-  :is(.stock-manager, .stock-table, .stock-map, .stock-event, .xr-card, .xr-light) {
+  :is(
+    .stock-manager,
+    .stock-table,
+    .stock-consensus-list,
+    .stock-map,
+    .stock-event,
+    .xr-card,
+    .xr-light
+  ) {
     background-color: var(--surface-2);
     box-shadow: inset 0 1px 0 var(--line-subtle);
+  }
+  .stock-holder-chip {
+    background-color: rgb(255 255 255 / 0.045);
+    border-color: rgb(205 238 255 / 0.16);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+  }
+  .stock-holder-chip:hover {
+    background-color: rgb(255 255 255 / 0.09);
+    border-color: rgb(220 246 255 / 0.32);
   }
   .xr-dropdown {
     background: var(--glass-content-fill);
