@@ -605,7 +605,7 @@ export function EtfShareCharts({ charts }: { charts: ETFShareCharts }) {
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <DailyShareDeltaChart
           series={deltaSeries}
           range={deltaRange}

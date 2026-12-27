@@ -115,9 +115,9 @@ export function DualMomentumSection({
         </>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left Column: Active Signal + Allocation + Qualification Table */}
-        <div className="space-y-4 lg:col-span-6">
+        <div className="min-w-0 space-y-4 lg:col-span-6">
           {/* Active Directive Card */}
           <div className="rounded-xl border border-line bg-surface/80 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-ink-dim">
@@ -145,7 +145,7 @@ export function DualMomentumSection({
             </p>
 
             {/* Allocation & Cross-Border Premium Gauges */}
-            <div className="mt-4 grid gap-3 border-t border-line-subtle pt-4 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-line-subtle pt-4 sm:grid-cols-2">
               <div className="space-y-2 rounded-xl border border-line-subtle bg-bg/50 p-3.5">
                 <div className="flex items-center justify-between font-mono text-xs">
                   <span className="text-ink-dim">波动率目标仓位</span>
@@ -284,7 +284,7 @@ export function DualMomentumSection({
         </div>
 
         {/* Right Column: Simulated Account KPI + Interactive Curve + Tabbed Ledger */}
-        <div className="space-y-4 lg:col-span-6">
+        <div className="min-w-0 space-y-4 lg:col-span-6">
           <div className="rounded-xl border border-line bg-surface/80 p-5">
             {/* Open leg headline */}
             <div className="flex flex-wrap items-baseline justify-between gap-2">

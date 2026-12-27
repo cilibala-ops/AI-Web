@@ -1065,7 +1065,9 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                     </div>
                   </div>
 
-                  <div className={`grid gap-4 ${notePreview === 'split' ? 'lg:grid-cols-2' : ''}`}>
+                  <div
+                    className={`grid grid-cols-1 gap-4 ${notePreview === 'split' ? 'lg:grid-cols-2' : ''}`}
+                  >
                     {notePreview !== 'preview' && (
                       <textarea
                         value={noteForm.content}
@@ -1075,7 +1077,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
                       />
                     )}
                     {notePreview !== 'edit' && (
-                      <div className="admin-card max-h-[460px] overflow-y-auto border border-line bg-surface p-5">
+                      <div className="admin-card min-w-0 max-h-[460px] overflow-y-auto border border-line bg-surface p-5">
                         <Suspense
                           fallback={
                             <div className="py-8 text-center font-mono text-xs text-ink-dim">

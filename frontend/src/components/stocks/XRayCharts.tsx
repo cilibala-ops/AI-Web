@@ -163,7 +163,7 @@ export function AnnualCharts({ reports, currency }: { reports: AnnualReport[]; c
       </text>
     ));
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <figure className="xr-card">
         <figcaption>
           营收与净利润 <small>{unit} · 下方为同比增速</small>
@@ -394,7 +394,7 @@ export function QuarterlyCharts({
   const activeBar = typeof barHover === 'number' ? reports[barHover] : null;
   const activeLine = typeof lineHover === 'number' ? reports[lineHover] : null;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <figure className="xr-card">
         <figcaption className="flex min-h-8 flex-wrap items-center">
           营收与净利润 <small>{unit} · 下方为同比增速</small>
@@ -647,7 +647,7 @@ export function RiverChart({ band }: { band: ValuationBand }) {
       {points.length < 2 ? (
         <p className="stock-note">历史行情不足，暂无法绘制曲线。</p>
       ) : (
-        <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
           <figure>
             <Legend
               items={[

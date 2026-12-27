@@ -39,6 +39,11 @@ export function MarkdownRenderer({ content }: { content: string }) {
         components={{
           h2: ({ children, node }) => <h2 id={nextId(children, node)}>{children}</h2>,
           h3: ({ children, node }) => <h3 id={nextId(children, node)}>{children}</h3>,
+          table: ({ children }) => (
+            <div className="markdown-table-wrap">
+              <table>{children}</table>
+            </div>
+          ),
         }}
       >
         {content}

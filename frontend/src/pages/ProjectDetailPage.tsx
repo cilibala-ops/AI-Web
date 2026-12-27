@@ -120,8 +120,8 @@ function ProjectPageContent({ slug }: { slug: string }) {
         </Link>
       </div>
 
-      <article className="px-6 py-10 sm:px-10 lg:py-14">
-        <div className="max-w-[74ch]">
+      <article className="min-w-0 px-6 py-10 sm:px-10 lg:py-14">
+        <div className="min-w-0 max-w-[74ch]">
           <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-dim">
             <span className="border border-line px-2 py-0.5 text-ink-2">
               {formatProjectStatus(project.status)}
@@ -130,7 +130,7 @@ function ProjectPageContent({ slug }: { slug: string }) {
             <span>{project.views} 次浏览</span>
           </div>
 
-          <h1 className="mt-5 text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
+          <h1 className="mt-5 break-words text-3xl font-semibold tracking-[-0.03em] text-ink sm:text-4xl">
             {project.title}
           </h1>
           {project.subtitle && <p className="mt-2 text-sm text-ink-muted">{project.subtitle}</p>}

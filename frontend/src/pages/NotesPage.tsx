@@ -253,7 +253,10 @@ export function NotesPage() {
           <div className="divide-y divide-line-subtle">
             {loading
               ? [0, 1, 2, 3].map((i) => (
-                  <div key={i} className="grid gap-4 px-6 py-6 sm:px-10 md:grid-cols-12">
+                  <div
+                    key={i}
+                    className="grid grid-cols-1 gap-4 px-6 py-6 sm:px-10 md:grid-cols-12"
+                  >
                     <Skeleton className="h-4 w-24 md:col-span-2" />
                     <div className="space-y-2 md:col-span-7">
                       <Skeleton className="h-5 w-3/4" />
@@ -268,13 +271,13 @@ export function NotesPage() {
                     to={`/notes/${note.slug}`}
                     {...noteDetailIntent(note.slug)}
                     style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
-                    className="animate-fade-up group grid gap-4 px-6 py-6 transition-colors hover:bg-surface-hover sm:px-10 md:grid-cols-12 md:items-start"
+                    className="animate-fade-up group grid grid-cols-1 gap-4 px-6 py-6 transition-colors hover:bg-surface-hover sm:px-10 md:grid-cols-12 md:items-start"
                   >
                     <div className="font-mono text-xs text-ink-dim md:col-span-2">
                       <div>{note.date}</div>
                       <div className="mt-1 text-xs text-ink-faint">{note.category}</div>
                     </div>
-                    <div className="md:col-span-7">
+                    <div className="min-w-0 md:col-span-7">
                       <h2 className="text-lg font-medium text-ink transition-transform duration-200 group-hover:translate-x-1">
                         {note.title}
                       </h2>

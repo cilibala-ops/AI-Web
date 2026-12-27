@@ -100,8 +100,8 @@ export function FedCycleSection({
         )}
 
         {/* Top Summary Row + Timeline */}
-        <div className="grid gap-4 lg:grid-cols-12">
-          <div className="flex flex-col justify-between space-y-4 rounded-xl border border-line bg-surface/80 p-5 lg:col-span-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="flex min-w-0 flex-col justify-between space-y-4 rounded-xl border border-line bg-surface/80 p-5 lg:col-span-5">
             <div className="grid grid-cols-3 gap-2.5">
               <div className="rounded-xl border border-line-subtle bg-bg/50 p-3">
                 <div className="font-mono text-[11px] text-ink-dim">近十年加息</div>
@@ -157,7 +157,7 @@ export function FedCycleSection({
           </div>
 
           {/* Step Rate Timeline */}
-          <div className="rounded-xl border border-line bg-surface/80 p-5 lg:col-span-7">
+          <div className="min-w-0 rounded-xl border border-line bg-surface/80 p-5 lg:col-span-7">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-ink-dim">
               <span>近十年联邦基金目标利率上限阶梯（悬停节点查看动作）</span>
               <span className="tabular-nums">共 {data.recentMoves.length} 次动作</span>

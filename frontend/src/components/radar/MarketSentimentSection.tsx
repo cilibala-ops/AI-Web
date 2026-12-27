@@ -261,7 +261,7 @@ function Heatmap({ data }: { data: RadarSentimentSnapshot }) {
           )}
         </div>
       </div>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_252px]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_252px]">
         <div
           ref={container}
           className="relative min-w-0 overflow-hidden rounded-xl bg-surface-2"

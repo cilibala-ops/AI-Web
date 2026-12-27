@@ -163,9 +163,9 @@ function NotePageContent({ slug }: { slug: string }) {
         </Link>
       </div>
 
-      <div className="grid lg:grid-cols-12">
-        <article className="px-6 py-10 sm:px-10 lg:col-span-9 lg:border-r lg:border-line lg:py-14">
-          <div className="max-w-[70ch]">
+      <div className="grid grid-cols-1 lg:grid-cols-12">
+        <article className="min-w-0 px-6 py-10 sm:px-10 lg:col-span-9 lg:border-r lg:border-line lg:py-14">
+          <div className="min-w-0 max-w-[70ch]">
             <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-dim">
               <span className="border border-line px-2 py-0.5 text-ink-2">{note.category}</span>
               <span>{note.date}</span>
@@ -173,12 +173,12 @@ function NotePageContent({ slug }: { slug: string }) {
               <span>{note.views} 次阅读</span>
             </div>
 
-            <h1 className="mt-5 text-2xl font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
+            <h1 className="mt-5 break-words text-2xl font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
               {note.title}
             </h1>
 
             {note.summary && (
-              <p className="mt-5 border-l-2 border-accent pl-4 text-sm leading-relaxed text-ink-muted">
+              <p className="mt-5 break-words border-l-2 border-accent pl-4 text-sm leading-relaxed text-ink-muted">
                 {note.summary}
               </p>
             )}
@@ -271,13 +271,13 @@ function NotePageContent({ slug }: { slug: string }) {
           <div className="border-b border-line-subtle px-6 py-3.5 font-mono text-xs uppercase tracking-[0.18em] text-ink-dim sm:px-10">
             相关笔记推荐
           </div>
-          <div className="grid divide-y divide-line-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
+          <div className="grid grid-cols-1 divide-y divide-line-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
             {related.map((r) => (
               <Link
                 key={r.slug}
                 to={`/notes/${r.slug}`}
                 {...noteDetailIntent(r.slug)}
-                className="block p-6 transition-colors hover:bg-surface-hover sm:px-8"
+                className="block min-w-0 p-6 transition-colors hover:bg-surface-hover sm:px-8"
               >
                 <div className="font-mono text-xs text-ink-dim">{r.date}</div>
                 <div className="mt-2 text-sm font-medium text-ink">{r.title}</div>

@@ -576,6 +576,9 @@ html.theme-switching * {
   line-height: 1.9;
   font-size: 1rem;
   letter-spacing: 0.005em;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .markdown-body h2 {
@@ -642,6 +645,7 @@ html.theme-switching * {
   padding: 0.1rem 0.38rem;
   border-radius: 2px;
   font-size: 0.86em;
+  overflow-wrap: anywhere;
 }
 
 .markdown-body pre {
@@ -649,7 +653,9 @@ html.theme-switching * {
   padding: 1.15rem 1.25rem;
   background: var(--md-pre-bg);
   border: 1px solid var(--line);
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   font-size: 0.85rem;
   line-height: 1.68;
 }
@@ -660,6 +666,7 @@ html.theme-switching * {
 
 .markdown-body a {
   color: var(--ink);
+  overflow-wrap: anywhere;
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-underline-offset: 4px;
@@ -673,11 +680,28 @@ html.theme-switching * {
   text-decoration-color: var(--accent);
 }
 
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  margin: 1.6rem 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;
   margin: 1.6rem 0;
   font-size: 0.9rem;
+}
+
+.markdown-body .markdown-table-wrap > table {
+  margin: 0;
 }
 
 .markdown-body th,
@@ -691,6 +715,39 @@ html.theme-switching * {
   background: var(--md-th-bg);
   color: var(--ink);
   font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  .markdown-body {
+    font-size: 0.9375rem;
+    line-height: 1.85;
+  }
+
+  .markdown-body pre {
+    padding: 0.9rem 1rem;
+    font-size: 0.8125rem;
+  }
+
+  .markdown-body table {
+    font-size: 0.8125rem;
+  }
+
+  .markdown-body th,
+  .markdown-body td {
+    padding: 0.5rem 0.65rem;
+  }
+
+  .markdown-body .markdown-table-wrap th {
+    white-space: nowrap;
+  }
+
+  .markdown-body .markdown-table-wrap td {
+    min-width: 8.5rem;
+  }
+
+  .markdown-body .markdown-table-wrap td:first-child {
+    min-width: 5.5rem;
+  }
 }
 
 /* Minimal adaptive scrollbar */
@@ -1639,12 +1696,21 @@ html.theme-switching * {
       code:not(pre code) {
         border-radius: 6px;
       }
+      .markdown-table-wrap {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow-y: hidden;
+      }
       table {
         border-collapse: separate;
         border-spacing: 0;
         border: 1px solid var(--line);
         border-radius: 16px;
         overflow: hidden;
+      }
+      .markdown-table-wrap > table {
+        border: 0;
+        border-radius: 0;
       }
       :is(th, td) {
         border: 0;

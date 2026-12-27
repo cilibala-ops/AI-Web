@@ -82,9 +82,9 @@ export function RatioThermometerSection({
         </>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left Metrics & Gauge */}
-        <div className="flex flex-col justify-between space-y-5 rounded-xl border border-line bg-surface/80 p-5 lg:col-span-5">
+        <div className="flex min-w-0 flex-col justify-between space-y-5 rounded-xl border border-line bg-surface/80 p-5 lg:col-span-5">
           <div>
             <div className="font-mono text-xs text-ink-dim">
               {legA} ÷ {legB} · 截止 {data.at}
