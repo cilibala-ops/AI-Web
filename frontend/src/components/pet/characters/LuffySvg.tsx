@@ -32,7 +32,7 @@ interface DecodedStrip {
 const stripCache = new Map<LuffySpriteKey, DecodedStrip>();
 
 function ensureStrip(key: LuffySpriteKey, onReady?: () => void): DecodedStrip | null {
-  if (typeof Image === 'undefined') return null;
+  if (key === 'f1-run' || typeof Image === 'undefined') return null;
   let entry = stripCache.get(key);
   if (!entry) {
     const img = new Image();
@@ -327,18 +327,15 @@ function resolvePose(
     // Keep a registered stance and animate the joints, with a short blink.
     const blink = idleSec % 3.65 > 3.53;
     framePos = form === 1 ? (blink ? 2 : 0) : form === 2 ? 1 : blink ? 2 : 1;
-    if (form === 1) {
-      const b = Math.sin(idleSec * 2.6);
-      sy = 1 + b * 0.014;
-      sx = 1 - b * 0.009;
-      ty = -1.1 * (0.5 - 0.5 * Math.cos(idleSec * 2.6));
-    } else if (form === 2) {
+    // Form 1 breathes through its joints. Scaling the whole drawing
+    // lifted its soles and changed its height on a cut to walking.
+    if (form === 2) {
       const cycle = ((idleSec * fps) / spec.frames) % 1;
       const hop = Math.sin(cycle * Math.PI) ** 2;
       ty = -hop * 10;
       sx = 1.045 - hop * 0.08;
       sy = 0.955 + hop * 0.085;
-    } else {
+    } else if (form === 3) {
       ty = -3.8 - Math.sin(idleSec * 3.6) * 4.5;
       rot = Math.sin(idleSec * 2.4) * 2.1;
     }
@@ -365,7 +362,7 @@ function resolvePose(
 
 function drawPose(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: HTMLImageElement | undefined,
   spec: LuffySpriteSpec,
   pose: ResolvedPose,
   tilt: number,
@@ -405,8 +402,12 @@ function drawPose(
     ctx.scale(pose.sx, pose.sy);
   }
 
-  if (pose.key === 'f1-run' && pose.locomotionStep !== undefined) {
-    paintWalk(ctx, img, spec, reduced ? 0 : pose.locomotionStep);
+  if (pose.key === 'f1-run') {
+    paintWalk(ctx, spec, reduced ? 0 : (pose.locomotionStep ?? 0));
+    ctx.restore();
+    return;
+  }
+  if (!img) {
     ctx.restore();
     return;
   }
@@ -495,8 +496,7 @@ export const LuffySvg = memo(function LuffySvg({
   const extra = wide ? 50 : 0;
   const canvasCssW = Math.round(canvasW * svgScale);
   const canvasCssH = Math.round((CANVAS_SVG_H + extra * 2) * svgScale);
-  // The raw strip contains sprint poses. Show an upright stance until the
-  // clipped walking rig can paint, including on clients without Path2D.
+  // The walk is vector-only. Keep the upright fallback on clients without Path2D.
   const walking = staticPose.key === 'f1-run';
   const fallback = walking ? LUFFY_SPRITES['f1-idle'] : spec;
   const renderH = compactSleep ? 68 : fallback.height;
@@ -514,7 +514,9 @@ export const LuffySvg = memo(function LuffySvg({
   const inkCache = useRef<{ theme: string | undefined; ink: Ink } | null>(null);
 
   // SitePet owns the walk/skill/transform clock. Paint those poses in the same
-  // commit as the stage and speech bubble. Only ambient poses need a local RAF.
+  // commit as the stage and speech bubble. Intentionally run on every
+  // commit, including fractional travel within a single data-frame.
+  // Only ambient poses need a local RAF.
   usePaintEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
@@ -547,13 +549,12 @@ export const LuffySvg = memo(function LuffySvg({
     let frame = 0;
     const paint = (now: number) => {
       const target = ambient
-        ? resolvePose(form, action, direction, progress, distance, now / 1000)
+        ? resolvePose(form, action, direction, progress, gaitDistance, now / 1000)
         : staticPose;
-      if (stripCache.get(target.key)?.ready) lastReady.current = target;
+      if (walking || stripCache.get(target.key)?.ready) lastReady.current = target;
       const pose = lastReady.current;
       if (!pose) return;
-      const entry = stripCache.get(pose.key);
-      if (!entry?.ready) return;
+      const img = stripCache.get(pose.key)?.img;
       ctx.resetTransform();
       ctx.clearRect(0, 0, w, h);
       ctx.setTransform(
@@ -568,7 +569,7 @@ export const LuffySvg = memo(function LuffySvg({
       const by = rebound(bounceY);
       drawPose(
         ctx,
-        entry.img,
+        img,
         LUFFY_SPRITES[pose.key],
         pose,
         tilt,
@@ -620,7 +621,6 @@ export const LuffySvg = memo(function LuffySvg({
 
   return (
     <span className="site-pet-luffy-wrap pointer-events-none relative block h-full w-full">
-      {walking && !canvasReady && <link rel="preload" as="image" href={spec.url} />}
       <svg
         viewBox="0 0 68 78"
         aria-hidden="true"

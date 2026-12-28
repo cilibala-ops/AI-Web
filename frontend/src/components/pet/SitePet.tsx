@@ -605,7 +605,7 @@ export default function SitePet() {
   };
   // Scrub a paused gait by distance so the planted boot tracks the ground
   // during acceleration, braking and menu pauses.
-  if (pet.action === 'walk') {
+  if (pet.action === 'walk' && !isLuffy) {
     bodyStyle['--site-pet-distance'] = walkDistance / petWidth;
   }
 

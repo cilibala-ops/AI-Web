@@ -19,6 +19,8 @@ export const LUFFY_CHARACTER_ID = 'luffy';
 export const DESKTOP_PET_SIZE = { petWidth: 68, petHeight: 78 };
 export const MOBILE_PET_SIZE = { petWidth: 56, petHeight: 64 };
 export const PET_MARGIN = 16;
+// Distance between successive heel strikes at the desktop render size.
+export const LUFFY_WALK_STEP_PX = 31.5;
 
 export const PET_FORM_META: Record<PetFormId, PetFormMeta> = {
   1: {
@@ -800,7 +802,8 @@ export function startPetAction(
     const right = clampX(viewportWidth, viewportWidth, petWidth) - x;
     const min = Math.min(90, Math.max(left, right));
     const sign = left < min ? 1 : right < min ? -1 : rng() < 0.5 ? -1 : 1;
-    const distance = min + rng() * ((sign < 0 ? left : right) - min);
+    const available = sign < 0 ? left : right;
+    let distance = min + rng() * (available - min);
     const isLuffy = characterId === LUFFY_CHARACTER_ID;
     const strolling = isLuffy && form === 1;
     const baseSpeed = !isLuffy ? 65 + 30 * rng() : strolling ? 56 + 3.8 * rng() : 120 + 28 * rng();
@@ -815,6 +818,14 @@ export function startPetAction(
         : form === 2
           ? 1.18
           : 1;
+    if (strolling) {
+      // Choose the destination before timing the walk. Braking then
+      // finishes on two feet without snapping the final pose or position.
+      const step = LUFFY_WALK_STEP_PX * speedScale;
+      if (available >= step) {
+        distance = step * Math.min(Math.floor(available / step), Math.round(distance / step));
+      }
+    }
     targetX = x + sign * distance;
     duration = Math.max(250, (distance * 1000) / (baseSpeed * speedScale));
     // The ramps cover half the distance of cruising for the same time.

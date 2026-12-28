@@ -1,71 +1,77 @@
 import type { LuffySpriteSpec } from './luffySprites';
 
-// Coordinates in the original 150 × 180 strip. Feet alternate half a cycle
-// apart, leaving 6% of the cycle on both feet at each transfer of weight.
+// Model space is the original 150 × 180 strip, facing right.
 const centerX = 75;
-const lowHipY = 93;
 const thighLength = 36;
 const shinLength = 44;
 const groundY = 166;
 const soleDepth = 10;
-const contact = 0.56;
-const transfer = (contact - 0.5) / 2;
 const tau = 2 * Math.PI;
+const degree = Math.PI / 180;
 
-function smooth(phase: number, from: number, to: number) {
-  const t = Math.max(0, Math.min(1, (phase - from) / (to - from)));
-  return t * t * t * (t * (t * 6 - 15) + 10);
+// Each drawing has a value and a tangent per eighth of a cycle. Hermite
+// interpolation keeps velocities continuous, including across the loop.
+function track(...keys: [number, number][]) {
+  return (time: number) => {
+    const index = Math.floor(time) % keys.length;
+    const t = time % 1;
+    const [a, slopeA] = keys[index];
+    const [b, slopeB] = keys[(index + 1) % keys.length];
+    return a + (b - a) * t * t * (3 - 2 * t) + t * (1 - t) * ((1 - t) * slopeA - t * slopeB);
+  };
+}
+
+// Contact, down, passing, up. Both sockets share the weight shift.
+const pelvis = track([88, 3], [89.8, 0], [86.05, -2], [84.5, 0]);
+const flexion = track([10, 23], [32, 3], [4, 0], [4, 0], [34, 24], [61, 0], [44, -23], [24, -25]);
+const footRoll = track([-10, 0], [0, 0], [0, 0], [6, 7], [12, 14], [29, 0], [10, -21], [-5, -10]);
+// Only the airborne half needs a free thigh arc, from push-off to reach.
+const freeThigh = track([6, 4], [10, 4], [17, 10], [25, 0], [21, -3]);
+
+function smooth(t: number) {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
 }
 
 export function walkingLeg(phase: number, stride: number) {
-  // Pelvic rotation lets each hip follow its advancing thigh. Foot
-  // placement stays relative to the travelling centre, not the socket.
-  const hipX = centerX + 7.5 * Math.cos((phase - transfer) * tau);
-  // Stay tall as the free leg passes, then settle into double support.
-  const rise = Math.sin((phase - transfer) * tau) ** 4;
-  const hipY = lowHipY - 3.5 * rise;
-  const start = (stride * contact) / 2;
-  // Drift back at world speed throughout. During swing, recover one full
-  // stride with zero added velocity at either end of the arc.
-  const swing = Math.max(0, (phase - contact) / (1 - contact));
-  // Ease into recovery a little earlier and out a little later. This
-  // limits ankle overtravel without changing stance speed or endpoints.
-  const timing = swing + 0.45 * swing * (1 - swing) * (1 - 2 * swing);
-  const recovery = smooth(timing, 0, 1);
-  const ankleX = centerX + start - phase * stride + stride * recovery;
-  const x = ankleX - hipX;
-  const lift = Math.sin(Math.PI * swing) ** 3;
-  const y = groundY - 7.6 * lift;
-  const flat = 0.1;
-  const push = contact - 0.12;
-  const heel = -0.14;
-  const toe = 0.17;
-  const pitch =
-    phase <= contact
-      ? heel * (1 - smooth(phase, 0, flat)) + toe * smooth(phase, push, contact)
-      : toe + (heel - toe) * recovery;
-
-  // Solve the two rigid segments on the forward-bending branch.
-  const dy = y - hipY;
-  const d = Math.hypot(x, dy);
-  const along = (d * d + thighLength ** 2 - shinLength ** 2) / (2 * d);
-  const across = Math.sqrt(Math.max(0, thighLength ** 2 - along ** 2));
-  const kneeX = hipX + (x * along + dy * across) / d;
-  const kneeY = hipY + (dy * along - x * across) / d;
-  // The sole switches pivots while flat, then rolls back to the heel in swing.
-  const roll = smooth(phase, flat, push);
-  const pivot = -6 + 24 * (roll - recovery);
-  return { hipX, hipY, kneeX, kneeY, ankleX, ankleY: y, pitch, pivot };
+  const p = phase % 1;
+  const hipX = centerX + 6.5 * Math.cos(tau * p);
+  const drawing = 8 * p;
+  const hipY = pelvis(drawing);
+  const bend = degree * flexion(drawing);
+  const pitch = degree * footRoll(drawing);
+  // Roll the actual ankle around the stationary heel, then toe. Move the
+  // pivot only on the flat or in flight. Keep both feet down until 0.535.
+  const recovery = smooth((p - 0.625) * 4);
+  const pivot = -6 + 25 * (smooth((p - 0.125) * 8) - recovery);
+  const dx = pivot * (1 - Math.cos(pitch)) + soleDepth * Math.sin(pitch);
+  const dy = soleDepth * (1 - Math.cos(pitch)) - pivot * Math.sin(pitch);
+  const flight = smooth((p - 0.535) / 0.09) * smooth((1 - p) / 0.09);
+  const plantedX = centerX + (0.25 - p + recovery) * stride + dx;
+  const plantedY = groundY + dy;
+  // In flight the thigh leads, the shin unfolds late. On the ground
+  // preserve the drawn knee angle and project both segments equally to
+  // reach the anchor. No branch change or singularity at extension.
+  const along = thighLength + shinLength * Math.cos(bend);
+  const across = shinLength * Math.sin(bend);
+  const support = Math.atan2(plantedX - hipX, plantedY - hipY) + Math.atan2(across, along);
+  const swing = degree * freeThigh(Math.max(0, drawing - 4));
+  const thigh = support + flight * (swing - support);
+  const ratio = Math.hypot(plantedX - hipX, plantedY - hipY) / Math.hypot(along, across);
+  const projection = ratio + flight * (1 - ratio);
+  const kneeX = hipX + projection * thighLength * Math.sin(thigh);
+  const kneeY = hipY + projection * thighLength * Math.cos(thigh);
+  const ankleX = kneeX + projection * shinLength * Math.sin(thigh - bend);
+  const ankleY = kneeY + projection * shinLength * Math.cos(thigh - bend);
+  return { hipX, hipY, kneeX, kneeY, ankleX, ankleY, pitch, pivot, projection };
 }
 
-// Angles are relative to vertical. The elbow softens a little after the
-// shoulder swings forward, then opens on the way back.
 export function walkingArm(phase: number) {
-  const angle = (phase - transfer) * tau;
-  return {
-    swing: 0.43 * Math.cos(angle),
-    bend: 0.21 - 0.095 * Math.cos(angle - 0.09 * tau),
-  };
+  const angle = tau * (phase - 0.02);
+  // Centre the hand arc about vertical, allowing for a soft elbow and
+  // the forearm's slightly longer lever. The wrist follows the shoulder.
+  const bend = degree * (12 - 5 * Math.cos(angle - 0.45));
+  return { swing: 0.55 * bend + 0.55 * Math.cos(angle), bend };
 }
 
 // Flat colours sampled from the run and idle strips. Keep the warm reflected
@@ -130,19 +136,17 @@ function cel(ctx: Context, d: string, color: string, outline = 0) {
 // Rotate the sole about the planted heel or toe. Express the shin in
 // that same space so the ankle can flex without stretching either bone.
 function lowerLeg(ctx: Context, leg: Leg, c: Colors) {
-  const { kneeX, kneeY, ankleX, ankleY, pivot, pitch } = leg;
+  const { kneeX, kneeY, ankleX, ankleY, pitch } = leg;
+  const lengthScale = (shinLength * leg.projection) / 42;
   ctx.save();
-  ctx.translate(ankleX + pivot, ankleY + soleDepth);
+  ctx.translate(ankleX, ankleY);
   ctx.rotate(pitch);
-  ctx.translate(-pivot, -soleDepth);
-  const x = pivot * (1 - Math.cos(pitch)) - soleDepth * Math.sin(pitch);
-  const y = soleDepth * (1 - Math.cos(pitch)) + pivot * Math.sin(pitch);
   const angle = Math.atan2(kneeX - ankleX, ankleY - kneeY) - pitch;
   const sin = Math.sin(angle);
   const cos = Math.cos(angle);
   const shin = (u: number, v: number): [number, number] => {
-    const length = (v * shinLength) / 42;
-    return [x + u * cos - length * sin, y + u * sin + length * cos];
+    const length = v * lengthScale;
+    return [u * cos - length * sin, u * sin + length * cos];
   };
 
   cel(ctx, 'M-7 5 Q-5 4 2 5 L17 5 Q22 5 21 8 Q21 9 18 9 H-6 Q-8 9 -7 5Z', c.sole, 2);
@@ -168,9 +172,8 @@ function lowerLeg(ctx: Context, leg: Leg, c: Colors) {
   ctx.fill();
   ctx.save();
   ctx.clip();
-  ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.scale(1, shinLength / 42);
+  ctx.scale(1, lengthScale);
   cel(
     ctx,
     'M-6 3 L-9 -46 L6 -45 L6 -38 Q0 -40 -2 -34 L-4 -35 Q-2 -31 -4 -27 C-6 -18 1 -10 -3 0Z',
@@ -209,7 +212,7 @@ function shorts(ctx: Context, leg: Leg, c: Colors) {
   const alignCuff = () => {
     ctx.rotate(angle);
     ctx.scale(0.9, 1);
-    ctx.translate(0, thighLength - 33);
+    ctx.translate(0, thighLength * leg.projection - 33);
   };
   ctx.save();
   ctx.clip();
@@ -281,7 +284,7 @@ function arm(ctx: Context, phase: number, c: Colors) {
 function sashTail(ctx: Context, phase: number) {
   ctx.save();
   ctx.translate(-12, -6);
-  ctx.rotate(0.18 + 0.12 * Math.sin(tau * phase - 0.8));
+  ctx.rotate(-0.12 + 0.15 * Math.sin(tau * phase - 0.8));
   cel(ctx, 'M0 -3 C-13 4 -5 18 -22 27 L-17 27 L-18 31 Q-2 27 2 7 L6 2Z', gold, 2.2);
   cel(ctx, 'M0 -2 Q-4 19 -17 27 Q-6 24 -2 14 Q-4 23 -12 29 Q-2 25 3 7 L4 2Z', ochre);
   ctx.restore();
@@ -294,13 +297,13 @@ function torso(ctx: Context, wave: number) {
   cel(ctx, 'M9 -46 Q18 -43 17 -34 L20 -38 Q16 -29 20 -26 L17 -27 L21 -8 L12 -13Z', wine);
   cel(
     ctx,
-    'M-3 -60 L7 -59 Q6 -51 9 -49 Q16 -44 15 -36 Q17 -32 14 -25 L13 -6 L-12 -6 L-14 -40 L-5 -48Z',
+    'M-3 -54 L7 -54 Q6 -51 9 -49 Q16 -44 15 -36 Q17 -32 14 -25 L13 -6 L-12 -6 L-14 -40 L-5 -48Z',
     skin,
     2.3
   );
   cel(
     ctx,
-    'M-3 -59 L7 -58 L7 -51 Q0 -52 -4 -56Z M-9 -47 Q2 -36 -2 -29 L2 -30 Q-1 -27 0 -23 L-3 -24 L-4 -11 L-13 -8Z M14 -37 L15 -31 L12 -25 L13 -12 L10 -13Z',
+    'M-3 -54 L7 -54 L7 -47 Q0 -47 -4 -51Z M-9 -47 Q2 -36 -2 -29 L2 -30 Q-1 -27 0 -23 L-3 -24 L-4 -11 L-13 -8Z M14 -37 L15 -31 L12 -25 L13 -12 L10 -13Z',
     tan
   );
   line(
@@ -335,8 +338,8 @@ function torso(ctx: Context, wave: number) {
 
   // Small counter-rotation opens the cardigan as the shoulder moves back.
   ctx.save();
-  ctx.translate(-2, -49);
-  ctx.rotate(0.035 * wave);
+  ctx.translate(-2 - 1.5 * wave, -49);
+  ctx.rotate(-0.025 * wave);
   cel(
     ctx,
     'M-2 -1 Q-3 3 1 7 Q6 15 2 27 Q1 37 -5 44 L-11 42 L-17 44 L-21 41 Q-14 31 -16 20 L-18 11 Q-18 6 -13 5 Q-6 3 -2 -1Z',
@@ -359,34 +362,92 @@ function torso(ctx: Context, wave: number) {
   }
 }
 
-function head(ctx: Context, img: HTMLImageElement, phase: number, hipRise: number) {
+function head(ctx: Context, phase: number, hipY: number) {
+  const hair = '#211d21';
+  const straw = '#edc267';
+  const shade = '#b47c39';
+  const { skin, tan, red, wine } = nearColors;
   ctx.save();
-  // The neck absorbs most of the vertical travel. Keep the hat within
-  // one sprite pixel of the idle crown as weight changes feet.
-  ctx.translate(0, -58.45 + 0.75 * hipRise);
-  ctx.scale(0.84, 0.84);
-  ctx.rotate(-0.23 + 0.016 * Math.sin(2 * tau * phase - 0.65));
-  ctx.translate(-82, -43);
-  // Follow the nape, jaw and chin of frame zero, excluding the old collar.
-  ctx.clip(path('M58 1 H120 V42 H101 Q97 49 92 50 Q87 49 82 44 L78 43 L77 41 H58Z'));
-  ctx.drawImage(img, 58, 1, 62, 50, 58, 1, 62, 50);
+  // Keep the gaze level while the neck takes up part of the bounce.
+  ctx.translate(0, -51.4 + (87.5 - hipY) * 0.35);
+  ctx.rotate(-0.035 + 0.023 * Math.sin(2 * tau * phase - 0.6));
+
+  // Crown, ribbon and the underside of the wide brim.
+  cel(ctx, 'M-16 -18 C-16 -30 -11 -35 -2 -35 Q11 -35 12 -22Z', straw, 2.4);
+  cel(ctx, 'M-16 -19 Q-16 -31 -6 -34 Q-13 -31 -11 -21Z', shade);
+  line(ctx, 'M-6 -33 Q1 -35 6 -31 M8 -30 L9 -28', '#ffe29a', 1.4);
+  cel(ctx, 'M-16 -18 L-15 -24 Q-3 -30 11 -27 L13 -22Z', red, 2);
+  cel(ctx, 'M-15 -24 L-10 -26 L-11 -21 L-16 -19Z', wine);
+  cel(ctx, 'M-24 -12 C-26 -20 0 -29 19 -24 C30 -21 20 -11 3 -8 Q-22 -3 -24 -12Z', straw, 2.3);
+  cel(ctx, 'M-22 -12 C-23 -18 3 -27 19 -22 C28 -19 12 -9 0 -9 Q-19 -5 -22 -12Z', shade, 1.4);
+  line(
+    ctx,
+    'M-20 -17 L-18 -16 M-14 -20 L-12 -19 M14 -24 L14 -22 M20 -22 L19 -21 M-19 -12 L-15 -13 M17 -18 L20 -19',
+    '#86552c',
+    0.95
+  );
+
+  // Hair breaks the brim silhouette behind the ear. The cheek and jaw
+  // overlap the neck so no hard seam opens when the head nods.
+  cel(
+    ctx,
+    'M-14 -14 Q-6 -22 9 -22 L16 -19 L14 -18 L17 -14 L14 -15 L15 -10 L11 -11 L6 -1 L-5 2 L-5 0 L-9 1 L-9 -2 L-13 -1 L-12 -6 L-17 -5 L-14 -10 L-18 -9Z',
+    hair,
+    1.6
+  );
+  cel(
+    ctx,
+    'M-9 -10 Q-9 -20 6 -20 L12 -17 Q14 -14 13 -9 L14 -6 Q13 -2 8 2 Q6 4 3 3 Q-5 1 -8 -4 Q-13 -4 -12 -9 Q-11 -11 -9 -10Z',
+    skin,
+    2.3
+  );
+  cel(
+    ctx,
+    'M-9 -10 L-5 -17 L9 -20 L13 -12 Q6 -16 -5 -12 L-7 -7 L-6 -4 Q-2 1 6 3 Q-1 3 -8 -4 Q-12 -4 -12 -9Z',
+    tan
+  );
+  line(ctx, 'M-10 -7 Q-11 -10 -8 -7 L-9 -6 M7 -10 L8 -7 L7 -7', '#965737', 0.9);
+  // Round eyes, small pupils looking ahead and the stitched cheek scar.
+  ctx.save();
+  ctx.translate(0.45, -2.1);
+  ctx.scale(0.92, 0.84);
+  cel(
+    ctx,
+    'M-4 -10 A3.7 3.8 0 1 0 3.4 -10 A3.7 3.8 0 1 0 -4 -10 M8 -11 A2.6 3.35 0 1 0 13.2 -11 A2.6 3.35 0 1 0 8 -11',
+    '#fffdf3',
+    1.35
+  );
+  cel(
+    ctx,
+    'M0 -10 A1.2 1.5 0 1 0 2.4 -10 A1.2 1.5 0 1 0 0 -10 M10.4 -11 A1 1.35 0 1 0 12.4 -11 A1 1.35 0 1 0 10.4 -11',
+    hair
+  );
+  ctx.restore();
+  line(
+    ctx,
+    'M-5 -14 Q-3 -16 2 -15 M9 -15 L12 -16 M9 -6.5 Q11 -6 12 -7.5 M9.8 -7.3 L10 -5.7 M11 -7.7 L11.6 -6.2',
+    ink,
+    0.85
+  );
+  cel(ctx, 'M-2.5 -4 Q4 -2.4 10 -4.5 Q5 2.5 -2.5 -4Z', '#fff9ec', 1.4);
+  cel(
+    ctx,
+    'M-13 -14 Q-2 -22 12 -21 L15 -16 L11 -18 L8 -15 L7 -19 L5 -12 L2 -19 L0 -15 L-1 -18 L-5 -11 L-6 -14 L-8 -7 L-10 -11 L-13 -10Z',
+    hair
+  );
+  line(ctx, 'M-9 -15 L-6 -17 M-5 -17 L-3 -18', '#514045', 1.1);
   ctx.restore();
 }
 
-export function paintWalk(
-  ctx: Context,
-  img: HTMLImageElement,
-  spec: LuffySpriteSpec,
-  step: number
-) {
+export function paintWalk(ctx: Context, spec: LuffySpriteSpec, step: number) {
   if (!spec.strideStepPx) return;
   const phase = (step / spec.frames) % 1;
   const scale = spec.height / spec.frameH;
   const stride = (spec.frames * spec.strideStepPx) / scale;
   const near = walkingLeg(phase, stride);
   const far = walkingLeg((phase + 0.5) % 1, stride);
-  const wave = Math.cos((phase - transfer) * tau);
-  const lean = 0.065 + 0.012 * wave;
+  const wave = Math.cos((phase - 0.02) * tau);
+  const lean = 0.035 + 0.008 * wave;
   ctx.save();
   ctx.scale(scale, scale);
   // Match the two transparent rows under the idle strip's sandals.
@@ -397,20 +458,18 @@ export function paintWalk(
   ctx.save();
   ctx.translate(centerX, near.hipY);
   ctx.rotate(lean);
-  ctx.save();
-  ctx.translate(10 + 1.5 * wave, -37);
+  sashTail(ctx, phase);
+  ctx.translate(4.5 + 4.25 * wave, -37 + wave * 0.7);
   ctx.rotate(-lean);
   arm(ctx, phase + 0.5, farColors);
-  ctx.restore();
-  sashTail(ctx, phase);
   ctx.restore();
 
   // Project the two hip sockets a few pixels apart in the three-quarter view.
   ctx.save();
-  ctx.translate(2, 0);
+  ctx.translate(1, 0);
   lowerLeg(ctx, far, farColors);
   shorts(ctx, far, farColors);
-  ctx.translate(-4, 0);
+  ctx.translate(-2, 0);
   lowerLeg(ctx, near, nearColors);
   shorts(ctx, near, nearColors);
   ctx.restore();
@@ -418,15 +477,15 @@ export function paintWalk(
   ctx.translate(centerX, near.hipY);
   ctx.rotate(lean);
   ctx.save();
-  ctx.scale(0.88, 1);
+  ctx.transform(0.85 + 0.035 * wave, 0, 0.023 * wave, 1, 0, 0);
   torso(ctx, wave);
   ctx.restore();
   ctx.save();
-  ctx.translate(-10 - 1.6 * wave, -37);
+  ctx.translate(-4.5 - 4.25 * wave, -37 - wave * 0.7);
   ctx.rotate(-lean);
   arm(ctx, phase, nearColors);
   ctx.restore();
-  head(ctx, img, phase, lowHipY - near.hipY);
+  head(ctx, phase, near.hipY);
   ctx.restore();
 }
 

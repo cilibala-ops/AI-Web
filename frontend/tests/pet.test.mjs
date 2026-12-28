@@ -1073,7 +1073,9 @@ function loadLuffyRenderer() {
     require: (id) =>
       id.endsWith('.png')
         ? { __esModule: true, default: '/mock/' + id.split('/').pop() }
-        : baseRequire(id),
+        : id === '../petEngine'
+          ? engine
+          : baseRequire(id),
   });
 
   const { outputText } = ts.transpileModule(source('components/pet/characters/LuffySvg.tsx'), {
@@ -1111,9 +1113,21 @@ function loadLuffyRenderer() {
 
   return {
     sprites: spritesMod.LUFFY_SPRITES,
+    resolveLuffyPose: renderer.resolvePose,
     paintMovement(ctx, form, distance) {
       const pose = renderer.resolvePose(form, 'walk', 'right', 0, distance, 0);
-      renderer.drawPose(ctx, {}, spritesMod.LUFFY_SPRITES[pose.key], pose, 0, 1, 1, false, 320, {});
+      renderer.drawPose(
+        ctx,
+        form === 1 ? undefined : {},
+        spritesMod.LUFFY_SPRITES[pose.key],
+        pose,
+        0,
+        1,
+        1,
+        false,
+        320,
+        {}
+      );
     },
     render: (action, direction, options = {}) =>
       renderToStaticMarkup(
@@ -1145,6 +1159,7 @@ function loadLuffyRenderer() {
 }
 const {
   sprites: luffySprites,
+  resolveLuffyPose,
   paintMovement,
   render: renderLuffy,
   renderVfx: renderLuffyVfx,
@@ -1463,10 +1478,10 @@ test('LuffySvg renders all 25 multi-frame strips, distance-locked movement, 14 s
       const run = renderLuffy('walk', 'left', { form, distance: dist });
       assert.ok(run.includes(`data-sprite="${runKey}"`));
       assert.ok(run.includes('data-frames="6"'));
-      assert.ok(run.includes(`href="/mock/${runKey}.png"`));
+      if (form !== 1) assert.ok(run.includes(`href="/mock/${runKey}.png"`));
       if (form === 1) {
         assert.match(run, /<image href="\/mock\/f1-idle\.png" x="0"/);
-        assert.doesNotMatch(run, /<image href="\/mock\/f1-run\.png"/);
+        assert.doesNotMatch(run, /f1-run\.png/);
       }
       assert.match(run, /translate\(68 0\) scale\(-1 1\)/);
       const frame = run.match(/data-frame="(\d+)"/)?.[1];
@@ -1759,129 +1774,122 @@ test('Form 1 paints fractional steps without speed dust, which remains on Forms 
   for (const form of [2, 3]) assert.equal(paint(form, 0.5).puffs, 3);
 });
 
-test('Form 1 samples only the head from the first sprint frame throughout the walk', () => {
-  const spec = luffySprites['f1-run'];
-  assert.equal(gait.paintRun, gait.paintWalk);
-  assert.equal(gait.runningLeg, gait.walkingLeg);
+const walkSpec = luffySprites['f1-run'];
+const walkStride = (walkSpec.strideStepPx * walkSpec.frames * walkSpec.frameH) / walkSpec.height;
+const legAt = (phase) => gait.walkingLeg(phase, walkStride);
+const kneeDegrees = (leg) =>
+  ((Math.atan2(leg.kneeX - leg.hipX, leg.kneeY - leg.hipY) -
+    Math.atan2(leg.ankleX - leg.kneeX, leg.ankleY - leg.kneeY)) *
+    180) /
+  Math.PI;
+
+test('Form 1 walks without decoding or sampling a sprint image and keeps the idle baseline', () => {
+  const ctx = new Proxy(
+    { drawImage: () => assert.fail('the entire walk should be inked on canvas') },
+    { get: (target, key) => target[key] ?? (() => {}) }
+  );
+  assert.equal(walkSpec.height, luffySprites['f1-idle'].height);
   for (let i = 0; i < 8; i++) {
-    const samples = [];
-    const ctx = new Proxy(
-      { drawImage: (_, x, y, w, h) => samples.push({ x, y, w, h }) },
-      { get: (target, key) => target[key] ?? (() => {}) }
+    const distance = (i * walkSpec.frames * walkSpec.strideStepPx) / 8;
+    paintMovement(ctx, 1, distance);
+    for (const action of ['idle', 'walk']) {
+      const pose = resolveLuffyPose(1, action, 'left', 0, distance, i / 2);
+      assert.deepEqual([pose.tx, pose.ty, pose.sx, pose.sy], [0, 0, 1, 1]);
+      if (action === 'walk') assert.equal(pose.locomotionStep, distance / walkSpec.strideStepPx);
+    }
+  }
+});
+
+test('a stroll brakes at a heel strike and scales the travelled CSS pixels exactly once', () => {
+  for (const view of [desktop, mobile]) {
+    const scale = view.petHeight / desktop.petHeight;
+    for (const roll of [0, 0.3, 0.7, 1]) {
+      const walk = start(initial(view), 'walk', view, fixed(roll), {
+        characterId: LUFFY_CHARACTER_ID,
+      });
+      const distance = Math.abs(walk.targetX - walk.startX);
+      const steps = (2 * distance) / (walkSpec.frames * walkSpec.strideStepPx * scale);
+      assert.ok(Math.abs(steps - Math.round(steps)) < 1e-8);
+      assert.equal(step(walk, walk.actionEndsAt, view).x, walk.targetX);
+      const mid = step(walk, walk.actionEndsAt * 0.42, view);
+      const travelled = Math.abs(mid.x - walk.startX);
+      const markup = renderLuffy('walk', walk.direction, {
+        petHeight: view.petHeight,
+        distance: travelled,
+      });
+      const expected = Math.floor(travelled / scale / walkSpec.strideStepPx) % walkSpec.frames;
+      assert.ok(markup.includes(`data-frame="${expected}"`));
+    }
+  }
+});
+
+test('relaxed elbows allow both hands to travel equally far behind and ahead of the shoulder', () => {
+  function hand(phase) {
+    const { swing, bend } = gait.walkingArm(phase);
+    assert.ok(bend > 0.1 && bend < 0.31);
+    // The forearm is narrowed locally before the upper arm rotates.
+    return (
+      -24 * Math.sin(swing) +
+      32 * (0.88 * Math.sin(bend) * Math.cos(swing) - Math.cos(bend) * Math.sin(swing))
     );
-    paintMovement(ctx, 1, (i * spec.frames * spec.strideStepPx) / 8);
-    assert.equal(samples.length, 1);
-    const { x, y, w, h } = samples[0];
-    assert.ok(x >= 0 && x + w <= spec.frameW && y + h <= 52);
+  }
+  assert.ok(hand(0) < -27 && hand(0.5) > 27);
+  for (let i = 0; i < 360; i++) {
+    assert.ok(Math.abs(hand(i / 360) + hand(i / 360 + 0.5)) < 2.5);
   }
 });
 
-test('walking arms swing past vertical with a relaxed elbow on the forward swing', () => {
-  const back = gait.walkingArm(0.03);
-  const front = gait.walkingArm(0.53);
-  const degree = Math.PI / 180;
-  assert.ok(back.swing > 20 * degree && back.swing < 30 * degree);
-  assert.ok(Math.abs(front.swing + back.swing) < 1e-7);
-  assert.ok(back.bend >= 5 * degree && back.bend <= 10 * degree);
-  assert.ok(front.bend >= 12 * degree && front.bend <= 22 * degree);
-  assert.ok(gait.walkingArm(0.58).bend > front.bend, 'forearm follows the shoulder');
-  for (let i = 0; i <= 360; i++) {
-    const { swing, bend } = gait.walkingArm(i / 360);
-    assert.ok(bend >= 5 * degree && bend <= 22 * degree);
-    assert.ok(Math.abs(swing + gait.walkingArm(i / 360 + 0.5).swing) < 1e-7);
-    assert.ok(Math.abs(swing - bend) < 45 * degree);
+test('contact, down, passing and up transfer weight onto a soft-straight support leg', () => {
+  const [contact, down, passing, up, push, lift, trail, reach] = Array.from({ length: 8 }, (_, i) =>
+    legAt(i / 8)
+  );
+  assert.ok(contact.pitch < 0 && kneeDegrees(contact) < 12 && contact.ankleX > contact.kneeX);
+  assert.ok(push.pitch > 0 && push.ankleX < push.hipX);
+  assert.ok(down.pitch === 0 && kneeDegrees(down) > 20 && kneeDegrees(down) < 35);
+  assert.ok(lift.ankleX < lift.kneeX - 30 && lift.ankleY < push.ankleY);
+  assert.ok(Math.abs(passing.ankleX - passing.hipX) < 0.1);
+  assert.ok(trail.ankleX < trail.hipX && trail.kneeX > trail.hipX && trail.pitch > 0);
+  assert.ok(up.ankleX < up.kneeX && up.kneeX < up.hipX && up.pitch > 0);
+  assert.ok(reach.ankleX > reach.hipX && kneeDegrees(reach) < kneeDegrees(trail));
+  for (const leg of [passing, up]) {
+    assert.ok(kneeDegrees(leg) >= 3 && kneeDegrees(leg) <= 5);
+  }
+  assert.ok(down.hipY > contact.hipY && contact.hipY > passing.hipY && passing.hipY > up.hipY);
+  for (let i = 0; i <= 1000; i++) {
+    const { hipY } = legAt(i / 1000);
+    assert.ok(hipY >= up.hipY && hipY <= down.hipY);
+    assert.ok(Math.abs(hipY - legAt(i / 1000 + 0.5).hipY) < 1e-8);
   }
 });
 
-test('walking maintains rigid legs, double support and fixed ground contacts across the whole cycle', () => {
-  const spec = luffySprites['f1-run'];
-  const stride = (spec.strideStepPx * spec.frames * spec.frameH) / spec.height;
-  const at = (phase) => gait.walkingLeg(phase, stride);
-  const start = at(0);
-  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-7);
-  const contact = 0.56;
-  const ground = start.ankleY;
-  const transferHeight = ground - at(0.03).hipY;
-  const standingHeight = ground - at(0.28).hipY;
-  assert.ok(transferHeight >= 72.5 && transferHeight <= 73.5);
-  assert.ok(standingHeight >= 76 && standingHeight <= 77);
-  const dip = standingHeight - transferHeight;
-  assert.ok(dip >= 2.5 && dip <= 3.5);
-  const clearance = ground - at(0.78).ankleY;
-  assert.ok(clearance >= 7 && clearance <= 8);
-  assert.ok(start.pitch < 0 && at(0.28).pitch === 0 && at(contact).pitch > 0);
-  assert.ok(at(contact).ankleY === ground && at(contact - 0.5).ankleY === ground);
-  close(at(contact).ankleX + contact * stride, start.ankleX);
-  for (let i = 0; i <= 360; i++) {
-    const phase = i / 360;
-    const leg = at(phase);
-    const far = at((phase + 0.5) % 1);
-    close(Math.hypot(leg.kneeX - leg.hipX, leg.kneeY - leg.hipY), 36);
-    close(Math.hypot(leg.kneeX - leg.ankleX, leg.kneeY - leg.ankleY), 44);
-    assert.ok(Math.abs(leg.pitch) < 0.2);
-    close(leg.hipY, far.hipY);
-    assert.ok(leg.ankleY === ground || far.ankleY === ground, `airborne at ${phase}`);
-    if (phase <= contact) {
-      close(leg.ankleX + phase * stride, start.ankleX);
-      close(leg.ankleY, ground);
-      // A rolling sole must not change pivot until the foot is flat.
-      if (leg.pitch !== 0) {
-        const planted = leg.pitch < 0 ? start : at(contact);
-        close(leg.pivot, planted.pivot);
-        close(leg.ankleX + leg.pivot + phase * stride, start.ankleX + planted.pivot);
-      }
-    } else if (phase < 1) {
-      assert.ok(leg.ankleY < ground && leg.ankleY >= ground - 8);
+test('actual heel and toe pivots lock in world space, with clearance in swing and no knee snap', () => {
+  const samples = 4000;
+  const legs = Array.from({ length: samples }, (_, i) => legAt(i / samples));
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, `${a} vs ${b}`);
+  for (const [i, leg] of legs.entries()) {
+    const phase = i / samples;
+    const { hipX, hipY, kneeX, kneeY, ankleX, ankleY, pitch, projection } = leg;
+    // Limited foreshortening in three-quarter view, shared by both bones.
+    assert.ok(Math.abs(projection - 1) < 0.018);
+    close(Math.hypot(kneeX - hipX, kneeY - hipY), 36 * projection);
+    close(Math.hypot(kneeX - ankleX, kneeY - ankleY), 44 * projection);
+    const pivot = pitch > 0 ? 19 : -6;
+    const footX = ankleX + pivot * Math.cos(pitch) - 10 * Math.sin(pitch);
+    const footY = ankleY + pivot * Math.sin(pitch) + 10 * Math.cos(pitch);
+    if (phase <= 0.535) {
+      close(footX + phase * walkStride, 75 + walkStride / 4 + pivot);
+      close(footY, 176);
+    } else {
+      assert.ok(footY < 176 && footY > 169, `swing height at ${phase}`);
     }
-    if (i === 360) for (const k of Object.keys(start)) close(leg[k], start[k]);
-  }
-  // Velocity also matches at toe-off and heel strike, including the IK knee.
-  const dt = 1e-6;
-  for (const phase of [contact, 1]) {
-    const before = at(phase - dt);
-    const joint = at(phase);
-    const after = at((phase + dt) % 1);
-    for (const key of ['ankleX', 'ankleY', 'kneeX', 'kneeY', 'pitch']) {
-      const change = (after[key] - 2 * joint[key] + before[key]) / dt;
-      assert.ok(Math.abs(change) < 0.02, `${key} velocity jumps at ${phase}`);
+    const prev = legs[(i + samples - 1) % samples];
+    const next = legs[(i + 1) % samples];
+    for (const key of ['kneeX', 'kneeY', 'ankleX', 'ankleY']) {
+      const velocity = (leg[key] - prev[key]) * samples;
+      const acceleration = (next[key] - 2 * leg[key] + prev[key]) * samples ** 2;
+      assert.ok(Math.abs(velocity) < 300, `${key} speed at ${phase}`);
+      assert.ok(Math.abs(acceleration) < 10000, `${key} acceleration at ${phase}`);
     }
-  }
-  // Compare one-sided second derivatives at heel strike, flat, push and toe-off.
-  for (const phase of [0, 0.1, contact - 0.12, contact]) {
-    const h = 1e-5;
-    const sample = (i) => at((1 + phase + i * h) % 1);
-    for (const key of ['ankleX', 'ankleY', 'kneeX', 'kneeY', 'pitch', 'pivot']) {
-      const acceleration = (side) =>
-        (2 * sample(0)[key] -
-          5 * sample(side)[key] +
-          4 * sample(2 * side)[key] -
-          sample(3 * side)[key]) /
-        (h * h);
-      assert.ok(
-        Math.abs(acceleration(1) - acceleration(-1)) < 0.05,
-        `${key} acceleration at ${phase}`
-      );
-    }
-  }
-});
-
-test('walking knees stay clear of full extension and change angle smoothly over the cycle', () => {
-  const spec = luffySprites['f1-run'];
-  const stride = (spec.strideStepPx * spec.frames * spec.frameH) / spec.height;
-  const samples = 10000;
-  let reach = 0;
-  const angles = Array.from({ length: samples }, (_, i) => {
-    const { hipX, hipY, kneeX, kneeY, ankleX, ankleY } = gait.walkingLeg(i / samples, stride);
-    reach = Math.max(reach, Math.hypot(ankleX - hipX, ankleY - hipY));
-    return Math.atan2(kneeX - hipX, kneeY - hipY) - Math.atan2(ankleX - kneeX, ankleY - kneeY);
-  });
-  assert.ok(reach <= 36 + 44 - 2.2, `peak hip-to-ankle distance ${reach}`);
-  // Radians per cycle, then change in that velocity per cycle, including wraparound.
-  const velocity = angles.map((angle, i) => (angles[(i + 1) % samples] - angle) * samples);
-  for (let i = 0; i < samples; i++) {
-    assert.ok(Math.abs(velocity[i]) < 5.5, `knee speed at sample ${i}`);
-    const acceleration = (velocity[(i + 1) % samples] - velocity[i]) * samples;
-    assert.ok(Math.abs(acceleration) < 170, `knee acceleration at sample ${i}`);
   }
 });
 

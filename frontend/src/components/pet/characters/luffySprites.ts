@@ -23,6 +23,7 @@ import f3ToonPop from '../../../assets/pet/luffy/f3-toon-pop.png';
 import tx1to2 from '../../../assets/pet/luffy/tx-1to2.png';
 import tx2to3 from '../../../assets/pet/luffy/tx-2to3.png';
 import tx3to1 from '../../../assets/pet/luffy/tx-3to1.png';
+import { LUFFY_WALK_STEP_PX } from '../petEngine';
 import type { PetFormId } from '../types';
 
 export type LuffySpriteKey =
@@ -83,7 +84,7 @@ export const LUFFY_SPRITES: Record<LuffySpriteKey, LuffySpriteSpec> = {
     frameH: 180,
     height: 104,
     directional: true,
-    strideStepPx: 10.5,
+    strideStepPx: LUFFY_WALK_STEP_PX / 3,
   },
   'f1-eat-meat': { url: f1EatMeat, frames: 6, frameW: 99, frameH: 180, height: 105 },
   'f1-g2-steam': { url: f1G2Steam, frames: 6, frameW: 176, frameH: 172, height: 105 },
@@ -237,7 +238,6 @@ export const LUFFY_ALL_SPRITE_KEYS: readonly LuffySpriteKey[] = Object.keys(
 export const LUFFY_FORM_PRELOAD: Record<PetFormId, readonly LuffySpriteKey[]> = {
   1: [
     'f1-idle',
-    'f1-run',
     'f1-eat-meat',
     'f1-g2-steam',
     'f1-g2-jet-pistol',
