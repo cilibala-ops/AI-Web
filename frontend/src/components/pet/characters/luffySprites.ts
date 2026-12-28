@@ -83,7 +83,7 @@ export const LUFFY_SPRITES: Record<LuffySpriteKey, LuffySpriteSpec> = {
     frameH: 180,
     height: 104,
     directional: true,
-    strideStepPx: 10,
+    strideStepPx: 7.75,
   },
   'f1-eat-meat': { url: f1EatMeat, frames: 6, frameW: 99, frameH: 180, height: 105 },
   'f1-g2-steam': { url: f1G2Steam, frames: 6, frameW: 176, frameH: 172, height: 105 },

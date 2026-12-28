@@ -1742,6 +1742,21 @@ test('Form 1 paints fractional steps without speed dust, which remains on Forms 
   for (const form of [2, 3]) assert.equal(paint(form, 0.5).puffs, 3);
 });
 
+test('walking arms swing past vertical with a relaxed elbow on the forward swing', () => {
+  const back = gait.walkingArm(0.03);
+  const front = gait.walkingArm(0.53);
+  const degree = Math.PI / 180;
+  assert.ok(back.swing > 20 * degree && back.swing < 30 * degree);
+  assert.ok(Math.abs(front.swing + back.swing) < 1e-7);
+  assert.ok(back.bend >= 0 && back.bend < 5 * degree);
+  assert.ok(front.bend > 10 * degree && front.bend < 20 * degree);
+  for (let i = 0; i <= 360; i++) {
+    const { swing, bend } = gait.walkingArm(i / 360);
+    assert.ok(bend >= 0 && bend < 20 * degree);
+    assert.ok(Math.abs(swing - bend) < 45 * degree);
+  }
+});
+
 test('walking maintains rigid legs, double support and fixed ground contacts across the whole cycle', () => {
   const spec = luffySprites['f1-run'];
   const stride = (spec.strideStepPx * spec.frames * spec.frameH) / spec.height;
@@ -1750,8 +1765,12 @@ test('walking maintains rigid legs, double support and fixed ground contacts acr
   const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-7);
   const contact = 0.56;
   const ground = start.ankleY;
-  const bob = at(0.03).hipY - at(0.28).hipY;
-  assert.ok(bob >= 2 && bob <= 3.5);
+  const transferHeight = ground - at(0.03).hipY;
+  const standingHeight = ground - at(0.28).hipY;
+  assert.ok(transferHeight >= 70 && transferHeight <= 71);
+  assert.ok(standingHeight >= 73.5 && standingHeight <= 74.5);
+  assert.ok(standingHeight - transferHeight <= 3.5);
+  assert.ok(ground - at(0.78).ankleY >= 7);
   assert.ok(start.pitch < 0 && at(0.28).pitch === 0 && at(contact).pitch > 0);
   assert.ok(at(contact).ankleY === ground && at(contact - 0.5).ankleY === ground);
   close(at(contact).ankleX + contact * stride, start.ankleX);
@@ -1761,14 +1780,15 @@ test('walking maintains rigid legs, double support and fixed ground contacts acr
     const far = at((phase + 0.5) % 1);
     close(Math.hypot(leg.kneeX - leg.hipX, leg.kneeY - leg.hipY), 33);
     close(Math.hypot(leg.kneeX - leg.ankleX, leg.kneeY - leg.ankleY), 42);
-    assert.ok(Math.hypot(leg.ankleX - leg.hipX, leg.ankleY - leg.hipY) < 74.9);
+    assert.ok(Math.hypot(leg.ankleX - leg.hipX, leg.ankleY - leg.hipY) <= 74.8);
+    assert.ok(Math.abs(leg.pitch) < 0.2);
     close(leg.hipY, far.hipY);
     assert.ok(leg.ankleY === ground || far.ankleY === ground, `airborne at ${phase}`);
     if (phase <= contact) {
       close(leg.ankleX + phase * stride, start.ankleX);
       close(leg.ankleY, ground);
     } else if (phase < 1) {
-      assert.ok(leg.ankleY < ground && leg.ankleY >= ground - 14);
+      assert.ok(leg.ankleY < ground && leg.ankleY >= ground - 9);
     }
     if (i === 360) for (const k of Object.keys(start)) close(leg[k], start[k]);
   }
