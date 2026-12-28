@@ -2,7 +2,7 @@ import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react
 import type { PetActionId, PetCharacterRenderProps, PetFormId, PetSkillId } from '../types';
 import { actionPose, type BodyPose, paintBody, strikePose } from './luffyBody';
 import { drawPressure, drawPunch, drawSteam, type Ink, punchMotion, readInk } from './luffyPunch';
-import { paintRun } from './luffyRun';
+import { paintWalk } from './luffyRun';
 import {
   LUFFY_ALL_SPRITE_KEYS,
   LUFFY_FORM_PRELOAD,
@@ -190,7 +190,7 @@ interface ResolvedPose {
   sx: number;
   sy: number;
   mirror: boolean;
-  dustPhase?: number;
+  locomotionStep?: number;
 }
 
 function resolvePose(
@@ -214,7 +214,7 @@ function resolvePose(
   let rot = 0;
   let sx = 1;
   let sy = 1;
-  let dustPhase: number | undefined;
+  let locomotionStep: number | undefined;
 
   if (action === 'transform') {
     const src = transformFrom ?? form;
@@ -239,12 +239,10 @@ function resolvePose(
   } else if (action === 'walk') {
     key = form === 3 ? 'f3-run' : form === 2 ? 'f2-bound' : 'f1-run';
     const spec = LUFFY_SPRITES[key];
-    const stepPx = spec.strideStepPx ?? 9.5;
-    const rawStep = Math.max(0, distance) / stepPx;
-    framePos = rawStep % spec.frames;
+    locomotionStep = Math.max(0, distance) / (spec.strideStepPx ?? 10);
+    framePos = locomotionStep % spec.frames;
     const phase = framePos / spec.frames;
     if (form !== 1) body = actionPose(key, t, phase);
-    dustPhase = rawStep;
     if (form === 2) {
       const arc = Math.abs(Math.sin(phase * Math.PI));
       ty = -arc * 10.5;
@@ -361,7 +359,7 @@ function resolvePose(
     sx,
     sy,
     mirror,
-    dustPhase,
+    locomotionStep,
   };
 }
 
@@ -407,10 +405,15 @@ function drawPose(
     ctx.scale(pose.sx, pose.sy);
   }
 
-  // Subtle ground speed dust puffs behind feet during fast running
-  if (pose.dustPhase !== undefined && !reduced) {
+  if (pose.key === 'f1-run' && pose.locomotionStep !== undefined) {
+    paintWalk(ctx, img, spec, reduced ? 0 : pose.locomotionStep);
+    ctx.restore();
+    return;
+  }
+
+  if (pose.locomotionStep !== undefined && !reduced) {
     for (let i = 0; i < 3; i++) {
-      const p = (pose.dustPhase * 0.42 + i / 3) % 1;
+      const p = (pose.locomotionStep * 0.42 + i / 3) % 1;
       const px = -14 - p * 32;
       const py = -3 - p * 12;
       const r = 3.2 + p * 4.5;
@@ -424,16 +427,6 @@ function drawPose(
     }
   }
 
-  if (
-    pose.key === 'f1-run' &&
-    pose.dustPhase !== undefined &&
-    !reduced &&
-    typeof Path2D !== 'undefined'
-  ) {
-    paintRun(ctx, img, spec, pose.dustPhase);
-    ctx.restore();
-    return;
-  }
   if (pose.punch && !reduced) drawPressure(ctx, ink, pose.punch);
   if (pose.steam !== undefined && !reduced) drawSteam(ctx, ink, pose.steam);
   if (pose.punch?.active && pose.body && !reduced) {
@@ -502,11 +495,15 @@ export const LuffySvg = memo(function LuffySvg({
   const extra = wide ? 50 : 0;
   const canvasCssW = Math.round(canvasW * svgScale);
   const canvasCssH = Math.round((CANVAS_SVG_H + extra * 2) * svgScale);
-  const renderH = compactSleep ? 68 : spec.height;
-  const renderW = (renderH * spec.frameW) / spec.frameH;
-  const anchorX = spec.anchorX ?? 0.5;
+  // The raw strip contains sprint poses. Show an upright stance until the
+  // clipped walking rig can paint, including on clients without Path2D.
+  const walking = staticPose.key === 'f1-run';
+  const fallback = walking ? LUFFY_SPRITES['f1-idle'] : spec;
+  const renderH = compactSleep ? 68 : fallback.height;
+  const renderW = (renderH * fallback.frameW) / fallback.frameH;
+  const anchorX = fallback.anchorX ?? 0.5;
   const imgX = 34 - renderW * anchorX;
-  const imgY = POSE_FLOOR - renderH + (compactSleep ? 4 : (spec.floorOffset ?? 0));
+  const imgY = POSE_FLOOR - renderH + (compactSleep ? 4 : (fallback.floorOffset ?? 0));
 
   useEffect(() => {
     if (action !== 'sleep') warmAllLuffyStrips(form);
@@ -521,7 +518,14 @@ export const LuffySvg = memo(function LuffySvg({
   usePaintEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx || compactSleep || svgScale <= 0) {
+    if (
+      !canvas ||
+      !ctx ||
+      compactSleep ||
+      svgScale <= 0 ||
+      (walking && typeof Path2D === 'undefined')
+    ) {
+      ctx?.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
       painted.current = false;
       setCanvasReady(false);
       return;
@@ -612,10 +616,11 @@ export const LuffySvg = memo(function LuffySvg({
         ? transformTo
         : (transformFrom ?? form)
       : form;
-  const stripW = spec.frameW * spec.frames;
+  const stripW = fallback.frameW * fallback.frames;
 
   return (
     <span className="site-pet-luffy-wrap pointer-events-none relative block h-full w-full">
+      {walking && !canvasReady && <link rel="preload" as="image" href={spec.url} />}
       <svg
         viewBox="0 0 68 78"
         aria-hidden="true"
@@ -715,15 +720,15 @@ export const LuffySvg = memo(function LuffySvg({
                   y={n2(imgY)}
                   width={n2(renderW)}
                   height={n2(renderH)}
-                  viewBox={`0 0 ${spec.frameW} ${spec.frameH}`}
+                  viewBox={`0 0 ${fallback.frameW} ${fallback.frameH}`}
                   overflow="hidden"
                 >
                   <image
-                    href={spec.url}
-                    x={-staticPose.frameIdx * spec.frameW}
+                    href={fallback.url}
+                    x={walking ? 0 : -staticPose.frameIdx * fallback.frameW}
                     y="0"
                     width={stripW}
-                    height={spec.frameH}
+                    height={fallback.frameH}
                     preserveAspectRatio="none"
                     className="site-pet-luffy-sprite"
                   />

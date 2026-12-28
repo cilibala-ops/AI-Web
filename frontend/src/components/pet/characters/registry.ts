@@ -1,5 +1,5 @@
 import { Anchor, Bot, Footprints, Hand, Rocket } from 'lucide-react';
-import { DEFAULT_PET_CHARACTER_ID, LUFFY_CHARACTER_ID } from '../petEngine';
+import { DEFAULT_PET_CHARACTER_ID, LUFFY_CHARACTER_ID, LUFFY_LOCOMOTION_LABEL } from '../petEngine';
 import type { PetCharacterSpec } from '../types';
 import { AstroBotSvg } from './AstroBotSvg';
 import { LuffySvg } from './LuffySvg';
@@ -27,7 +27,7 @@ export const PET_CHARACTERS: readonly PetCharacterSpec[] = [
     model: '草帽小子',
     icon: Anchor,
     // Luffy uses his own dedicated One Piece locomotion + form-specific skills (no Astro-Bot robot actions).
-    actions: [{ id: 'walk', label: '全速奔跑', icon: Footprints }],
+    actions: [{ id: 'walk', label: LUFFY_LOCOMOTION_LABEL[1], icon: Footprints }],
     Renderer: LuffySvg,
   },
 ];

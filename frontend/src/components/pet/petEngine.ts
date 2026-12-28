@@ -198,7 +198,7 @@ const ALL_LUFFY_SKILLS: readonly PetSkillMeta[] = [
 ];
 
 export const LUFFY_LOCOMOTION_LABEL: Record<PetFormId, string> = {
-  1: '全速奔跑',
+  1: '大步走路',
   2: '弹力跳行',
   3: '风火轮狂奔',
 };
@@ -802,7 +802,7 @@ export function startPetAction(
     const sign = left < min ? 1 : right < min ? -1 : rng() < 0.5 ? -1 : 1;
     const distance = min + rng() * ((sign < 0 ? left : right) - min);
     const isLuffy = characterId === LUFFY_CHARACTER_ID;
-    const baseSpeed = isLuffy ? 120 + 28 * rng() : 65 + 30 * rng();
+    const baseSpeed = !isLuffy ? 65 + 30 * rng() : form === 1 ? 68 + 20 * rng() : 120 + 28 * rng();
     const speedScale = isLuffy
       ? form === 3
         ? 1.44

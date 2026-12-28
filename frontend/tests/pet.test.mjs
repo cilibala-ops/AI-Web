@@ -20,6 +20,7 @@ vm.runInNewContext(outputText, { exports: engine });
 const {
   LUFFY_CHARACTER_ID,
   LUFFY_FORM_META,
+  LUFFY_LOCOMOTION_LABEL,
   LUFFY_SKILLS_BY_FORM,
   PET_FORM_META,
   advancePetFormImmediate,
@@ -1044,7 +1045,7 @@ vm.runInNewContext(
   ts.transpileModule(source('components/pet/characters/luffyRun.ts'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText,
-  { exports: gait }
+  { exports: gait, Path2D: class {} }
 );
 const body = {};
 vm.runInNewContext(
@@ -1083,8 +1084,9 @@ function loadLuffyRenderer() {
     },
   });
   const components = {};
-  vm.runInNewContext(outputText, {
+  const renderer = {
     exports: components,
+    Path2D: class {},
     require: (id) =>
       id === './luffySprites'
         ? spritesMod
@@ -1095,7 +1097,8 @@ function loadLuffyRenderer() {
             : id === './luffyRun'
               ? gait
               : baseRequire(id),
-  });
+  };
+  vm.runInNewContext(outputText, renderer);
   const vfxCode = ts.transpileModule(source('components/pet/characters/LuffyStageVfx.tsx'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -1108,6 +1111,10 @@ function loadLuffyRenderer() {
 
   return {
     sprites: spritesMod.LUFFY_SPRITES,
+    paintMovement(ctx, form, distance) {
+      const pose = renderer.resolvePose(form, 'walk', 'right', 0, distance, 0);
+      renderer.drawPose(ctx, {}, spritesMod.LUFFY_SPRITES[pose.key], pose, 0, 1, 1, false, 320, {});
+    },
     render: (action, direction, options = {}) =>
       renderToStaticMarkup(
         createElement(components.LuffySvg, {
@@ -1138,6 +1145,7 @@ function loadLuffyRenderer() {
 }
 const {
   sprites: luffySprites,
+  paintMovement,
   render: renderLuffy,
   renderVfx: renderLuffyVfx,
 } = loadLuffyRenderer();
@@ -1418,7 +1426,7 @@ test('Luffy speech resolves Chinese lines for routes, themes, forms, transforms,
   }
 });
 
-test('LuffySvg renders all 25 multi-frame strips, distance-locked running, 14 skills, 3 transforms and full-stage weather VFX', () => {
+test('LuffySvg renders all 25 multi-frame strips, distance-locked movement, 14 skills, 3 transforms and full-stage weather VFX', () => {
   // Verify every declared Luffy multi-frame strip exists, has exact dimensions, and stays strictly < 200 KB
   const assetDir = new URL('../src/assets/pet/luffy/', import.meta.url);
   assert.equal(Object.keys(luffySprites).length, 25);
@@ -1449,18 +1457,22 @@ test('LuffySvg renders all 25 multi-frame strips, distance-locked running, 14 sk
     assert.ok(idle.includes(`href="/mock/${idleKey}.png"`));
     assert.ok(idle.includes('site-pet-luffy-canvas'));
 
-    // Verify distance advances frames 0..5 smoothly during running/bounding/whirlwind
+    // Verify distance advances frames 0..5 during walking/bounding/whirlwind
     const seenFrames = new Set();
-    for (let dist = 0; dist < 100; dist += 9.5) {
+    for (let dist = 0; dist < 100; dist += luffySprites[runKey].strideStepPx) {
       const run = renderLuffy('walk', 'left', { form, distance: dist });
       assert.ok(run.includes(`data-sprite="${runKey}"`));
       assert.ok(run.includes('data-frames="6"'));
       assert.ok(run.includes(`href="/mock/${runKey}.png"`));
+      if (form === 1) {
+        assert.match(run, /<image href="\/mock\/f1-idle\.png" x="0"/);
+        assert.doesNotMatch(run, /<image href="\/mock\/f1-run\.png"/);
+      }
       assert.match(run, /translate\(68 0\) scale\(-1 1\)/);
       const frame = run.match(/data-frame="(\d+)"/)?.[1];
       seenFrames.add(frame);
     }
-    assert.ok(seenFrames.size >= 5, `expected multi-frame run progression for form ${form}`);
+    assert.equal(seenFrames.size, 6, `expected all movement frames for form ${form}`);
   }
 
   // Sleep & compact sleep dock
@@ -1688,22 +1700,88 @@ test('thrown lightning leaves the hand before the ground shock starts', () => {
   assert.doesNotMatch(markup, /data-vfx-part="ground-blast"/);
 });
 
-test('the running rig preserves bone lengths and plant position across the full stride', () => {
+test('Form 1 walks at 68–88 px/s while the other forms keep their original speeds', () => {
+  assert.equal(LUFFY_LOCOMOTION_LABEL[1], '大步走路');
+  for (const roll of [0, 0.5, 1]) {
+    const speeds = [1, 2, 3].map((form) => {
+      const state = start({ ...initial(), form }, 'walk', desktop, fixed(roll), {
+        characterId: LUFFY_CHARACTER_ID,
+      });
+      return (
+        (1000 * Math.abs(state.targetX - state.startX)) /
+        (state.actionEndsAt - state.actionStartedAt)
+      );
+    });
+    const run = 120 + 28 * roll;
+    assert.ok(speeds[0] < run && run < speeds[1] && speeds[1] < speeds[2]);
+    assert.ok(Math.abs(speeds[0] - (68 + 20 * roll)) < 1e-7);
+    assert.ok(Math.abs(speeds[1] - run * 1.24) < 1e-7);
+    assert.ok(Math.abs(speeds[2] - run * 1.44) < 1e-7);
+  }
+});
+
+test('Form 1 paints fractional steps without speed dust, which remains on Forms 2 and 3', () => {
+  function paint(form, distance) {
+    const rotations = [];
+    let puffs = 0;
+    const ctx = new Proxy(
+      {
+        arc: () => puffs++,
+        rotate: (angle) => rotations.push(angle),
+      },
+      { get: (target, key) => target[key] ?? (() => {}) }
+    );
+    paintMovement(ctx, form, distance);
+    return { puffs, rotations };
+  }
+  const first = paint(1, 0);
+  const next = paint(1, 0.5);
+  assert.equal(first.puffs, 0);
+  assert.equal(next.puffs, 0);
+  assert.notDeepEqual(first.rotations, next.rotations);
+  for (const form of [2, 3]) assert.equal(paint(form, 0.5).puffs, 3);
+});
+
+test('walking maintains rigid legs, double support and fixed ground contacts across the whole cycle', () => {
   const spec = luffySprites['f1-run'];
   const stride = (spec.strideStepPx * spec.frames * spec.frameH) / spec.height;
-  const start = gait.runningLeg(0, stride);
+  const at = (phase) => gait.walkingLeg(phase, stride);
+  const start = at(0);
   const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-7);
+  const contact = 0.56;
+  const ground = start.ankleY;
+  const bob = at(0.03).hipY - at(0.28).hipY;
+  assert.ok(bob >= 2 && bob <= 3.5);
+  assert.ok(start.pitch < 0 && at(0.28).pitch === 0 && at(contact).pitch > 0);
+  assert.ok(at(contact).ankleY === ground && at(contact - 0.5).ankleY === ground);
+  close(at(contact).ankleX + contact * stride, start.ankleX);
   for (let i = 0; i <= 360; i++) {
     const phase = i / 360;
-    const leg = gait.runningLeg(phase, stride);
+    const leg = at(phase);
+    const far = at((phase + 0.5) % 1);
     close(Math.hypot(leg.kneeX - leg.hipX, leg.kneeY - leg.hipY), 33);
     close(Math.hypot(leg.kneeX - leg.ankleX, leg.kneeY - leg.ankleY), 42);
-    close(leg.hipY, gait.runningLeg((phase + 0.5) % 1, stride).hipY);
-    if (phase <= 0.34) {
+    assert.ok(Math.hypot(leg.ankleX - leg.hipX, leg.ankleY - leg.hipY) < 74.9);
+    close(leg.hipY, far.hipY);
+    assert.ok(leg.ankleY === ground || far.ankleY === ground, `airborne at ${phase}`);
+    if (phase <= contact) {
       close(leg.ankleX + phase * stride, start.ankleX);
-      close(leg.ankleY, start.ankleY);
+      close(leg.ankleY, ground);
+    } else if (phase < 1) {
+      assert.ok(leg.ankleY < ground && leg.ankleY >= ground - 14);
     }
     if (i === 360) for (const k of Object.keys(start)) close(leg[k], start[k]);
+  }
+  // Velocity also matches at toe-off and heel strike, including the IK knee.
+  const dt = 1e-6;
+  for (const phase of [contact, 1]) {
+    const before = at(phase - dt);
+    const joint = at(phase);
+    const after = at((phase + dt) % 1);
+    for (const key of ['ankleX', 'ankleY', 'kneeX', 'kneeY', 'pitch']) {
+      const change = (after[key] - 2 * joint[key] + before[key]) / dt;
+      assert.ok(Math.abs(change) < 0.02, `${key} velocity jumps at ${phase}`);
+    }
   }
 });
 

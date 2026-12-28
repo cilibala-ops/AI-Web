@@ -1,60 +1,67 @@
 import type { LuffySpriteSpec } from './luffySprites';
 
-// Joint coordinates refer to the 150 x 180 run sheet. The support foot moves
-// opposite the actor at exactly the actor's speed. The other foot follows
-// two cubic arcs, first kicking up, then reaching for the next contact.
+// Coordinates in the original 150 × 180 strip. Feet alternate half a cycle
+// apart, leaving 6% of the cycle on both feet at each transfer of weight.
 const thighLength = 33;
 const shinLength = 42;
-const contact = 0.34;
-const cubic = (a: number, b: number, c: number, d: number, t: number) =>
-  a * (1 - t) ** 3 + 3 * b * t * (1 - t) ** 2 + 3 * c * t * t * (1 - t) + d * t ** 3;
+const groundY = 166;
+const soleDepth = 11;
+const contact = 0.56;
+const transfer = (contact - 0.5) / 2;
+const tau = 2 * Math.PI;
 
-export function runningLeg(phase: number, stride: number) {
-  const hipX = 68;
-  const hipY = 103 + 4.8 * Math.cos((phase - 0.16) * 4 * Math.PI);
-  let x: number;
-  let y: number;
-  let pitch: number;
-  const start = stride * 0.13;
-  const push = start - contact * stride;
-  if (phase < contact) {
-    x = start - phase * stride;
-    y = 166;
-    pitch = 0;
-  } else if (phase < 0.64) {
-    const t = (phase - contact) / 0.3;
-    x = cubic(push, push - stride * 0.1, -54, -26, t);
-    y = cubic(166, 166, 118, 121, t);
-    pitch = 1.12 * Math.sin(t * Math.PI * 0.7);
-  } else {
-    const t = (phase - 0.64) / 0.36;
-    x = cubic(-26, 9, start + stride * 0.12, start, t);
-    y = cubic(121, 125, 166, 166, t);
-    pitch = cubic(1.12 * Math.sin(Math.PI * 0.7), 0.4, -0.48, 0, t);
-  }
+function smooth(phase: number, from: number, to: number) {
+  const t = Math.max(0, Math.min(1, (phase - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+export function walkingLeg(phase: number, stride: number) {
+  const hipX = 75;
+  const hipY = 96.7 + 1.7 * Math.cos((phase - transfer) * 2 * tau);
+  const start = (stride * contact) / 2;
+  // Drift back at world speed throughout. During swing, recover one full
+  // stride with zero added velocity at either end of the arc.
+  const swing = Math.max(0, (phase - contact) / (1 - contact));
+  const recovery = smooth(swing, 0, 1);
+  const x = start - phase * stride + stride * recovery;
+  const y = groundY - 11 * Math.sin(Math.PI * swing) ** 2;
+  const flat = 0.1;
+  const push = contact - 0.12;
+  const heel = -0.14;
+  const toe = 0.16;
+  const pitch =
+    phase <= contact
+      ? heel * (1 - smooth(phase, 0, flat)) + toe * smooth(phase, push, contact)
+      : toe + (heel - toe) * recovery + 0.21 * Math.sin(tau * swing) * Math.sin(Math.PI * swing);
+
+  // Solve the two rigid segments on the forward-bending branch.
   const dy = y - hipY;
   const d = Math.hypot(x, dy);
   const along = (d * d + thighLength ** 2 - shinLength ** 2) / (2 * d);
   const across = Math.sqrt(Math.max(0, thighLength ** 2 - along ** 2));
   const kneeX = hipX + (x * along + dy * across) / d;
   const kneeY = hipY + (dy * along - x * across) / d;
-  return { hipX, hipY, kneeX, kneeY, ankleX: hipX + x, ankleY: y, pitch };
+  // The sole switches pivots while flat, then rolls back to the heel in swing.
+  const roll = smooth(phase, flat, push);
+  const pivot = -6 + 29 * (roll - recovery);
+  return { hipX, hipY, kneeX, kneeY, ankleX: hipX + x, ankleY: y, pitch, pivot };
 }
 
-// Separate layers preserve occlusion when the two legs pass each other.
-// The shorts, shin and sandal come from drawing 2, the upper body from 0.
+// Draw the legs from frame 2 and the torso, head and jointed arms from frame 0.
 const parts = {
-  thigh: 'M53 100 L74 100 L92 102 Q107 98 107 113 L98 126 L81 121 L62 118 L53 110Z',
-  shin: 'M93 112 Q102 103 108 112 L124 146 L122 155 L117 156 L109 138 L99 125 L94 120Z',
-  sandal: 'M114 148 L120 144 L126 145 L142 137 L149 147 L118 166Z',
+  thigh:
+    'M55 100 L79 100 L92 102 Q103 98 106 108 Q109 114 103 119 Q97 126 87 121 L62 119 Q51 116 55 100Z',
+  shin: 'M95 115 Q101 103 107 110 L125 147 Q125 154 118 153 L109 138 L99 125Z',
+  sandal: 'M116 150 Q119 145 124 147 L142 136 L150 147 L117 170Z',
   waist:
-    'M39 76 L60 62 L60 51 L75 44 L91 51 L100 58 L95 76 L102 100 L86 100 L84 105 L55 105 L50 114 L17 114 L22 95 L42 94Z',
-  head: 'M51 0 H130 V45 L116 46 L102 51 L75 47 L55 42Z',
-  nearArm: 'M13 47 L55 45 Q72 45 68 57 L59 63 L47 67 L34 92 H10Z',
+    'M35 76 L59 62 Q54 41 78 44 L91 49 Q101 49 96 69 L94 78 L102 99 L88 99 Q86 110 74 109 L56 107 L50 114 L24 114 L26 95 L42 94Z',
+  head: 'M51 0 H130 V45 L116 46 L94 50 L78 46 L75 41 L55 41Z',
+  sleeve: 'M33 50 L54 44 C74 38 77 62 62 62 L37 61Z',
+  forearm: 'M10 58 L36 51 Q46 51 43 59 L32 92 H10Z',
 };
 const paths = new Map<string, Path2D>();
 
-export function paintRun(
+export function paintWalk(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   spec: LuffySpriteSpec,
@@ -62,10 +69,10 @@ export function paintRun(
 ) {
   const phase = (step / spec.frames) % 1;
   const scale = spec.height / spec.frameH;
-  const stride = (spec.frames * (spec.strideStepPx ?? 9.5)) / scale;
-  const near = runningLeg(phase, stride);
-  const far = runningLeg((phase + 0.5) % 1, stride);
-  const wave = Math.cos((phase - 0.04) * Math.PI * 2);
+  const stride = (spec.frames * (spec.strideStepPx ?? 10)) / scale;
+  const near = walkingLeg(phase, stride);
+  const far = walkingLeg((phase + 0.5) % 1, stride);
+  const wave = Math.cos((phase - transfer) * tau);
   const part = (
     name: keyof typeof parts,
     frame: number,
@@ -106,29 +113,48 @@ export function paintRun(
     ankleX,
     ankleY,
     pitch,
-  }: ReturnType<typeof runningLeg>) => {
+    pivot,
+  }: ReturnType<typeof walkingLeg>) => {
     const thigh = Math.atan2(kneeY - hipY, kneeX - hipX);
     const shin = Math.atan2(ankleY - kneeY, ankleX - kneeX);
-    part('sandal', 2, ankleX, ankleY, 121, 151, pitch + 0.6);
     part('shin', 2, kneeX, kneeY, 100, 114, shin - Math.atan2(37, 21));
+    ctx.save();
+    ctx.translate(ankleX + pivot, ankleY + soleDepth);
+    ctx.rotate(pitch);
+    part('sandal', 2, -pivot, -soleDepth, 121, 151, 0.6);
+    ctx.restore();
     part('thigh', 2, hipX, hipY, 67, 109, thigh - Math.atan2(5, 33));
   };
+  const torso = () => {
+    ctx.translate(near.hipX, near.hipY);
+    // Remove the forward lean baked into the source drawing.
+    ctx.rotate(-0.24 + 0.022 * wave);
+    ctx.translate(-68, -104);
+  };
+  const arm = (shoulderX: number, side: number) => {
+    const angle = -1.31 + side * 0.42 * wave;
+    const elbowX = shoulderX - 24 * Math.cos(angle) - 2 * Math.sin(angle);
+    const elbowY = 54 - 24 * Math.sin(angle) + 2 * Math.cos(angle);
+    const follow = Math.cos((phase - transfer - 0.035) * tau);
+    part('forearm', 0, elbowX, elbowY, 39, 55, -0.61 + side * 0.46 * follow);
+    part('sleeve', 0, shoulderX, 54, 63, 53, angle);
+  };
+
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.translate(-75, -180);
+  ctx.translate(-near.hipX, -groundY - soleDepth);
   ctx.save();
-  ctx.translate(68, near.hipY);
-  ctx.rotate(0.05 * wave);
-  ctx.translate(-68, -104);
-  part('nearArm', 0, 80 + 8 * wave, 59, 62, 54, -1.15 - 1.44 * wave);
+  torso();
+  arm(93 + 2 * wave, -1);
   ctx.restore();
   leg(far);
   leg(near);
-  ctx.translate(68, near.hipY);
-  ctx.rotate(0.05 * wave);
-  ctx.translate(-68, -104);
+  torso();
   part('waist', 0, 68, 104, 68, 104, 0);
-  part('head', 0, 82, 45, 82, 45, 0.066 * Math.sin(phase * 4 * Math.PI - 0.9) - 0.04 * wave);
-  part('nearArm', 0, 62, 54, 62, 54, -1.16 + 1.32 * wave);
+  const nod = 0.025 * Math.sin((phase - transfer) * 2 * tau - 0.65);
+  part('head', 0, 82, 45, 82, 45, nod - 0.015 * wave);
+  arm(65 - 2 * wave, 1);
   ctx.restore();
 }
+
+export { paintWalk as paintRun, walkingLeg as runningLeg };
