@@ -1700,10 +1700,29 @@ test('thrown lightning leaves the hand before the ground shock starts', () => {
   assert.doesNotMatch(markup, /data-vfx-part="ground-blast"/);
 });
 
-test('Form 1 walks at 68–88 px/s while the other forms keep their original speeds', () => {
+test('Form 1 cruises at 1.75–1.9 steps/s at both pet sizes, including short walks', () => {
   assert.equal(LUFFY_LOCOMOTION_LABEL[1], '大步走路');
+  const spec = luffySprites['f1-run'];
+  for (const view of [desktop, mobile]) {
+    const scale = view.petHeight / desktop.petHeight;
+    for (const roll of [0, 0.5, 1]) {
+      const walk = start({ ...initial(view), form: 1 }, 'walk', view, fixed(roll), {
+        characterId: LUFFY_CHARACTER_ID,
+      });
+      const mid = walk.actionEndsAt / 2;
+      const delta = step(walk, mid + 50, view).x - step(walk, mid - 50, view).x;
+      const speed = Math.abs(delta) * 10;
+      assert.ok(Math.abs(speed / scale - (56 + 3.8 * roll)) < 1e-7);
+      const period = (spec.frames * spec.strideStepPx * scale) / speed;
+      assert.ok(period >= 1.05 && period <= 1.15);
+      assert.ok(2 / period >= 1.75 && 2 / period <= 1.9);
+    }
+  }
+});
+
+test('Forms 2 and 3 keep their original speeds', () => {
   for (const roll of [0, 0.5, 1]) {
-    const speeds = [1, 2, 3].map((form) => {
+    const [bound, run] = [2, 3].map((form) => {
       const state = start({ ...initial(), form }, 'walk', desktop, fixed(roll), {
         characterId: LUFFY_CHARACTER_ID,
       });
@@ -1712,11 +1731,9 @@ test('Form 1 walks at 68–88 px/s while the other forms keep their original spe
         (state.actionEndsAt - state.actionStartedAt)
       );
     });
-    const run = 120 + 28 * roll;
-    assert.ok(speeds[0] < run && run < speeds[1] && speeds[1] < speeds[2]);
-    assert.ok(Math.abs(speeds[0] - (68 + 20 * roll)) < 1e-7);
-    assert.ok(Math.abs(speeds[1] - run * 1.24) < 1e-7);
-    assert.ok(Math.abs(speeds[2] - run * 1.44) < 1e-7);
+    const base = 120 + 28 * roll;
+    assert.ok(Math.abs(bound - base * 1.24) < 1e-7);
+    assert.ok(Math.abs(run - base * 1.44) < 1e-7);
   }
 });
 
@@ -1786,8 +1803,8 @@ test('walking maintains rigid legs, double support and fixed ground contacts acr
   const ground = start.ankleY;
   const transferHeight = ground - at(0.03).hipY;
   const standingHeight = ground - at(0.28).hipY;
-  assert.ok(transferHeight >= 70 && transferHeight <= 71);
-  assert.ok(standingHeight >= 73.5 && standingHeight <= 74.5);
+  assert.ok(transferHeight >= 72.5 && transferHeight <= 73.5);
+  assert.ok(standingHeight >= 76 && standingHeight <= 77);
   const dip = standingHeight - transferHeight;
   assert.ok(dip >= 2.5 && dip <= 3.5);
   const clearance = ground - at(0.78).ankleY;
@@ -1799,9 +1816,8 @@ test('walking maintains rigid legs, double support and fixed ground contacts acr
     const phase = i / 360;
     const leg = at(phase);
     const far = at((phase + 0.5) % 1);
-    close(Math.hypot(leg.kneeX - leg.hipX, leg.kneeY - leg.hipY), 33);
-    close(Math.hypot(leg.kneeX - leg.ankleX, leg.kneeY - leg.ankleY), 42);
-    assert.ok(Math.hypot(leg.ankleX - leg.hipX, leg.ankleY - leg.hipY) <= 74.8);
+    close(Math.hypot(leg.kneeX - leg.hipX, leg.kneeY - leg.hipY), 36);
+    close(Math.hypot(leg.kneeX - leg.ankleX, leg.kneeY - leg.ankleY), 44);
     assert.ok(Math.abs(leg.pitch) < 0.2);
     close(leg.hipY, far.hipY);
     assert.ok(leg.ankleY === ground || far.ankleY === ground, `airborne at ${phase}`);
@@ -1829,6 +1845,43 @@ test('walking maintains rigid legs, double support and fixed ground contacts acr
       const change = (after[key] - 2 * joint[key] + before[key]) / dt;
       assert.ok(Math.abs(change) < 0.02, `${key} velocity jumps at ${phase}`);
     }
+  }
+  // Compare one-sided second derivatives at heel strike, flat, push and toe-off.
+  for (const phase of [0, 0.1, contact - 0.12, contact]) {
+    const h = 1e-5;
+    const sample = (i) => at((1 + phase + i * h) % 1);
+    for (const key of ['ankleX', 'ankleY', 'kneeX', 'kneeY', 'pitch', 'pivot']) {
+      const acceleration = (side) =>
+        (2 * sample(0)[key] -
+          5 * sample(side)[key] +
+          4 * sample(2 * side)[key] -
+          sample(3 * side)[key]) /
+        (h * h);
+      assert.ok(
+        Math.abs(acceleration(1) - acceleration(-1)) < 0.05,
+        `${key} acceleration at ${phase}`
+      );
+    }
+  }
+});
+
+test('walking knees stay clear of full extension and change angle smoothly over the cycle', () => {
+  const spec = luffySprites['f1-run'];
+  const stride = (spec.strideStepPx * spec.frames * spec.frameH) / spec.height;
+  const samples = 10000;
+  let reach = 0;
+  const angles = Array.from({ length: samples }, (_, i) => {
+    const { hipX, hipY, kneeX, kneeY, ankleX, ankleY } = gait.walkingLeg(i / samples, stride);
+    reach = Math.max(reach, Math.hypot(ankleX - hipX, ankleY - hipY));
+    return Math.atan2(kneeX - hipX, kneeY - hipY) - Math.atan2(ankleX - kneeX, ankleY - kneeY);
+  });
+  assert.ok(reach <= 36 + 44 - 2.2, `peak hip-to-ankle distance ${reach}`);
+  // Radians per cycle, then change in that velocity per cycle, including wraparound.
+  const velocity = angles.map((angle, i) => (angles[(i + 1) % samples] - angle) * samples);
+  for (let i = 0; i < samples; i++) {
+    assert.ok(Math.abs(velocity[i]) < 5.5, `knee speed at sample ${i}`);
+    const acceleration = (velocity[(i + 1) % samples] - velocity[i]) * samples;
+    assert.ok(Math.abs(acceleration) < 170, `knee acceleration at sample ${i}`);
   }
 });
 

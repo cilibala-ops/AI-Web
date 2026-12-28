@@ -2,8 +2,10 @@ import type { LuffySpriteSpec } from './luffySprites';
 
 // Coordinates in the original 150 × 180 strip. Feet alternate half a cycle
 // apart, leaving 6% of the cycle on both feet at each transfer of weight.
-const thighLength = 33;
-const shinLength = 42;
+const centerX = 75;
+const lowHipY = 93;
+const thighLength = 36;
+const shinLength = 44;
 const groundY = 166;
 const soleDepth = 10;
 const contact = 0.56;
@@ -12,22 +14,28 @@ const tau = 2 * Math.PI;
 
 function smooth(phase: number, from: number, to: number) {
   const t = Math.max(0, Math.min(1, (phase - from) / (to - from)));
-  return t * t * (3 - 2 * t);
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
 export function walkingLeg(phase: number, stride: number) {
-  const hipX = 75;
+  // Pelvic rotation lets each hip follow its advancing thigh. Foot
+  // placement stays relative to the travelling centre, not the socket.
+  const hipX = centerX + 7.5 * Math.cos((phase - transfer) * tau);
   // Stay tall as the free leg passes, then settle into double support.
-  const rise = Math.sin((phase - transfer) * tau) ** 2;
-  const hipY = groundY - 70.25 - 3.5 * rise;
+  const rise = Math.sin((phase - transfer) * tau) ** 4;
+  const hipY = lowHipY - 3.5 * rise;
   const start = (stride * contact) / 2;
   // Drift back at world speed throughout. During swing, recover one full
   // stride with zero added velocity at either end of the arc.
   const swing = Math.max(0, (phase - contact) / (1 - contact));
-  const recovery = smooth(swing, 0, 1);
-  const x = start - phase * stride + stride * recovery;
-  const lift = Math.sin(Math.PI * swing) ** 2;
-  const y = groundY - 7.6 * lift * (1.5 - 0.5 * lift);
+  // Ease into recovery a little earlier and out a little later. This
+  // limits ankle overtravel without changing stance speed or endpoints.
+  const timing = swing + 0.45 * swing * (1 - swing) * (1 - 2 * swing);
+  const recovery = smooth(timing, 0, 1);
+  const ankleX = centerX + start - phase * stride + stride * recovery;
+  const x = ankleX - hipX;
+  const lift = Math.sin(Math.PI * swing) ** 3;
+  const y = groundY - 7.6 * lift;
   const flat = 0.1;
   const push = contact - 0.12;
   const heel = -0.14;
@@ -35,7 +43,7 @@ export function walkingLeg(phase: number, stride: number) {
   const pitch =
     phase <= contact
       ? heel * (1 - smooth(phase, 0, flat)) + toe * smooth(phase, push, contact)
-      : toe + (heel - toe) * recovery + 0.06 * Math.sin(tau * swing) * Math.sin(Math.PI * swing);
+      : toe + (heel - toe) * recovery;
 
   // Solve the two rigid segments on the forward-bending branch.
   const dy = y - hipY;
@@ -47,7 +55,7 @@ export function walkingLeg(phase: number, stride: number) {
   // The sole switches pivots while flat, then rolls back to the heel in swing.
   const roll = smooth(phase, flat, push);
   const pivot = -6 + 24 * (roll - recovery);
-  return { hipX, hipY, kneeX, kneeY, ankleX: hipX + x, ankleY: y, pitch, pivot };
+  return { hipX, hipY, kneeX, kneeY, ankleX, ankleY: y, pitch, pivot };
 }
 
 // Angles are relative to vertical. The elbow softens a little after the
@@ -132,10 +140,10 @@ function lowerLeg(ctx: Context, leg: Leg, c: Colors) {
   const angle = Math.atan2(kneeX - ankleX, ankleY - kneeY) - pitch;
   const sin = Math.sin(angle);
   const cos = Math.cos(angle);
-  const shin = (u: number, v: number): [number, number] => [
-    x + u * cos - v * sin,
-    y + u * sin + v * cos,
-  ];
+  const shin = (u: number, v: number): [number, number] => {
+    const length = (v * shinLength) / 42;
+    return [x + u * cos - length * sin, y + u * sin + length * cos];
+  };
 
   cel(ctx, 'M-7 5 Q-5 4 2 5 L17 5 Q22 5 21 8 Q21 9 18 9 H-6 Q-8 9 -7 5Z', c.sole, 2);
   cel(ctx, 'M-6 5 Q6 6 20 5 Q21 7 17 7 L-6 7Z', c.leather);
@@ -162,6 +170,7 @@ function lowerLeg(ctx: Context, leg: Leg, c: Colors) {
   ctx.clip();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  ctx.scale(1, shinLength / 42);
   cel(
     ctx,
     'M-6 3 L-9 -46 L6 -45 L6 -38 Q0 -40 -2 -34 L-4 -35 Q-2 -31 -4 -27 C-6 -18 1 -10 -3 0Z',
@@ -186,24 +195,25 @@ function shorts(ctx: Context, leg: Leg, c: Colors) {
   const cos = Math.cos(angle);
   const point = (x: number, y: number): [number, number] => [x * cos - y * sin, x * sin + y * cos];
   ctx.beginPath();
-  ctx.moveTo(near ? -12 : -8, -6);
-  ctx.bezierCurveTo(near ? -17 : -10, 6, ...point(-9, 13), ...point(-10, 29));
-  ctx.lineTo(...point(10, 29));
-  if (near) {
-    ctx.bezierCurveTo(...point(10, 21), ...point(8, 16), ...point(9, 12));
-    ctx.quadraticCurveTo(15, 7, 15, -5);
-  } else {
-    ctx.bezierCurveTo(...point(10, 16), 15, 7, 12, -5);
-  }
+  const waist = centerX - leg.hipX;
+  ctx.moveTo(waist + (near ? -10 : -8), -8);
+  ctx.bezierCurveTo(waist + (near ? -15 : -10), 6, ...point(-8, 13), ...point(-9, 32));
+  ctx.lineTo(...point(9, 32));
+  ctx.bezierCurveTo(...point(9, 13), waist + 13, 5, waist + (near ? 13 : 10), -8);
   ctx.closePath();
   ctx.strokeStyle = ink;
   ctx.lineWidth = 2.4;
   ctx.stroke();
   ctx.fillStyle = c.blue;
   ctx.fill();
+  const alignCuff = () => {
+    ctx.rotate(angle);
+    ctx.scale(0.9, 1);
+    ctx.translate(0, thighLength - 33);
+  };
   ctx.save();
   ctx.clip();
-  ctx.rotate(angle);
+  alignCuff();
   cel(
     ctx,
     'M-14 -6 L-6 2 Q-12 7 -3 10 L-7 9 Q-6 12 1 14 L-6 13 L-8 24 Q-4 27 7 26 L9 19 L12 29 H-15Z M6 12 Q10 7 23 4 L22 17 L8 19 L8 13 L1 17Z',
@@ -212,7 +222,7 @@ function shorts(ctx: Context, leg: Leg, c: Colors) {
   line(ctx, 'M-6 15 Q-6 20 -7 24 M-6 6 Q-2 8 2 7', c.indigo, 0.9);
   ctx.restore();
 
-  ctx.rotate(angle);
+  alignCuff();
   cel(
     ctx,
     'M-11 27 Q-10 24 -7 25 Q-4 24 -2 25 Q3 24 6 25 Q11 24 11 27 Q13 29 11 31 Q11 34 7 33 Q4 34 1 33 Q-3 34 -6 33 Q-10 34 -11 31 Q-13 29 -11 27Z',
@@ -231,6 +241,7 @@ function arm(ctx: Context, phase: number, c: Colors) {
   const { swing, bend } = walkingArm(phase);
   ctx.save();
   ctx.rotate(swing);
+  ctx.scale(0.88, 1);
   ctx.save();
   ctx.translate(0, 24);
   ctx.rotate(-bend);
@@ -279,17 +290,17 @@ function sashTail(ctx: Context, phase: number) {
 function torso(ctx: Context, wave: number) {
   const { skin, tan, red, wine } = nearColors;
   // Far placket and its folded hem sit behind the chest.
-  cel(ctx, 'M5 -49 Q19 -52 21 -40 L20 -32 Q17 -21 22 -6 L16 -8 L10 -6Z', red, 2.4);
-  cel(ctx, 'M9 -47 Q18 -43 17 -34 L20 -38 Q16 -29 20 -26 L17 -27 L21 -8 L12 -13Z', wine);
+  cel(ctx, 'M5 -50 Q16 -46 19 -43 Q22 -40 20 -35 L20 -32 Q17 -21 22 -6 L16 -8 L10 -6Z', red, 2.4);
+  cel(ctx, 'M9 -46 Q18 -43 17 -34 L20 -38 Q16 -29 20 -26 L17 -27 L21 -8 L12 -13Z', wine);
   cel(
     ctx,
-    'M-4 -52 L8 -54 L9 -48 Q16 -44 15 -36 Q17 -32 14 -25 L13 -6 L-12 -6 L-14 -40 L-5 -48Z',
+    'M-3 -60 L7 -59 Q6 -51 9 -49 Q16 -44 15 -36 Q17 -32 14 -25 L13 -6 L-12 -6 L-14 -40 L-5 -48Z',
     skin,
     2.3
   );
   cel(
     ctx,
-    'M-4 -52 L8 -53 L10 -44 Q4 -44 -4 -51Z M-9 -47 Q2 -36 -2 -29 L2 -30 Q-1 -27 0 -23 L-3 -24 L-4 -11 L-13 -8Z M14 -37 L15 -31 L12 -25 L13 -12 L10 -13Z',
+    'M-3 -59 L7 -58 L7 -51 Q0 -52 -4 -56Z M-9 -47 Q2 -36 -2 -29 L2 -30 Q-1 -27 0 -23 L-3 -24 L-4 -11 L-13 -8Z M14 -37 L15 -31 L12 -25 L13 -12 L10 -13Z',
     tan
   );
   line(
@@ -305,6 +316,9 @@ function torso(ctx: Context, wave: number) {
   );
   line(ctx, 'M1 -37 L7 -32 L13 -36 M1 -26 L7 -30 L12 -27', '#a86b5a', 0.85);
 
+  ctx.save();
+  ctx.translate(0, -4);
+  ctx.scale(1, 0.8);
   cel(
     ctx,
     'M-15 -14 Q-3 -10 13 -14 Q16 -12 15 -8 Q17 -6 15 -4 Q17 -2 14 0 Q-1 3 -15 -1 L-17 -5Z',
@@ -317,6 +331,7 @@ function torso(ctx: Context, wave: number) {
     ochre
   );
   line(ctx, 'M-5 -2 Q4 0 12 -3', gold, 1.3);
+  ctx.restore();
 
   // Small counter-rotation opens the cardigan as the shoulder moves back.
   ctx.save();
@@ -324,13 +339,13 @@ function torso(ctx: Context, wave: number) {
   ctx.rotate(0.035 * wave);
   cel(
     ctx,
-    'M0 -2 Q-3 1 1 7 Q6 15 2 27 Q1 37 -5 44 L-11 42 L-17 44 L-21 41 Q-14 31 -16 20 L-18 10 Q-20 1 -10 0Z',
+    'M-2 -1 Q-3 3 1 7 Q6 15 2 27 Q1 37 -5 44 L-11 42 L-17 44 L-21 41 Q-14 31 -16 20 L-18 11 Q-18 6 -13 5 Q-6 3 -2 -1Z',
     red,
     2.5
   );
   cel(
     ctx,
-    'M-11 5 Q-5 10 -6 18 L-2 16 L-8 24 L-8 21 Q-15 26 -13 34 L-8 30 L-15 41 L-20 41 Q-13 31 -16 19Z M-2 27 L2 23 Q1 35 -5 43 L-9 42 Q-4 39 -2 27',
+    'M-11 6 Q-5 10 -6 18 L-2 16 L-8 24 L-8 21 Q-15 26 -13 34 L-8 30 L-15 41 L-20 41 Q-13 31 -16 19Z M-2 27 L2 23 Q1 35 -5 43 L-9 42 Q-4 39 -2 27',
     wine
   );
   line(ctx, 'M-3 2 Q-5 6 0 10 M-13 37 L-9 34', wine, 1.4);
@@ -344,10 +359,13 @@ function torso(ctx: Context, wave: number) {
   }
 }
 
-function head(ctx: Context, img: HTMLImageElement, phase: number) {
+function head(ctx: Context, img: HTMLImageElement, phase: number, hipRise: number) {
   ctx.save();
-  ctx.translate(1, -52);
-  ctx.rotate(-0.18 + 0.022 * Math.sin(2 * tau * phase - 0.65));
+  // The neck absorbs most of the vertical travel. Keep the hat within
+  // one sprite pixel of the idle crown as weight changes feet.
+  ctx.translate(0, -58.45 + 0.75 * hipRise);
+  ctx.scale(0.84, 0.84);
+  ctx.rotate(-0.23 + 0.016 * Math.sin(2 * tau * phase - 0.65));
   ctx.translate(-82, -43);
   // Follow the nape, jaw and chin of frame zero, excluding the old collar.
   ctx.clip(path('M58 1 H120 V42 H101 Q97 49 92 50 Q87 49 82 44 L78 43 L77 41 H58Z'));
@@ -371,15 +389,16 @@ export function paintWalk(
   const lean = 0.065 + 0.012 * wave;
   ctx.save();
   ctx.scale(scale, scale);
-  ctx.translate(-near.hipX, -groundY - soleDepth);
+  // Match the two transparent rows under the idle strip's sandals.
+  ctx.translate(-centerX, -groundY - soleDepth - 2);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
   ctx.save();
-  ctx.translate(near.hipX, near.hipY);
+  ctx.translate(centerX, near.hipY);
   ctx.rotate(lean);
   ctx.save();
-  ctx.translate(11 + 2 * wave, -41);
+  ctx.translate(10 + 1.5 * wave, -37);
   ctx.rotate(-lean);
   arm(ctx, phase + 0.5, farColors);
   ctx.restore();
@@ -396,15 +415,18 @@ export function paintWalk(
   shorts(ctx, near, nearColors);
   ctx.restore();
 
-  ctx.translate(near.hipX, near.hipY);
+  ctx.translate(centerX, near.hipY);
   ctx.rotate(lean);
-  torso(ctx, wave);
   ctx.save();
-  ctx.translate(-10 - 2.5 * wave, -41);
+  ctx.scale(0.88, 1);
+  torso(ctx, wave);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(-10 - 1.6 * wave, -37);
   ctx.rotate(-lean);
   arm(ctx, phase, nearColors);
   ctx.restore();
-  head(ctx, img, phase);
+  head(ctx, img, phase, lowHipY - near.hipY);
   ctx.restore();
 }
 

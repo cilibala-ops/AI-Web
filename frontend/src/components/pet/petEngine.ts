@@ -802,13 +802,14 @@ export function startPetAction(
     const sign = left < min ? 1 : right < min ? -1 : rng() < 0.5 ? -1 : 1;
     const distance = min + rng() * ((sign < 0 ? left : right) - min);
     const isLuffy = characterId === LUFFY_CHARACTER_ID;
-    const baseSpeed = !isLuffy ? 65 + 30 * rng() : form === 1 ? 68 + 20 * rng() : 120 + 28 * rng();
+    const strolling = isLuffy && form === 1;
+    const baseSpeed = !isLuffy ? 65 + 30 * rng() : strolling ? 56 + 3.8 * rng() : 120 + 28 * rng();
     const speedScale = isLuffy
       ? form === 3
         ? 1.44
         : form === 2
           ? 1.24
-          : 1
+          : (options.viewport?.petHeight || DESKTOP_PET_SIZE.petHeight) / DESKTOP_PET_SIZE.petHeight
       : form === 3
         ? 1.32
         : form === 2
@@ -816,6 +817,9 @@ export function startPetAction(
           : 1;
     targetX = x + sign * distance;
     duration = Math.max(250, (distance * 1000) / (baseSpeed * speedScale));
+    // The ramps cover half the distance of cruising for the same time.
+    // Account for them so even a short stroll keeps the intended cadence.
+    if (strolling) duration += (walkRampUpMs + walkRampDownMs) / 2;
   } else if (resolvedAction === 'skill' && resolvedSkill) {
     duration = resolvedSkill.durationMs;
     if (resolvedSkill.directional) {
@@ -916,10 +920,13 @@ function smooth(t: number) {
   return t * t * (3 - 2 * t);
 }
 
+const walkRampUpMs = 220;
+const walkRampDownMs = 260;
+
 // Integrate the velocity trapezoid and normalize its area to one complete walk.
 function walkProgress(p: number, durationMs: number) {
-  const rampUp = Math.min(0.18, 220 / durationMs);
-  const rampDown = Math.min(0.2, 260 / durationMs);
+  const rampUp = Math.min(0.18, walkRampUpMs / durationMs);
+  const rampDown = Math.min(0.2, walkRampDownMs / durationMs);
   const area = 1 - (rampUp + rampDown) / 2;
   if (p < rampUp) return (p * p) / (2 * rampUp * area);
   if (p > 1 - rampDown) return 1 - (1 - p) ** 2 / (2 * rampDown * area);
