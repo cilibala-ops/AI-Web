@@ -1742,17 +1742,36 @@ test('Form 1 paints fractional steps without speed dust, which remains on Forms 
   for (const form of [2, 3]) assert.equal(paint(form, 0.5).puffs, 3);
 });
 
+test('Form 1 samples only the head from the first sprint frame throughout the walk', () => {
+  const spec = luffySprites['f1-run'];
+  assert.equal(gait.paintRun, gait.paintWalk);
+  assert.equal(gait.runningLeg, gait.walkingLeg);
+  for (let i = 0; i < 8; i++) {
+    const samples = [];
+    const ctx = new Proxy(
+      { drawImage: (_, x, y, w, h) => samples.push({ x, y, w, h }) },
+      { get: (target, key) => target[key] ?? (() => {}) }
+    );
+    paintMovement(ctx, 1, (i * spec.frames * spec.strideStepPx) / 8);
+    assert.equal(samples.length, 1);
+    const { x, y, w, h } = samples[0];
+    assert.ok(x >= 0 && x + w <= spec.frameW && y + h <= 52);
+  }
+});
+
 test('walking arms swing past vertical with a relaxed elbow on the forward swing', () => {
   const back = gait.walkingArm(0.03);
   const front = gait.walkingArm(0.53);
   const degree = Math.PI / 180;
   assert.ok(back.swing > 20 * degree && back.swing < 30 * degree);
   assert.ok(Math.abs(front.swing + back.swing) < 1e-7);
-  assert.ok(back.bend >= 0 && back.bend < 5 * degree);
-  assert.ok(front.bend > 10 * degree && front.bend < 20 * degree);
+  assert.ok(back.bend >= 5 * degree && back.bend <= 10 * degree);
+  assert.ok(front.bend >= 12 * degree && front.bend <= 22 * degree);
+  assert.ok(gait.walkingArm(0.58).bend > front.bend, 'forearm follows the shoulder');
   for (let i = 0; i <= 360; i++) {
     const { swing, bend } = gait.walkingArm(i / 360);
-    assert.ok(bend >= 0 && bend < 20 * degree);
+    assert.ok(bend >= 5 * degree && bend <= 22 * degree);
+    assert.ok(Math.abs(swing + gait.walkingArm(i / 360 + 0.5).swing) < 1e-7);
     assert.ok(Math.abs(swing - bend) < 45 * degree);
   }
 });
@@ -1769,8 +1788,10 @@ test('walking maintains rigid legs, double support and fixed ground contacts acr
   const standingHeight = ground - at(0.28).hipY;
   assert.ok(transferHeight >= 70 && transferHeight <= 71);
   assert.ok(standingHeight >= 73.5 && standingHeight <= 74.5);
-  assert.ok(standingHeight - transferHeight <= 3.5);
-  assert.ok(ground - at(0.78).ankleY >= 7);
+  const dip = standingHeight - transferHeight;
+  assert.ok(dip >= 2.5 && dip <= 3.5);
+  const clearance = ground - at(0.78).ankleY;
+  assert.ok(clearance >= 7 && clearance <= 8);
   assert.ok(start.pitch < 0 && at(0.28).pitch === 0 && at(contact).pitch > 0);
   assert.ok(at(contact).ankleY === ground && at(contact - 0.5).ankleY === ground);
   close(at(contact).ankleX + contact * stride, start.ankleX);
@@ -1787,8 +1808,14 @@ test('walking maintains rigid legs, double support and fixed ground contacts acr
     if (phase <= contact) {
       close(leg.ankleX + phase * stride, start.ankleX);
       close(leg.ankleY, ground);
+      // A rolling sole must not change pivot until the foot is flat.
+      if (leg.pitch !== 0) {
+        const planted = leg.pitch < 0 ? start : at(contact);
+        close(leg.pivot, planted.pivot);
+        close(leg.ankleX + leg.pivot + phase * stride, start.ankleX + planted.pivot);
+      }
     } else if (phase < 1) {
-      assert.ok(leg.ankleY < ground && leg.ankleY >= ground - 9);
+      assert.ok(leg.ankleY < ground && leg.ankleY >= ground - 8);
     }
     if (i === 360) for (const k of Object.keys(start)) close(leg[k], start[k]);
   }
