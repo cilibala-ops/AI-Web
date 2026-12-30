@@ -185,6 +185,23 @@ CREATE TABLE IF NOT EXISTS fund_subscribers (
 CREATE INDEX IF NOT EXISTS idx_fund_subscribers_active
 	ON fund_subscribers(active);
 
+CREATE TABLE IF NOT EXISTS fund_digest_queue (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	event_id INTEGER NOT NULL DEFAULT 0,
+	code TEXT NOT NULL,
+	fund_name TEXT NOT NULL,
+	prev_status TEXT NOT NULL DEFAULT '',
+	new_status TEXT NOT NULL,
+	prev_limit REAL,
+	new_limit REAL,
+	change_type TEXT NOT NULL,
+	limit_channel TEXT NOT NULL DEFAULT '',
+	detected_at TEXT NOT NULL,
+	index_type TEXT NOT NULL DEFAULT '',
+	share_class TEXT NOT NULL DEFAULT '',
+	raw_status TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS site_changelogs (
 	id TEXT PRIMARY KEY,
 	entry_date TEXT NOT NULL,

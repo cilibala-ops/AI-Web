@@ -208,6 +208,8 @@ export interface AdminSubscribersPayload {
   activeCount: number;
   inactiveCount: number;
   smtpEnabled: boolean;
+  pendingDigestCount?: number;
+  nextDigestAt?: string;
 }
 
 export type AdminUpdateSubscriberInput = Partial<

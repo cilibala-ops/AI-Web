@@ -62,7 +62,7 @@ func main() {
 	publicBaseURL := os.Getenv("PUBLIC_BASE_URL")
 	mailSender := mailer.NewSMTPSenderFromEnv()
 	subSvc := funds.NewSubscriptionService(conn, mailSender, publicBaseURL)
-	fundSvc.SetEventNotifier(subSvc.NotifyLimitEvents)
+	fundSvc.SetEventNotifier(subSvc.EnqueueLimitEvents)
 	authMgr := auth.NewManager(auth.Config{
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
@@ -102,6 +102,7 @@ func main() {
 		sysMonitor.Start(ctx), visitorSvc.Start(ctx), ndxSvc.Start(ctx), radarSvc.Start(ctx),
 		etfSvc.Start(ctx), stocksSvc.Start(ctx), klineSvc.Start(ctx),
 		fundSvc.StartPoller(ctx, time.Duration(pollMinutes)*time.Minute),
+		subSvc.StartDigestScheduler(ctx),
 	}
 
 	srv := api.NewServer(conn, fundSvc, ndxSvc, radarSvc, etfSvc, stocksSvc, klineSvc, subSvc, logSvc, contentLoader, siteLoader, authMgr, sysMonitor, visitorSvc, presence.New(ctx), publicBaseURL)

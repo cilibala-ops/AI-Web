@@ -174,7 +174,8 @@ export function SubscribeModal({ watchedCodes, onClose }: Props) {
             }}
           >
             <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              限购变化时，每轮巡检合并发送一封邮件，不含美元份额和封闭期基金。
+              每日北京时间 09:30、14:30
+              定时汇总发送（有异动才发、夜间静默，窗口内先停后复原自动抵消），不含美元份额和封闭期基金。
             </p>
             <fieldset disabled={!!busy}>
               <legend className="mb-2 text-xs font-medium">订阅范围</legend>

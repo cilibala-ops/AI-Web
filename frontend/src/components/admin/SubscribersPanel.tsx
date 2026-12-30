@@ -130,6 +130,15 @@ export function SubscribersPanel({ showToast }: Props) {
             SMTP {data.smtpEnabled ? '已启用' : '未启用'}
           </span>
         )}
+        {data && (
+          <span className="admin-badge inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-1 text-xs text-ink-muted">
+            定时汇总 09:30 / 14:30 · 待发{' '}
+            <strong className="font-mono font-semibold text-ink">
+              {data.pendingDigestCount ?? 0}
+            </strong>{' '}
+            条
+          </span>
+        )}
         <button
           type="button"
           className={`${control} ml-auto inline-flex items-center gap-2 hover:border-accent`}

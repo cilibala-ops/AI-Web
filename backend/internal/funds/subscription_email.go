@@ -68,7 +68,7 @@ func (s *SubscriptionService) alertMessage(sub Subscriber, events []DetectedLimi
 		subject += fmt.Sprintf("%d 只基金限购发生变化", len(events))
 	}
 	if len(events) > 0 {
-		fmt.Fprintf(&b, `<h2 style="margin-bottom:4px">%d 只基金限购发生变化</h2><div style="font-size:13px;color:#626960">本次巡检 · 北京时间 %s</div>
+		fmt.Fprintf(&b, `<h2 style="margin-bottom:4px">%d 只基金限购发生变化</h2><div style="font-size:13px;color:#626960">定时汇总 · 北京时间 %s</div>
 <table style="width:100%%;border-collapse:collapse;text-align:left;font-size:14px;margin:20px 0" cellpadding="8">
 <tr style="background:#f5f5f1"><th>基金 / 指数</th><th>异动</th><th>原状态 → 新状态</th></tr>`, len(events), s.now().In(beijingTZ).Format(time.DateTime))
 		for _, ev := range events {

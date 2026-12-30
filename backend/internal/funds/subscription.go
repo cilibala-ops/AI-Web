@@ -276,11 +276,13 @@ type Subscriber struct {
 }
 
 type AdminSubscribersPayload struct {
-	Subscribers   []Subscriber `json:"subscribers"`
-	Total         int          `json:"total"`
-	ActiveCount   int          `json:"activeCount"`
-	InactiveCount int          `json:"inactiveCount"`
-	SMTPEnabled   bool         `json:"smtpEnabled"`
+	Subscribers        []Subscriber `json:"subscribers"`
+	Total              int          `json:"total"`
+	ActiveCount        int          `json:"activeCount"`
+	InactiveCount      int          `json:"inactiveCount"`
+	SMTPEnabled        bool         `json:"smtpEnabled"`
+	PendingDigestCount int          `json:"pendingDigestCount"`
+	NextDigestAt       string       `json:"nextDigestAt"`
 }
 
 type AdminUpdateSubscriberInput struct {
@@ -321,11 +323,18 @@ func (s *SubscriptionService) subscribers(ctx context.Context, query string, arg
 }
 
 func (s *SubscriptionService) ListSubscribers() (*AdminSubscribersPayload, error) {
-	subs, err := s.subscribers(context.Background(), " ORDER BY active DESC, updated_at DESC, id DESC")
+	ctx := context.Background()
+	subs, err := s.subscribers(ctx, " ORDER BY active DESC, updated_at DESC, id DESC")
 	if err != nil {
 		return nil, err
 	}
-	p := &AdminSubscribersPayload{Subscribers: subs, Total: len(subs), SMTPEnabled: s.Enabled()}
+	p := &AdminSubscribersPayload{
+		Subscribers:        subs,
+		Total:              len(subs),
+		SMTPEnabled:        s.Enabled(),
+		PendingDigestCount: s.PendingDigestCount(ctx),
+		NextDigestAt:       timestamp(NextDigestTime(s.now())),
+	}
 	for _, sub := range subs {
 		if sub.Active {
 			p.ActiveCount++
@@ -404,13 +413,15 @@ func (s *SubscriptionService) NotifyLimitEvents(ctx context.Context, events []De
 	if !s.Enabled() {
 		return
 	}
-	var eligible []DetectedLimitEvent
-	for _, ev := range events {
-		if ev.ChangeType != "added" && ev.ShareClass != "USD" && !strings.Contains(ev.RawStatus, "封闭") {
-			eligible = append(eligible, ev)
-		}
-	}
+	eligible := CollapseLimitEvents(events)
 	if len(eligible) == 0 {
+		return
+	}
+	s.deliverLimitEvents(ctx, eligible)
+}
+
+func (s *SubscriptionService) deliverLimitEvents(ctx context.Context, eligible []DetectedLimitEvent) {
+	if !s.Enabled() || len(eligible) == 0 {
 		return
 	}
 	// Page through active recipients in small batches to bound memory use.
