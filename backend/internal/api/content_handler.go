@@ -57,14 +57,18 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Cache-Control", "public, max-age=15")
-	writeCachedJSON(w, r, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"site":           site,
 		"summary":        summary,
 		"topPurchasable": topPurchasable,
 		"notes":          notes,
 		"projects":       projects,
 		"milestones":     milestones,
-	})
+	}
+	if s.intelSvc != nil {
+		payload["intelPreview"] = s.intelSvc.GetHomePreview()
+	}
+	writeCachedJSON(w, r, http.StatusOK, payload)
 }
 
 func (s *Server) handleListNotes(w http.ResponseWriter, r *http.Request) {

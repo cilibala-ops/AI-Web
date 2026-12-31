@@ -22,6 +22,7 @@ import (
 	"observatory/internal/content"
 	"observatory/internal/etf"
 	"observatory/internal/funds"
+	"observatory/internal/intel"
 	"observatory/internal/kline"
 	"observatory/internal/ndx"
 	"observatory/internal/presence"
@@ -44,6 +45,7 @@ type Server struct {
 	stocksSvc      *stocks.Service
 	radarSvc       *radar.Service
 	etfSvc         *etf.Service
+	intelSvc       *intel.Service
 	klineSvc       *kline.Service
 	subSvc         *funds.SubscriptionService
 	changelog      *changelog.Service
@@ -67,6 +69,7 @@ func NewServer(
 	ndxSvc *ndx.Service,
 	radarSvc *radar.Service,
 	etfSvc *etf.Service,
+	intelSvc *intel.Service,
 	stocksSvc *stocks.Service,
 	klineSvc *kline.Service,
 	subSvc *funds.SubscriptionService,
@@ -86,6 +89,7 @@ func NewServer(
 		ndxSvc:         ndxSvc,
 		radarSvc:       radarSvc,
 		etfSvc:         etfSvc,
+		intelSvc:       intelSvc,
 		stocksSvc:      stocksSvc,
 		klineSvc:       klineSvc,
 		subSvc:         subSvc,
@@ -170,6 +174,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/stocks/chains/refresh", s.handleStocksLive)
 		read("/radar", s.handleGetRadar)
 		r.Post("/radar/live-refresh", s.handleRadarLiveRefresh)
+		read("/intel", s.handleGetIntel)
 		read("/etf", s.handleGetETF)
 		r.Post("/etf/live-refresh", s.handleETFLiveRefresh)
 		r.Get("/presence/stream", s.handleStream)
@@ -233,6 +238,7 @@ func (s *Server) Router() http.Handler {
 				r.Post("/sync", s.handleAdminSyncRadar)
 				r.Post("/reset", s.handleAdminResetRadar)
 			})
+			r.Route("/intel", s.intelRoutes)
 			r.Route("/etf", func(r chi.Router) {
 				r.Get("/", s.handleAdminGetETF)
 				r.Put("/config", s.handleAdminSaveETFConfig)

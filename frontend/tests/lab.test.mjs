@@ -11,7 +11,7 @@ async function load(path) {
   return import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 }
 const { history, mergeHistory, simulate } = await load('lib/ndxHistory.ts');
-const { parseCommand, completions } = await load('components/terminal/commands.ts');
+const { parseCommand, completions, routes } = await load('components/terminal/commands.ts');
 
 test('monthly NDX and reference rate coverage', () => {
   assert.equal(history.length, 204);
@@ -122,6 +122,9 @@ test('parser accepts only known commands, internal routes and pet actions', () =
   }
   assert.deepEqual(parseCommand(' OPEN  Lab '), { name: 'open', arg: 'lab' });
   assert.deepEqual(parseCommand('open radar'), { name: 'open', arg: 'radar' });
+  assert.equal(routes.intel, '/intel');
+  assert.deepEqual(parseCommand('open intel'), { name: 'open', arg: 'intel' });
+  assert.deepEqual(completions('open int', []), ['open intel']);
   assert.deepEqual(parseCommand('open etf'), { name: 'open', arg: 'etf' });
   assert.deepEqual(parseCommand('pet fly'), { name: 'pet', arg: 'fly' });
   assert.deepEqual(parseCommand('pet evolve'), { name: 'pet', arg: 'evolve' });

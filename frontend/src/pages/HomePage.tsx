@@ -1,4 +1,13 @@
-import { ArrowRight, ArrowUpRight, BookOpen, Expand, Pause, Play, Radar } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Expand,
+  Newspaper,
+  Pause,
+  Play,
+  Radar,
+} from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { Reveal, Skeleton } from '../components/layout/MotionPrimitives';
@@ -12,6 +21,7 @@ import {
 import {
   changelogIntent,
   fundsIntent,
+  intelIntent,
   loadMonochromeField,
   noteDetailIntent,
   notesIntent,
@@ -217,6 +227,7 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
       DEFAULT_HOME_SECTIONS.profileTitle
     ),
   };
+  const preview = bootstrap?.intelPreview;
   const summary = bootstrap?.summary ?? null;
   const topPurchasable = bootstrap?.topPurchasable ?? [];
   const notes = bootstrap?.notes ?? [];
@@ -292,6 +303,38 @@ export function HomePage({ bootstrap }: { bootstrap: BootstrapPayload | null }) 
           </div>
         )}
       </section>
+
+      {preview?.enabled && preview.totalCount > 0 && (
+        <Reveal>
+          <Link
+            to="/intel"
+            {...intelIntent}
+            className={
+              'group relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 overflow-hidden border-line-subtle px-5 py-4 text-sm text-ink transition-colors sm:px-10 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-6 ' +
+              (wormhole
+                ? 'rounded-2xl border bg-[var(--glass-content-fill)] backdrop-blur-[var(--glass-content-blur)] hover:border-line-strong'
+                : 'border-b bg-surface/40 hover:bg-surface-2')
+            }
+          >
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-2 font-semibold">
+                <Newspaper size={16} />
+                今日情报速递
+              </span>
+              <span className="font-mono text-xs tabular-nums text-ink-dim">
+                {preview.date} · {preview.totalCount} 条
+              </span>
+            </span>
+            <span className="col-span-2 line-clamp-2 min-w-0 text-balance leading-6 text-ink-muted [overflow-wrap:anywhere] lg:col-span-1 lg:line-clamp-1">
+              {preview.headline || preview.topItemTitle}
+            </span>
+            <span className="col-start-2 row-start-1 inline-flex items-center gap-1.5 text-xs lg:col-start-3">
+              进入每日情报
+              <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
+            </span>
+          </Link>
+        </Reveal>
+      )}
 
       {/* LIVE QDII QUOTA STRIP */}
       <Reveal>

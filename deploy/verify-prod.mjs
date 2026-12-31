@@ -52,6 +52,19 @@ async function main() {
   assert.ok(Array.isArray(boot.notes) && boot.notes.length > 0, '/api/bootstrap notes list is empty');
   assert.ok(Array.isArray(boot.projects) && boot.projects.length > 0, '/api/bootstrap projects list is empty');
 
+  assert.ok(Object.hasOwn(boot, 'intelPreview'), '/api/bootstrap missing intelPreview');
+  const intelPage = await fetchWithTimeout(`${siteUrl}/intel`);
+  assert.equal(intelPage.status, 200, '/intel page unavailable');
+  assert.ok((await intelPage.text()).includes('id="root"'), '/intel missing app root');
+  const intelRes = await fetchWithTimeout(`${siteUrl}/api/intel`);
+  assert.equal(intelRes.status, 200);
+  const intelTag = intelRes.headers.get('etag') || '';
+  assert.ok(intelTag.startsWith('W/"'), '/api/intel missing weak ETag');
+  const intel = await intelRes.json();
+  assert.ok(Array.isArray(intel.items) && intel.sources.length === 4 && intel.availableDates.length <= 14);
+  assert.equal((await fetchWithTimeout(`${siteUrl}/api/intel`, { headers: { 'If-None-Match': intelTag } })).status, 304);
+  assert.equal((await fetchWithTimeout(`${siteUrl}/api/admin/intel`)).status, 401);
+
   const boot304 = await fetchWithTimeout(`${siteUrl}/api/bootstrap`, {
     headers: { 'If-None-Match': bootEtag },
   });

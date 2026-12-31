@@ -9,6 +9,7 @@ import {
   LineChart,
   type LucideIcon,
   Mail,
+  Newspaper,
   Orbit,
   PanelLeftClose,
   PanelLeftOpen,
@@ -27,6 +28,7 @@ export type AdminTab =
   | 'funds'
   | 'radar'
   | 'etf'
+  | 'intel'
   | 'stocks'
   | 'subscribers'
   | 'visitors'
@@ -110,6 +112,14 @@ export const ADMIN_TABS: readonly AdminTabMeta[] = [
     group: 'operations',
     groupLabel: '数据与监控',
     icon: BarChart3,
+  },
+  {
+    id: 'intel',
+    label: '每日情报',
+    title: '每日情报管理',
+    group: 'operations',
+    groupLabel: '数据与监控',
+    icon: Newspaper,
   },
   {
     id: 'subscribers',

@@ -117,9 +117,9 @@ func (snap *jsonSnapshot) serve(w http.ResponseWriter, r *http.Request) {
 // Only fixed routes and known manager IDs get slots. Revisions replace the
 // previous value, so neither frequent mutations nor query strings grow the map.
 type snapshotVersion struct {
-	data, content, site, metrics, changelog uint64
-	bucket                                  int64
-	limit                                   int
+	data, content, site, metrics, changelog, intel uint64
+	bucket                                         int64
+	limit                                          int
 }
 type snapshotSlot struct {
 	mu      sync.Mutex
@@ -149,6 +149,9 @@ func (s *Server) snapshotVersion(r *http.Request) (snapshotVersion, bool) {
 			}
 			v.bucket = time.Now().Unix() / 60
 			v.data = s.fundService.Revision()
+			if s.intelSvc != nil {
+				v.intel = s.intelSvc.Revision()
+			}
 			if s.changelog != nil {
 				v.changelog = s.changelog.Revision()
 			}
@@ -182,6 +185,11 @@ func (s *Server) snapshotVersion(r *http.Request) (snapshotVersion, bool) {
 		rev, ready := s.radarSvc.DashboardRevision()
 		v.data = rev
 		return v, ready
+	case "/api/intel":
+		if s.intelSvc == nil || r.URL.RawQuery != "" {
+			return v, false
+		}
+		v.intel = s.intelSvc.Revision()
 	case "/api/etf":
 		if s.etfSvc == nil {
 			return v, false

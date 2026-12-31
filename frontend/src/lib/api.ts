@@ -1,6 +1,7 @@
 export type * from './radarTypes';
 export type * from './stocksTypes';
 
+import type { IntelHomePreview } from './intelTypes';
 import type { RadarAdminOverview, RadarConfig, RadarPublicDashboard } from './radarTypes';
 import type {
   StockMatch,
@@ -352,6 +353,7 @@ export interface BootstrapPayload {
   notes: NoteMeta[];
   projects: ProjectMeta[];
   milestones?: BootstrapMilestone[];
+  intelPreview?: IntelHomePreview | null;
 }
 
 export interface AuthUser {

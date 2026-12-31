@@ -45,6 +45,9 @@ const ChangelogPanel = lazy(() =>
 const RadarAdminPanel = lazy(() =>
   import('../components/admin/RadarAdminPanel').then((m) => ({ default: m.RadarAdminPanel }))
 );
+const IntelAdminPanel = lazy(() =>
+  import('../components/admin/IntelAdminPanel').then((m) => ({ default: m.IntelAdminPanel }))
+);
 const EtfAdminPanel = lazy(() =>
   import('../components/admin/EtfAdminPanel').then((m) => ({ default: m.EtfAdminPanel }))
 );
@@ -1716,6 +1719,7 @@ export function AdminPage({ site }: { site?: SiteConfig | null }) {
               }
             >
               {tab === 'radar' && <RadarAdminPanel showToast={showToast} />}
+              {tab === 'intel' && <IntelAdminPanel showToast={showToast} />}
               {tab === 'etf' && <EtfAdminPanel showToast={showToast} />}
               {tab === 'stocks' && <StocksAdminPanel showToast={showToast} />}
               {tab === 'subscribers' && <SubscribersPanel showToast={showToast} />}

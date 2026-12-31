@@ -53,6 +53,7 @@
 | `/stocks` | **个股研报台** | SEC 13F 十大顶级机构持仓、4 条跨市场产业链拓扑 & 财报日历、三市场财报 X 光机与反向 DCF |
 | `/notes` | **笔记与知识星图** | Canvas 2D 三维透视主题星团知识图谱 + Markdown 目录、阅读进度与阅读/点赞统计 |
 | `/projects` | **开源作品集** | 独立开发项目与实验作品归档，支持 3D 视差卡片与详尽说明 |
+| `/intel` | **每日情报** | 科技开源、AI 前沿与财经重磅早报，支持近 14 天回看、已读筛选与本地稍后阅读 |
 | `/lab` | **观测站实验室** | 3D 全球访客星球 & SSE 同频脉冲、纳指时光机、液态玻璃工坊、K 线双盲实盘训练营 |
 | `/changelog` | **3D 虫洞改动日志** | WebGL 体积时空虫洞时间线，区分里程碑 / 大改动 / 小改动，随代码自动幂等同步 |
 | `/admin` | **隐藏式管理后台** | Google OAuth 2.0 邮箱白名单保护，覆盖内容 CMS、数据调度、订阅、访客与服务器实时监控 |
@@ -258,6 +259,9 @@ make dev
 | `DATA_DIR` | 否 | `../data` | SQLite 数据库文件目录（生成 `observatory.db`） |
 | `CONTENT_DIR` | 否 | `../content` | Markdown 笔记、作品集与 `site.json` 目录 |
 | `POLL_INTERVAL_MINUTES` | 否 | `60` | 交易时段（工作日 08:00–16:00 CST）QDII 限购巡检间隔（分钟），非交易时段自动降频至 3 小时 |
+| `INTEL_LLM_BASE_URL` | 否 | — | 早报模型服务地址，含版本路径（如 `/v1`），后台配置优先 |
+| `INTEL_LLM_MODEL` | 否 | — | 早报摘要与标题翻译使用的模型名称 |
+| `INTEL_LLM_API_KEY` | 否 | — | 早报模型服务密钥，配置不全时使用规则摘要 |
 | `SERVER_BANDWIDTH_LIMIT_MBPS` | 否 | `200` | 后台「服务器监控」公网带宽进度条上限参考值（Mbps） |
 | `PUBLIC_BASE_URL` | 推荐 | 自动推导 | 站点公网 HTTPS 地址（如 `https://your-domain.com`），用于 OAuth 回调与订阅/退订链接 |
 | `GOOGLE_CLIENT_ID` | 开启登录 | — | Google Cloud OAuth 2.0 Web Client ID |
@@ -315,6 +319,7 @@ ADMIN_SECRET="请替换为强口令" docker compose up -d --build
 │       ├── config/              # site.json 热加载与持久化
 │       ├── content/             # Markdown 解析、TOC 提取、知识图谱构建与安全写入
 │       ├── db/                  # SQLite WAL 初始化、建表迁移与默认 QDII 基金种子
+│       ├── intel/               # 每日情报早报（来源采集、限量排序、摘要与 14 天归档）
 │       ├── etf/                 # 汪汪队宽基 ETF 追踪（同时点对齐、主动净买入与份额回补）
 │       ├── funds/               # 东方财富采集、限购状态归一化、巡检与窗口折叠邮件订阅
 │       ├── kline/               # K 线双盲实盘训练营题库同步、服务端锁仓推进与战绩榜

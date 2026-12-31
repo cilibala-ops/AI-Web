@@ -3,6 +3,7 @@ export type NavIconKey =
   | 'radar'
   | 'etf'
   | 'stocks'
+  | 'intel'
   | 'notes'
   | 'projects'
   | 'globe'
@@ -115,6 +116,13 @@ export const CREATE_GROUP: NavGroupDef = {
       label: '作品',
       shortDesc: '开源归档',
       desc: '独立构建的工具、监控终端与交互作品集',
+    },
+    {
+      to: '/intel',
+      icon: 'intel',
+      label: '每日情报',
+      shortDesc: '极简早报',
+      desc: '科技开源、AI 前沿与财经重磅每日精编',
     },
   ],
 };

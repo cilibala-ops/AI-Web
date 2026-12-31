@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, StaticRouter } from 'react-router-dom';
 import ts from 'typescript';
 import {
   CREATE_GROUP,
@@ -35,6 +35,7 @@ function createLoader(themeId = 'wormhole') {
           : '曜石黑';
   const mocks = {
     theme: {
+      useWormholeMotion: () => ({ reduced: true, playing: false }),
       useTheme: () => ({
         themeId,
         theme: {
@@ -103,13 +104,14 @@ test('NAV_ENTRIES uses unified 5-slot structure across mobile and desktop with c
   assert.equal(NAV_ENTRIES[4].type === 'link' && NAV_ENTRIES[4].mobileLabel, '日志');
 });
 
-test('unified top-bar navigation covers all 9 primary public channels without forbidden English badges', () => {
+test('unified top-bar navigation covers all 10 primary public channels without forbidden English badges', () => {
   const expectedChannels = [
     '/',
     '/funds',
     '/radar',
     '/etf',
     '/stocks',
+    '/intel',
     '/notes',
     '/projects',
     '/lab',
@@ -171,6 +173,7 @@ test('isNavPathActive and isNavEntryActive highlight exact top-level slot across
   assert.deepEqual(activeIds('/radar'), ['invest']);
   assert.deepEqual(activeIds('/etf'), ['invest']);
   assert.deepEqual(activeIds('/stocks'), ['invest']);
+  assert.deepEqual(activeIds('/intel'), ['create']);
   assert.deepEqual(activeIds('/notes'), ['create']);
   assert.deepEqual(activeIds('/notes/my-article'), ['create']);
   assert.deepEqual(activeIds('/projects'), ['create']);
@@ -307,4 +310,38 @@ test('Navbar exposes primary nav directly on mobile while collapsing brand title
     React.createElement(Footer, { site: { brand: '靠谱档案' } })
   );
   assert.ok(standaloneFooter.includes('靠谱档案'));
+});
+
+test('home intel strip requires a populated, enabled preview and falls back to the top title', () => {
+  const { HomePage } = createLoader()('pages/HomePage');
+  const render = (intelPreview) =>
+    renderToStaticMarkup(
+      React.createElement(
+        StaticRouter,
+        { location: '/' },
+        React.createElement(HomePage, { bootstrap: { intelPreview } })
+      )
+    );
+  const preview = {
+    enabled: true,
+    totalCount: 19,
+    date: '2026-12-31',
+    headline: '开源动态',
+    topItemTitle: '最新项目',
+  };
+  for (const hidden of [
+    undefined,
+    null,
+    { ...preview, enabled: false },
+    { ...preview, totalCount: 0 },
+  ]) {
+    assert.doesNotMatch(render(hidden), /今日情报速递/);
+  }
+  const html = render(preview);
+  assert.match(
+    html,
+    /href="\/intel"[^>]*>[\s\S]*今日情报速递[\s\S]*2026-12-31 · 19 条[\s\S]*开源动态[\s\S]*进入每日情报/
+  );
+  assert.doesNotMatch(html, /最新项目/);
+  assert.match(render({ ...preview, headline: '' }), /最新项目/);
 });

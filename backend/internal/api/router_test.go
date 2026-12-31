@@ -27,6 +27,7 @@ import (
 	"observatory/internal/db"
 	"observatory/internal/etf"
 	"observatory/internal/funds"
+	"observatory/internal/intel"
 	"observatory/internal/kline"
 	"observatory/internal/mailer"
 	"observatory/internal/ndx"
@@ -54,7 +55,7 @@ func testServer(t *testing.T) *Server {
 	t.Cleanup(func() { conn.Close() })
 	mon := sysmon.NewMonitor(sysmon.Config{DBPath: dbPath, BandwidthLimitMbps: 200})
 	vis := visitors.NewService(conn, noopGeoResolver{})
-	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), etf.NewService(conn, nil), stocks.NewService(conn, nil, nil), kline.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
+	return NewServer(conn, nil, ndx.NewService(conn), radar.NewService(conn, nil), etf.NewService(conn, nil), intel.NewService(conn, nil), stocks.NewService(conn, nil, nil), kline.NewService(conn, nil), funds.NewSubscriptionService(conn, nil, ""), changelog.NewService(conn), content.NewLoader(dir), config.NewSiteLoader(dir), auth.NewManager(auth.Config{AdminSecret: "test"}), mon, vis, presence.New(t.Context()), "https://Public.Example:443/sub/path")
 }
 
 func request(t *testing.T, h http.Handler, method, path, body string, status int) string {
@@ -89,7 +90,7 @@ func TestOriginPolicy(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ method, path string }{
-		{"POST", "/api/kline/sessions"}, {"POST", "/api/etf/live-refresh"}, {"POST", "/api/presence/ping"}, {"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"},
+		{"POST", "/api/kline/sessions"}, {"POST", "/api/etf/live-refresh"}, {"POST", "/api/presence/ping"}, {"POST", "/api/auth/logout"}, {"POST", "/api/funds"}, {"PATCH", "/api/funds/123456"}, {"DELETE", "/api/admin/notes/test"}, {"PUT", "/api/admin/site"}, {"POST", "/api/admin/intel/sync"},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		r.Header.Set("Origin", "https://public.example.evil.example")
@@ -129,6 +130,7 @@ func TestJSONLimits(t *testing.T) {
 	}{
 		{"POST", "/api/auth/verify", 64 << 10}, {"POST", "/api/funds", 64 << 10}, {"PATCH", "/api/funds/123456", 64 << 10},
 		{"PUT", "/api/admin/site", 64 << 10}, {"POST", "/api/admin/notes", 2 << 20}, {"PUT", "/api/admin/projects/demo", 2 << 20},
+		{"PUT", "/api/admin/intel/config", 64 << 10}, {"POST", "/api/admin/intel/sync", 16 << 10}, {"POST", "/api/admin/intel/test-llm", 16 << 10},
 	} {
 		body := "{}" + strings.Repeat(" ", tc.limit-1)
 		if got := request(t, h, tc.method, tc.path, body, 413); !strings.Contains(got, "请求体") {
@@ -945,7 +947,7 @@ func TestSnapshotWireFormatAndInvalidation(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	for _, path := range []string{"/api/site", "/api/bootstrap", "/api/funds", "/api/stocks/chains"} {
+	for _, path := range []string{"/api/site", "/api/bootstrap", "/api/funds", "/api/stocks/chains", "/api/intel"} {
 		raw := call("GET", path, "", "")
 		tag := raw.Header().Get("ETag")
 		if raw.Code != 200 || raw.Body.Len() < 512 || tag != weakTag(raw.Body.Bytes()) || !strings.HasSuffix(raw.Body.String(), "\n") {
@@ -1067,5 +1069,69 @@ func TestSnapshotRevalidationAllocations(t *testing.T) {
 	})
 	if w.status != 304 || allocs != 0 {
 		t.Fatalf("304 status=%d allocations=%.2f", w.status, allocs)
+	}
+}
+
+type intelStub struct{}
+
+func (intelStub) Fetch(_ context.Context, id string) ([]intel.Item, error) {
+	return []intel.Item{{Title: "早报样例" + id, URL: "https://example.org/" + id}}, nil
+}
+
+func TestIntelRoutes(t *testing.T) {
+	s := testServer(t)
+	s.fundService = funds.NewService(s.db, nil)
+	s.intelSvc = intel.NewService(s.db, intelStub{})
+	h := s.Router()
+	for _, tc := range []struct{ method, suffix string }{
+		{"GET", ""}, {"POST", "/sync"}, {"POST", "/test-llm"}, {"PUT", "/config"}, {"DELETE", "/cache"},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, "/api/admin/intel"+tc.suffix, nil))
+		if w.Code != 401 {
+			t.Fatalf("%s: %d", tc.suffix, w.Code)
+		}
+	}
+	const secret = "mock-intel-key-1234"
+	saved := request(t, h, "PUT", "/api/admin/intel/config", `{"llmApiKey":"mock-intel-key-1234","llmModel":"mock-model","llmBaseUrl":"https://mock.example/v1","showOnHome":true}`, 200)
+	admin := request(t, h, "GET", "/api/admin/intel", "", 200)
+	for _, body := range []string{saved, admin} {
+		if strings.Contains(body, secret) || !strings.Contains(body, intel.MaskAPIKey(secret)) || !strings.Contains(body, `"llmKeySource":"db"`) {
+			t.Fatal("admin mask")
+		}
+	}
+	before := httptest.NewRecorder()
+	h.ServeHTTP(before, httptest.NewRequest("GET", "/api/bootstrap", nil))
+	if !strings.Contains(before.Body.String(), `"intelPreview":null`) {
+		t.Fatal("empty preview")
+	}
+	request(t, h, "POST", "/api/admin/intel/sync", `{"mode":"sources"}`, 200)
+	req := httptest.NewRequest("GET", "/api/bootstrap", nil)
+	req.Header.Set("If-None-Match", before.Header().Get("ETag"))
+	after := httptest.NewRecorder()
+	h.ServeHTTP(after, req)
+	var boot struct {
+		Preview *intel.HomePreview `json:"intelPreview"`
+	}
+	if after.Code != 200 || json.Unmarshal(after.Body.Bytes(), &boot) != nil || boot.Preview == nil || boot.Preview.TotalCount != 4 {
+		t.Fatal("stale bootstrap preview")
+	}
+	pub := request(t, h, "GET", "/api/intel", "", 200)
+	for _, body := range []string{pub, after.Body.String()} {
+		for _, marker := range []string{secret, "llmApiKey", "mock.example", "lastError", "mock-model"} {
+			if strings.Contains(body, marker) {
+				t.Fatal("public data leak")
+			}
+		}
+	}
+	past := request(t, h, "GET", "/api/intel?date=2000-01-01", "", 200)
+	if !strings.Contains(past, `"items":[]`) || !strings.Contains(past, "2000-01-01") {
+		t.Fatal("date query served latest")
+	}
+	request(t, h, "GET", "/api/intel?date=2026-02-30", "", 400)
+	request(t, h, "POST", "/api/admin/intel/sync", `{"mode":"unknown"}`, 400)
+	request(t, h, "DELETE", "/api/admin/intel/cache?scope=all", "", 200)
+	if s.intelSvc.GetHomePreview() != nil {
+		t.Fatal("cache not cleared")
 	}
 }

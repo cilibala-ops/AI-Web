@@ -1,0 +1,49 @@
+.intel-page {
+  overflow-wrap: anywhere;
+  --intel-gutter: clamp(1rem, 4vw, 2.5rem);
+}
+
+.intel-inset {
+  padding-inline: var(--intel-gutter);
+}
+
+.intel-dates {
+  overscroll-behavior-inline: contain;
+}
+
+.intel-page progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--line);
+}
+
+.intel-page progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.intel-page progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.intel-page progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.intel-action {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  transition:
+    color 150ms,
+    background-color 150ms;
+}
+
+.intel-action:hover,
+.intel-action:focus-visible {
+  background: var(--surface-2);
+  color: var(--ink);
+}
