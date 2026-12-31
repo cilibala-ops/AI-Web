@@ -202,6 +202,19 @@ CREATE TABLE IF NOT EXISTS fund_digest_queue (
 	raw_status TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS fund_digest_deliveries (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	subscriber_id INTEGER NOT NULL UNIQUE REFERENCES fund_subscribers(id) ON DELETE CASCADE,
+	events_json TEXT NOT NULL,
+	attempts INTEGER NOT NULL DEFAULT 0,
+	last_error TEXT NOT NULL DEFAULT '',
+	next_retry_at TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fund_digest_deliveries_retry
+	ON fund_digest_deliveries(next_retry_at, id);
+
 CREATE TABLE IF NOT EXISTS site_changelogs (
 	id TEXT PRIMARY KEY,
 	entry_date TEXT NOT NULL,

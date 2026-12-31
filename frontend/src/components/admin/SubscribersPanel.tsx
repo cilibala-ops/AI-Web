@@ -133,10 +133,20 @@ export function SubscribersPanel({ showToast }: Props) {
         {data && (
           <span className="admin-badge inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-1 text-xs text-ink-muted">
             定时汇总 09:30 / 14:30 · 待发{' '}
-            <strong className="font-mono font-semibold text-ink">
+            <strong className="font-mono font-semibold text-ink tabular-nums">
               {data.pendingDigestCount ?? 0}
             </strong>{' '}
             条
+            {(data.pendingRetryCount ?? 0) > 0 && (
+              <>
+                {' '}
+                · 待重试{' '}
+                <strong className="font-mono font-semibold text-ink tabular-nums">
+                  {data.pendingRetryCount}
+                </strong>{' '}
+                封
+              </>
+            )}
           </span>
         )}
         <button

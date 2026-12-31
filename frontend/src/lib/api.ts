@@ -209,6 +209,7 @@ export interface AdminSubscribersPayload {
   inactiveCount: number;
   smtpEnabled: boolean;
   pendingDigestCount?: number;
+  pendingRetryCount?: number;
   nextDigestAt?: string;
 }
 

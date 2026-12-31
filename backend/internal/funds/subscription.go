@@ -40,6 +40,7 @@ type SubscriptionService struct {
 	publicBaseURL string
 	now           func() time.Time
 
+	digestMu    sync.Mutex
 	mu          sync.Mutex
 	ipRequests  map[string][]time.Time
 	nextCleanup time.Time
@@ -282,6 +283,7 @@ type AdminSubscribersPayload struct {
 	InactiveCount      int          `json:"inactiveCount"`
 	SMTPEnabled        bool         `json:"smtpEnabled"`
 	PendingDigestCount int          `json:"pendingDigestCount"`
+	PendingRetryCount  int          `json:"pendingRetryCount"`
 	NextDigestAt       string       `json:"nextDigestAt"`
 }
 
@@ -304,9 +306,13 @@ func scanSubscriber(row interface{ Scan(...any) error }) (Subscriber, error) {
 	return sub, err
 }
 
-// Finish reading and release the sole connection before any delivery or update.
-func (s *SubscriptionService) subscribers(ctx context.Context, query string, args ...any) ([]Subscriber, error) {
-	rows, err := s.db.QueryContext(ctx, subscriberQuery+query, args...)
+type subscriptionQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+// Close the cursor before any delivery or update on the sole connection.
+func loadSubscribers(ctx context.Context, q subscriptionQueryer, query string, args ...any) ([]Subscriber, error) {
+	rows, err := q.QueryContext(ctx, subscriberQuery+query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +330,7 @@ func (s *SubscriptionService) subscribers(ctx context.Context, query string, arg
 
 func (s *SubscriptionService) ListSubscribers() (*AdminSubscribersPayload, error) {
 	ctx := context.Background()
-	subs, err := s.subscribers(ctx, " ORDER BY active DESC, updated_at DESC, id DESC")
+	subs, err := loadSubscribers(ctx, s.db, " ORDER BY active DESC, updated_at DESC, id DESC")
 	if err != nil {
 		return nil, err
 	}
@@ -333,6 +339,7 @@ func (s *SubscriptionService) ListSubscribers() (*AdminSubscribersPayload, error
 		Total:              len(subs),
 		SMTPEnabled:        s.Enabled(),
 		PendingDigestCount: s.PendingDigestCount(ctx),
+		PendingRetryCount:  s.PendingRetryCount(ctx),
 		NextDigestAt:       timestamp(NextDigestTime(s.now())),
 	}
 	for _, sub := range subs {
@@ -420,6 +427,16 @@ func (s *SubscriptionService) NotifyLimitEvents(ctx context.Context, events []De
 	s.deliverLimitEvents(ctx, eligible)
 }
 
+func matchSubscriberEvents(sub Subscriber, events []DetectedLimitEvent) []DetectedLimitEvent {
+	var matched []DetectedLimitEvent
+	for _, ev := range events {
+		if sub.Scope == "all" || sub.Scope == ev.IndexType || (sub.Scope == "watched" && slices.Contains(sub.FundCodes, ev.Code)) {
+			matched = append(matched, ev)
+		}
+	}
+	return matched
+}
+
 func (s *SubscriptionService) deliverLimitEvents(ctx context.Context, eligible []DetectedLimitEvent) {
 	if !s.Enabled() || len(eligible) == 0 {
 		return
@@ -427,7 +444,7 @@ func (s *SubscriptionService) deliverLimitEvents(ctx context.Context, eligible [
 	// Page through active recipients in small batches to bound memory use.
 	var after int64
 	for ctx.Err() == nil {
-		subs, err := s.subscribers(ctx, " WHERE active=1 AND id>? ORDER BY id LIMIT 50", after)
+		subs, err := loadSubscribers(ctx, s.db, " WHERE active=1 AND id>? ORDER BY id LIMIT 50", after)
 		if err != nil {
 			log.Printf("[subscriptions] load recipients: %v", err)
 			return
@@ -445,12 +462,7 @@ func (s *SubscriptionService) deliverLimitEvents(ctx context.Context, eligible [
 			if err != nil || !fresh.Active {
 				continue
 			}
-			var matched []DetectedLimitEvent
-			for _, ev := range eligible {
-				if fresh.Scope == "all" || fresh.Scope == ev.IndexType || (fresh.Scope == "watched" && slices.Contains(fresh.FundCodes, ev.Code)) {
-					matched = append(matched, ev)
-				}
-			}
+			matched := matchSubscriberEvents(fresh, eligible)
 			if len(matched) == 0 {
 				continue
 			}
